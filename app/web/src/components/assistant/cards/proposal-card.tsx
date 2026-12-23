@@ -44,19 +44,22 @@ function stateText({ view, status, problem, requesterGone, decidedHere }: Return
  * Acción que el asistente propone y una persona decide. No conoce la acción: enseña su
  * resumen (que trae los datos), su riesgo y, si los tiene, quién la pidió y cuándo caduca.
  * Con el bloque del chat pide a la API lo que falta; con una `ProposalView` ya lo tiene.
- * `watch`: preguntar cada poco si alguien la decidió (la bandeja ya lo hace por todas).
+ * `watch`: preguntar cada poco si alguien la decidió. La bandeja ya lo hace por todas y
+ * avisa con `stale` de la que ha dejado de estar pendiente.
  */
 export function ProposalCard({
   proposal,
   onChange,
   watch = true,
+  stale = false,
 }: {
   proposal: ProposalBlockData | ProposalView;
   onChange?: (patch: Pick<ProposalBlockData, "status" | "error">) => void;
   watch?: boolean;
+  stale?: boolean;
 }) {
   const router = useRouter();
-  const p = useProposal(proposal, { watch });
+  const p = useProposal(proposal, { watch, stale });
   const { view, status, busy } = p;
   const statusRef = useRef<HTMLParagraphElement>(null);
   const destructive = proposal.risk === "destructive";

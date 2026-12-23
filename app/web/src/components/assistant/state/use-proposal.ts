@@ -18,7 +18,7 @@ export type ProposalProblem =
   | "permission"
   | null;
 
-export function useProposal(initial: ProposalBlockData, { watch = true }: { watch?: boolean } = {}) {
+export function useProposal(initial: ProposalBlockData, { watch = true, stale = false }: { watch?: boolean; stale?: boolean } = {}) {
   const [view, setView] = useState<ProposalView | null>(isProposalView(initial) ? initial : null);
   const [problem, setProblem] = useState<ProposalProblem>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -68,6 +68,11 @@ export function useProposal(initial: ProposalBlockData, { watch = true }: { watc
   useEffect(() => {
     if (missing) queueMicrotask(() => void load());
   }, [missing, load]);
+
+  // Dejó de estar pendiente en la bandeja: se pregunta en qué quedó.
+  useEffect(() => {
+    if (stale && !settled) queueMicrotask(() => void load());
+  }, [stale, settled, load]);
 
   useEffect(() => {
     if (!watch || settled) return;
