@@ -250,6 +250,10 @@ const TOOL_LABEL: Record<string, string> = {
   get_rate: "Mirando la tasa",
   convert_amount: "Convirtiendo el importe",
   propose_rate: "Preparando una propuesta",
+  get_summary: "Mirando el resumen",
+  list_notifications: "Leyendo los avisos",
+  list_scheduled_agents: "Mirando los agentes programados",
+  propose_scheduled_agent: "Preparando una propuesta",
   Skill: "Cargando la skill",
   WebSearch: "Buscando en la web",
   WebFetch: "Leyendo una página web",
@@ -276,6 +280,10 @@ const TOOL_ABILITY: Record<string, string> = {
   get_rate: "consultar las tasas",
   convert_amount: "convertir importes",
   propose_rate: "proponer una tasa",
+  get_summary: "resumir qué cambió y qué está pendiente",
+  list_notifications: "leer tus avisos",
+  list_scheduled_agents: "ver los agentes programados",
+  propose_scheduled_agent: "proponer un agente programado",
 };
 
 const isProposal = (tool: string) => tool.startsWith("propose_");
