@@ -13,12 +13,12 @@ export const GET = withSession(async (_req, _ctx, session) => {
   } catch {
     return new Response("La API de Chismoso no responde", { status: 502 })
   }
-  if (!res.ok) return new Response("No se pudo exportar el grafo", { status: res.status })
+  if (!res.ok) return new Response("No se pudo descargar la memoria", { status: res.status })
 
   return new Response(res.body, {
     headers: {
       "Content-Type": "application/json",
-      "Content-Disposition": 'attachment; filename="graph.json"',
+      "Content-Disposition": 'attachment; filename="memoria-de-la-empresa.json"',
     },
   })
 })

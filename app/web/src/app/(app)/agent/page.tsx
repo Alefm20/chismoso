@@ -15,9 +15,10 @@ import { GoalsTab } from "@/components/app/agent/goals-tab"
 import { RunsTab } from "@/components/app/agent/runs-tab"
 import { PlansTab } from "@/components/app/agent/plans-tab"
 import { RunDetail } from "@/components/app/agent/run-detail"
-import type { ProposalBlockData } from "@/lib/api/assistant-types"
+import type { ProposalView } from "@/lib/api/assistant-types"
 import type { SystemSettings } from "@/lib/api/autonomy-types"
 import { KillSwitchBanner } from "@/components/app/header/kill-switch-banner"
+import { RefreshError } from "@/components/app/access/refresh-error"
 import { PageGuard } from "@/components/app/access/page-guard"
 
 const TABS = ["brain", "tasks", "audit", "approvals", "goals", "runs", "planes"] as const
@@ -39,7 +40,7 @@ async function AgentCenterData({ searchParams }: { searchParams: SearchParams })
     read<AgentRun[]>("/agent-runs"),
     runId ? read<AgentRunDetail>(`/agent-runs/${runId}`) : Promise.resolve(null),
     // Acciones que el agente propone y la persona confirma (AC11), junto a las del chat.
-    read<ProposalBlockData[]>("/assistant/proposals?status=PENDING"),
+    read<ProposalView[]>("/assistant/proposals?status=PENDING"),
     read<SystemSettings>("/system-settings"),
   ])
   const pendingProposals = proposals.data ?? []
@@ -51,7 +52,7 @@ async function AgentCenterData({ searchParams }: { searchParams: SearchParams })
     <KillSwitchBanner active={Boolean(system.data?.killSwitch)} since={system.data?.killSwitchAt} />
     <Tabs key={`${activeTab}:${runId ?? ""}`} defaultValue={activeTab}>
       <TabsList>
-        <TabsTrigger value="brain">Cerebro</TabsTrigger>
+        <TabsTrigger value="brain">Memoria</TabsTrigger>
         <TabsTrigger value="tasks">Tareas {tasks.data?.length ? `(${tasks.data.length})` : ""}</TabsTrigger>
         <TabsTrigger value="audit">Auditoría</TabsTrigger>
         <TabsTrigger value="approvals">
@@ -64,7 +65,7 @@ async function AgentCenterData({ searchParams }: { searchParams: SearchParams })
       </TabsList>
 
       <TabsContent value="brain" reveal={false}>
-        <BrainTab overview={knowledge.data} error={knowledge.error} />
+        <BrainTab overview={knowledge.data} error={knowledge.error} status={knowledge.error === null ? undefined : knowledge.status} />
       </TabsContent>
 
       <TabsContent value="tasks">
@@ -84,10 +85,11 @@ async function AgentCenterData({ searchParams }: { searchParams: SearchParams })
       </TabsContent>
 
       <TabsContent value="approvals">
-        {proposals.error && (
-          <p className="mb-2 text-sm text-destructive">No se pudieron cargar las acciones propuestas: {proposals.error}</p>
+        {proposals.error !== null ? (
+          <RefreshError title="No se pudieron cargar las propuestas" description={proposals.error} />
+        ) : (
+          <PendingApprovalsList initial={pendingProposals} />
         )}
-        <PendingApprovalsList proposals={pendingProposals} />
       </TabsContent>
 
       <TabsContent value="goals">
@@ -127,8 +129,8 @@ export default function AgentCenterPage({ searchParams }: { searchParams: Search
         <div>
           <h1 className="text-2xl font-bold">Centro del agente</h1>
           <p className="text-sm text-muted-foreground">
-            Lo que el agente sabe de ti (conocimiento confirmado, propuesto y su procedencia),
-            sus tareas, ejecuciones, resultados, errores y aprobaciones pendientes.
+            La memoria de la empresa (lo que se sabe, lo que falta por confirmar y de dónde salió)
+            y lo que hace el agente: tareas, ejecuciones, resultados, errores y aprobaciones pendientes.
           </p>
         </div>
 

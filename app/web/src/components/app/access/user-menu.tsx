@@ -13,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { logoutAction } from "@/lib/actions/auth"
-import { writeStoredSessionId } from "@/lib/api/assistant-types"
+import { forgetPerson } from "@/lib/session/browser-person"
 import { useSession } from "@/lib/session/session-provider"
 import { ChangePasswordDialog } from "./change-password-dialog"
 
@@ -28,8 +28,8 @@ export function UserMenu() {
     setLeaving(true)
     try {
       const to = await logoutAction()
-      // La conversación recordada en este navegador es de quien sale.
-      writeStoredSessionId(window.localStorage, null)
+      // La conversación y lo que estaba escribiendo son de quien sale.
+      forgetPerson()
       // Carga completa: no queda en memoria nada de esta persona.
       window.location.replace(to)
     } catch {

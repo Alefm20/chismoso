@@ -2,7 +2,7 @@
 
 import "@xyflow/react/style.css"
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react"
+import { useMemo, useState, type CSSProperties } from "react"
 import {
   Background,
   Controls,
@@ -14,50 +14,70 @@ import {
   type NodeProps,
 } from "@xyflow/react"
 import {
-  Award,
-  Briefcase,
   Building2,
   Circle,
-  Code2,
-  FolderGit2,
-  GraduationCap,
+  FileText,
+  Flag,
+  FolderTree,
+  Gavel,
   Languages,
   Lightbulb,
-  Link2,
   ListChecks,
-  Rss,
+  MessageSquare,
+  Package,
+  Radio,
+  ScrollText,
   SlidersHorizontal,
+  Store,
+  Tag,
   Target,
+  TrendingUp,
   Trophy,
-  User,
   Wrench,
   XCircle,
   type LucideIcon,
 } from "lucide-react"
 import { cn } from "cn"
-import { Skeleton } from "@/components/ui/skeleton"
+import { ErrorState } from "@/components/ds/states/error-state"
+import { LoadingState } from "@/components/ds/states/loading-state"
+import { Button } from "@/components/ui/button"
+import { EmptyState } from "@/components/ui/empty-state"
+import { Label } from "@/components/ui/label"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useApiQuery } from "@/hooks/use-api-query"
+import { unwrapAction } from "@/lib/api/api-errors"
 import type { KnowledgeNeighbors, KnowledgeStatus } from "@/lib/api/knowledge-types"
 import { getKnowledgeNeighbors } from "@/server-actions/knowledge"
-import { STATUS_LABELS, STATUS_STYLES, relationLabel, typeLabel } from "./labels"
+import { nodeName, relationLabel, statusLabel, statusStyle, typeLabel } from "./labels"
 
 const TYPE_ICONS: Record<string, LucideIcon> = {
-  Person: User,
-  Technology: Code2,
-  Skill: Wrench,
-  Experience: Briefcase,
-  Education: GraduationCap,
-  Language: Languages,
-  Project: FolderGit2,
-  Achievement: Award,
-  Link: Link2,
+  COMPANY_SELF: Building2,
+  Person: Building2,
+  COMPETITOR: Store,
+  MARKET: Target,
+  PRODUCT: Package,
+  CATEGORY: FolderTree,
+  BRAND: Tag,
+  CHANNEL: Radio,
+  RECIPE: ScrollText,
+  PRICE_EVENT: TrendingUp,
+  TREND: TrendingUp,
+  REPORT: FileText,
+  DECISION: Gavel,
+  FACT: Flag,
+  PREFERENCE: SlidersHorizontal,
   Preference: SlidersHorizontal,
   Exclusion: XCircle,
   Goal: Target,
-  Company: Building2,
-  Source: Rss,
+  Skill: Wrench,
+  Technology: Wrench,
+  Language: Languages,
   Learning: Lightbulb,
+  CONVERSATION: MessageSquare,
   Plan: ListChecks,
+  PLAN: ListChecks,
   PlanOutcome: Trophy,
 }
 
@@ -73,7 +93,7 @@ type KnowledgeFlowNode = Node<
 >
 
 function KnowledgeNodeCard({ id, data }: NodeProps<KnowledgeFlowNode>) {
-  const Icon = TYPE_ICONS[data.type] ?? Circle
+  const Icon = Object.hasOwn(TYPE_ICONS, data.type) ? TYPE_ICONS[data.type] : Circle
   return (
     <>
       <Handle type="target" position={Position.Top} className="opacity-0" isConnectable={false} />
@@ -81,10 +101,10 @@ function KnowledgeNodeCard({ id, data }: NodeProps<KnowledgeFlowNode>) {
         type="button"
         onClick={() => data.onSelect(id)}
         aria-current={data.isCenter ? "true" : undefined}
-        aria-label={`${data.label}, ${typeLabel(data.type)}, ${STATUS_LABELS[data.status]}`}
+        aria-label={`${data.label}, ${typeLabel(data.type)}, ${statusLabel(data.status)}`}
         className={cn(
           "pointer-events-auto flex max-w-48 items-center gap-1.5 rounded-lg border-2 bg-card px-2 py-1 text-xs text-card-foreground shadow-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
-          STATUS_STYLES[data.status].border,
+          statusStyle(data.status).border,
           data.isCenter && "ring-2 ring-primary",
           data.status === "REJECTED" && "border-dashed opacity-70",
         )}
@@ -99,6 +119,13 @@ function KnowledgeNodeCard({ id, data }: NodeProps<KnowledgeFlowNode>) {
 
 const nodeTypes = { knowledge: KnowledgeNodeCard }
 
+const ARIA_LABELS = {
+  "controls.ariaLabel": "Controles del esquema",
+  "controls.zoomIn.ariaLabel": "Acercar",
+  "controls.zoomOut.ariaLabel": "Alejar",
+  "controls.fitView.ariaLabel": "Ver todo",
+}
+
 // Tokens del tema para que React Flow siga el modo claro/oscuro.
 const flowTheme = {
   "--xy-background-color": "transparent",
@@ -112,40 +139,83 @@ const flowTheme = {
   "--xy-background-pattern-color": "var(--border)",
 } as CSSProperties
 
+/** En pantallas estrechas el esquema se lee mal: se empieza por la lista. */
+const isNarrow = () => window.matchMedia?.("(max-width: 639px)").matches ?? false
+
 interface NodeGraphProps {
   nodeId: string
   onSelect: (id: string) => void
 }
 
+/** Con qué se relaciona un dato: en un esquema y, con lo mismo, en una lista. */
 export function NodeGraph({ nodeId, onSelect }: NodeGraphProps) {
   const [depth, setDepth] = useState<1 | 2>(1)
   const [includeRejected, setIncludeRejected] = useState(false)
-  const [state, setState] = useState<
-    | { kind: "loading" }
-    | { kind: "error"; message: string }
-    | { kind: "ready"; data: KnowledgeNeighbors }
-  >({ kind: "loading" })
+  const query = useApiQuery(
+    async () => unwrapAction(await getKnowledgeNeighbors(nodeId, depth, includeRejected)),
+    [nodeId, depth, includeRejected],
+  )
+  const data = query.data
 
-  useEffect(() => {
-    let cancelled = false
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- estado de carga al recentrar
-    setState({ kind: "loading" })
-    getKnowledgeNeighbors(nodeId, depth, includeRejected).then((result) => {
-      if (cancelled) return
-      setState(
-        result.error !== null
-          ? { kind: "error", message: result.error }
-          : { kind: "ready", data: result.data },
-      )
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [nodeId, depth, includeRejected])
+  return (
+    <section aria-label="Con qué se relaciona" className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <RadioGroup
+          aria-label="Hasta dónde llegar"
+          value={depth}
+          onValueChange={(next) => setDepth(next as 1 | 2)}
+          className="flex w-auto flex-wrap gap-x-4 gap-y-2"
+        >
+          <Label className="font-normal">
+            <RadioGroupItem value={1} />
+            Solo sus relaciones
+          </Label>
+          <Label className="font-normal">
+            <RadioGroupItem value={2} />
+            También las de sus relacionados
+          </Label>
+        </RadioGroup>
+        <Label className="font-normal">
+          <Switch checked={includeRejected} onCheckedChange={setIncludeRejected} />
+          Enseñar lo rechazado
+        </Label>
+      </div>
 
+      {query.error ? (
+        <ErrorState description={query.error} onRetry={() => void query.reload()} retrying={query.loading} />
+      ) : !data || data.center !== nodeId ? (
+        <LoadingState label="Cargando las relaciones" rows={6} />
+      ) : data.edges.length === 0 ? (
+        <EmptyState title="Todavía no se relaciona con nada" />
+      ) : (
+        <>
+          {data.truncated && (
+            <p role="status" className="rounded-lg bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">
+              Hay mucho relacionado: aquí salen solo los {data.nodes.length} datos más cercanos.
+            </p>
+          )}
+          <Tabs defaultValue={isNarrow() ? "list" : "map"}>
+            <TabsList aria-label="Cómo verlo">
+              <TabsTrigger value="map">Esquema</TabsTrigger>
+              <TabsTrigger value="list">Lista</TabsTrigger>
+            </TabsList>
+            <TabsContent value="map" reveal={false}>
+              <RelationMap data={data} onSelect={onSelect} />
+            </TabsContent>
+            <TabsContent value="list" reveal={false}>
+              <RelationList data={data} onSelect={onSelect} />
+            </TabsContent>
+          </Tabs>
+        </>
+      )}
+    </section>
+  )
+}
+
+type ViewProps = { data: KnowledgeNeighbors; onSelect: (id: string) => void }
+
+function RelationMap({ data, onSelect }: ViewProps) {
   const flow = useMemo(() => {
-    if (state.kind !== "ready") return null
-    const { data } = state
     const nodes: KnowledgeFlowNode[] = data.nodes.map((n) => ({
       id: n.id,
       type: "knowledge",
@@ -153,14 +223,9 @@ export function NodeGraph({ nodeId, onSelect }: NodeGraphProps) {
       origin: [0.5, 0.5],
       draggable: false,
       selectable: false,
+      // El botón de dentro ya recibe el foco.
       focusable: false,
-      data: {
-        label: n.label,
-        type: n.type,
-        status: n.status,
-        isCenter: n.id === data.center,
-        onSelect,
-      },
+      data: { label: nodeName(n), type: n.type, status: n.status, isCenter: n.id === data.center, onSelect },
     }))
     const edges: Edge[] = data.edges.map((e) => ({
       id: e.id,
@@ -171,87 +236,43 @@ export function NodeGraph({ nodeId, onSelect }: NodeGraphProps) {
       selectable: false,
       style: e.status === "REJECTED" ? { strokeDasharray: "4 4" } : undefined,
     }))
-    const labels = new Map(data.nodes.map((n) => [n.id, n.label]))
-    const descriptions = data.edges.map(
-      (e) =>
-        `${labels.get(e.fromId) ?? e.fromId} ${relationLabel(e.relation)} ${labels.get(e.toId) ?? e.toId}`,
-    )
-    return { nodes, edges, descriptions }
-  }, [state, onSelect])
+    return { nodes, edges }
+  }, [data, onSelect])
 
   return (
-    <section aria-label="Grafo del vecindario" className="space-y-3">
-      <div className="flex flex-wrap items-center gap-4 text-sm">
-        <fieldset className="flex items-center gap-3">
-          <legend className="sr-only">Profundidad</legend>
-          {([1, 2] as const).map((d) => (
-            <label key={d} className="flex items-center gap-1.5">
-              <input
-                type="radio"
-                name="brain-graph-depth"
-                value={d}
-                checked={depth === d}
-                onChange={() => setDepth(d)}
-                aria-label={`Profundidad ${d}`}
-                className="accent-primary focus-visible:ring-3 focus-visible:ring-ring/50"
-              />
-              <span aria-hidden>{d === 1 ? "1 salto" : "2 saltos"}</span>
-            </label>
-          ))}
-        </fieldset>
-        <label className="flex items-center gap-2">
-          <Switch
-            checked={includeRejected}
-            onCheckedChange={(checked) => setIncludeRejected(checked)}
-            aria-label="Mostrar rechazados"
-          />
-          <span aria-hidden>Mostrar rechazados</span>
-        </label>
-      </div>
+    <div className="h-80 rounded-lg border border-border sm:h-[28rem]" style={flowTheme}>
+      <ReactFlow
+        key={data.center}
+        nodes={flow.nodes}
+        edges={flow.edges}
+        nodeTypes={nodeTypes}
+        ariaLabelConfig={ARIA_LABELS}
+        fitView
+        nodesConnectable={false}
+        proOptions={{ hideAttribution: true }}
+        minZoom={0.2}
+      >
+        <Background />
+        <Controls showInteractive={false} />
+      </ReactFlow>
+    </div>
+  )
+}
 
-      {state.kind === "loading" && (
-        <Skeleton className="h-80 w-full" aria-busy="true" aria-label="Cargando grafo" />
-      )}
-      {state.kind === "error" && (
-        <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">
-          No se pudo cargar el grafo: {state.message}
-        </p>
-      )}
-      {state.kind === "ready" && flow && (
-        <>
-          {state.data.truncated && (
-            <p role="status" className="rounded-lg bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">
-              Se muestran solo los {state.data.nodes.length} nodos más cercanos; el vecindario
-              completo es mayor.
-            </p>
-          )}
-          <div className="h-80 rounded-lg border border-border sm:h-[28rem]" style={flowTheme}>
-            <ReactFlow
-              key={state.data.center}
-              nodes={flow.nodes}
-              edges={flow.edges}
-              nodeTypes={nodeTypes}
-              fitView
-              nodesConnectable={false}
-              proOptions={{ hideAttribution: true }}
-              minZoom={0.2}
-            >
-              <Background />
-              <Controls showInteractive={false} />
-            </ReactFlow>
-          </div>
-          <details className="text-xs text-muted-foreground">
-            <summary className="cursor-pointer rounded outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-              Relaciones en texto ({flow.descriptions.length})
-            </summary>
-            <ul className="mt-1 space-y-0.5">
-              {flow.descriptions.map((d, i) => (
-                <li key={state.data.edges[i].id}>{d}</li>
-              ))}
-            </ul>
-          </details>
-        </>
-      )}
-    </section>
+function RelationList({ data, onSelect }: ViewProps) {
+  const names = new Map(data.nodes.map((n) => [n.id, nodeName(n)]))
+  const open = (id: string) => (
+    <Button variant="link" className="h-auto max-w-full p-0 text-left whitespace-normal" aria-current={id === data.center ? "true" : undefined} onClick={() => onSelect(id)}>
+      {names.get(id)}
+    </Button>
+  )
+  return (
+    <ul aria-label="Relaciones" className="divide-y divide-border rounded-lg border border-border text-sm">
+      {data.edges.map((e) => (
+        <li key={e.id} className="px-3 py-2">
+          {open(e.fromId)} <span className="text-muted-foreground">{relationLabel(e.relation)}</span> {open(e.toId)}
+        </li>
+      ))}
+    </ul>
   )
 }

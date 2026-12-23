@@ -1,6 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import type { ActionResult } from "@/lib/api/api-errors"
 import { apiFetch } from "@/lib/api/client"
 import {
   KNOWLEDGE_LAYERS,
@@ -17,17 +18,15 @@ import {
 import { attempt } from "./result"
 import { INVALID_PARAMS, isOneOf, isOptionalString, isUuid } from "./validation"
 
-type Result<T> = { data: T; error: null } | { data: null; error: string }
-
 // KnowledgeController no documenta query ni respuestas en OpenAPI: se llama con apiFetch.
 
-export async function getKnowledgeOverview(): Promise<Result<KnowledgeOverview>> {
+export async function getKnowledgeOverview(): Promise<ActionResult<KnowledgeOverview>> {
   return attempt(() => apiFetch<KnowledgeOverview>("/knowledge/overview"))
 }
 
 export async function listKnowledgeNodes(
   query: KnowledgeNodeQuery,
-): Promise<Result<KnowledgeNodeList>> {
+): Promise<ActionResult<KnowledgeNodeList>> {
   const { q, type, status, layer, limit = 50, offset = 0 } = query ?? {}
   if (
     !isOptionalString(q, 200) ||
@@ -50,12 +49,12 @@ export async function listKnowledgeNodes(
   return attempt(() => apiFetch<KnowledgeNodeList>(`/knowledge/nodes?${params}`))
 }
 
-export async function getKnowledgeNode(id: string): Promise<Result<KnowledgeNodeDetail>> {
+export async function getKnowledgeNode(id: string): Promise<ActionResult<KnowledgeNodeDetail>> {
   if (!isUuid(id)) return { data: null, error: INVALID_PARAMS }
   return attempt(() => apiFetch<KnowledgeNodeDetail>(`/knowledge/nodes/${id}`))
 }
 
-export async function rebuildKnowledge(): Promise<Result<KnowledgeProjectResult>> {
+export async function rebuildKnowledge(): Promise<ActionResult<KnowledgeProjectResult>> {
   const result = await attempt(() =>
     apiFetch<KnowledgeProjectResult>("/knowledge/project", { method: "POST" }),
   )
@@ -67,7 +66,7 @@ export async function getKnowledgeNeighbors(
   id: string,
   depth: 1 | 2,
   includeRejected: boolean,
-): Promise<Result<KnowledgeNeighbors>> {
+): Promise<ActionResult<KnowledgeNeighbors>> {
   if (!isUuid(id) || (depth !== 1 && depth !== 2) || typeof includeRejected !== "boolean") {
     return { data: null, error: INVALID_PARAMS }
   }
@@ -86,7 +85,7 @@ const DECISIONS = ["CONFIRM", "CORRECT", "REJECT", "OBSOLETE"] as const
 export async function curateKnowledgeNode(
   id: string,
   curation: KnowledgeCuration,
-): Promise<Result<KnowledgeNode>> {
+): Promise<ActionResult<KnowledgeNode>> {
   if (!isUuid(id) || !curation || !isOneOf(curation.decision, DECISIONS)) {
     return { data: null, error: INVALID_PARAMS }
   }

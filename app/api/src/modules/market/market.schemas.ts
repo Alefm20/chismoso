@@ -128,7 +128,6 @@ export const SellerSchema = z.object({ offerId: z.string(), sellerName: z.string
 
 // ---------- Canales ----------
 export const ChannelSchema = SourceSchema.omit({ lastReadAt: true }).extend({ competitorId: z.string().nullable(), offerCount: z.number().int() });
-export const ChannelsSchema = z.array(ChannelSchema);
 export const CreateChannelSchema = z
   .object({ name: Text(120), baseUrl: WebUrl(500).optional(), type: z.enum(['MANUAL', 'IMPORTACION']).default('MANUAL'), competitorId: z.uuid().nullable().optional() })
   .strict();
@@ -300,3 +299,109 @@ export const UpdateMarketRulesSchema = z
   .object({ confidence: ConfidenceRulesSchema.optional(), matching: MatchingRulesSchema.optional() })
   .strict()
   .refine(...someField);
+
+// ---------- Emparejar ----------
+const SuggestionSchema = z.object({
+  id: z.string().describe('El de la sugerencia: es el que se confirma o rechaza'),
+  masterProductId: z.string(),
+  brand: z.string(),
+  model: z.string(),
+  market: z.string(),
+  categoryPath: z.string(),
+  comparableQty: Decimal.nullable(),
+  comparableUnit: z.string(),
+  confidence: Decimal.describe('De 0 a 1'),
+  method: z.string(),
+  reasons: z.array(z.string()).describe('Por qué se sugiere'),
+  warnings: z.array(z.string()).describe('Qué comprobar antes de confirmar'),
+  blocked: z.array(z.string()).describe('Por qué ya no se puede confirmar: los datos cambiaron y no son equivalentes. Normalmente vacío'),
+});
+export const MatchQueueSchema = z.object({ items: z.array(z.object({ offer: OfferSchema, suggestions: z.array(SuggestionSchema) })), ...Page });
+export const MatchQueueQuerySchema = z.object({
+  q: Filter(100),
+  /** Una sola oferta. */
+  offer: z.uuid().optional(),
+  channel: z.uuid().optional(),
+  competitor: z.uuid().optional(),
+  /** Mercado (clave) de la oferta o de alguno de los productos sugeridos. */
+  market: Filter(40),
+  /** true: ofertas con sugerencias. false: las que no tienen ninguna y hay que emparejar a mano. */
+  suggested: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  ...PageQuery,
+});
+export const MatchSchema = MatchRef.extend({ offerId: z.string() });
+export const ManualMatchSchema = z
+  .object({
+    masterProductId: z.uuid(),
+    /** Si la oferta ya tiene otro producto, hay que decir que se cambia. */
+    replace: z.boolean().default(false),
+  })
+  .strict();
+export const SuggestResultSchema = z.object({
+  offers: z.number().int().describe('Ofertas sin producto revisadas'),
+  created: z.number().int().describe('Sugerencias nuevas'),
+  removed: z.number().int().describe('Sugerencias que ya no valen y se han quitado'),
+});
+
+// ---------- Importar los Excel de precios ----------
+export const MarketImportFieldsSchema = z.object({
+  /** Moneda de los precios que no la dicen, para todo el archivo. */
+  currency: z.preprocess((v) => (v === '' ? undefined : v), Currency.optional()),
+}).default({ currency: undefined }); // sin ningún campo no llega cuerpo
+const ImportCounts = {
+  offersToCreate: z.number().int(),
+  offersToUpdate: z.number().int().describe('Ofertas que ya estaban y reciben algún precio o su competencia'),
+  pricesToAdd: z.number().int().describe('Precios que entran en el historial'),
+  usdMissing: z.number().int().describe('De ellos, los que entran sin USD porque no hay serie o tasa de esa fecha'),
+};
+export const MarketImportPreviewSchema = z.object({
+  previewId: z.string(),
+  fileName: z.string(),
+  format: z.enum(['PRECIOS', 'REVOLICO']),
+  sheets: z.array(z.string()),
+  ignoredSheets: z.array(z.string()).describe('Hojas que no se han leído'),
+  needsCurrency: z.boolean().describe('Hay precios sin moneda: vuelve a enviar el archivo con el campo `currency`'),
+  fileRate: Decimal.nullable().describe('Tasa CUP por USD anotada en el archivo. Solo informa: se usa la de la empresa'),
+  expiresAt: z.string(),
+  total: z.number().int(),
+  valid: z.number().int(),
+  invalid: z.number().int(),
+  ...ImportCounts,
+  unregisteredSellers: z.number().int().describe('Vendedores del archivo que no son una competencia registrada; al confirmar se pueden crear'),
+  rows: z.array(
+    z.object({
+      sheet: z.string(),
+      row: z.number().int(),
+      status: z.enum(['NUEVA', 'ACTUALIZA', 'SIN_CAMBIOS', 'ERROR']).describe('NUEVA: crea la oferta. ACTUALIZA: añade algo a una oferta. SIN_CAMBIOS: ya estaba. ERROR: no se carga'),
+      title: z.string(),
+      date: z.string().nullable(),
+      price: Decimal.nullable(),
+      currency: z.string().nullable(),
+      pricesToAdd: z.number().int(),
+      /** El nombre del vendedor no sale: solo si es una competencia ya registrada. */
+      seller: z.enum(['COMPETENCIA', 'SIN_REGISTRAR', 'PARTICULAR']).nullable(),
+      competitor: z.object({ id: z.string(), name: z.string() }).nullable(),
+      errors: z.array(z.string()),
+      warnings: z.array(z.string()),
+    }),
+  ),
+});
+export const MarketImportCommitSchema = z
+  .object({
+    previewId: z.uuid(),
+    /** Los vendedores sin registrar son tiendas: crearlos como competencias, con su nombre. Los particulares nunca se crean. */
+    createCompetitors: z.boolean().default(false),
+  })
+  .strict();
+export const MarketImportResultSchema = z.object({
+  complete: z.boolean().describe('false: solo se cargó una parte; `message` dice cuánto y qué hacer'),
+  message: z.string().nullable(),
+  offersCreated: z.number().int(),
+  offersUpdated: z.number().int(),
+  pricesAdded: z.number().int(),
+  usdMissing: z.number().int(),
+  competitorsCreated: z.number().int(),
+  suggestions: z.number().int().describe('Sugerencias de emparejamiento nuevas'),
+  skipped: z.number().int().describe('Filas con error, que no se cargan'),
+  offersPending: z.number().int().describe('Ofertas del archivo que faltan por cargar'),
+});

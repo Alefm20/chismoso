@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isAgentPlanTerminal, type AgentPlan } from "@/lib/api/agent-plan-types";
+import { openEventChannel } from "./event-channel";
 import { fetchPlan } from "./plan-api";
 
 const EVENT_TYPES = ["plan.status", "step.status", "step.action", "wave.coordinated"] as const;
@@ -9,52 +10,55 @@ const EVENT_TYPES = ["plan.status", "step.status", "step.action", "wave.coordina
 interface Options {
   /** Espera tras un evento antes de volver a pedir el plan (agrupa ráfagas). */
   debounceMs?: number;
-  /** Espera antes de reabrir un stream caído. */
+  /** Primera espera antes de reabrir un stream caído; las siguientes crecen. */
   retryMs?: number;
 }
 
 // Plan en vivo: lo pide al montar y, mientras está aprobado o en marcha, escucha el
 // stream del proxy (/api/agent-plans/:id/events). Cada evento solo avisa de que algo
 // cambió: se vuelve a pedir el plan entero. Con `planId` null no hace nada.
-export function usePlanEvents(planId: string | null, { debounceMs = 300, retryMs = 3000 }: Options = {}) {
+export function usePlanEvents(planId: string | null, { debounceMs = 300, retryMs = 2000 }: Options = {}) {
   const [plan, setPlan] = useState<AgentPlan | null>(null);
   const [loading, setLoading] = useState(planId !== null);
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState(false);
   const alive = useRef(true);
   const refreshTimer = useRef<number | null>(null);
-  const load = useRef<() => Promise<AgentPlan | null>>(async () => null);
+  /** Vuelve a pedir el plan y devuelve el estado HTTP (0: sin respuesta, o ya no interesa). */
+  const load = useRef<() => Promise<number>>(async () => 0);
+  const [lost, setLost] = useState(false);
 
   const [prevId, setPrevId] = useState(planId);
   if (prevId !== planId) {
     setPrevId(planId);
     setPlan(null);
     setError(null);
+    setLost(false);
     setLoading(planId !== null);
   }
 
   const status = plan?.status ?? null;
-  const streaming = status === "APPROVED" || status === "RUNNING";
+  const streaming = !lost && (status === "APPROVED" || status === "RUNNING");
 
   // Carga (y recarga) del plan.
   useEffect(() => {
     alive.current = true;
     if (!planId) {
-      load.current = async () => null;
+      load.current = async () => 0;
       return;
     }
     const controller = new AbortController();
     load.current = async () => {
       const res = await fetchPlan(planId, controller.signal);
-      if (!alive.current || controller.signal.aborted) return null;
+      if (!alive.current || controller.signal.aborted) return 0;
       setLoading(false);
       if (res.error !== null) {
         setError(res.error);
-        return null;
+        return res.status;
       }
       setError(null);
       setPlan(res.data);
-      return res.data;
+      return 200;
     };
     void load.current();
     return () => {
@@ -68,10 +72,6 @@ export function usePlanEvents(planId: string | null, { debounceMs = 300, retryMs
   // Suscripción al stream mientras el plan no es terminal.
   useEffect(() => {
     if (!planId || !streaming || typeof EventSource === "undefined") return;
-    let es: EventSource | null = null;
-    let retry: number | null = null;
-    let closed = false;
-
     const scheduleRefresh = () => {
       if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current);
       refreshTimer.current = window.setTimeout(() => {
@@ -80,27 +80,18 @@ export function usePlanEvents(planId: string | null, { debounceMs = 300, retryMs
       }, debounceMs);
     };
 
-    const open = () => {
-      if (closed) return;
-      const source = new EventSource(`/api/agent-plans/${encodeURIComponent(planId)}/events`);
-      es = source;
-      source.onopen = () => setLive(true);
-      for (const type of EVENT_TYPES) source.addEventListener(type, scheduleRefresh);
-      source.onerror = () => {
-        // EventSource reintenta solo mientras readyState sea CONNECTING; si se cerró, se reabre aquí.
-        scheduleRefresh();
-        if (closed || source.readyState !== 2) return;
-        source.close();
-        setLive(false);
-        retry = window.setTimeout(open, retryMs);
-      };
-    };
-    open();
-
+    const close = openEventChannel({
+      url: `/api/agent-plans/${encodeURIComponent(planId)}/events`,
+      types: EVENT_TYPES,
+      onEvent: scheduleRefresh,
+      onOpen: () => setLive(true),
+      onDown: () => setLive(false),
+      probe: () => load.current(),
+      onLost: () => setLost(true),
+      baseMs: retryMs,
+    });
     return () => {
-      closed = true;
-      es?.close();
-      if (retry !== null) window.clearTimeout(retry);
+      close();
       setLive(false);
     };
   }, [planId, streaming, debounceMs, retryMs]);

@@ -27,6 +27,7 @@ export function useSubmitMessage() {
     void a.send(content, sending).then((sent) => {
       // No se envió: se devuelve lo escrito.
       if (sent === false) composer.restore(content, sending);
+      else composer.sent(content);
     });
   };
 }

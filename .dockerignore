@@ -21,3 +21,10 @@
 **/credentials*.json
 **/.DS_Store
 app/api/src/generated
+# Pruebas: no hacen falta para construir.
+app/api/test
+app/web/e2e
+**/*.spec.ts
+**/*.spec.ts.snap
+**/*.test.ts
+**/*.test.tsx

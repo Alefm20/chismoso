@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
+import { SelectField } from "@/components/ds/forms/fields"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Label } from "@/components/ui/label"
 import {
   ACTION_TYPES,
   type ActionType,
@@ -14,9 +14,9 @@ import {
 import { updateSystemSettings } from "@/server-actions/system-settings"
 
 export const LEVEL_LABELS: Record<AutonomyLevel, string> = {
-  AUTONOMOUS: "Autónomo",
-  PREPARE: "Preparar para aprobar",
-  EXTERNAL: "Requiere aprobación externa",
+  AUTONOMOUS: "Lo hace solo",
+  PREPARE: "Lo prepara y espera",
+  EXTERNAL: "Siempre lo aprueba una persona",
 }
 
 export const ACTION_LABELS: Record<ActionType, string> = {
@@ -25,7 +25,7 @@ export const ACTION_LABELS: Record<ActionType, string> = {
   send: "Enviar",
 }
 
-const LEVELS: AutonomyLevel[] = ["AUTONOMOUS", "PREPARE", "EXTERNAL"]
+const LEVELS = (["AUTONOMOUS", "PREPARE", "EXTERNAL"] as const).map((value) => ({ value, label: LEVEL_LABELS[value] }))
 
 export function AutonomyPoliciesSection({ policies }: { policies: AutonomyPolicies }) {
   const [values, setValues] = useState<AutonomyPolicies>(policies)
@@ -50,41 +50,26 @@ export function AutonomyPoliciesSection({ policies }: { policies: AutonomyPolici
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm">Nivel de autonomía por tipo de acción</CardTitle>
+        <CardTitle className="text-sm">Qué puede hacer el agente por su cuenta</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3">
-        {actions.map((action) => {
-          const id = `autonomy-${action}`
-          const isSend = action === "send"
-          return (
-            <div key={action} className="grid gap-1 sm:grid-cols-[14rem_1fr] sm:items-center">
-              <Label htmlFor={id}>{ACTION_LABELS[action]}</Label>
-              <div className="space-y-1">
-                <select
-                  id={id}
-                  className="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm disabled:opacity-60"
-                  value={isSend ? "EXTERNAL" : values[action]}
-                  disabled={isSend || isPending}
-                  aria-describedby={isSend ? "autonomy-send-note" : undefined}
-                  onChange={(e) =>
-                    setValues((prev) => ({ ...prev, [action]: e.target.value as AutonomyLevel }))
-                  }
-                >
-                  {LEVELS.map((level) => (
-                    <option key={level} value={level}>
-                      {LEVEL_LABELS[level]}
-                    </option>
-                  ))}
-                </select>
-                {isSend && (
-                  <p id="autonomy-send-note" className="text-xs text-muted-foreground">
-                    Fijo por RULE-001: nada sale al exterior sin tu aprobación explícita.
-                  </p>
-                )}
-              </div>
-            </div>
-          )
-        })}
+      <CardContent className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {actions.map((action) => {
+            const isSend = action === "send"
+            return (
+              <SelectField
+                key={action}
+                id={`autonomy-${action}`}
+                label={ACTION_LABELS[action]}
+                options={LEVELS}
+                value={isSend ? "EXTERNAL" : values[action]}
+                disabled={isSend || isPending}
+                hint={isSend ? "No se puede cambiar: nada sale de Chismoso sin que una persona lo apruebe." : undefined}
+                onValueChange={(level) => setValues((prev) => ({ ...prev, [action]: level as AutonomyLevel }))}
+              />
+            )
+          })}
+        </div>
         <Button onClick={submit} disabled={isPending || !hasChanges}>
           {isPending ? "Guardando…" : "Guardar autonomía"}
         </Button>

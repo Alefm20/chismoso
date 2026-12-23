@@ -1,5 +1,5 @@
 # Chismoso en un servidor. Guía: docs/despliegue.md. Variables: infra/.env.example.
-# Solo caddy publica puertos.
+# Solo caddy publica puertos. ETIQUETA cambia la de las imágenes propias (infra/probar.sh).
 name: chismoso
 
 x-comun: &comun
@@ -74,7 +74,7 @@ services:
       context: .
       dockerfile: app/api/Dockerfile
       target: migraciones
-    image: chismoso-migraciones:local
+    image: chismoso-migraciones:${ETIQUETA:-local}
     restart: "no"
     environment:
       DATABASE_URL: &url-dueno postgresql://${POSTGRES_USER:-chismoso}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-chismoso}?schema=public
@@ -90,7 +90,7 @@ services:
   rol-api:
     <<: *comun
     build: *build-migraciones
-    image: chismoso-migraciones:local
+    image: chismoso-migraciones:${ETIQUETA:-local}
     restart: "no"
     command: ["node", "prisma/ensure-api-role.mjs"]
     environment:
@@ -109,7 +109,7 @@ services:
       context: .
       dockerfile: app/api/Dockerfile
       target: runtime
-    image: chismoso-api:local
+    image: chismoso-api:${ETIQUETA:-local}
     # Recoge los procesos que deja Claude al terminar.
     init: true
     environment:
@@ -141,7 +141,7 @@ services:
   worker:
     <<: *comun
     build: *build-api
-    image: chismoso-api:local
+    image: chismoso-api:${ETIQUETA:-local}
     init: true
     command: ["node", "dist/worker.js"]
     environment:
@@ -167,7 +167,7 @@ services:
     build:
       context: .
       dockerfile: app/web/Dockerfile
-    image: chismoso-web:local
+    image: chismoso-web:${ETIQUETA:-local}
     init: true
     environment:
       API_URL: http://api:4000

@@ -261,3 +261,34 @@ describe('OfferPriceService: auditoría', () => {
     expect(m.record).not.toHaveBeenCalled();
   });
 });
+
+describe('OfferPriceService.previewMany: qué pasaría', () => {
+  const T = 't1';
+  const obs = (list: string[]) => list.map((l) => l.split(' ')).map(([date, amount, currency = 'USD']) => ({ amount, currency, date }));
+
+  it('dice lo mismo que observeMany y no escribe ni audita', async () => {
+    const lists = [
+      ['2026-11-20 130', '2026-11-23 125', '2026-11-27 115', '2026-11-30 115'],
+      ['2026-11-30 115', '2026-11-25 90', '2026-11-20 130'],
+      ['2026-10-01 11100 CUP', '2026-12-02 11100 CUP', '2026-12-02 9000 CUP'],
+    ];
+    for (const list of lists) {
+      const m = setup();
+      await m.observe('2026-11-23', '125');
+      const before = JSON.stringify([m.rows, [...m.offers.values()]]);
+      m.record.mockClear();
+      const items = obs(list).map((o) => ({ offer: { id: 'o1' }, obs: o }));
+      const expected = await m.svc.previewMany(m.tx, T, items);
+      expect(JSON.stringify([m.rows, [...m.offers.values()]])).toBe(before);
+      expect(m.record).not.toHaveBeenCalled();
+      expect(await m.svc.observeMany(m.tx, items)).toEqual(expected);
+    }
+  });
+
+  it('admite ofertas que aún no existen, con el día en que se crearían', async () => {
+    const m = setup(undefined, []);
+    const items = obs(['2026-11-20 10', '2026-11-21 10', '2026-11-22 12']).map((o) => ({ offer: { id: 'nueva', newOn: '2026-11-20' }, obs: o }));
+    expect((await m.svc.previewMany(m.tx, T, items)).map((r) => r.added)).toEqual([true, false, true]);
+    await expect(m.svc.previewMany(m.tx, T, [{ offer: { id: 'nadie' }, obs: obs(['2026-11-20 1'])[0] }])).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});

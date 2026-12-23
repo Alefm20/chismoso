@@ -8,7 +8,7 @@ export const settingsHelp: ScreenHelp = {
     {
       title: "Autonomía",
       actions: [
-        { label: "Nivel por acción", detail: "Autónomo: lo hace solo. Preparar para aprobar: lo deja como sugerencia. Enviar siempre requiere tu aprobación." },
+        { label: "Nivel por acción", detail: "«Lo hace solo», «Lo prepara y espera» (queda como sugerencia) o «Siempre lo aprueba una persona». Enviar algo fuera siempre lo aprueba una persona." },
       ],
     },
     {
@@ -19,6 +19,10 @@ export const settingsHelp: ScreenHelp = {
       title: "Parada de emergencia",
       actions: [{ label: "Activar", detail: "Detiene todo el trabajo en segundo plano y bloquea las confirmaciones con efectos hasta que la desactives. No borra nada." }],
     },
+  ],
+  tips: [
+    "Esto vale para toda la empresa. El asistente, además, nunca puede hacer más que la persona que lo usa.",
+    "El modelo se elige en cada conversación, dentro del chat.",
   ],
   related: [{ label: "Centro del agente", href: "/agent" }],
 }

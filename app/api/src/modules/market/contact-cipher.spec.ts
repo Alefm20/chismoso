@@ -111,3 +111,14 @@ describe('ContactCipher', () => {
     }
   });
 });
+
+describe('stableKey', () => {
+  const core = (hmac: string) => new ContactCipherCore(parseContactKeys(ENC, hmac));
+  it('la misma para el mismo texto, sin contenerlo, y distinta con otra clave', () => {
+    const key = core(HMAC).stableKey('persona inventada');
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(core(HMAC).stableKey('persona inventada')).toBe(key);
+    expect(core(HMAC).stableKey('persona inventad')).not.toBe(key);
+    expect(core(Buffer.alloc(32, 8).toString('base64')).stableKey('persona inventada')).not.toBe(key);
+  });
+});

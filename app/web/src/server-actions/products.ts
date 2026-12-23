@@ -2,23 +2,13 @@
 // Productos, marcas y modelos, categorías y tipos de producto. La API comprueba la sesión, el
 // permiso y los datos. El Excel sube por app/api/products/import: aquí no cabe.
 
-import { ApiError } from "@/lib/api/api-errors"
 import type { ModelInput, ModelsQuery, ProductInput, ProductsQuery } from "@/lib/api/catalog-types"
 import { getApi, unwrap } from "@/lib/api/client"
-import { attempt } from "./result"
+import { attempt, orNotFound } from "./result"
 import { INVALID_PARAMS, isUuid } from "./validation"
 
 const invalid = { data: null, error: INVALID_PARAMS, status: 400 } as const
 
-/** Con un 404, `text` en vez del de la API: ella no sabe qué estaba haciendo la persona. */
-async function orNotFound<T>(text: string, fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn()
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 404) throw new ApiError(404, text, null, err.code)
-    throw err
-  }
-}
 const PRODUCT_GONE = "Este producto no existe, o alguien lo ha archivado. Recarga la página."
 const MODEL_GONE = "Esta marca y modelo ya no existe. Recarga la página."
 const CATEGORY_GONE = "Esta categoría no existe, o alguien la ha archivado. Recarga la página."

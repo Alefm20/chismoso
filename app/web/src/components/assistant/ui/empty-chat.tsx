@@ -1,5 +1,14 @@
 import { ArrowUpRight } from "lucide-react";
-import type { AssistantSuggestion } from "@/lib/api/assistant-types";
+import { abilitiesOf, type AssistantScopeInfo, type AssistantSuggestion } from "@/lib/api/assistant-types";
+
+const list = new Intl.ListFormat("es", { type: "conjunction" });
+
+/** Qué puede hacer el asistente en esta pantalla para esta persona (GET /assistant/scopes). */
+export function ScopeAbilities({ scope }: { scope: Pick<AssistantScopeInfo, "label" | "tools"> }) {
+  const abilities = abilitiesOf(scope.tools);
+  if (abilities.length === 0) return null;
+  return <>{`En «${scope.label}» puedo ${list.format(abilities)}.`}</>;
+}
 
 // Ejemplos en tarjetas: quien las usa decide si rellenan el cuadro o envían.
 export function SuggestionCards({ suggestions, onPick, className }: {

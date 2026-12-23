@@ -1,7 +1,7 @@
 "use client"
-// Hueco de la pestaña «Mercado» de la ficha. S6-C cambia lo de dentro por las ofertas y la
-// evolución del precio; hasta entonces no se enseña ningún dato.
+// Pestaña «Mercado» de la ficha: lo que ofrecen los demás por la marca y modelo del producto.
 import { ChartLineIcon } from "lucide-react"
+import { ProductMarketPanel } from "@/components/app/market/product-market-panel"
 import { EmptyState } from "@/components/ui/empty-state"
 import type { Product, ProductModel } from "@/lib/api/catalog-types"
 
@@ -14,7 +14,7 @@ export type ProductMarketProps = {
 /** Solo se pinta con `ofertas.ver`, y al abrir la pestaña. */
 export function ProductMarket({ model }: ProductMarketProps) {
   return model ? (
-    <EmptyState icon={<ChartLineIcon />} title="Todavía no hay precios del mercado" description="Aquí verás a cuánto lo venden los demás." />
+    <ProductMarketPanel masterId={model.id} />
   ) : (
     <EmptyState icon={<ChartLineIcon />} title="Falta su marca y modelo" description="Edita el producto y elígela: sin ella no se puede comparar con el mercado." />
   )

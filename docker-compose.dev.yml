@@ -11,6 +11,13 @@ services:
   api:
     ports:
       - "127.0.0.1:${API_HOST_PORT:-4000}:4000"
+    environment:
+      WEB_ORIGIN: &origen https://${DOMINIO}:${CADDY_HTTPS_PORT:-443}
+
+  web:
+    environment:
+      # Con otro puerto, sin él las redirecciones irían al 443.
+      AUTH_URL: *origen
 
   caddy:
     # Sustituye, no añade: aquí tampoco se abre 80 ni 443 a la red.

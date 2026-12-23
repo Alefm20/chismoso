@@ -21,6 +21,11 @@ export type ChatItem =
   | { kind: "block"; id: string; block: AssistantBlock }
   | { kind: "system"; id: string; content: string };
 
+// Fallos del proceso del modelo: su texto es para quien mantiene la app.
+const INTERNAL_CODES = new Set(["claude_error", "process_failed", "internal"]);
+const systemText = (message: string, code: string | undefined) =>
+  code && INTERNAL_CODES.has(code) ? "El asistente no pudo terminar la respuesta. Prueba otra vez." : message;
+
 let seq = 0;
 export const uid = () => `local-${Date.now()}-${seq++}`;
 
@@ -43,7 +48,7 @@ export function itemsFromMessages(messages: AssistantMessage[]): ChatItem[] {
         isError: Boolean(m.data?.isError),
       });
     else if (m.role === "SYSTEM")
-      items.push({ kind: "system", id: m.id, content: m.content });
+      items.push({ kind: "system", id: m.id, content: systemText(m.content, m.data?.code) });
     else {
       if (m.content) {
         const meta: ChatMeta | undefined =
@@ -133,7 +138,9 @@ export function applyEvent(
       return items;
     }
     case "error":
-      return [...items, { kind: "system", id: uid(), content: event.message }];
+      // Lo cuenta AccessNote, con el botón para volver a entrar.
+      if (event.code === "access_lost") return items;
+      return [...items, { kind: "system", id: uid(), content: systemText(event.message, event.code) }];
     default:
       return items;
   }
@@ -141,11 +148,11 @@ export function applyEvent(
 
 export function httpErrorMessage(status: number, fallback?: string) {
   if (status === 409)
-    return "El asistente ya está trabajando en otra petición. Espera a que termine o detenla.";
+    return "El asistente está ocupado con otra petición, tuya o de otra persona. Espera un momento y vuelve a enviarlo.";
   if (status === 503)
-    return "El asistente está deshabilitado en la API (ASSISTANT_ENABLED=false).";
-  if (status === 502) return "La API de Chismoso no responde. ¿Está arrancada?";
-  return fallback || `Error ${status}`;
+    return "El asistente no está disponible ahora mismo. Inténtalo más tarde.";
+  if (status === 502) return "No se pudo conectar con Chismoso. Prueba otra vez en un momento.";
+  return fallback || "Algo ha fallado. Prueba otra vez.";
 }
 
 // Cambios que hacen las tarjetas sobre un mensaje ya pintado.

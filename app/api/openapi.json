@@ -729,7 +729,10 @@
                   "tool": {
                     "type": "string",
                     "enum": [
-                      "cancel_plan"
+                      "cancel_plan",
+                      "create_product",
+                      "update_product",
+                      "save_rate"
                     ]
                   },
                   "params": {
@@ -2345,92 +2348,6 @@
       }
     },
     "/channels": {
-      "get": {
-        "operationId": "ChannelsController_list",
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string"
-                      },
-                      "name": {
-                        "type": "string"
-                      },
-                      "type": {
-                        "type": "string"
-                      },
-                      "baseUrl": {
-                        "nullable": true,
-                        "type": "string"
-                      },
-                      "status": {
-                        "type": "string"
-                      },
-                      "health": {
-                        "nullable": true,
-                        "description": "null: todavía no se ha leído",
-                        "type": "string",
-                        "enum": [
-                          "OK",
-                          "DEGRADADO",
-                          "ROTO"
-                        ]
-                      },
-                      "competitorId": {
-                        "nullable": true,
-                        "type": "string"
-                      },
-                      "offerCount": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "name",
-                      "type",
-                      "baseUrl",
-                      "status",
-                      "health",
-                      "competitorId",
-                      "offerCount"
-                    ],
-                    "additionalProperties": false
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "tags": [
-          "market"
-        ],
-        "x-permission": "canales.ver"
-      },
       "post": {
         "operationId": "ChannelsController_create",
         "parameters": [
@@ -2555,6 +2472,841 @@
           "market"
         ],
         "x-permission": "ofertas.editar"
+      },
+      "get": {
+        "operationId": "CollectionChannelsController_list",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "baseUrl": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "health": {
+                        "nullable": true,
+                        "description": "null: todavía no se ha leído",
+                        "type": "string",
+                        "enum": [
+                          "OK",
+                          "DEGRADADO",
+                          "ROTO"
+                        ]
+                      },
+                      "competitorId": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "offerCount": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "dailyHour": {
+                        "nullable": true,
+                        "description": "Hora de Cuba (0-23); null: no se lee sola",
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "method": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "recipeVersion": {
+                        "nullable": true,
+                        "description": "Receta aprobada y activa; null: no hay ninguna",
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "nextRunAt": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "lastRun": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "EN_CURSO",
+                              "COMPLETADA",
+                              "FALLIDA",
+                              "CANCELADA"
+                            ]
+                          },
+                          "queued": {
+                            "type": "boolean",
+                            "description": "Pedida y todavía sin empezar"
+                          },
+                          "startedAt": {
+                            "type": "string"
+                          },
+                          "endedAt": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "itemsExtracted": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "itemsWithoutPrice": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "status",
+                          "queued",
+                          "startedAt",
+                          "endedAt",
+                          "itemsExtracted",
+                          "itemsWithoutPrice"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "lastSuccessAt": {
+                        "nullable": true,
+                        "description": "Fin de la última lectura con productos",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "type",
+                      "baseUrl",
+                      "status",
+                      "health",
+                      "competitorId",
+                      "offerCount",
+                      "dailyHour",
+                      "method",
+                      "recipeVersion",
+                      "nextRunAt",
+                      "lastRun",
+                      "lastSuccessAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collection"
+        ],
+        "x-permission": "canales.ver"
+      }
+    },
+    "/channels/{id}": {
+      "get": {
+        "operationId": "CollectionChannelsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "baseUrl": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "health": {
+                      "nullable": true,
+                      "description": "null: todavía no se ha leído",
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "DEGRADADO",
+                        "ROTO"
+                      ]
+                    },
+                    "competitorId": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "offerCount": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "dailyHour": {
+                      "nullable": true,
+                      "description": "Hora de Cuba (0-23); null: no se lee sola",
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "method": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "recipeVersion": {
+                      "nullable": true,
+                      "description": "Receta aprobada y activa; null: no hay ninguna",
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "nextRunAt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "lastRun": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "EN_CURSO",
+                            "COMPLETADA",
+                            "FALLIDA",
+                            "CANCELADA"
+                          ]
+                        },
+                        "queued": {
+                          "type": "boolean",
+                          "description": "Pedida y todavía sin empezar"
+                        },
+                        "startedAt": {
+                          "type": "string"
+                        },
+                        "endedAt": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "itemsExtracted": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "itemsWithoutPrice": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "queued",
+                        "startedAt",
+                        "endedAt",
+                        "itemsExtracted",
+                        "itemsWithoutPrice"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "lastSuccessAt": {
+                      "nullable": true,
+                      "description": "Fin de la última lectura con productos",
+                      "type": "string"
+                    },
+                    "recipe": {
+                      "nullable": true,
+                      "description": "Solo con estrategias.ver",
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "json": {},
+                        "approvedBy": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "approvedAt": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "json",
+                        "approvedBy",
+                        "approvedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "type",
+                    "baseUrl",
+                    "status",
+                    "health",
+                    "competitorId",
+                    "offerCount",
+                    "dailyHour",
+                    "method",
+                    "recipeVersion",
+                    "nextRunAt",
+                    "lastRun",
+                    "lastSuccessAt",
+                    "recipe"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collection"
+        ],
+        "x-permission": "canales.ver"
+      },
+      "patch": {
+        "operationId": "CollectionChannelsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ACTIVO",
+                      "PAUSADO"
+                    ]
+                  },
+                  "dailyHour": {
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 23
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "baseUrl": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "health": {
+                      "nullable": true,
+                      "description": "null: todavía no se ha leído",
+                      "type": "string",
+                      "enum": [
+                        "OK",
+                        "DEGRADADO",
+                        "ROTO"
+                      ]
+                    },
+                    "competitorId": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "offerCount": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "dailyHour": {
+                      "nullable": true,
+                      "description": "Hora de Cuba (0-23); null: no se lee sola",
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "method": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "recipeVersion": {
+                      "nullable": true,
+                      "description": "Receta aprobada y activa; null: no hay ninguna",
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "nextRunAt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "lastRun": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "EN_CURSO",
+                            "COMPLETADA",
+                            "FALLIDA",
+                            "CANCELADA"
+                          ]
+                        },
+                        "queued": {
+                          "type": "boolean",
+                          "description": "Pedida y todavía sin empezar"
+                        },
+                        "startedAt": {
+                          "type": "string"
+                        },
+                        "endedAt": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "itemsExtracted": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "itemsWithoutPrice": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "queued",
+                        "startedAt",
+                        "endedAt",
+                        "itemsExtracted",
+                        "itemsWithoutPrice"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "lastSuccessAt": {
+                      "nullable": true,
+                      "description": "Fin de la última lectura con productos",
+                      "type": "string"
+                    },
+                    "recipe": {
+                      "nullable": true,
+                      "description": "Solo con estrategias.ver",
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "json": {},
+                        "approvedBy": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "approvedAt": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "json",
+                        "approvedBy",
+                        "approvedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "type",
+                    "baseUrl",
+                    "status",
+                    "health",
+                    "competitorId",
+                    "offerCount",
+                    "dailyHour",
+                    "method",
+                    "recipeVersion",
+                    "nextRunAt",
+                    "lastRun",
+                    "lastSuccessAt",
+                    "recipe"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collection"
+        ],
+        "x-permission": "canales.gestionar"
+      }
+    },
+    "/channels/{id}/runs": {
+      "post": {
+        "operationId": "CollectionChannelsController_run",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "channel": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "EN_CURSO",
+                        "COMPLETADA",
+                        "FALLIDA",
+                        "CANCELADA"
+                      ]
+                    },
+                    "queued": {
+                      "type": "boolean",
+                      "description": "Pedida y todavía sin empezar"
+                    },
+                    "scheduledFor": {
+                      "nullable": true,
+                      "description": "Día de la lectura diaria (YYYY-MM-DD, Cuba); null si la pidió alguien",
+                      "type": "string"
+                    },
+                    "requestedBy": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "startedAt": {
+                      "type": "string"
+                    },
+                    "endedAt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "recipeVersion": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "pagesVisited": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "itemsExtracted": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "itemsWithoutPrice": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "summary": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "stopReason": {
+                          "type": "string"
+                        },
+                        "complete": {
+                          "type": "boolean",
+                          "description": "Se leyó todo: solo entonces lo que falta puede contar como ausencia"
+                        },
+                        "health": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "OK",
+                            "DEGRADADO",
+                            "ROTO"
+                          ]
+                        },
+                        "newOffers": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "priceChanges": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Líneas nuevas en el historial de precios"
+                        },
+                        "absences": {
+                          "type": "object",
+                          "properties": {
+                            "counted": {
+                              "type": "boolean"
+                            },
+                            "reason": {
+                              "nullable": true,
+                              "description": "Por qué no se contaron: INCOMPLETE, OFF_SITE, NO_PREVIOUS o FEWER_ITEMS",
+                              "type": "string"
+                            },
+                            "absent": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "retired": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Ofertas que dejaron de estar disponibles por no verse en tres lecturas"
+                            }
+                          },
+                          "required": [
+                            "counted",
+                            "reason",
+                            "absent",
+                            "retired"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "stopReason",
+                        "complete",
+                        "health",
+                        "newOffers",
+                        "priceChanges",
+                        "absences"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "message",
+                          "url"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "channel",
+                    "status",
+                    "queued",
+                    "scheduledFor",
+                    "requestedBy",
+                    "startedAt",
+                    "endedAt",
+                    "recipeVersion",
+                    "pagesVisited",
+                    "itemsExtracted",
+                    "itemsWithoutPrice",
+                    "summary",
+                    "errors"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collection"
+        ],
+        "x-permission": "ejecuciones.lanzar"
       }
     },
     "/competitors": {
@@ -6851,6 +7603,667 @@
         "x-permission": "catalogo.maestro"
       }
     },
+    "/matches/queue": {
+      "get": {
+        "operationId": "MatchesController_queue",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "pattern": "^\\P{Cc}*$"
+            }
+          },
+          {
+            "name": "offer",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "competitor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "market",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "pattern": "^\\P{Cc}*$"
+            }
+          },
+          {
+            "name": "suggested",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 25,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "offer": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "externalId": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "OFERTA",
+                                  "SOLICITUD"
+                                ],
+                                "description": "SOLICITUD: alguien pide comprar; no cuenta como precio ofrecido"
+                              },
+                              "itemType": {
+                                "type": "string",
+                                "enum": [
+                                  "PRODUCTO",
+                                  "SERVICIO"
+                                ]
+                              },
+                              "categoryId": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "brand": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "sku": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "channel": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "type"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "competitor": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "hasSellerName": {
+                                "type": "boolean"
+                              },
+                              "hasSellerPhone": {
+                                "type": "boolean"
+                              },
+                              "province": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "price": {
+                                "nullable": true,
+                                "type": "string",
+                                "description": "Decimal(18,4) como texto"
+                              },
+                              "currency": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "priceUsd": {
+                                "nullable": true,
+                                "type": "string",
+                                "description": "Decimal(18,4) como texto"
+                              },
+                              "usdMissing": {
+                                "type": "boolean",
+                                "description": "Hay precio, pero no había serie o tasa para pasarlo a USD"
+                              },
+                              "confidence": {
+                                "type": "string",
+                                "enum": [
+                                  "CONFIRMADO",
+                                  "RUMOR",
+                                  "DUDOSO"
+                                ]
+                              },
+                              "note": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "condition": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "url": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "available": {
+                                "type": "boolean"
+                              },
+                              "firstSeenAt": {
+                                "type": "string"
+                              },
+                              "lastSeenAt": {
+                                "type": "string"
+                              },
+                              "match": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "masterProductId": {
+                                    "type": "string"
+                                  },
+                                  "brand": {
+                                    "type": "string"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "status": {
+                                    "type": "string"
+                                  },
+                                  "method": {
+                                    "type": "string"
+                                  },
+                                  "confidence": {
+                                    "type": "string",
+                                    "description": "Decimal(18,4) como texto"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "masterProductId",
+                                  "brand",
+                                  "model",
+                                  "status",
+                                  "method",
+                                  "confidence"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "externalId",
+                              "kind",
+                              "itemType",
+                              "categoryId",
+                              "brand",
+                              "sku",
+                              "channel",
+                              "competitor",
+                              "hasSellerName",
+                              "hasSellerPhone",
+                              "province",
+                              "price",
+                              "currency",
+                              "priceUsd",
+                              "usdMissing",
+                              "confidence",
+                              "note",
+                              "condition",
+                              "url",
+                              "available",
+                              "firstSeenAt",
+                              "lastSeenAt",
+                              "match"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "suggestions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "description": "El de la sugerencia: es el que se confirma o rechaza"
+                                },
+                                "masterProductId": {
+                                  "type": "string"
+                                },
+                                "brand": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "type": "string"
+                                },
+                                "market": {
+                                  "type": "string"
+                                },
+                                "categoryPath": {
+                                  "type": "string"
+                                },
+                                "comparableQty": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "description": "Decimal(18,4) como texto"
+                                },
+                                "comparableUnit": {
+                                  "type": "string"
+                                },
+                                "confidence": {
+                                  "type": "string",
+                                  "description": "De 0 a 1"
+                                },
+                                "method": {
+                                  "type": "string"
+                                },
+                                "reasons": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Por qué se sugiere"
+                                },
+                                "warnings": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Qué comprobar antes de confirmar"
+                                },
+                                "blocked": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Por qué ya no se puede confirmar: los datos cambiaron y no son equivalentes. Normalmente vacío"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "masterProductId",
+                                "brand",
+                                "model",
+                                "market",
+                                "categoryPath",
+                                "comparableQty",
+                                "comparableUnit",
+                                "confidence",
+                                "method",
+                                "reasons",
+                                "warnings",
+                                "blocked"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "offer",
+                          "suggestions"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "pageSize"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "market"
+        ],
+        "x-permission": "ofertas.ver"
+      }
+    },
+    "/matches/suggest": {
+      "post": {
+        "operationId": "MatchesController_suggest",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "offers": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Ofertas sin producto revisadas"
+                    },
+                    "created": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Sugerencias nuevas"
+                    },
+                    "removed": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Sugerencias que ya no valen y se han quitado"
+                    }
+                  },
+                  "required": [
+                    "offers",
+                    "created",
+                    "removed"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "market"
+        ],
+        "x-permission": "ofertas.editar"
+      }
+    },
+    "/matches/{id}/confirm": {
+      "post": {
+        "operationId": "MatchesController_confirm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "masterProductId": {
+                      "type": "string"
+                    },
+                    "brand": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "method": {
+                      "type": "string"
+                    },
+                    "confidence": {
+                      "type": "string",
+                      "description": "Decimal(18,4) como texto"
+                    },
+                    "offerId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "masterProductId",
+                    "brand",
+                    "model",
+                    "status",
+                    "method",
+                    "confidence",
+                    "offerId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "market"
+        ],
+        "x-permission": "ofertas.editar"
+      }
+    },
+    "/matches/{id}/reject": {
+      "post": {
+        "operationId": "MatchesController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "masterProductId": {
+                      "type": "string"
+                    },
+                    "brand": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "method": {
+                      "type": "string"
+                    },
+                    "confidence": {
+                      "type": "string",
+                      "description": "Decimal(18,4) como texto"
+                    },
+                    "offerId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "masterProductId",
+                    "brand",
+                    "model",
+                    "status",
+                    "method",
+                    "confidence",
+                    "offerId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "market"
+        ],
+        "x-permission": "ofertas.editar"
+      }
+    },
     "/me": {
       "get": {
         "operationId": "MeController_me",
@@ -8067,6 +9480,400 @@
         "x-permission": "ofertas.editar"
       }
     },
+    "/offers/import/commit": {
+      "post": {
+        "operationId": "OfferImportController_commit",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "previewId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "createCompetitors": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "previewId",
+                  "createCompetitors"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "complete": {
+                      "type": "boolean",
+                      "description": "false: solo se cargó una parte; `message` dice cuánto y qué hacer"
+                    },
+                    "message": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "offersCreated": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "offersUpdated": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "pricesAdded": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "usdMissing": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "competitorsCreated": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "suggestions": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Sugerencias de emparejamiento nuevas"
+                    },
+                    "skipped": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Filas con error, que no se cargan"
+                    },
+                    "offersPending": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Ofertas del archivo que faltan por cargar"
+                    }
+                  },
+                  "required": [
+                    "complete",
+                    "message",
+                    "offersCreated",
+                    "offersUpdated",
+                    "pricesAdded",
+                    "usdMissing",
+                    "competitorsCreated",
+                    "suggestions",
+                    "skipped",
+                    "offersPending"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "market"
+        ],
+        "x-permission": "ofertas.editar"
+      }
+    },
+    "/offers/import/preview": {
+      "post": {
+        "operationId": "OfferImportController_preview",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Excel .xlsx, máximo 5 MB"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "description": "Moneda de los precios que no la dicen, para todo el archivo (USD, CUP…)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "previewId": {
+                      "type": "string"
+                    },
+                    "fileName": {
+                      "type": "string"
+                    },
+                    "format": {
+                      "type": "string",
+                      "enum": [
+                        "PRECIOS",
+                        "REVOLICO"
+                      ]
+                    },
+                    "sheets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "ignoredSheets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Hojas que no se han leído"
+                    },
+                    "needsCurrency": {
+                      "type": "boolean",
+                      "description": "Hay precios sin moneda: vuelve a enviar el archivo con el campo `currency`"
+                    },
+                    "fileRate": {
+                      "nullable": true,
+                      "description": "Tasa CUP por USD anotada en el archivo. Solo informa: se usa la de la empresa",
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string"
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "valid": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "invalid": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "offersToCreate": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "offersToUpdate": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Ofertas que ya estaban y reciben algún precio o su competencia"
+                    },
+                    "pricesToAdd": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Precios que entran en el historial"
+                    },
+                    "usdMissing": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "De ellos, los que entran sin USD porque no hay serie o tasa de esa fecha"
+                    },
+                    "unregisteredSellers": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Vendedores del archivo que no son una competencia registrada; al confirmar se pueden crear"
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "sheet": {
+                            "type": "string"
+                          },
+                          "row": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "NUEVA",
+                              "ACTUALIZA",
+                              "SIN_CAMBIOS",
+                              "ERROR"
+                            ],
+                            "description": "NUEVA: crea la oferta. ACTUALIZA: añade algo a una oferta. SIN_CAMBIOS: ya estaba. ERROR: no se carga"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "date": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "price": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "Decimal(18,4) como texto"
+                          },
+                          "currency": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "pricesToAdd": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "seller": {
+                            "nullable": true,
+                            "type": "string",
+                            "enum": [
+                              "COMPETENCIA",
+                              "SIN_REGISTRAR",
+                              "PARTICULAR"
+                            ]
+                          },
+                          "competitor": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "errors": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "warnings": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "sheet",
+                          "row",
+                          "status",
+                          "title",
+                          "date",
+                          "price",
+                          "currency",
+                          "pricesToAdd",
+                          "seller",
+                          "competitor",
+                          "errors",
+                          "warnings"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "previewId",
+                    "fileName",
+                    "format",
+                    "sheets",
+                    "ignoredSheets",
+                    "needsCurrency",
+                    "fileRate",
+                    "expiresAt",
+                    "total",
+                    "valid",
+                    "invalid",
+                    "offersToCreate",
+                    "offersToUpdate",
+                    "pricesToAdd",
+                    "usdMissing",
+                    "unregisteredSellers",
+                    "rows"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "market"
+        ],
+        "x-permission": "ofertas.editar"
+      }
+    },
     "/offers/rules": {
       "get": {
         "operationId": "OffersController_rules",
@@ -9126,6 +10933,115 @@
                     "history",
                     "matches",
                     "priceUpdate"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "market"
+        ],
+        "x-permission": "ofertas.editar"
+      }
+    },
+    "/offers/{id}/match": {
+      "post": {
+        "operationId": "OfferMatchController_manual",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "masterProductId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "replace": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "masterProductId",
+                  "replace"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "masterProductId": {
+                      "type": "string"
+                    },
+                    "brand": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "method": {
+                      "type": "string"
+                    },
+                    "confidence": {
+                      "type": "string",
+                      "description": "Decimal(18,4) como texto"
+                    },
+                    "offerId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "masterProductId",
+                    "brand",
+                    "model",
+                    "status",
+                    "method",
+                    "confidence",
+                    "offerId"
                   ],
                   "additionalProperties": false
                 }
@@ -10954,6 +12870,779 @@
           "roles"
         ],
         "x-permission": "roles.gestionar"
+      }
+    },
+    "/runs": {
+      "get": {
+        "operationId": "RunsController_list",
+        "parameters": [
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "EN_CURSO",
+                "COMPLETADA",
+                "FALLIDA",
+                "CANCELADA"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 25,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "channel": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "EN_CURSO",
+                              "COMPLETADA",
+                              "FALLIDA",
+                              "CANCELADA"
+                            ]
+                          },
+                          "queued": {
+                            "type": "boolean",
+                            "description": "Pedida y todavía sin empezar"
+                          },
+                          "scheduledFor": {
+                            "nullable": true,
+                            "description": "Día de la lectura diaria (YYYY-MM-DD, Cuba); null si la pidió alguien",
+                            "type": "string"
+                          },
+                          "requestedBy": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "startedAt": {
+                            "type": "string"
+                          },
+                          "endedAt": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "recipeVersion": {
+                            "nullable": true,
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "pagesVisited": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "itemsExtracted": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "itemsWithoutPrice": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "summary": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "stopReason": {
+                                "type": "string"
+                              },
+                              "complete": {
+                                "type": "boolean",
+                                "description": "Se leyó todo: solo entonces lo que falta puede contar como ausencia"
+                              },
+                              "health": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "OK",
+                                  "DEGRADADO",
+                                  "ROTO"
+                                ]
+                              },
+                              "newOffers": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "priceChanges": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Líneas nuevas en el historial de precios"
+                              },
+                              "absences": {
+                                "type": "object",
+                                "properties": {
+                                  "counted": {
+                                    "type": "boolean"
+                                  },
+                                  "reason": {
+                                    "nullable": true,
+                                    "description": "Por qué no se contaron: INCOMPLETE, OFF_SITE, NO_PREVIOUS o FEWER_ITEMS",
+                                    "type": "string"
+                                  },
+                                  "absent": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "retired": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "Ofertas que dejaron de estar disponibles por no verse en tres lecturas"
+                                  }
+                                },
+                                "required": [
+                                  "counted",
+                                  "reason",
+                                  "absent",
+                                  "retired"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "stopReason",
+                              "complete",
+                              "health",
+                              "newOffers",
+                              "priceChanges",
+                              "absences"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "errors": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "code",
+                                "message",
+                                "url"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "channel",
+                          "status",
+                          "queued",
+                          "scheduledFor",
+                          "requestedBy",
+                          "startedAt",
+                          "endedAt",
+                          "recipeVersion",
+                          "pagesVisited",
+                          "itemsExtracted",
+                          "itemsWithoutPrice",
+                          "summary",
+                          "errors"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "pageSize"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collection"
+        ],
+        "x-permission": "ejecuciones.ver"
+      }
+    },
+    "/runs/{id}": {
+      "get": {
+        "operationId": "RunsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "channel": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "EN_CURSO",
+                        "COMPLETADA",
+                        "FALLIDA",
+                        "CANCELADA"
+                      ]
+                    },
+                    "queued": {
+                      "type": "boolean",
+                      "description": "Pedida y todavía sin empezar"
+                    },
+                    "scheduledFor": {
+                      "nullable": true,
+                      "description": "Día de la lectura diaria (YYYY-MM-DD, Cuba); null si la pidió alguien",
+                      "type": "string"
+                    },
+                    "requestedBy": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "startedAt": {
+                      "type": "string"
+                    },
+                    "endedAt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "recipeVersion": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "pagesVisited": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "itemsExtracted": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "itemsWithoutPrice": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "summary": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "stopReason": {
+                          "type": "string"
+                        },
+                        "complete": {
+                          "type": "boolean",
+                          "description": "Se leyó todo: solo entonces lo que falta puede contar como ausencia"
+                        },
+                        "health": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "OK",
+                            "DEGRADADO",
+                            "ROTO"
+                          ]
+                        },
+                        "newOffers": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "priceChanges": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Líneas nuevas en el historial de precios"
+                        },
+                        "absences": {
+                          "type": "object",
+                          "properties": {
+                            "counted": {
+                              "type": "boolean"
+                            },
+                            "reason": {
+                              "nullable": true,
+                              "description": "Por qué no se contaron: INCOMPLETE, OFF_SITE, NO_PREVIOUS o FEWER_ITEMS",
+                              "type": "string"
+                            },
+                            "absent": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "retired": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Ofertas que dejaron de estar disponibles por no verse en tres lecturas"
+                            }
+                          },
+                          "required": [
+                            "counted",
+                            "reason",
+                            "absent",
+                            "retired"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "stopReason",
+                        "complete",
+                        "health",
+                        "newOffers",
+                        "priceChanges",
+                        "absences"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "message",
+                          "url"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "channel",
+                    "status",
+                    "queued",
+                    "scheduledFor",
+                    "requestedBy",
+                    "startedAt",
+                    "endedAt",
+                    "recipeVersion",
+                    "pagesVisited",
+                    "itemsExtracted",
+                    "itemsWithoutPrice",
+                    "summary",
+                    "errors"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collection"
+        ],
+        "x-permission": "ejecuciones.ver"
+      }
+    },
+    "/runs/{id}/cancel": {
+      "post": {
+        "operationId": "RunsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "channel": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "EN_CURSO",
+                        "COMPLETADA",
+                        "FALLIDA",
+                        "CANCELADA"
+                      ]
+                    },
+                    "queued": {
+                      "type": "boolean",
+                      "description": "Pedida y todavía sin empezar"
+                    },
+                    "scheduledFor": {
+                      "nullable": true,
+                      "description": "Día de la lectura diaria (YYYY-MM-DD, Cuba); null si la pidió alguien",
+                      "type": "string"
+                    },
+                    "requestedBy": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "startedAt": {
+                      "type": "string"
+                    },
+                    "endedAt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "recipeVersion": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "pagesVisited": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "itemsExtracted": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "itemsWithoutPrice": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "summary": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "stopReason": {
+                          "type": "string"
+                        },
+                        "complete": {
+                          "type": "boolean",
+                          "description": "Se leyó todo: solo entonces lo que falta puede contar como ausencia"
+                        },
+                        "health": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "OK",
+                            "DEGRADADO",
+                            "ROTO"
+                          ]
+                        },
+                        "newOffers": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "priceChanges": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Líneas nuevas en el historial de precios"
+                        },
+                        "absences": {
+                          "type": "object",
+                          "properties": {
+                            "counted": {
+                              "type": "boolean"
+                            },
+                            "reason": {
+                              "nullable": true,
+                              "description": "Por qué no se contaron: INCOMPLETE, OFF_SITE, NO_PREVIOUS o FEWER_ITEMS",
+                              "type": "string"
+                            },
+                            "absent": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "retired": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Ofertas que dejaron de estar disponibles por no verse en tres lecturas"
+                            }
+                          },
+                          "required": [
+                            "counted",
+                            "reason",
+                            "absent",
+                            "retired"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "stopReason",
+                        "complete",
+                        "health",
+                        "newOffers",
+                        "priceChanges",
+                        "absences"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "message",
+                          "url"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "channel",
+                    "status",
+                    "queued",
+                    "scheduledFor",
+                    "requestedBy",
+                    "startedAt",
+                    "endedAt",
+                    "recipeVersion",
+                    "pagesVisited",
+                    "itemsExtracted",
+                    "itemsWithoutPrice",
+                    "summary",
+                    "errors"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collection"
+        ],
+        "x-permission": "ejecuciones.lanzar"
       }
     },
     "/store/products": {

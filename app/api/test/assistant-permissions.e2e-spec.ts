@@ -15,6 +15,7 @@ import { PlanOrchestrator } from '../src/modules/agent-runs/orchestrator/plan-or
 import '../src/modules/agent-runs/subagents/test-subagents.js';
 import { validInput } from '../src/modules/agent-runs/plans/plan-fixtures.js';
 import { CLAUDE_SPAWNER, type ClaudeChild, type ClaudeSpawner } from '../src/modules/assistant/runtime/claude-spawner.js';
+import { proposalAction, type ProposalActionName } from '../src/modules/assistant/proposals/proposal-actions.js';
 import { RETIRED_SCOPE } from '../src/modules/assistant/scopes/scope-registry.js';
 import { TOOL_CATALOG } from '../src/modules/assistant/tools/tool-catalog.js';
 import { WorkerModule } from '../src/worker.module.js';
@@ -41,6 +42,22 @@ const TOOL_ROUTES: Record<string, string[]> = {
   propose_cancel_plan: ['POST /assistant/proposals'],
   list_users: ['GET /users'],
   search_audit: ['GET /audit'],
+  list_rate_series: ['GET /fx/series', 'GET /fx/usage', 'GET /fx/today'],
+  get_rate: ['GET /fx/rates/at', 'GET /fx/today'],
+  convert_amount: ['GET /fx/convert', 'GET /fx/today'],
+  propose_rate: ['POST /assistant/proposals'],
+  search_products: ['GET /products', 'GET /master-products'],
+  get_product: ['GET /products/{id}', 'GET /master-products/{id}'],
+  list_product_categories: ['GET /markets', 'GET /categories'],
+  propose_product: ['POST /assistant/proposals'],
+  propose_product_update: ['POST /assistant/proposals'],
+};
+// Las que crean una propuesta: la ruta es común y el permiso lo pone su acción.
+const TOOL_ACTIONS: Record<string, ProposalActionName> = {
+  propose_cancel_plan: 'cancel_plan',
+  propose_rate: 'save_rate',
+  propose_product: 'create_product',
+  propose_product_update: 'update_product',
 };
 
 class FakeChild extends EventEmitter {
@@ -155,6 +172,14 @@ describe('El asistente respeta los permisos de cada persona (integración)', () 
     const access = new Map(routeAccess(app).map((r) => [r.route, r.access]));
     expect(Object.keys(TOOL_ROUTES).sort()).toEqual(TOOL_CATALOG.map((t) => t.id).sort());
     for (const t of TOOL_CATALOG) {
+      const proposes = TOOL_ROUTES[t.id].includes('POST /assistant/proposals');
+      expect([t.id, t.id in TOOL_ACTIONS]).toEqual([t.id, proposes]);
+      if (proposes) {
+        const action = proposalAction(TOOL_ACTIONS[t.id])!;
+        expect([t.id, t.permission]).toEqual([t.id, action.proposeWith ?? action.permission]);
+        expect(access.get('POST /assistant/proposals')).toBe('ia.usar');
+        continue;
+      }
       for (const route of TOOL_ROUTES[t.id]) expect([t.id, route, access.get(route)]).toEqual([t.id, route, t.permission ?? 'público']);
     }
   });

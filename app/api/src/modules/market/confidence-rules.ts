@@ -28,7 +28,7 @@ export type ConfidenceRules = z.infer<typeof ConfidenceRulesSchema>;
 
 export const MatchingRulesSchema = z
   .object({
-    /** Crear CONFIRMADO (método EXACTO) con modelo exacto y confianza ≥ este valor; null desactiva. */
+    /** Sin uso: nada se empareja solo, confirma siempre una persona (REQ-107). Se conserva por el contrato de /offers/rules. */
     autoConfirmMin: z.number().min(0.5).max(1).nullable().default(0.95),
   })
   .strict();

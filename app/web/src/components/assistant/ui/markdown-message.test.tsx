@@ -35,6 +35,23 @@ describe("MarkdownMessage", () => {
     expect(links[0].getAttribute("target")).toBe("_blank");
     expect(links[0].getAttribute("rel")).toContain("noreferrer");
   });
+  it("un enlace enseña a dónde lleva de verdad, diga lo que diga su texto", () => {
+    const el = html("[Banco](https://sitio-falso.example/entrar?x=1) y [https://banco.example](https://otro.example/a)");
+    expect(el.textContent).toContain("Banco (sitio-falso.example)");
+    expect(el.textContent).toContain("https://banco.example (otro.example)");
+    expect(el.querySelector("a")?.getAttribute("title")).toBe("https://sitio-falso.example/entrar?x=1");
+  });
+
+  it("una dirección escrita tal cual no se repite", () => {
+    expect(html("Mira https://example.com/a").textContent).toBe("Mira https://example.com/a");
+  });
+
+  it("solo http y https: lo demás queda como texto, también los enlaces de esta web", () => {
+    const el = html("[a](mailto:x@example.com) [b](tel:123) [c](/settings/users) [d](data:text/html,x) [e](//otro.example)");
+    expect(el.querySelector("a")).toBeNull();
+    expect(el.textContent).toContain("a");
+  });
+
   it("mientras llega, las palabras entran animadas y un cursor marca el final", () => {
     const el = render(<MarkdownMessage content="Hola, te busco ofertas" streaming />).container;
     expect(el.querySelector("[data-sd-animate]")).not.toBeNull();

@@ -4,13 +4,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { toast } from "sonner";
 import type { AgentPlanActivity, AgentPlanEvent, AgentPlanStatus } from "@/lib/api/agent-plan-types";
 import { PlanGraphDialog } from "../plans/plan-graph-dialog";
+import { openEventChannel } from "../plans/event-channel";
 import { fetchPlan } from "../plans/plan-api";
 import { planStatusLabel } from "../plans/labels";
 
 // Actividad de los planes en segundo plano, para TODA la app: una sola conexión SSE
 // global (/api/agent-plans/events) cuyos eventos solo avisan de que algo cambió; la
 // verdad se vuelve a pedir a /activity con debounce. Si el stream falla o la API
-// responde 503 (máx. 20 conexiones), se sondea cada 30 s. Con la pestaña oculta no
+// responde 503 (máx. 20 conexiones), se sondea cada 30 s y se reabre con espera creciente.
+// Con 401 o 403 no se insiste: se avisa con `onAccess` y se espera a que `paused` vuelva a false. Con la pestaña oculta no
 // hay stream ni sondeo; al volver se pide de nuevo y se reconecta.
 
 export const ACTIVITY_URL = "/api/agent-plans/activity";
@@ -34,11 +36,15 @@ const PlanActivityContext = createContext<PlanActivityState | null>(null);
 
 interface Options {
   children: React.ReactNode;
+  /** Sin acceso: ni canal ni sondeo. */
+  paused?: boolean;
+  /** 401 o 403 de la API. */
+  onAccess?: (status: 401 | 403) => void;
   debounceMs?: number;
   pollMs?: number;
 }
 
-export function PlanActivityProvider({ children, debounceMs = 400, pollMs = 30_000 }: Options) {
+export function PlanActivityProvider({ children, paused = false, onAccess, debounceMs = 400, pollMs = 30_000 }: Options) {
   const [activity, setActivity] = useState<AgentPlanActivity>(EMPTY_ACTIVITY);
   const [viewing, setViewing] = useState<{ id: string; open: boolean } | null>(null);
   const known = useRef(new Set<string>()); // planes vistos en marcha
@@ -63,23 +69,27 @@ export function PlanActivityProvider({ children, debounceMs = 400, pollMs = 30_0
     else toast(message, options);
   }, []);
 
-  const load = useCallback(async () => {
+  /** Devuelve el estado HTTP; 0 si no hubo respuesta. */
+  const load = useCallback(async (): Promise<number> => {
     try {
       const res = await fetch(ACTIVITY_URL, { cache: "no-store" });
-      if (!res.ok) return;
+      if (res.status === 401 || res.status === 403) onAccess?.(res.status);
+      if (!res.ok) return res.status;
       const next = (await res.json()) as AgentPlanActivity;
       const now = new Set(next.plans.map((p) => p.id));
       for (const id of known.current) if (!now.has(id)) void settle(id);
       for (const id of now) known.current.add(id);
       setActivity(next);
+      return 200;
     } catch {
       // Sin red: se queda lo último que se supo.
+      return 0;
     }
-  }, [settle]);
+  }, [settle, onAccess]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    let es: EventSource | null = null;
+    if (typeof window === "undefined" || paused) return;
+    let close: (() => void) | null = null;
     let debounce: number | null = null;
     let poll: number | null = null;
     let disposed = false;
@@ -97,10 +107,7 @@ export function PlanActivityProvider({ children, debounceMs = 400, pollMs = 30_0
     };
     const startPoll = () => {
       if (poll !== null || disposed) return;
-      poll = window.setInterval(() => {
-        void load();
-        if (es === null) connect(); // por si el 503 era pasajero
-      }, pollMs);
+      poll = window.setInterval(() => void load(), pollMs);
     };
     const onEvent = (e: Event) => {
       schedule();
@@ -113,27 +120,24 @@ export function PlanActivityProvider({ children, debounceMs = 400, pollMs = 30_0
       }
     };
     function connect() {
-      if (es !== null || disposed || document.hidden) return;
+      if (close !== null || disposed || document.hidden) return;
       if (typeof EventSource === "undefined") {
         startPoll();
         return;
       }
-      const source = new EventSource(EVENTS_URL);
-      es = source;
-      for (const type of EVENT_TYPES) source.addEventListener(type, onEvent);
-      source.onopen = stopPoll;
-      source.onerror = () => {
-        startPoll();
-        // Cerrado del todo (p. ej. 503): se suelta y el sondeo reintenta más tarde.
-        if (source.readyState === 2) {
-          source.close();
-          if (es === source) es = null;
-        }
-      };
+      close = openEventChannel({
+        url: EVENTS_URL,
+        types: EVENT_TYPES,
+        onEvent,
+        onOpen: stopPoll,
+        onDown: startPoll,
+        probe: load,
+        onLost: stopPoll,
+      });
     }
     const disconnect = () => {
-      es?.close();
-      es = null;
+      close?.();
+      close = null;
       stopPoll();
       if (debounce !== null) window.clearTimeout(debounce);
       debounce = null;
@@ -159,7 +163,7 @@ export function PlanActivityProvider({ children, debounceMs = 400, pollMs = 30_0
       document.removeEventListener("visibilitychange", onVisibility);
       disconnect();
     };
-  }, [load, settle, debounceMs, pollMs]);
+  }, [load, settle, paused, debounceMs, pollMs]);
 
   const running = activity.steps.filter((s) => s.status === "RUNNING").length;
   const value = useMemo<PlanActivityState>(() => ({ activity, running, openPlan }), [activity, running, openPlan]);

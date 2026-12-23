@@ -14,7 +14,6 @@ import { Ctx, type RequestCtx } from '../../core/context/request-context.js';
 import { CompetitorsService } from './competitors.service.js';
 import {
   ChannelSchema,
-  ChannelsSchema,
   CompetitorDetailSchema,
   CompetitorSchema,
   CompetitorsPageSchema,
@@ -38,6 +37,7 @@ import {
   UpdateMarketRulesSchema,
   UpdateOfferSchema,
 } from './market.schemas.js';
+import { MatchesService } from './matches.service.js';
 import { OffersService } from './offers.service.js';
 
 @ApiTags('market')
@@ -133,18 +133,11 @@ export class CompetitorsController {
 
 // Aquí solo se crean canales MANUAL o IMPORTACION, para dar fuente a lo que se anota:
 // por eso basta ofertas.editar. Los que se leen solos son del módulo de recogida
-// (canales.gestionar).
+// (canales.gestionar), que atiende también GET /channels.
 @ApiTags('market')
 @Controller('channels')
 export class ChannelsController {
   constructor(private readonly offers: OffersService) {}
-
-  @Get()
-  @RequirePermission('canales.ver')
-  @ApiOkResponse({ schema: zodBodySchema(ChannelsSchema) })
-  list(@Ctx() ctx: RequestCtx) {
-    return this.offers.listChannels(ctx);
-  }
 
   @Post()
   @RequirePermission('ofertas.editar')
@@ -160,7 +153,10 @@ export class ChannelsController {
 @ApiTags('market')
 @Controller('offers')
 export class OffersController {
-  constructor(private readonly offers: OffersService) {}
+  constructor(
+    private readonly offers: OffersService,
+    private readonly matches: MatchesService,
+  ) {}
 
   @Get()
   @RequirePermission('ofertas.ver')
@@ -207,8 +203,10 @@ export class OffersController {
   @Audit('ofertas.crear', 'offer')
   @ApiBody({ schema: zodBodySchema(CreateOfferSchema) })
   @ApiCreatedResponse({ schema: zodBodySchema(OfferDetailSchema) })
-  create(@Ctx() ctx: RequestCtx, @Body(new AppZodPipe(CreateOfferSchema)) body: z.infer<typeof CreateOfferSchema>) {
-    return this.offers.create(ctx, body);
+  async create(@Ctx() ctx: RequestCtx, @Body(new AppZodPipe(CreateOfferSchema)) body: z.infer<typeof CreateOfferSchema>) {
+    const { id } = await this.offers.create(ctx, body);
+    await this.matches.suggestForNew(ctx, id);
+    return this.offers.get(ctx, id);
   }
 
   @Patch(':id')
