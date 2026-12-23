@@ -88,8 +88,8 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: app/claude/package-lock.json
-      # --legacy-peer-deps: openapi-typescript aún no declara compatibilidad con TypeScript 7
-      - run: npm ci --legacy-peer-deps --ignore-scripts
+      # --force: openapi-typescript aún no declara compatibilidad con TypeScript 7 (--legacy-peer-deps deja sin vite a vitest)
+      - run: npm ci --force --ignore-scripts
       - run: npm test
       - run: npm run build
       # El manifiesto confirmado debe ser el que genera el código
