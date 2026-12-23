@@ -289,6 +289,9 @@ describe('Catálogo (integración)', () => {
     await post({ sku: `${TAG}-A3`, name: 'x', stockOnHand: '1.23456' }).expect(422);
     await post({ sku: `${TAG}-A3`, name: 'a\u0000b' }).expect(422);
     expect((await post({ sku: `${TAG}-A3`, name: 'x', masterProductId: randomUUID() }).expect(422)).body.error.code).toBe('MASTER_INVALID');
+    // Con su maestro archivado, el producto se sigue pudiendo editar sin soltarlo.
+    await as(http().patch(`/master-products/${master.id}`), principalCompras, principal).send({ archived: true }).expect(200);
+    await patch(created.id, { name: 'Panel 400', masterProductId: master.id }).expect(200);
     expect((await patch(created.id, { stockOnHand: '7', masterProductId: null }).expect(200)).body).toMatchObject({ stockOnHand: '7.0000', master: null });
     await as(http().delete(`/products/${created.id}`), comprasA, clientA).expect(200);
     expect((await as(http().get(`/products/${created.id}`), comprasA, clientA).expect(200)).body.archivedAt).not.toBeNull();

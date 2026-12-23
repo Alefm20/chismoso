@@ -146,7 +146,7 @@ export async function parseProductsXlsx(buffer: Buffer): Promise<ParsedImport> {
   throw new ImportFileError('IMPORT_NO_HEADER', 'No se encontró una cabecera con Nombre y SKU o stock en las primeras filas');
 }
 
-export type MasterCandidate = { id: string; brand: string; model: string; aliases: string[] };
+export type MasterRef = { id: string; brand: string; model: string; aliases: string[] };
 export type SuggestedMatch = { masterProductId: string; brand: string; model: string; by: 'marca+modelo' | 'alias' };
 
 const containsWords = (haystack: string, needle: string) => needle.length >= 2 && ` ${haystack} `.includes(` ${needle} `);
@@ -156,8 +156,8 @@ const containsWords = (haystack: string, needle: string) => needle.length >= 2 &
  * completas), luego alias; gana el más largo. Modelos y alias van en un índice y se
  * busca en él cada tramo de palabras del nombre, sin recorrer los maestros por fila.
  */
-export function createMatcher(masters: readonly MasterCandidate[]): (name: string) => SuggestedMatch | null {
-  type Entry = { m: MasterCandidate; brand: string | null; score: number };
+export function createMatcher(masters: readonly MasterRef[]): (name: string) => SuggestedMatch | null {
+  type Entry = { m: MasterRef; brand: string | null; score: number };
   const index = new Map<string, Entry[]>();
   let longest = 0; // palabras del modelo o alias más largo
   const add = (phrase: string, entry: Entry) => {
@@ -191,4 +191,4 @@ export function createMatcher(masters: readonly MasterCandidate[]): (name: strin
   };
 }
 
-export const suggestMatch = (name: string, masters: readonly MasterCandidate[]) => createMatcher(masters)(name);
+export const suggestMatch = (name: string, masters: readonly MasterRef[]) => createMatcher(masters)(name);

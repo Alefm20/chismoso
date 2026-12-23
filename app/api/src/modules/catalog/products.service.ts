@@ -177,7 +177,7 @@ export class ProductsService {
       const { archived, ...data } = input;
       const before = await tx.tenantProduct.findFirst({ where: { id, ...(archived === false ? {} : { archivedAt: null }) }, include: productInclude });
       if (!before) throw notFound('Producto no encontrado');
-      if (input.masterProductId !== undefined) await this.assertMaster(tx, input.masterProductId);
+      if (input.masterProductId !== before.masterProductId) await this.assertMaster(tx, input.masterProductId);
       if (input.sku !== undefined && input.sku !== before.sku) await this.assertSkuFree(tx, tenantOf(ctx), input.sku, id);
       const after = await tx.tenantProduct.update({ where: { id }, data: { ...data, ...(archived === false ? { archivedAt: null } : {}) }, include: productInclude });
       const view = this.productView(after);
