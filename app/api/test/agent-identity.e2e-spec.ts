@@ -123,7 +123,9 @@ describe('Identidad del agente (integración)', () => {
     const areas = ['markets', 'categories', 'master-products', 'products', 'fx', 'competitors', 'offers', 'channels', 'store'];
     const writes = routeAccess(app).filter((r) => r.write && areas.includes(r.route.split('/')[1].split('?')[0]));
     for (const area of areas) expect(writes.some((r) => r.route.includes(` /${area}`)), area).toBe(true);
-    expect(writes.filter((r) => !closed.some((c) => c.route === r.route)).map((r) => r.route)).toEqual([]);
+    // Única excepción, aceptada por la persona: guardar el borrador de una receta. No lee nada hasta que alguien lo aprueba.
+    const draft = 'POST /channels/{id}/strategies';
+    expect(writes.filter((r) => !closed.some((c) => c.route === r.route)).map((r) => r.route)).toEqual([draft]);
     for (const { route, webOnly } of closed) {
       const [method, path] = route.split(' ');
       const res = await request.agent(app.getHttpServer())[method.toLowerCase() as 'get'](path.replace(/\{[^}]+\}/g, otherId())).set(headers).send({});
