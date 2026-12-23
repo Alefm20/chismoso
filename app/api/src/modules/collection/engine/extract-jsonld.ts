@@ -9,6 +9,8 @@ import {
 
 const CONTAINERS = ['@graph', 'mainEntity', 'itemListElement', 'item'];
 const MAX_DEPTH = 8;
+// Los mismos tipos que admite `walk`; JSON permite escribir «/» como «\\/».
+const BROKEN_PRODUCT = /"(https?:(\\?\/){2}schema\.org\\?\/)?Product"/;
 
 /** `broken`: un bloque que habla de un producto no se pudo leer. */
 function findProducts($: CheerioAPI): { products: unknown[]; broken: boolean } {
@@ -33,7 +35,7 @@ function findProducts($: CheerioAPI): { products: unknown[]; broken: boolean } {
     try {
       walk(parseJson(text), 0);
     } catch {
-      if (text.includes('"Product"')) broken = true;
+      if (BROKEN_PRODUCT.test(text)) broken = true;
     }
   });
   return { products: found, broken };

@@ -104,6 +104,67 @@ describe('extracción HTML', () => {
     expect(loadHtml(normal.repeat(3000))('div')).toHaveLength(3000);
   });
 
+  it('75.000 hijos directos: buscar un campo es rápido', () => {
+    const html = `<div class="card">${'<b>x</b>'.repeat(75_000)}</div>`;
+    const doc = loadHtml(html);
+    const started = performance.now();
+    expect(cssValues(doc, doc('.card'), '.precio')).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('busca igual que find: listas, combinadores y clase del contenedor', () => {
+    const doc = loadHtml(
+      '<ul><li class="c"><a class="c n" href="/1">uno</a><p><i class="p">2</i></p><b class="p">3</b></li></ul>',
+    );
+    const card = doc('li');
+    const fixture = loadHtml(page('listado.html'));
+    for (const [d, root, path] of [
+      ...[
+        '.c',
+        '.n, .p',
+        'p .p',
+        'li .p',
+        '> .p',
+        ':scope > .p',
+        'a, > .p',
+        '.p:first',
+        'a:not(.x)',
+        'a:contains("uno,")',
+        'b:has(+ a), i',
+      ].map((path) => [doc, card, path] as const),
+      ...[
+        'a',
+        'a, em',
+        '.nombre',
+        '.precio',
+        'bdi > span',
+        '.card .stock',
+        'li a[href*="85a"]',
+        'del ~ ins',
+      ].map((path) => [fixture, fixture('.card').first(), path] as const),
+    ]) {
+      const expected = [
+        ...new Set(
+          root
+            .find(path)
+            .toArray()
+            .map((el) => d(el).text().replace(/\s+/g, '')),
+        ),
+      ].filter(Boolean);
+      const got = texts(cssValues(d, root, path)).map((t) =>
+        t.replace(/\s+/g, ''),
+      );
+      expect([path, got]).toEqual([path, expected]);
+    }
+  });
+
+  it('corta los textos enormes y lo señala', () => {
+    const doc = loadHtml(`<p>${'palabra '.repeat(5000)}</p>`);
+    const [value] = cssValues(doc, doc.root(), 'p');
+    expect(value.text.length).toBeLessThan(5000);
+    expect(value.cut).toBe(true);
+  });
+
   it('ignora scripts y estilos', () => {
     const doc = load('<p>Hola<script>x()</script><style>p{}</style></p>');
     expect(texts(cssValues(doc, doc.root(), 'p'))).toEqual(['Hola']);

@@ -4,6 +4,8 @@ import type { FieldSource } from '../recipe/recipe.types.js';
 export interface RawValue {
   text: string;
   number?: boolean;
+  /** El texto se cortó: no sirve para un dato exacto. */
+  cut?: boolean;
 }
 
 /** Un producto en la página: devuelve los valores distintos de un origen. */

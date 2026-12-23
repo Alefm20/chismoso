@@ -24,6 +24,7 @@ import {
 } from './normalize.js';
 
 const MAX_SKU = 120;
+const FREE_TEXT = new Set<FieldName>(['title', 'brand', 'seller']);
 const NOT_A_SKU = /^(n\/?a|null|undefined|none|sin sku|[^\p{L}\p{N}]*)$/iu;
 const oneLine = (text: string) =>
   text
@@ -98,9 +99,18 @@ export function buildItem(
     const found = source ? unit(source) : [];
     if (!source || found.length === 0) return null;
     if (source.from !== 'constant')
-      raw[field] = oneLine(found.map((v) => v.text).join(' | '));
+      raw[field] = oneLine(
+        found
+          .slice(0, 5)
+          .map((v) => v.text)
+          .join(' | '),
+      );
     if (found.length > 1) {
       fail(field, 'AMBIGUOUS', `hay ${found.length} valores distintos`);
+      return null;
+    }
+    if (found[0].cut && !FREE_TEXT.has(field)) {
+      fail(field, 'INVALID', 'texto demasiado largo');
       return null;
     }
     const parsed = parse(found[0], source);

@@ -47,6 +47,15 @@ interface Listing {
   next: RawValue[];
 }
 
+/** Lo que queda de un listado al soltar su documento. */
+interface ListingSummary {
+  pageUrl: string;
+  count: number;
+  /** Fichas por abrir. */
+  details: string[];
+  next: { url?: string; error?: string };
+}
+
 interface Context {
   /** Ficha del producto, si es del sitio. */
   itemUrl?: string;
@@ -62,16 +71,19 @@ const PROBLEMS = {
   EMPTY: ['NO_ITEMS', 'no se encontró ningún campo del producto'],
 } as const;
 
+// Tope para leer los productos de una página: una página enorme no puede
+// ocupar el proceso durante minutos.
+const PAGE_BUDGET_MS = 5000;
+
 class RecipeRun {
   private readonly now: () => number;
   private readonly visitor: PageVisitor;
   private readonly collected = new Collected();
   private readonly openedDetails = new Set<string>();
-  /** Página en la que acabó cada ficha abierta. */
-  private readonly finals = new Map<
-    string,
-    { url: string; categoryKey: string | null; externalId?: string }
-  >();
+  /** Páginas en las que acabó alguna ficha: ¿era una ficha completa? */
+  private readonly finals = new Map<string, boolean>();
+  /** Listados y portadas: una ficha que redirige aquí ya no existe. */
+  private readonly notDetails = new Set<string>();
   /** Categorías que faltan por terminar. */
   private pending: (string | null)[] = [];
 
@@ -81,6 +93,11 @@ class RecipeRun {
   ) {
     this.now = deps.now ?? Date.now;
     this.visitor = new PageVisitor(recipe, deps, this.now);
+    for (const { url } of [
+      ...recipe.categories,
+      ...recipe.entryUrls.map((url) => ({ url })),
+    ])
+      this.notDetails.add(identityUrl(new URL(url)));
   }
 
   async execute(): Promise<RunResult> {
@@ -208,21 +225,16 @@ class RecipeRun {
       const current: string = url;
       visited.add(current);
       const mayBeLast = pagination.type === 'param' && index > 0;
-      const page = await this.visitor.visit(
+      const before = seen.size;
+      const listing = await this.openListing(
         current,
         categoryKey,
-        mayBeLast ? this.endStatus(seen.size > 0) : [],
+        mayBeLast ? this.endStatus(seen.size > 0) : undefined,
+        seen,
       );
-      if (!page && !mayBeLast) {
-        this.visitor.fail();
-        return;
-      }
-      const listing = page
-        ? this.attempt(page.url, () => this.readListing(page))
-        : { units: [], next: [] };
       if (!listing) return;
 
-      if (listing.units.length === 0) {
+      if (listing.count === 0) {
         if (mayBeLast) emptyUrl = current;
         else this.reportEmptyListing(current);
       } else if (emptyUrl) {
@@ -230,10 +242,8 @@ class RecipeRun {
         this.reportEmptyListing(emptyUrl);
         emptyUrl = undefined;
       }
-      const before = seen.size;
-      const pageUrl = page?.url ?? current;
-      for (const unit of listing.units)
-        await this.collect(unit, pageUrl, categoryKey, seen);
+      for (const detail of listing.details)
+        await this.openDetail(detail, categoryKey);
       idle = seen.size > before ? 0 : idle + 1;
 
       if (pagination.type === 'param') {
@@ -241,11 +251,53 @@ class RecipeRun {
         if (idle >= 2) return;
         url = nextParamUrl(firstUrl, pagination, index + 1);
       } else {
-        const next = nextLink(listing.next, pageUrl);
+        const { next, pageUrl } = listing;
         if (next.error) this.visitor.report('PARSE', next.error, pageUrl);
         url = next.url;
       }
     }
+  }
+
+  /**
+   * Lee un listado y devuelve solo datos sueltos, para no retener el documento
+   * mientras se abren sus fichas. `endStatus` solo se pasa si la página puede
+   * no existir por ser el final. `undefined`: no se puede seguir.
+   */
+  private async openListing(
+    url: string,
+    categoryKey: string | null,
+    endStatus: number[] | undefined,
+    seen: Set<string>,
+  ): Promise<ListingSummary | undefined> {
+    const page = await this.visitor.visit(url, categoryKey, endStatus);
+    if (!page) {
+      if (endStatus) return { pageUrl: url, count: 0, details: [], next: {} };
+      this.visitor.fail();
+      return undefined;
+    }
+    this.notDetails.add(identityUrl(new URL(page.url)));
+    const listing = this.attempt(page.url, () => this.readListing(page));
+    if (!listing) return undefined;
+    const details: string[] = [];
+    const deadline = this.now() + PAGE_BUDGET_MS;
+    for (const unit of listing.units) {
+      if (this.now() > deadline) {
+        this.visitor.report(
+          'PARSE',
+          'leer los productos de la página tarda demasiado: se corta',
+          page.url,
+        );
+        break;
+      }
+      const detail = this.collect(unit, page.url, categoryKey, seen);
+      if (detail) details.push(detail);
+    }
+    return {
+      pageUrl: page.url,
+      count: listing.units.length,
+      details,
+      next: nextLink(listing.next, page.url),
+    };
   }
 
   /** Respuestas que solo dicen que no hay más páginas. */
@@ -313,19 +365,19 @@ class RecipeRun {
     );
   }
 
-  /** Un producto del listado: se lee ahí mismo o se abre su ficha. */
-  private async collect(
+  /** Lee un producto del listado o devuelve la ficha que hay que abrir. */
+  private collect(
     unit: Unit,
     pageUrl: string,
     categoryKey: string | null,
     seen: Set<string>,
-  ) {
+  ): string | undefined {
     const source = this.recipe.item.link!;
     const attr = source.from === 'css' ? (source.attr ?? 'href') : undefined;
     const link: Link | undefined = this.attempt(pageUrl, () =>
       resolveLink(unit({ ...source, attr }), pageUrl, this.recipe.entryUrls[0]),
     );
-    if (!link) return;
+    if (!link) return undefined;
     const itemUrl = 'url' in link ? link.url : undefined;
     const offSiteUrl = 'offSiteUrl' in link ? link.offSiteUrl : undefined;
     const known = itemUrl ?? offSiteUrl;
@@ -351,15 +403,14 @@ class RecipeRun {
         pageUrl,
       );
     }
-    if (detail) {
-      if (itemUrl) await this.openDetail(itemUrl, categoryKey);
-      return;
-    }
+    if (detail) return itemUrl;
     const context = { itemUrl, offSiteUrl, pageUrl, categoryKey };
     const item = this.read(unit, context);
-    if (!item) return;
-    this.store(item, itemUrl);
-    seen.add(item.externalId);
+    if (item) {
+      this.store(item, itemUrl);
+      seen.add(item.externalId);
+    }
+    return undefined;
   }
 
   private async openDetail(url: string, categoryKey: string | null) {
@@ -380,39 +431,54 @@ class RecipeRun {
     }
     const itemUrl = canonicalUrl(new URL(page.url));
     const final = identityUrl(new URL(itemUrl));
-    const other = this.finals.get(final);
-    if (other) {
-      if (other.externalId) this.collected.drop(other.externalId, 'REDIRECT');
-      this.rejectRedirect(other.url, other.categoryKey);
-      this.rejectRedirect(url, categoryKey);
-      return;
-    }
-    const opened: {
-      url: string;
-      categoryKey: string | null;
-      externalId?: string;
-    } = { url, categoryKey };
-    this.finals.set(final, opened);
-
     const moved = final !== identity;
-    if (moved && new URL(final).pathname === '/')
-      return this.rejectRedirect(url, categoryKey);
-    const context = { itemUrl, pageUrl: page.url, categoryKey };
-    const unit = this.attempt(page.url, () => this.readDetail(page), false);
-    if (!unit) {
-      const reason = this.visitor.lastCode;
-      if (moved) this.rejectRedirect(url, categoryKey);
-      else this.collected.skip({ url, categoryKey, reason });
+    if (!moved) {
+      const item = this.readDetailItem(page, itemUrl, categoryKey, false);
+      this.finals.set(final, this.isComplete(item));
+      if (item) this.store(item, itemUrl);
       return;
     }
-    const item = this.read(unit, context);
+    // Tras una redirección puede ser cualquier página: se exige una ficha
+    // completa, que se guarda una vez aunque lleguen a ella varias direcciones.
+    if (!this.finals.has(final)) {
+      const canBeDetail =
+        new URL(final).pathname !== '/' && !this.notDetails.has(final);
+      const item = canBeDetail
+        ? this.readDetailItem(page, itemUrl, categoryKey, true)
+        : undefined;
+      const valid = this.isComplete(item);
+      this.finals.set(final, valid);
+      if (item && valid) {
+        this.openedDetails.add(final);
+        this.store(item, itemUrl);
+      }
+    }
+    if (this.finals.get(final)) this.collected.skipAlias(url, categoryKey);
+    else this.rejectRedirect(url, categoryKey);
+  }
+
+  private isComplete(item: CollectedItem | undefined): boolean {
     const { required } = this.recipe.validation;
-    // Tras una redirección puede ser cualquier página: se exige ficha completa.
-    if (moved && (!item || required.some((field) => item[field] === null)))
-      return this.rejectRedirect(url, categoryKey);
-    if (!item) return;
-    opened.externalId = item.externalId;
-    this.store(item, itemUrl);
+    return !!item && required.every((field) => item[field] !== null);
+  }
+
+  /** `moved`: si no sirve, lo que se descarta es la dirección pedida. */
+  private readDetailItem(
+    page: PageResult,
+    itemUrl: string,
+    categoryKey: string | null,
+    moved: boolean,
+  ): CollectedItem | undefined {
+    const unit = this.attempt(page.url, () => this.readDetail(page), false);
+    if (unit)
+      return this.read(
+        unit,
+        { itemUrl, pageUrl: page.url, categoryKey },
+        !moved,
+      );
+    const reason = this.visitor.lastCode;
+    if (!moved) this.collected.skip({ url: itemUrl, categoryKey, reason });
+    return undefined;
   }
 
   private rejectRedirect(url: string, categoryKey: string | null) {
@@ -443,7 +509,11 @@ class RecipeRun {
   }
 
   /** Lee el producto; si no se puede, lo anota y lo pasa a `skipped`. */
-  private read(unit: Unit, context: Context): CollectedItem | undefined {
+  private read(
+    unit: Unit,
+    context: Context,
+    skip = true,
+  ): CollectedItem | undefined {
     const { pageUrl, categoryKey } = context;
     const url = context.itemUrl ?? context.offSiteUrl;
     // Sin saber qué producto es, no se puede proteger: ejecución incompleta.
@@ -464,8 +534,8 @@ class RecipeRun {
       const [code, message] = PROBLEMS[item];
       this.visitor.report(code, message, url ?? pageUrl, incomplete);
     }
-    if (url)
-      this.collected.skip({ url, categoryKey, reason: this.visitor.lastCode });
+    const reason = context.itemUrl ? this.visitor.lastCode : 'OFF_SITE';
+    if (url && skip) this.collected.skip({ url, categoryKey, reason });
     return undefined;
   }
 

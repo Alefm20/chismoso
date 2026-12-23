@@ -1,8 +1,4 @@
-import type {
-  CollectedItem,
-  RunErrorCode,
-  SkippedProduct,
-} from '../recipe/recipe.types.js';
+import type { CollectedItem, SkippedProduct } from '../recipe/recipe.types.js';
 import { identityUrl } from '../recipe/site-url.js';
 
 // Unos pocos productos ilegibles son normales; muchos indican una avería.
@@ -31,6 +27,8 @@ export class Collected {
   private readonly entries = new Map<string, Entry>();
   private readonly conflicts = new Set<string>();
   private readonly lost = new Map<string, SkippedProduct>();
+  /** Direcciones que llevan a un producto ya leído: no son una pérdida. */
+  private readonly aliases = new Map<string, SkippedProduct>();
   private readonly gone = new Map<string, string | null>();
 
   get items(): CollectedItem[] {
@@ -38,7 +36,7 @@ export class Collected {
   }
 
   get skipped(): SkippedProduct[] {
-    return [...this.lost.values()];
+    return [...this.lost.values(), ...this.aliases.values()];
   }
 
   /**
@@ -72,21 +70,21 @@ export class Collected {
       previous.item = { ...best, url };
       return 'OK';
     }
-    this.drop(id, 'ID_CONFLICT');
-    return previous.unlinked ? 'UNKNOWN_URL' : 'CONFLICT';
-  }
-
-  /** Retira un producto ya guardado; sus fichas pasan a `skipped`. */
-  drop(id: string, reason: RunErrorCode) {
-    const entry = this.entries.get(id);
     this.conflicts.add(id);
     this.entries.delete(id);
-    if (entry) this.skipAll(entry.urls, entry.item, reason);
+    this.skipAll(previous.urls, previous.item);
+    return previous.unlinked ? 'UNKNOWN_URL' : 'CONFLICT';
   }
 
   skip(product: SkippedProduct) {
     const identity = identityUrl(new URL(product.url));
     if (!this.lost.has(identity)) this.lost.set(identity, product);
+  }
+
+  /** La dirección redirige a una ficha válida, que se guarda aparte. */
+  skipAlias(url: string, categoryKey: string | null) {
+    const identity = identityUrl(new URL(url));
+    this.aliases.set(identity, { url, categoryKey, reason: 'REDIRECT' });
   }
 
   /** La ficha respondió 404 o 410. */
@@ -101,19 +99,16 @@ export class Collected {
         ? keys.length
         : keys.filter((key) => key === categoryKey).length;
     const lost =
-      count(this.skipped.map((s) => s.categoryKey)) +
+      count([...this.lost.values()].map((s) => s.categoryKey)) +
       count([...this.gone.values()]);
     const seen = lost + count(this.items.map((item) => item.categoryKey));
     return lost >= MIN_LOST && lost > seen * MAX_LOST_RATIO;
   }
 
-  private skipAll(
-    urls: string[],
-    item: CollectedItem,
-    reason: RunErrorCode = 'ID_CONFLICT',
-  ) {
+  private skipAll(urls: string[], item: CollectedItem) {
     const { externalId, categoryKey } = item;
-    for (const url of urls) this.skip({ url, externalId, categoryKey, reason });
+    for (const url of urls)
+      this.skip({ url, externalId, categoryKey, reason: 'ID_CONFLICT' });
   }
 }
 

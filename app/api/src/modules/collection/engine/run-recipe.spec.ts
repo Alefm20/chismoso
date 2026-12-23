@@ -848,21 +848,168 @@ describe('runRecipe · lecturas parciales (RULE-021)', () => {
     expect(stats.complete).toBe(true);
   });
 
-  it('dos fichas que acaban en la misma URL: ninguna vale', async () => {
-    const same = { url: `${SITE}/p/unica`, html: product({ sku: 'A' }) };
+  it('dos direcciones que redirigen a la misma ficha válida: un producto', async () => {
+    const x = { url: `${SITE}/x`, html: product({ sku: 'X' }) };
     const web = site({
-      '/toner': link('/p/1') + link('/p/2') + link('/p/3'),
-      '/p/1': same,
-      '/p/2': same,
-      '/p/3': product({ sku: 'C' }),
+      '/toner': link('/toner/x') + link('/ofertas/x'),
+      '/toner/x': x,
+      '/ofertas/x': x,
     });
-    const { items, skipped, stats } = await runRecipe(detailRecipe(), web.deps);
-    expect(items.map((i) => i.externalId)).toEqual(['C']);
-    expect(skipped.map((s) => s.url)).toEqual(
-      ['/p/unica', '/p/1', '/p/2'].map((path) => SITE + path),
+    const { items, errors, skipped, stats } = await runRecipe(
+      detailRecipe(),
+      web.deps,
     );
-    expect(skipped[0].externalId).toBe('A');
+    expect(items.map((i) => [i.externalId, i.url])).toEqual([
+      ['X', `${SITE}/x`],
+    ]);
+    expect(errors).toEqual([]);
+    expect(skipped.map((s) => [s.url, s.reason])).toEqual([
+      [`${SITE}/toner/x`, 'REDIRECT'],
+      [`${SITE}/ofertas/x`, 'REDIRECT'],
+    ]);
+    expect(stats.complete).toBe(true);
+  });
+
+  it.each([
+    ['después', '/p/1', '/p/2'],
+    ['antes', '/p/2', '/p/1'],
+  ])(
+    'un retirado que redirige %s a uno activo no lo pierde',
+    async (_, a, b) => {
+      const web = site({
+        '/toner': link(a) + link(b),
+        '/p/1': product({ sku: 'A' }),
+        '/p/2': { url: `${SITE}/p/1`, html: product({ sku: 'A' }) },
+      });
+      const { items, skipped, stats } = await runRecipe(
+        detailRecipe(),
+        web.deps,
+      );
+      expect(items.map((i) => i.url)).toEqual([`${SITE}/p/1`]);
+      expect(skipped).toEqual([
+        { url: `${SITE}/p/2`, categoryKey: 'toner', reason: 'REDIRECT' },
+      ]);
+      expect(stats.complete).toBe(true);
+    },
+  );
+
+  it('muchas redirecciones válidas no cuentan como descartes', async () => {
+    const pages: Record<string, Answer> = {};
+    let listing = '';
+    for (let i = 0; i < 10; i++) {
+      listing += link(`/toner/${i}`);
+      const html = product({ sku: `s${i}` });
+      pages[`/toner/${i}`] = { url: `${SITE}/p/${i}`, html };
+    }
+    const web = site({ ...pages, '/toner': listing });
+    const { stats } = await runRecipe(detailRecipe(), web.deps);
+    expect(stats).toMatchObject({
+      itemsFound: 10,
+      complete: true,
+      categories: [{ categoryKey: 'toner', complete: true }],
+    });
+  });
+
+  it.each([
+    ['mantenimiento', '/mantenimiento', '<h1>Volvemos pronto</h1>'],
+    ['el listado', '/toner', product({ sku: 'P' })],
+    [
+      'una página con el precio de un relacionado',
+      '/p/z',
+      product({ url: '/p/otro' }) + product({ sku: 'R' }),
+    ],
+  ])(
+    'dos fichas que redirigen a %s: no vale ninguna',
+    async (_, path, html) => {
+      const bad = { url: SITE + path, html };
+      const web = site({
+        '/toner': link('/p/1') + link('/p/2') + link('/p/3'),
+        '/p/1': bad,
+        '/p/2': bad,
+        '/p/3': product({ sku: 'C' }),
+      });
+      const { items, skipped, stats } = await runRecipe(
+        detailRecipe(),
+        web.deps,
+      );
+      expect(items.map((i) => i.externalId)).toEqual(['C']);
+      expect(skipped.map((s) => s.url)).toEqual([`${SITE}/p/1`, `${SITE}/p/2`]);
+      expect(stats.complete).toBe(false);
+    },
+  );
+
+  it.each([
+    'http://schema.org/Product',
+    'https://schema.org/Product',
+    'Product',
+    'http:\\/\\/schema.org\\/Product',
+  ])('bloque roto con tipo %s: se anota', async (type) => {
+    const recipe = detailRecipe({
+      item: { link: { from: 'json-ld', path: 'url' } },
+      fields: {
+        title: { from: 'json-ld', path: 'name' },
+        price: { from: 'json-ld', path: 'offers.price' },
+        currency: { from: 'json-ld', path: 'offers.priceCurrency' },
+      },
+    });
+    const web = site({
+      '/toner': jsonLd(`{"@type":"${type}",`) + product({ url: '/p/2' }),
+    });
+    const { errors, stats } = await runRecipe(recipe, web.deps);
+    expect(codes(errors)).toEqual(['PARSE']);
     expect(stats.complete).toBe(false);
+  });
+
+  it('enlace de otro sitio en un listado sin sku: skipped dice OFF_SITE', async () => {
+    const web = site({
+      '/toner':
+        card('a', '5 USD') + card('', '5 USD', 'https://otra.example/p'),
+    });
+    const { skipped, stats } = await runRecipe(htmlRecipe(), web.deps);
+    expect(skipped).toEqual([
+      {
+        url: 'https://otra.example/p',
+        categoryKey: 'toner',
+        reason: 'OFF_SITE',
+      },
+    ]);
+    expect(stats.complete).toBe(true);
+  });
+
+  it('una página que tarda demasiado se corta: PARSE e incompleta', async () => {
+    const web = site({
+      '/toner': Array.from({ length: 200 }, (_, i) =>
+        card(`s${i}`, '5 USD'),
+      ).join(''),
+    });
+    let clock = 0;
+    const now = () => (clock += 100);
+    const { items, errors, stats } = await runRecipe(htmlRecipe(), {
+      ...web.deps,
+      now,
+    });
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.length).toBeLessThan(100);
+    expect(codes(errors)).toEqual(['PARSE']);
+    expect(stats.complete).toBe(false);
+  });
+
+  it('un precio en un texto cortado no vale', async () => {
+    const hard = '\u00a0'.repeat(9000);
+    const web = site({ '/toner': card('a', `12${hard}50 USD`) });
+    const { items } = await runRecipe(htmlRecipe(), web.deps);
+    expect(items[0]).toMatchObject({ price: null, currency: null });
+    expect(items[0].errors[0]).toMatchObject({ field: 'price' });
+  });
+
+  it('un sku en un texto cortado no vale', async () => {
+    const fields = { ...htmlRecipe().fields, sku: css('.sku') };
+    const sku = `<u class="sku">A${'\u00a0'.repeat(9000)}B</u>`;
+    const web = site({
+      '/toner': `<li class="card"><a class="nombre" href="/p/1">T</a><i class="precio">5 USD</i>${sku}</li>`,
+    });
+    const { errors } = await runRecipe(htmlRecipe({ fields }), web.deps);
+    expect(codes(errors)).toContain('BAD_SKU');
   });
 
   it('API: un 400 tras una página buena es el final', async () => {
