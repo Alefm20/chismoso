@@ -104,3 +104,24 @@ describe("la sesión dura 7 días desde que se entra", () => {
     expect(claims).toEqual({ userId: ANA, v: 1, sv: 4, iat: expect.any(Number), exp: expect.any(Number), jti: expect.any(String) })
   })
 })
+
+describe("POST /auth/signout", () => {
+  const cleared = (res: Response) => res.headers.getSetCookie().some((c) => c.startsWith(`${NAME}=;`))
+  const revoked = () => (fetchMock.mock.calls as unknown[][]).filter(([url]) => String(url).endsWith("/auth/logout")).length
+
+  beforeEach(() => void fetchMock.mockImplementation(async () => Response.json({ ok: true })))
+
+  it.each([["sin él", {}], ["con uno inventado", { csrfToken: "inventado" }]])("%s no cierra la sesión, ni aquí ni en la API", async (_name, body) => {
+    const { cookies } = await csrf()
+    const res = await ask("POST", "/auth/signout", body, cookies)
+    expect(revoked()).toBe(0)
+    expect(cleared(res)).toBe(false)
+  })
+
+  it.each(["/auth/signout", "/auth/signout/", "/auth//signout"])("con el token CSRF bueno, %s la cierra en los dos sitios", async (path) => {
+    const { csrfToken, cookies } = await csrf()
+    const res = await ask("POST", path, { csrfToken }, cookies)
+    expect(revoked()).toBe(1)
+    expect(cleared(res)).toBe(true)
+  })
+})
