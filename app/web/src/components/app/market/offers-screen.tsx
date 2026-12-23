@@ -2,7 +2,7 @@
 // Ofertas: lo que piden los demás, con su precio, su fecha, su equivalente en USD y cuánto fiarse.
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { PlusIcon } from "lucide-react"
+import { PlusIcon, UploadIcon } from "lucide-react"
 import { DateRange, isValidRange } from "@/components/ds/forms/date-range"
 import type { ProductOption } from "@/components/ds/forms/product-picker"
 import { ConfidenceBadge } from "@/components/ds/market/confidence-badge"
@@ -11,7 +11,7 @@ import { usePermissions } from "@/components/ds/permissions/permissions"
 import { DEFAULT_PAGE_SIZE, ListScreen, type ListQuery } from "@/components/ds/screens/list-screen"
 import { ErrorState } from "@/components/ds/states/error-state"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import type { DataTableColumn } from "@/components/ui/data-table"
 import { useApiQuery } from "@/hooks/use-api-query"
 import { useUrlState } from "@/hooks/use-url-state"
@@ -135,17 +135,25 @@ function OfferList({ competitor, canAdd = true, openId, onOpen }: { competitor?:
         description="Lo que piden los demás y cuándo se vio. Son precios ofrecidos, no ventas."
         actions={
           canEdit && (
-            <NewOfferDialog
-              channels={channels.data ?? NO_CHANNELS}
-              competitor={competitor}
-              onSaved={refresh}
-              trigger={
-                <Button disabled={!channels.data}>
-                  <PlusIcon aria-hidden />
-                  Nueva oferta
-                </Button>
-              }
-            />
+            <>
+              {!competitor && (
+                <Link href="/offers/import" className={buttonVariants({ variant: "outline" })}>
+                  <UploadIcon aria-hidden />
+                  Importar precios
+                </Link>
+              )}
+              <NewOfferDialog
+                channels={channels.data ?? NO_CHANNELS}
+                competitor={competitor}
+                onSaved={refresh}
+                trigger={
+                  <Button disabled={!channels.data}>
+                    <PlusIcon aria-hidden />
+                    Nueva oferta
+                  </Button>
+                }
+              />
+            </>
           )
         }
         columns={columns}
@@ -153,7 +161,7 @@ function OfferList({ competitor, canAdd = true, openId, onOpen }: { competitor?:
         getRowId={(o) => o.id}
         rowLabel={(o) => o.title}
         onRowClick={(o) => onOpen(o.id)}
-        emptyMessage={filtered ? "No hay ofertas con esos filtros." : canEdit ? "Todavía no hay ofertas. Anota la primera con «Nueva oferta»." : "Todavía no hay ofertas."}
+        emptyMessage={filtered ? "No hay ofertas con esos filtros." : canEdit ? "Todavía no hay ofertas. Anota la primera con «Nueva oferta» o importa un Excel de precios." : "Todavía no hay ofertas."}
         itemLabel="ofertas"
         filters={{
           searchLabel: competitor ? "Buscar producto o marca" : "Buscar producto, marca o tienda",
