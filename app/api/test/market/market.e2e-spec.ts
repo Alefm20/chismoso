@@ -284,6 +284,41 @@ describe('Mercado (integración)', () => {
     expect(await get(`/competitors/${c.id}/contacts`)).toEqual([]);
   });
 
+  it('teléfonos en textos libres: se tapan al guardar y no llegan a la base, la respuesta, los errores ni la auditoría', async () => {
+    const dirty = (what: string) => `${what} llamar 5000 0246`;
+    const clean = (what: string) => `${what} llamar [teléfono]`;
+    const c = await createCompetitor({
+      name: dirty('Tienda'), province: dirty('Habana'), channels: [dirty('Web')], categories: [dirty('Paneles')], brands: [dirty('Sol')],
+      payment: dirty('Efectivo'), delivery: dirty('A domicilio'), warranty: dirty('1 año'),
+    });
+    expect(c).toMatchObject({
+      name: clean('Tienda'), province: clean('Habana'), channels: [clean('Web')], categories: [clean('Paneles')], brands: [clean('Sol')],
+      payment: clean('Efectivo'), delivery: clean('A domicilio'), warranty: clean('1 año'),
+    });
+    expect((await as(http().patch(`/competitors/${c.id}`), comprasA).send({ payment: dirty('Zelle') }).expect(200)).body.payment).toBe(clean('Zelle'));
+    const channel = (await as(http().post('/channels'), comprasA).send({ name: dirty('Revista') }).expect(201)).body;
+    expect(channel.name).toBe(clean('Revista'));
+    const o = await createOffer({
+      title: dirty('Panel 550 W'), note: dirty('TN-1060'), province: dirty('Habana'), condition: dirty('Nuevo'), brand: dirty('Sol'), sku: '+53 5000 0246', externalId: PHONE,
+    });
+    expect(o).toMatchObject({ title: clean('Panel 550 W'), note: clean('TN-1060'), province: clean('Habana'), condition: clean('Nuevo'), brand: clean('Sol'), sku: '[teléfono]' });
+    expect(o.externalId).toMatch(/^tel:[0-9a-f]{64}$/);
+    expect((await as(http().patch(`/offers/${o.id}`), comprasA).send({ note: dirty('CF283A') }).expect(200)).body.note).toBe(clean('CF283A'));
+    // Sigue identificando la oferta, escrito de otra forma.
+    const seen: unknown[] = [c, channel, o];
+    const dup = await as(http().post('/offers'), comprasA).send({ channelId: channelA, title: 'x', externalId: '+53 5000 0246' }).expect(409);
+    expect(dup.body.error.code).toBe('OFFER_EXISTS');
+    seen.push(dup.body);
+    for (const url of ['https://wa.me/5350000246', 'https://api.whatsapp.com/send?phone=5350000246', 'https://t.me/+5350000246', 'tel:+5350000246']) {
+      for (const r of [http().post('/offers').send({ channelId: channelA, title: 'x', url }), http().patch(`/competitors/${c.id}`).send({ website: url }), http().post('/channels').send({ name: 'x', baseUrl: url })]) {
+        seen.push((await as(r, comprasA).expect(422)).body);
+      }
+    }
+    expect((await createOffer({ sku: '53000246', url: 'https://tienda.example/panel-53000246.html' }))).toMatchObject({ sku: '53000246', url: 'https://tienda.example/panel-53000246.html' });
+    seen.push(await owner.auditEvent.findMany({ where: { tenantId: A } }), await owner.offer.findUnique({ where: { id: o.id } }), await owner.competitor.findUnique({ where: { id: c.id } }), await owner.sourceChannel.findUnique({ where: { id: channel.id } }));
+    expect(JSON.stringify(seen)).not.toMatch(/50000246|5000 0246/);
+  });
+
   // ---------- Ofertas e historial ----------
   it('alta y cambios de precio: importes como texto, USD del día con su tasa, fecha y serie, y auditoría', async () => {
     const o = await createOffer({ price: '11100', currency: 'cup', date: '2026-11-22', brand: 'Sol', sku: 'S-1' });

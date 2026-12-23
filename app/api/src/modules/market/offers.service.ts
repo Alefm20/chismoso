@@ -209,7 +209,7 @@ export class OffersService {
       if (input.categoryId && !(await tx.category.findFirst({ where: { id: input.categoryId, archivedAt: null }, select: { id: true } }))) {
         throw unprocessable('CATEGORY_INVALID', 'La categoría no existe', { fieldErrors: { categoryId: ['La categoría no existe'] } });
       }
-      const externalId = input.externalId ?? `manual:${randomUUID()}`;
+      const externalId = input.externalId ? this.cipher.publicId(input.externalId) : `manual:${randomUUID()}`;
       if (await tx.offer.findFirst({ where: { channelId: channel.id, externalId }, select: { id: true } })) throw conflict('OFFER_EXISTS', 'Ya hay una oferta con ese identificador en el canal');
       const date = input.date ?? todayIn(DEFAULT_TZ);
       const seen = seenAt(date);

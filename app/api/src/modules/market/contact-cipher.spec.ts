@@ -53,6 +53,18 @@ describe('ContactCipher', () => {
     expect(core.phoneHash('812-345-6789')).toBe(bad);
   });
 
+  it('un identificador que es un teléfono se cambia por otro estable que no lo revela', () => {
+    const id = core.publicId('5350000246');
+    expect(id).toMatch(/^tel:[0-9a-f]{64}$/);
+    expect(core.publicId('+53 5000 0246')).toBe(id);
+    expect(core.publicId('50000247')).not.toBe(id);
+    // Con el teléfono dentro de algo más, dos distintos no se confunden.
+    const [a, b] = [core.publicId('anuncio 50000246 a'), core.publicId('anuncio 50000246 b')];
+    expect(a).toMatch(/^tel:/);
+    expect(a).not.toBe(b);
+    for (const same of ['TN-1060', 'https://tienda.example/panel-53000246.html', 'manual:1b4e28ba-2fa1-11d2-883f-0016d3cca427', id]) expect(core.publicId(same)).toBe(same);
+  });
+
   it('con otra clave de cifrado no se puede descifrar', () => {
     const other = new ContactCipherCore(parseContactKeys(Buffer.alloc(32, 1).toString('base64'), HMAC));
     expect(() => other.decrypt(core.encrypt('x'))).toThrow();

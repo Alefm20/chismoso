@@ -11,6 +11,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { decryptToken, encryptToken, parseEncryptionKey } from '../../core/crypto/token-crypto.js';
 import { AppError } from '../../core/errors/app-error.js';
+import { maskPhones } from './phone-mask.js';
 
 /**
  * Teléfono cubano a E.164 (+53 y 8 dígitos). Quita todo lo que no sea dígito
@@ -41,6 +42,8 @@ export function parseContactKeys(enc: string | undefined, hmac: string | undefin
   return { enc: e, hmac: h };
 }
 
+const isPublicId = (id: string) => /^tel:[0-9a-f]{64}$/.test(id) || maskPhones(id) === id;
+
 export class ContactCipherCore {
   constructor(private readonly keys: ContactKeys) {}
 
@@ -66,6 +69,13 @@ export class ContactCipherCore {
     const digits = String(raw ?? '').replace(/\D/g, '');
     if (digits.length < 6) return null;
     return INVALID_PHONE_HASH_PREFIX + createHmac('sha256', this.keys.hmac).update(`raw:${digits}`).digest('hex');
+  }
+
+  /** HMAC de un identificador que lleva un teléfono. Si es solo el teléfono, vale el mismo escrito de otra forma. */
+  publicId(id: string): string {
+    if (isPublicId(id)) return id;
+    const e164 = /^[+\d\s().-]+$/.test(id) ? normalizePhone(id) : null;
+    return `tel:${createHmac('sha256', this.keys.hmac).update(`id:${e164 ?? id}`).digest('hex')}`;
   }
 }
 
@@ -118,5 +128,14 @@ export class ContactCipher {
 
   phoneHash(raw: string | null | undefined) {
     return this.c.phoneHash(raw);
+  }
+
+  /**
+   * externalId que se puede guardar en claro: el mismo, o un HMAC estable si lleva un
+   * teléfono. Hay que aplicarlo también antes de buscar una oferta por su identificador.
+   */
+  publicId(id: string): string {
+    // Sin teléfono no hace falta la clave.
+    return isPublicId(id) ? id : this.c.publicId(id);
   }
 }

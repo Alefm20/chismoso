@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { NO_CONTROL } from '../catalog/attribute-schema.js';
 import { isDay } from '../fx/exchange-rate.service.js';
 import { ConfidenceRulesSchema, MatchingRulesSchema } from './confidence-rules.js';
+import { maskPhones } from './phone-mask.js';
 
 const Decimal = z.string().describe('Decimal(18,4) como texto');
 const UnitDecimal = z.string().describe('USD por unidad de medida, 6 decimales, como texto');
@@ -21,25 +22,27 @@ const PageQuery = {
   page: z.coerce.number().int().min(1).max(100_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 };
-/** Texto obligatorio de una línea. */
-const Text = (max: number) => z.string().trim().min(1).max(max).regex(...NO_CONTROL);
+/** Texto obligatorio de una línea, tal cual: solo para lo que se guarda cifrado o se sustituye después. */
+const RawText = (max: number) => z.string().trim().min(1).max(max).regex(...NO_CONTROL);
+/** Texto que se guarda en claro: sin los teléfonos que lleve escritos. */
+const Text = (max: number) => RawText(max).overwrite((v) => maskPhones(v));
 /** Texto que admite saltos de línea. */
-const Note = z.string().trim().min(1).max(1000).regex(/^[\P{Cc}\n\r\t]*$/u, 'Sin caracteres de control');
+const Note = z.string().trim().min(1).max(1000).regex(/^[\P{Cc}\n\r\t]*$/u, 'Sin caracteres de control').overwrite((v) => maskPhones(v));
 const Filter = (max: number) => z.string().trim().max(max).regex(...NO_CONTROL).optional();
 const TextList = z.array(Text(80)).max(30);
 const boolQuery = z.enum(['true', 'false']).transform((v) => v === 'true');
 
-/** Enlace que se puede enseñar: http o https, sin usuario ni espacios. */
+/** Enlace que se puede guardar y enseñar: http o https, sin usuario ni espacios, y que no sea un contacto (wa.me…). */
 export function isWebUrl(value: string): boolean {
   if (!/^https?:\/\/[^\s\p{Cc}]+$/iu.test(value)) return false;
   try {
     const url = new URL(value);
-    return url.username === '' && url.password === '';
+    return url.username === '' && url.password === '' && maskPhones(value) === value;
   } catch {
     return false;
   }
 }
-const WebUrl = (max: number) => z.string().trim().max(max).refine(isWebUrl, 'Dirección no válida: debe empezar por http:// o https://').describe('Dirección http o https');
+const WebUrl = (max: number) => z.string().trim().max(max).refine(isWebUrl, 'Dirección no válida: debe empezar por http:// o https:// y no ser un contacto (WhatsApp, teléfono)').describe('Dirección http o https');
 const Phone = z.string().trim().min(6).max(40).regex(/^[+\d\s().-]+$/, 'Teléfono no válido');
 const someField = [(v: object) => Object.keys(v).length > 0, 'Indica al menos un campo'] as const;
 
@@ -112,7 +115,7 @@ export const ContactsSchema = z.array(z.object({ id: z.string(), name: z.string(
 /** Lo que devuelve una escritura: quien edita no tiene por qué poder leer. */
 export const ContactSavedSchema = z.object({ id: z.string(), hasName: z.boolean(), hasPhone: z.boolean(), hasEmail: z.boolean(), createdAt: z.string() });
 const ContactFields = {
-  name: Text(200).nullable().optional(),
+  name: RawText(200).nullable().optional(),
   phone: Phone.nullable().optional(),
   email: z.email('Correo no válido').max(200).nullable().optional(),
 };
@@ -201,12 +204,13 @@ export const CreateOfferSchema = z
     competitorId: z.uuid().nullable().optional(),
     categoryId: z.uuid().nullable().optional(),
     title: Text(300),
-    externalId: Text(400).optional(),
+    /** Si lleva un teléfono se guarda un código estable en su lugar. */
+    externalId: RawText(400).optional(),
     kind: Kind.default('OFERTA'),
     itemType: z.enum(['PRODUCTO', 'SERVICIO']).default('PRODUCTO'),
     brand: Text(80).nullable().optional(),
-    sku: Text(120).nullable().optional(),
-    sellerName: Text(200).nullable().optional(),
+    sku: RawText(120).overwrite((v) => maskPhones(v, 'reference')).nullable().optional(),
+    sellerName: RawText(200).nullable().optional(),
     sellerPhone: Phone.nullable().optional(),
     province: Text(120).nullable().optional(),
     price: AmountInput.nullable().optional(),
