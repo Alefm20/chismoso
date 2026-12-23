@@ -13580,11 +13580,12 @@
                         },
                         "comparableQty": {
                           "nullable": true,
-                          "type": "string",
-                          "description": "Decimal(18,4) como texto"
+                          "description": "Cuántas unidades de `comparableUnit` trae; null: no se sabe y no hay precio por medida",
+                          "type": "string"
                         },
                         "comparableUnit": {
-                          "type": "string"
+                          "type": "string",
+                          "description": "La medida con la que se compara: una batería va por USD/kWh y un panel por USD/W"
                         }
                       },
                       "required": [
@@ -15097,6 +15098,20 @@
                 "OCULTO",
                 "SIN_CONFIRMAR",
                 "RETIRADO"
+              ]
+            }
+          },
+          {
+            "name": "stock",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "description": "Existencias en la última lectura guardada. SIN_CONFIRMAR: no se sabe o es dudoso; nunca cuenta como 0",
+              "type": "string",
+              "enum": [
+                "CON_EXISTENCIAS",
+                "SIN_EXISTENCIAS",
+                "SIN_CONFIRMAR"
               ]
             }
           },

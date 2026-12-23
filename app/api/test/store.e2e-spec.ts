@@ -590,6 +590,42 @@ describe('Tienda (integración)', () => {
     });
   });
 
+  describe('filtro de existencias', () => {
+    it('cada producto está en un solo grupo, por su última foto; lo dudoso o desconocido nunca es 0', async () => {
+      await connect(a);
+      await readOn('2026-12-09', [item(1, { stock: '0' }), item(2, { stock: '5' })]);
+      await readOn('2026-12-10', [
+        item(1, { stock: '3' }),
+        item(2, { stock: '0', available: false }),
+        item(3, { stock: '-1' }),
+        item(4, { stock: '0', available: false, warnings: ['STOCK_ZERO_UNCERTAIN'] }),
+        item(5, { stock: null, available: null, warnings: ['VARIANT_STOCK_UNKNOWN'] }),
+        item(6, { stock: null, available: false }),
+        item(7, { stock: null, available: true }),
+      ]);
+      const names = async (stock: string, more = '') => ((await get(`/store/products?stock=${stock}${more}`)).items as Json[]).map((p) => p.externalId.slice('product:'.length));
+      expect(await names('CON_EXISTENCIAS')).toEqual(['1', '7']);
+      expect(await names('SIN_EXISTENCIAS')).toEqual(['2', '3']);
+      expect(await names('SIN_CONFIRMAR')).toEqual(['4', '5', '6']);
+      expect(await names('SIN_CONFIRMAR', '&q=P-5')).toEqual(['5']);
+      expect(await get('/store/products?stock=SIN_CONFIRMAR&pageSize=2')).toMatchObject({ total: 3 });
+      expect((await get('/store/products')).total).toBe(7);
+      expect((await get('/store/products?stock=SIN_EXISTENCIAS', cookieB)).total).toBe(0);
+      await call('get', '/store/products?stock=0').expect(422);
+    });
+
+    it('unas existencias de una lectura anterior del mismo día quedan sin confirmar', async () => {
+      await connect(a);
+      await readOn('2026-12-10', [item(1)]);
+      read = async () => reading([item(1, { stock: '0', available: false, warnings: ['STOCK_ZERO_UNCERTAIN'] })]);
+      await call('post', '/store/sync').expect(201);
+      await worker.tick(at('2026-12-10', '18'));
+      expect((await photos('product:1'))[0].warnings).toContain('STOCK_FROM_EARLIER_READ');
+      expect((await get('/store/products?stock=SIN_CONFIRMAR')).total).toBe(1);
+      expect((await get('/store/products?stock=CON_EXISTENCIAS')).total).toBe(0);
+    });
+  });
+
   describe('datos de clientes (RULE-026)', () => {
     // Inconfundibles: ningún uuid, fecha ni importe puede contenerlos.
     const CLIENT = 'CLIENTE-SECRETO-ZZ';

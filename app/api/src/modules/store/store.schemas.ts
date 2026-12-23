@@ -73,6 +73,14 @@ export const PhotoSchema = z.object({
  */
 export const PRESENCES = ['VISIBLE', 'OCULTO', 'SIN_CONFIRMAR', 'RETIRADO'] as const;
 
+/**
+ * Existencias en la última foto:
+ * - CON_EXISTENCIAS: hay cantidad, o la tienda lo da por disponible sin decir cuánta.
+ * - SIN_EXISTENCIAS: la tienda da un 0 que se puede creer (o menos).
+ * - SIN_CONFIRMAR: todo lo demás. No se sabe o es dudoso, y nunca se cuenta como 0.
+ */
+export const STOCK_STATES = ['CON_EXISTENCIAS', 'SIN_EXISTENCIAS', 'SIN_CONFIRMAR'] as const;
+
 export const StoreProductSchema = z.object({
   id: z.string(),
   externalId: z.string(),
@@ -100,6 +108,7 @@ export const ProductsQuerySchema = z.object({
   q: z.string().trim().max(100).regex(...NO_CONTROL).optional(),
   linked: z.enum(['true', 'false']).optional(),
   presence: z.enum(PRESENCES).optional(),
+  stock: z.enum(STOCK_STATES).optional().describe('Existencias en la última lectura guardada. SIN_CONFIRMAR: no se sabe o es dudoso; nunca cuenta como 0'),
   /** Los de la tienda unidos a este producto nuestro. */
   productId: z.uuid().optional(),
   page: z.coerce.number().int().min(1).max(100_000).default(1),
