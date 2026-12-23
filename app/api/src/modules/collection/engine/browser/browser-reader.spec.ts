@@ -71,9 +71,7 @@ describe('lector con navegador', () => {
     expect(renderPage).not.toHaveBeenCalled();
   });
 
-  // PENDIENTE de S1-A: isPrivateAddress no reconoce ::ffff:7f00:1, que es como
-  // queda esta URL al normalizarla. Con su arreglo, cambiar `it.fails` por `it`.
-  it.fails('IPv4 privada envuelta en IPv6: no se pide la página', async () => {
+  it('IPv4 privada envuelta en IPv6: no se pide la página', async () => {
     const { browser } = setup();
     await expect(
       browser.readPage('http://[::ffff:127.0.0.1]/'),
