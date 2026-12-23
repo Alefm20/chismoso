@@ -13,7 +13,8 @@ import type { ApiQuery } from "@/hooks/use-api-query"
 export type Page<T> = { items: T[]; total: number }
 export type ListQuery = { filters: FilterValues; page: number; pageSize: number }
 export type ListFilters = {
-  searchLabel: string
+  /** Sin él no se pinta el buscador. */
+  searchLabel?: string
   selects?: SelectFilter[]
   /** Contenido de «Más filtros», su contador y cómo vaciarlos. */
   more?: ReactNode
@@ -38,6 +39,7 @@ export function ListScreen<T>({
   filters,
   query,
   onQueryChange,
+  page,
   aside,
 }: {
   title: string
@@ -56,6 +58,8 @@ export function ListScreen<T>({
   query: ApiQuery<Page<T>>
   /** Filtros y página, para la consulta. Lo que se escribe en el buscador espera 300 ms. */
   onQueryChange?: (q: ListQuery) => void
+  /** Página actual, si la pantalla la cambia por su cuenta (p. ej. al tocar un filtro de `more`). */
+  page?: number
   /** Contenido entre los filtros y la tabla (resúmenes, avisos). */
   aside?: ReactNode
 }) {
@@ -68,7 +72,7 @@ export function ListScreen<T>({
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
   function change(next: Partial<ListQuery>, delay = 0) {
-    const q = { ...state, ...next }
+    const q = { ...state, page: page ?? state.page, ...next }
     setState(q)
     window.clearTimeout(timer.current)
     if (delay) timer.current = window.setTimeout(() => onQueryChange?.(q), delay)
@@ -108,7 +112,7 @@ export function ListScreen<T>({
             emptyMessage={emptyMessage}
           />
           <DataPagination
-            page={state.page}
+            page={page ?? state.page}
             pageSize={state.pageSize}
             total={query.data.total}
             itemLabel={itemLabel}

@@ -21,7 +21,7 @@ export function FilterBar({
   selects = [],
   more,
   moreCount = 0,
-  searchLabel = "Buscar",
+  searchLabel,
   onClear,
 }: {
   values: FilterValues
@@ -31,6 +31,7 @@ export function FilterBar({
   more?: ReactNode
   /** Filtros activos dentro del popover (para el contador). */
   moreCount?: number
+  /** Nombre del buscador; sin él no se pinta. */
   searchLabel?: string
   /** Al pulsar «Limpiar filtros», para vaciar también los de `more`. */
   onClear?: () => void
@@ -41,18 +42,20 @@ export function FilterBar({
   return (
     <div role="search" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <InputGroup className="h-9 w-full sm:w-64">
-          <InputGroupAddon>
-            <SearchIcon aria-hidden />
-          </InputGroupAddon>
-          <InputGroupInput
-            type="search"
-            aria-label={searchLabel}
-            placeholder={`${searchLabel}…`}
-            value={values.q}
-            onChange={(e) => onChange({ ...values, q: e.target.value })}
-          />
-        </InputGroup>
+        {searchLabel && (
+          <InputGroup className="h-9 w-full sm:w-64">
+            <InputGroupAddon>
+              <SearchIcon aria-hidden />
+            </InputGroupAddon>
+            <InputGroupInput
+              type="search"
+              aria-label={searchLabel}
+              placeholder={`${searchLabel}…`}
+              value={values.q}
+              onChange={(e) => onChange({ ...values, q: e.target.value })}
+            />
+          </InputGroup>
+        )}
         {selects.map((s) => (
           <Select
             key={s.id}

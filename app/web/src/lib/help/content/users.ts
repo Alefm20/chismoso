@@ -1,20 +1,30 @@
 import type { ScreenHelp } from "../help-types"
 
-// app/(app)/settings/users/page.tsx · settings/roles/page.tsx · en preparación
+// app/(app)/settings/users · settings/roles · components/app/access/{users,roles}-screen.tsx
 export const usersHelp: ScreenHelp = {
   title: "Usuarios y roles",
   summary: "Quién entra en Chismoso y qué puede ver o hacer cada persona.",
   sections: [
     {
-      title: "Qué podrás hacer",
-      description: "Esta pantalla está en preparación: todavía no muestra datos.",
+      title: "Usuarios",
       actions: [
-        { label: "Invitar y desactivar usuarios", detail: "Cada persona entra con su propia cuenta." },
-        { label: "Asignar un rol a cada persona", detail: "El rol decide qué pantallas y acciones tiene." },
-        { label: "Definir los permisos de cada rol", detail: "Hay roles preparados y podrás crear otros." },
+        { label: "Invitar", detail: "Escribe su correo y elige un rol. Copia el enlace y dáselo tú: solo se muestra una vez y vale 7 días." },
+        { label: "Cambiar el rol", detail: "Elígelo en su fila. Se aplica en cuanto abra otra pantalla." },
+        { label: "Contraseña", detail: "Crea un enlace de un solo uso, de una hora, para que elija otra. Quien la olvida lo pide en la entrada y queda en Auditoría." },
+        { label: "Desactivar", detail: "Sale de todos sus equipos y no puede entrar hasta que la reactives. No se borra nada." },
+      ],
+    },
+    {
+      title: "Roles",
+      actions: [
+        { label: "Ver los permisos", detail: "Elige un rol y mira la tabla. Los de fábrica no se cambian." },
+        { label: "Crear uno propio", detail: "Ponle nombre y marca lo que puede hacer. Solo puedes dar permisos que tú tienes." },
+        { label: "Dar más permisos a un rol", detail: "Anula las invitaciones y los enlaces de contraseña pendientes de ese rol." },
+        { label: "Archivar", detail: "Solo si nadie lo tiene." },
       ],
     },
   ],
+  tips: ["No puedes cambiar tu propia cuenta ni tu rol: tiene que hacerlo otra persona.", "Al salir se cierra tu sesión en todos tus equipos."],
   related: [
     { label: "Usuarios", href: "/settings/users" },
     { label: "Roles", href: "/settings/roles" },

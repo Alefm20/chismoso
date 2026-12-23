@@ -2,6 +2,7 @@
 
 import Image from "next/image"
 
+import { UserMenu } from "@/components/app/access/user-menu"
 import { useHeaderSlots } from "./header-provider"
 import { HelpMenu } from "./help-menu"
 import { NotificationsBell } from "./notifications-bell"
@@ -29,6 +30,7 @@ export function DashboardHeader() {
         <HelpMenu />
         <NotificationsBell />
         <div ref={setActionNode} />
+        <UserMenu />
       </div>
     </header>
   )
