@@ -20,6 +20,7 @@ type Handler = (req: IncomingMessage, res: ServerResponse) => void;
 interface Call {
   route: string;
   key: unknown;
+  source: unknown;
   body: string;
 }
 
@@ -38,9 +39,13 @@ const json =
 const CREATE = 'POST /api/sdk/robots';
 const EXECUTE = 'POST /api/sdk/robots/r-1/execute';
 const DELETE = 'DELETE /api/sdk/robots/r-1';
-const LIST = 'GET /api/robots';
+const STATUS = 'GET /api/sdk/status';
+const POLL = 'GET /api/sdk/robots/r-1/runs/run-1';
+const ABORT = 'POST /api/sdk/robots/r-1/runs/run-1/abort';
 const run = (data: unknown, status = 'success') =>
   json(200, { data: { runId: 'x', status, data } });
+
+const running = json(202, { data: { runId: 'run-1', status: 'running' } });
 
 /** Maxun simulado: servidor HTTP real en este equipo. */
 async function maxun(overrides: Record<string, Handler> = {}) {
@@ -48,7 +53,7 @@ async function maxun(overrides: Record<string, Handler> = {}) {
     [CREATE]: json(201, { data: { recording_meta: { id: 'r-1' } } }),
     [EXECUTE]: run({ html: '<p>Dibujada</p>' }),
     [DELETE]: json(200, {}),
-    [LIST]: json(200, {}),
+    [STATUS]: json(200, {}),
     ...overrides,
   };
   const calls: Call[] = [];
@@ -57,7 +62,12 @@ async function maxun(overrides: Record<string, Handler> = {}) {
     req.on('data', (chunk) => (body += chunk));
     req.on('end', () => {
       const route = `${req.method} ${req.url}`;
-      calls.push({ route, key: req.headers['x-api-key'], body });
+      calls.push({
+        route,
+        key: req.headers['x-api-key'],
+        source: req.headers['x-run-source'],
+        body,
+      });
       (routes[route] ?? json(404, {}))(req, res);
     });
   });
@@ -93,6 +103,121 @@ describe('cliente de Maxun', () => {
       meta: { type: 'scrape', url: PAGE, formats: ['html'] },
       workflow: [],
     });
+    expect(JSON.parse(server.calls[1].body)).toEqual({ wait: true });
+    expect(server.calls[1].source).toBe('cli');
+  });
+
+  describe('si la ejecución sigue en marcha (202)', () => {
+    it('consulta hasta que termina', async () => {
+      let polls = 0;
+      const server = await maxun({
+        [EXECUTE]: running,
+        [POLL]: (req, res) =>
+          (++polls < 3 ? running : run({ html: '<p>Lista</p>' }))(req, res),
+      });
+      const client = createMaxunClient({ env: server.env, pollMs: 40 });
+      const startedAt = Date.now();
+      expect((await client.renderPage(PAGE)).html).toBe('<p>Lista</p>');
+      expect(Date.now() - startedAt).toBeGreaterThanOrEqual(110);
+      expect(server.routes()).toEqual([
+        CREATE,
+        EXECUTE,
+        POLL,
+        POLL,
+        POLL,
+        DELETE,
+      ]);
+    });
+
+    it('si termina mal, error de página y nada que abortar', async () => {
+      const server = await maxun({
+        [EXECUTE]: running,
+        [POLL]: run({}, 'failed'),
+      });
+      const client = createMaxunClient({ env: server.env, pollMs: 1 });
+      const err = await failure(client.renderPage(PAGE));
+      expect(err).toBeInstanceOf(BrowserPageError);
+      expect(err.message).toMatch(/no terminó/);
+      expect(server.routes().slice(2)).toEqual([POLL, DELETE]);
+    });
+
+    it.each([
+      ['aborta', json(200, {})],
+      ['abortar falla', json(500, {})],
+    ])('al agotar el tiempo (%s): error original', async (_n, abort) => {
+      const server = await maxun({
+        [EXECUTE]: running,
+        [POLL]: running,
+        [ABORT]: abort,
+      });
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue();
+      const client = createMaxunClient({
+        env: server.env,
+        timeoutMs: 150,
+        pollMs: 20,
+      });
+      const err = await failure(client.renderPage(PAGE));
+      warn.mockRestore();
+      expect(err).toBeInstanceOf(BrowserPageError);
+      expect(err.message).toMatch(/tardó demasiado/);
+      expect(server.routes().slice(-2)).toEqual([ABORT, DELETE]);
+    });
+
+    it('al cancelar durante la espera: aborta y borra, sin consultar más', async () => {
+      const cancel = new AbortController();
+      const server = await maxun({
+        [EXECUTE]: (req, res) => {
+          running(req, res);
+          setTimeout(() => cancel.abort(), 50);
+        },
+        [ABORT]: json(200, {}),
+      });
+      const client = createMaxunClient({ env: server.env, pollMs: 60_000 });
+      const err = await failure(client.renderPage(PAGE, cancel.signal));
+      expect(err.message).toMatch(/cancelada/);
+      expect(server.routes().slice(2)).toEqual([ABORT, DELETE]);
+    });
+
+    it('un identificador de ejecución que altera la ruta no se usa', async () => {
+      const server = await maxun({
+        [EXECUTE]: json(202, { data: { runId: '../x', status: 'running' } }),
+      });
+      const client = createMaxunClient({ env: server.env, pollMs: 1 });
+      const err = await failure(client.renderPage(PAGE));
+      expect(err.message).toMatch(/no tiene la forma/);
+      expect(server.routes()).toEqual([CREATE, EXECUTE, DELETE]);
+    });
+
+    it('si la ejecución ya no existe (404), falla solo esa página', async () => {
+      const server = await maxun({
+        [EXECUTE]: running,
+        [ABORT]: json(200, {}),
+      });
+      const client = createMaxunClient({ env: server.env, pollMs: 1 });
+      expect(await failure(client.renderPage(PAGE))).toBeInstanceOf(
+        BrowserPageError,
+      );
+    });
+  });
+
+  it.each([
+    ['en la raíz', { existing: true, data: { recording_meta: { id: 'r-1' } } }],
+    ['en data', { data: { existing: true, recording_meta: { id: 'r-1' } } }],
+  ])('un robot que ya existía (%s) ni se usa ni se borra', async (_n, body) => {
+    const server = await maxun({ [CREATE]: json(200, body) });
+    const err = await failure(
+      createMaxunClient({ env: server.env }).renderPage(PAGE),
+    );
+    expect(err).toBeInstanceOf(BrowserPageError);
+    expect(err.message).toMatch(/ya existía/);
+    expect(server.routes()).toEqual([CREATE]);
+  });
+
+  it('un 404 al crear es de servicio: la dirección o la versión no valen', async () => {
+    const server = await maxun({ [CREATE]: json(404, {}) });
+    expect(
+      await failure(createMaxunClient({ env: server.env }).renderPage(PAGE)),
+    ).toBeInstanceOf(BrowserUnavailableError);
   });
 
   it('la clave viaja solo en la cabecera', async () => {
@@ -173,7 +298,7 @@ describe('cliente de Maxun', () => {
 
   it('clave rechazada: error de servicio sin la clave ni la respuesta', async () => {
     const denied = json(401, { error: `clave ${KEY} no válida` });
-    const server = await maxun({ [CREATE]: denied, [LIST]: denied });
+    const server = await maxun({ [CREATE]: denied, [STATUS]: denied });
     const err = await failure(
       createMaxunClient({ env: server.env }).renderPage(PAGE),
     );
@@ -215,7 +340,7 @@ describe('cliente de Maxun', () => {
     ['sin HTML', run({ markdown: 'a' }), /no tiene la forma/],
     ['HTML vacío', run({ html: '  ' }), /vacía/],
     ['no es JSON', (_q, res) => void res.end('<html>'), /no tiene la forma/],
-    ['error 500', json(500, { error: 'detalle interno' }), /500/],
+    ['error 500', json(500, { error: 'x', message: 'detalle interno' }), /500/],
   ] as [string, Handler, RegExp][])(
     '%s: error de página',
     async (_n, handler, message) => {
@@ -255,11 +380,11 @@ describe('cliente de Maxun', () => {
   it('browserStatus: conectado', async () => {
     const server = await maxun();
     expect(await browserStatus({ env: server.env })).toBe('CONECTADO');
-    expect(server.routes()).toEqual([LIST]);
+    expect(server.routes()).toEqual([STATUS]);
   });
 
   it('browserStatus: si no contesta a tiempo, caído', async () => {
-    const server = await maxun({ [LIST]: () => {} });
+    const server = await maxun({ [STATUS]: () => {} });
     expect(await browserStatus({ env: server.env, timeoutMs: 100 })).toBe(
       'CAIDO',
     );
