@@ -269,7 +269,7 @@ test.describe("con sesión", () => {
   })
 
   test("si la sesión se cierra en otro equipo, al entrar se vuelve a la misma pantalla", async ({ page, browser }) => {
-    const luis = await newPerson(browser, page, await createRole(page, ["Tasas: Ver"]))
+    const luis = await newPerson(browser, page, await createRole(page, ["Tasas: Ver", "Avisos: Ver"]))
     await luis.page.goto("/rates?vista=1")
     await expect(account(luis.page, luis.name)).toBeVisible()
     // Sale en otro equipo; aquí la pantalla sigue abierta y la campana pregunta al cambiar de pantalla.

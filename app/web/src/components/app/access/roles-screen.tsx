@@ -37,6 +37,8 @@ const RESOURCE_LABEL: Record<string, string> = {
   ejecuciones: "Recogidas",
   tienda: "Conexión TioDomin",
   estudio: "Estudio de mercado",
+  avisos: "Avisos",
+  cerebro: "Memoria de la empresa",
   ia: "Asistente",
 }
 const ACTION_LABEL: Record<string, string> = {

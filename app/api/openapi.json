@@ -2286,7 +2286,7 @@
         "tags": [
           "catalog"
         ],
-        "x-permission": "catalogo.editar"
+        "x-permission": "catalogo.maestro"
       },
       "delete": {
         "operationId": "CategoriesController_remove",
@@ -2341,7 +2341,7 @@
         "tags": [
           "catalog"
         ],
-        "x-permission": "catalogo.editar"
+        "x-permission": "catalogo.maestro"
       }
     },
     "/fx/convert": {
@@ -5038,7 +5038,7 @@
         "tags": [
           "catalog"
         ],
-        "x-permission": "catalogo.editar"
+        "x-permission": "catalogo.maestro"
       }
     },
     "/me": {
