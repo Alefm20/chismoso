@@ -71,9 +71,11 @@ export type StoreWarning =
   | 'PRICE_MISSING'
   | 'PRICE_ZERO'
   | 'PRICE_INVALID'
-  /** Hay importe en texto, pero no se pudo comprobar en qué moneda está. */
+  /** No se sabe el precio normal; el de venta puede estar. */
+  | 'REGULAR_PRICE_UNKNOWN'
+  /** No se pudo comprobar en qué moneda está el importe: queda en null. */
   | 'CURRENCY_UNVERIFIED'
-  /** El importe parece estar en una moneda distinta de la configurada. */
+  /** El importe parece estar en otra moneda que la configurada: queda en null. */
   | 'CURRENCY_MISMATCH'
   /** Un 0 que la tienda también devuelve cuando no puede consultarlo. */
   | 'STOCK_ZERO_UNCERTAIN'
