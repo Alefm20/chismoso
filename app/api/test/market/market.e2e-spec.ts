@@ -561,6 +561,22 @@ describe('Mercado (integración)', () => {
   });
 
   // ---------- Comparación ----------
+  it('GET /products/:masterId/market: una batería se compara por kWh, no por W; sin capacidad, no hay precio por medida', async () => {
+    const { id: categoryId } = await owner.category.findUniqueOrThrow({ where: { path: 'energia/baterias/litio' } });
+    const battery = (model: string, attributes: object) => owner.masterProduct.create({ data: { categoryId, brand: `${TAG}-Bat`, model, attributes, comparableQty: '2500' } });
+    const known = await battery('B5', { capacidad_kwh: 5, potencia_w: 2500 });
+    const unknown = await battery('B?', { potencia_w: 2500 });
+    const seller = await createCompetitor();
+    for (const m of [known, unknown]) await confirm((await createOffer({ competitorId: seller.id, price: '1000', currency: 'USD', date: '2026-12-02' })).id, m.id);
+    const res = await get(`/products/${known.id}/market`);
+    expect(res.product).toMatchObject({ comparableQty: '5.0000', comparableUnit: 'USD/kWh' });
+    expect(res.current).toMatchObject({ median: '1000.0000', medianUnit: '200.000000' });
+    expect(res.sellers[0].offers[0]).toMatchObject({ unitUsd: '200.000000' });
+    const without = await get(`/products/${unknown.id}/market`);
+    expect(without.product).toMatchObject({ comparableQty: null, comparableUnit: 'USD/kWh' });
+    expect(without.current).toMatchObject({ median: '1000.0000', medianUnit: null });
+  });
+
   it('GET /products/:masterId/market: solo ofertas confirmadas del mismo producto, con la medida de su mercado', async () => {
     const m = (await owner.masterProduct.create({ data: { categoryId: (await owner.category.findUniqueOrThrow({ where: { path: 'energia/paneles' } })).id, brand: `${TAG}-Sol`, model: 'Comparado', attributes: { potencia_w: 550 }, comparableQty: '550' } })).id;
     const empty = await get(`/products/${m}/market`);
