@@ -75,6 +75,11 @@ const TOOL_ROUTES: Record<string, string[]> = {
   search_store_products: ['GET /store/products'],
   get_store_product_history: ['GET /store/products/{id}/history'],
   trigger_store_sync: ['POST /assistant/proposals'],
+  read_page: ['POST /pages/read'],
+  save_recipe_draft: ['POST /channels/{id}/strategies'],
+  test_recipe: ['POST /strategies/{id}/test'],
+  propose_recipe_activation: ['POST /assistant/proposals'],
+  propose_web_channel: ['POST /assistant/proposals'],
   get_market_study: ['GET /study/overview', 'GET /study/share'],
   get_most_offered: ['GET /study/most-offered'],
   get_trends: ['GET /study/trends'],
@@ -94,6 +99,8 @@ const TOOL_ACTIONS: Record<string, ProposalActionName> = {
   propose_match: 'match_offer',
   trigger_collection: 'start_collection',
   trigger_store_sync: 'start_store_sync',
+  propose_recipe_activation: 'activate_recipe',
+  propose_web_channel: 'create_web_channel',
   save_market_report: 'save_market_report',
 };
 

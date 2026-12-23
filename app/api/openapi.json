@@ -3735,6 +3735,25 @@
                           "withPrice": {
                             "type": "integer",
                             "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Con precio y moneda"
+                          },
+                          "withLink": {
+                            "description": "Con enlace propio",
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "incomplete": {
+                            "description": "Les falta precio, moneda o enlace: con más del 10 % la prueba no vale",
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "sampleIncomplete": {
+                            "description": "Lo mismo, solo en la muestra",
+                            "type": "integer",
+                            "minimum": -9007199254740991,
                             "maximum": 9007199254740991
                           },
                           "withErrors": {
@@ -4088,6 +4107,25 @@
                           "maximum": 9007199254740991
                         },
                         "withPrice": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Con precio y moneda"
+                        },
+                        "withLink": {
+                          "description": "Con enlace propio",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "incomplete": {
+                          "description": "Les falta precio, moneda o enlace: con más del 10 % la prueba no vale",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "sampleIncomplete": {
+                          "description": "Lo mismo, solo en la muestra",
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
@@ -17088,6 +17126,25 @@
                         "withPrice": {
                           "type": "integer",
                           "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Con precio y moneda"
+                        },
+                        "withLink": {
+                          "description": "Con enlace propio",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "incomplete": {
+                          "description": "Les falta precio, moneda o enlace: con más del 10 % la prueba no vale",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "sampleIncomplete": {
+                          "description": "Lo mismo, solo en la muestra",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
                         "withErrors": {
@@ -17440,6 +17497,25 @@
                         "withPrice": {
                           "type": "integer",
                           "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Con precio y moneda"
+                        },
+                        "withLink": {
+                          "description": "Con enlace propio",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "incomplete": {
+                          "description": "Les falta precio, moneda o enlace: con más del 10 % la prueba no vale",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "sampleIncomplete": {
+                          "description": "Lo mismo, solo en la muestra",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
                         "withErrors": {
@@ -17774,6 +17850,25 @@
                         "withPrice": {
                           "type": "integer",
                           "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Con precio y moneda"
+                        },
+                        "withLink": {
+                          "description": "Con enlace propio",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "incomplete": {
+                          "description": "Les falta precio, moneda o enlace: con más del 10 % la prueba no vale",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "sampleIncomplete": {
+                          "description": "Lo mismo, solo en la muestra",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
                         "withErrors": {
@@ -18106,6 +18201,25 @@
                           "maximum": 9007199254740991
                         },
                         "withPrice": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Con precio y moneda"
+                        },
+                        "withLink": {
+                          "description": "Con enlace propio",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "incomplete": {
+                          "description": "Les falta precio, moneda o enlace: con más del 10 % la prueba no vale",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "sampleIncomplete": {
+                          "description": "Lo mismo, solo en la muestra",
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991

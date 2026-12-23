@@ -462,6 +462,34 @@ describe("AssistantWidget", () => {
     expect(body).toEqual({ content: "hola", model: "claude-haiku-5-5" });
   });
 
+  it("en una ficha manda cuál se está viendo; en el resto de pantallas, nada", async () => {
+    const ID = "7d0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22";
+    for (const [pathname, screenSent] of [
+      [`/competitors/${ID}`, { competitorId: ID }],
+      [`/products/${ID}`, { productId: ID }],
+      ["/products/import", undefined],
+      ["/competitors", undefined],
+    ] as const) {
+      nav.pathname = pathname;
+      const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => sseTool("knowledge_context"));
+      vi.stubGlobal("fetch", fetchMock);
+      setup();
+      await sendFirst("¿qué ofrece?");
+      expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).screen, pathname).toEqual(screenSent);
+      cleanup();
+      window.localStorage.clear();
+    }
+  });
+
+  it("si la ficha ya no existe (404), lo explica y lo escrito vuelve al cuadro", async () => {
+    nav.pathname = "/competitors/7d0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22";
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ message: "competencia no encontrada" }, { status: 404 })));
+    setup();
+    await sendFirst("¿qué ofrece?");
+    expect(await screen.findByText(/Esta competencia ya no existe o no tienes permiso/)).toBeTruthy();
+    expect(box().value).toBe("¿qué ofrece?");
+  });
+
   it("«/» lista las skills de la pantalla, filtra y se elige con el teclado", async () => {
     nav.pathname = "/agent";
     setup();

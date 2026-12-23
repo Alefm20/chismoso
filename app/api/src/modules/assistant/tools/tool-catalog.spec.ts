@@ -1,3 +1,4 @@
+import { PROPOSAL_ACTIONS } from '../proposals/proposal-actions.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TOOL_CATALOG, assertNoExternal, toolDef } from './tool-catalog.js';
@@ -27,11 +28,13 @@ describe('tool catalog', () => {
     for (const t of TOOL_CATALOG) expect(scopesOf(t.id).length).toBeGreaterThan(0);
   });
 
-  it('toda tool que escribe datos exige aceptación, salvo las que crean una tarjeta que decide la persona', () => {
-    // Las propose_* y estas, que también pasan por POST /assistant/proposals (assistant-permissions.e2e-spec.ts).
+  it('toda tool que escribe datos exige aceptación, salvo las que solo crean una tarjeta que decide la persona)', () => {
+    // Crean una tarjeta con una acción de otro nombre.
     const cards = ['update_competitor', 'trigger_collection', 'trigger_store_sync', 'save_market_report'];
+    // Un borrador de receta y su prueba no cambian lo que se lee: activarla sí es una tarjeta (recipe-authoring.e2e-spec.ts).
+    const drafts = ['save_recipe_draft', 'test_recipe'];
     for (const t of TOOL_CATALOG.filter((x) => x.risk !== 'read')) {
-      expect(t.acceptance || t.id.startsWith('propose_') || cards.includes(t.id), t.id).toBe(true);
+      expect(t.acceptance || t.id.startsWith('propose_') || Object.hasOwn(PROPOSAL_ACTIONS, t.id) || cards.includes(t.id) || drafts.includes(t.id), t.id).toBe(true);
     }
   });
 
