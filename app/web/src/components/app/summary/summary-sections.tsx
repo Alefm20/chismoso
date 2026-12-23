@@ -49,7 +49,7 @@ export function AttentionPanel({ attention }: { attention: Summary["attention"] 
   )
 }
 
-export function RecentActivity({ activity }: { activity: Summary["activity"] }) {
+export function RecentActivity({ activity, myId }: { activity: Summary["activity"]; myId: string }) {
   const now = new Date()
   return (
     <Card>
@@ -59,7 +59,7 @@ export function RecentActivity({ activity }: { activity: Summary["activity"] }) 
       <CardContent>
         {activity.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Aún no hay actividad. Aquí verás lo que hagas tú, el agente y el sistema.
+            Aún no hay actividad. Aquí verás lo que hagan las personas, el asistente y el sistema.
           </p>
         ) : (
           <ul className="divide-y divide-border">
@@ -69,7 +69,7 @@ export function RecentActivity({ activity }: { activity: Summary["activity"] }) 
                 <li key={row.id} className="flex items-center justify-between gap-4 py-2.5">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{text}</p>
-                    <p className="text-xs text-muted-foreground">{actorLabel(row)}</p>
+                    <p className="text-xs text-muted-foreground">{actorLabel(row, myId)}</p>
                   </div>
                   <time dateTime={row.occurredAt} title={new Date(row.occurredAt).toLocaleString("es-ES")} className="shrink-0 text-xs text-muted-foreground">
                     {relativeTime(row.occurredAt, now)}

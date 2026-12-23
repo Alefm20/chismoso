@@ -1,3 +1,4 @@
+import { actorName } from "@/lib/format/actor"
 import type { SummaryActivityItem } from "@/lib/api/summary-types"
 
 interface AttentionConfig {
@@ -40,14 +41,9 @@ export function attentionConfig(key: string): AttentionConfig {
   return ATTENTION_CONFIG[key] ?? { text: (n) => `${key.replaceAll("_", " ")}: ${n}`, href: "/agent", cta: "Ver" }
 }
 
-const ACTOR_LABEL: Record<SummaryActivityItem["actorType"], string> = {
-  PERSON: "Tú",
-  AGENT: "El agente",
-  SYSTEM: "El sistema",
-}
-
-export function actorLabel(item: Pick<SummaryActivityItem, "actorType">) {
-  return ACTOR_LABEL[item.actorType]
+/** Quién lo hizo, para la persona `myId`. */
+export function actorLabel(item: Pick<SummaryActivityItem, "actorType" | "actorId">, myId: string) {
+  return actorName(item, myId)
 }
 
 // Códigos de `activity` en GET /summary (ACTIVITY_ACTIONS en app/api). Quién lo
