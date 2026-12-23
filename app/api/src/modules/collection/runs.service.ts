@@ -1,7 +1,7 @@
 // Ejecuciones: pedirlas, cancelarlas, cerrarlas y enseñarlas. Todo lo que cierra una
 // ejecución pasa por `close`: estado, tarea, salud del canal, aviso y evento van en la
 // misma transacción, así que o consta todo o no consta nada.
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { z } from 'zod';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { AuditService } from '../../core/audit/audit.service.js';
@@ -12,11 +12,13 @@ import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { SystemSettingsService } from '../../core/system-settings/system-settings.service.js';
 import { DEFAULT_TZ, fromDay, todayIn } from '../fx/exchange-rate.service.js';
+import { raiseNotice } from '../notifications/grouped-notice.js';
+import { priceNotices } from '../notifications/market-notices.js';
 import { absenceCheck, BASELINE_RUNS, type Health, healthOf } from './channel-health.js';
 import type { RunsQuerySchema } from './collection.schemas.js';
 import { PersistItems, type SavedItems } from './persist-items.js';
 import { parseWebUrl, siteKey } from './recipe/site-url.js';
-import { publicErrors, runError, type RunErrorCode, type StoredError, withRetry } from './run-errors.js';
+import { errorName, publicErrors, runError, type RunErrorCode, type StoredError, withRetry } from './run-errors.js';
 import type { RecipeReading } from './run-result.schema.js';
 import { type ActiveRun, lockRun, TASK_TYPE, taskKey } from './run-state.js';
 import { READABLE, READY } from './strategies.service.js';
@@ -81,6 +83,8 @@ export async function blockedSites(tx: TenantTx, now: Date): Promise<string[]> {
 
 @Injectable()
 export class RunsService {
+  private readonly logger = new Logger(RunsService.name);
+
   constructor(
     private readonly db: TenantDb,
     private readonly audit: AuditService,
@@ -200,6 +204,12 @@ export class RunsService {
         });
       }),
     );
+    // La lectura ya consta: si el aviso falla, no se pierde.
+    try {
+      await this.db.run(run.tenantId, (tx) => priceNotices(tx, run.tenantId, run.id));
+    } catch (err) {
+      this.logger.error(`avisos de precio de la lectura ${run.id}: ${errorName(err)}`);
+    }
   }
 
   /** Cierra una lectura que no dio nada. `broken`: por algo de la tienda o de su receta. */
@@ -267,23 +277,20 @@ export class RunsService {
       kind: 'CHANNEL_BROKEN',
       title: `La lectura de «${before.name}» ha dejado de funcionar`,
       body: `${why?.message ?? (found > 0 ? `Solo se leyeron ${found} productos, menos de la mitad de lo habitual` : 'No se leyó ningún producto')}. Las ofertas guardadas no se han dado por agotadas.`,
-      dedupeKey: `channel-broken:${run.id}`,
+      groupKey: `channel-broken:${run.channelId}`,
     });
   }
 
-  /** Un fallo nuestro no cambia la salud del canal, pero alguien tiene que saberlo: uno al día. */
+  /** Un fallo nuestro no cambia la salud del canal, pero alguien tiene que saberlo. */
   private async warnFailure(tx: TenantTx, run: Closable, error: StoredError | undefined) {
     if (!error || error.code === 'BLOCKED_TODAY') return;
     await this.notice(tx, run, {
       kind: 'RUN_FAILED', title: 'No se pudo hacer una lectura de precios', body: `${error.message}.`,
-      dedupeKey: `collection-failed:${run.channelId}:${todayIn(DEFAULT_TZ)}`,
+      groupKey: `collection-failed:${run.channelId}`,
     });
   }
 
-  private async notice(tx: TenantTx, run: Closable, data: { kind: 'CHANNEL_BROKEN' | 'RUN_FAILED'; title: string; body: string; dedupeKey: string }) {
-    await tx.notification.createMany({
-      data: [{ ...data, tenantId: run.tenantId, severity: 'WARNING', link: `/collection/${run.channelId}`, entityType: 'source_channel', entityId: run.channelId }],
-      skipDuplicates: true,
-    });
+  private async notice(tx: TenantTx, run: Closable, data: { kind: 'CHANNEL_BROKEN' | 'RUN_FAILED'; title: string; body: string; groupKey: string }) {
+    await raiseNotice(tx, { tenantId: run.tenantId, userId: null }, { ...data, severity: 'WARNING', link: `/collection/${run.channelId}`, entityType: 'source_channel', entityId: run.channelId });
   }
 }
