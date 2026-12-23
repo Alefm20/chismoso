@@ -12,6 +12,7 @@ import { DailyStatsService } from '../src/modules/study/daily-stats.service.js';
 import { addDays } from '../src/modules/study/study-figures.js';
 import { bootApi, createEmptyRole, createMember, createTenant, sessionCookie, templateRoleId, webClient } from './auth/helpers.js';
 import { cleanupTenants, createOwnerPrisma } from './db/helpers.js';
+import { agentSession } from './helpers/agent-session.js';
 import { routeAccess } from './helpers/route-access.js';
 
 const TAG = `s11${randomUUID().slice(0, 6)}`;
@@ -26,6 +27,8 @@ describe('Estudio de mercado (integración)', () => {
   let A: string;
   let B: string;
   let cookieA: string;
+  let duenoA: string;
+  let compras: { id: string; cookie: string };
   let cookieB: string;
   let cookieNone: string;
   let panel: string;
@@ -67,6 +70,10 @@ describe('Estudio de mercado (integración)', () => {
     };
     cookieA = await person(A, await templateRoleId(owner, 'dueno'));
     cookieB = await person(B, await templateRoleId(owner, 'dueno'));
+    duenoA = (await owner.membership.findFirstOrThrow({ where: { tenantId: A } })).userId;
+    const buyer = await createMember(owner, A, await templateRoleId(owner, 'compras'));
+    emails.push(buyer.email);
+    compras = { id: buyer.id, cookie: await sessionCookie(buyer.id) };
     const empty = await createEmptyRole(owner, A);
     cookieNone = await person(A, typeof empty === 'string' ? empty : (empty as { id: string }).id);
     paneles = (await owner.category.findUniqueOrThrow({ where: { path: 'energia/paneles' } })).id;
@@ -181,23 +188,59 @@ describe('Estudio de mercado (integración)', () => {
     expect(battery.change7).toMatchObject({ status: 'DATOS_INSUFICIENTES', offers: 2, pct: null, direction: null });
   });
 
+  it('busca un producto por su nombre y conserva su puesto', async () => {
+    const r = await get(`/study/most-offered?q=${encodeURIComponent(`${TAG}-BAT b5`)}`);
+    expect(r.total).toBe(1);
+    expect(r.items).toEqual([expect.objectContaining({ rank: 2, product: expect.objectContaining({ id: bateria }) })]);
+    expect((await get('/study/most-offered?q=nada-parecido')).items).toEqual([]);
+  });
+
+  describe('informes que propone el asistente', () => {
+    const report = (over: object = {}) => ({
+      title: 'Paneles en diciembre', body: 'Dato: mediana de 115 USD.\n\nHipótesis: sube la demanda. Llamar al 5350000246.', market: 'energia', periodFrom: ago(30), periodTo: TODAY,
+      figures: [{ label: 'Mediana del panel', value: '115.0000', unit: 'USD', day: TODAY, offers: 4 }], sources: [{ title: 'Noticia', url: 'https://noticias.example/a', date: ago(2) }], ...over,
+    });
+    const propose = async (userId: string, params: object) =>
+      webClient(app).post('/assistant/proposals').set((await agentSession(owner, { id: userId }, A, { scope: 'study' })).headers).send({ tool: 'save_market_report', params });
+    const confirm = (id: string, cookie: string) => webClient(app).post(`/assistant/proposals/${id}/confirm`).set('Cookie', cookie);
+
+    it('nada se guarda hasta que confirma quien puede aprobar, y queda con su cifra, su fuente y su auditoría', async () => {
+      const res = await propose(compras.id, report());
+      expect([res.status, res.body.waitsFor, res.body.status]).toEqual([201, 'approver', 'PENDING']);
+      expect(res.body.summary).toContain(`Guardar un informe de mercado: «Paneles en diciembre» · Mercado: Energía · Periodo: del ${ago(30)} al ${TODAY} · 1 cifra y 1 fuente`);
+      expect(res.body.summary).not.toContain('5350000246');
+      expect((await get('/study/reports')).total).toBe(0);
+      expect((await confirm(res.body.id, compras.cookie)).status).toBe(403);
+      expect((await get('/study/reports')).total).toBe(0);
+
+      expect((await confirm(res.body.id, cookieA)).body).toMatchObject({ status: 'CONFIRMED', error: null });
+      const { items } = await get('/study/reports?market=energia');
+      expect(items).toEqual([expect.objectContaining({ title: 'Paneles en diciembre', createdBy: 'AGENTE', market: { key: 'energia', name: 'Energía' } })]);
+      const saved = await get(`/study/reports/${items[0].id}`);
+      expect(saved).toMatchObject({ figures: report().figures, sources: report().sources });
+      expect(saved.body).toContain('[teléfono]');
+      expect(await owner.auditEvent.findFirstOrThrow({ where: { tenantId: A, action: 'estudio.informe.crear' } })).toMatchObject({ entityType: 'market_report', entityId: items[0].id, userId: duenoA, actorType: 'PERSON', proposalId: res.body.id });
+      expect((await call(`/study/reports/${items[0].id}`, cookieB)).status).toBe(404);
+    });
+
+    it('rechaza un mercado que no existe, un periodo al revés y una dirección que no es web', async () => {
+      for (const bad of [{ market: 'nada' }, { periodFrom: TODAY, periodTo: ago(1) }, { sources: [{ title: 'x', url: 'javascript:alert(1)', date: TODAY }] }]) {
+        const { status } = await propose(duenoA, report(bad));
+        expect([bad, status >= 400 && status < 500]).toEqual([bad, true]);
+      }
+    });
+  });
+
   it('una empresa no ve lo de otra', async () => {
     expect((await get('/study/most-offered', cookieB)).items).toEqual([expect.objectContaining({ offers: 3, median: '5.0000' })]);
     expect((await get('/study/overview', cookieB))).toMatchObject({ offers: 3, historyFrom: null });
     expect((await call(`/study/reports/${reportB}`)).status).toBe(404);
-    expect((await get('/study/reports')).total).toBe(0);
+    expect((await get('/study/reports')).items.map((r: Body) => r.title)).not.toContain('Ajeno');
     expect(await get(`/study/reports/${reportB}`, cookieB)).toMatchObject({ title: 'Ajeno', figures: [], sources: [], market: null });
   });
 
   it('lo que no existe da 404 y lo mal escrito se rechaza', async () => {
     for (const p of [`position/${randomUUID()}`, 'position/no-es-un-id', `trends?productId=${randomUUID()}`, 'overview?market=nada', `share?category=${randomUUID()}`, `reports/${randomUUID()}`]) expect([p, (await call(`/study/${p}`)).status]).toEqual([p, 404]);
     for (const p of ['share?category=x', 'most-offered?limit=0']) expect((await call(`/study/${p}`)).status).toBeGreaterThanOrEqual(400);
-  });
-
-  it.runIf(process.env.DUMP)('ejemplos', async () => {
-    const { writeFileSync } = await import('node:fs');
-    const out: Body = {};
-    for (const p of ['overview', 'most-offered', `trends?productId=${panel}`, 'share', `position/${panel}`]) out[p] = await get(`/study/${p}`);
-    writeFileSync(process.env.DUMP!, JSON.stringify(out, null, 1));
   });
 });

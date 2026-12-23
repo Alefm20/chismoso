@@ -22,6 +22,7 @@ import { fixtureTemplatesDir, validInput } from '../src/modules/agent-runs/plans
 import { PlanProcesses } from '../src/modules/agent-runs/plans/plan-processes.js';
 import { proposalHash, ProposalsService } from '../src/modules/assistant/proposals/proposals.service.js';
 import { GoalsService } from '../src/modules/goals/goals.service.js';
+import { AccessService } from '../src/core/auth/access.service.js';
 import { NotificationsService } from '../src/modules/notifications/notifications.service.js';
 import { CLAUDE_SPAWNER, type ClaudeChild } from '../src/modules/assistant/runtime/claude-spawner.js';
 import { bootApi, createMember, createTenant, sessionCookie, templateRoleId, webClient, webKey } from './auth/helpers.js';
@@ -369,7 +370,7 @@ describe('Aislamiento entre personas y entre empresas (integración)', () => {
     const templates = fixtureTemplatesDir();
     const plans = new AgentPlansService(db, audit, events, new PlanProcesses(), templates);
     const orch = new PlanOrchestrator(db, audit, notifications, settings, claude as never, events, new PlanProcesses());
-    const runs = new AgentRunsService(db, audit, notifications, settings, claude as never);
+    const runs = new AgentRunsService(db, audit, notifications, settings, get(AccessService), claude as never);
     const me = { tenantId: principal, userId: vera.id, permissions: new Set(['ia.usar']) };
 
     // Parte de cero: solo trabaja lo de Vera y el presupuesto diario está entero.

@@ -90,7 +90,7 @@ function ChatRow({ item, streaming }: { item: ChatRowItem; streaming: boolean })
       );
     case "block":
       return (
-        <ul className="ml-10 grid gap-2" aria-label="Propuesta del asistente">
+        <ul className="ml-10 grid gap-2" aria-label={item.block.kind === "proposal" || item.block.kind === "plan" ? "Propuesta del asistente" : "Datos que consultó el asistente"}>
           <BlockRenderer block={item.block} onChange={(patch) => a.markBlock(item.id, patch)} />
         </ul>
       );

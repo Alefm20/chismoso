@@ -1,3 +1,4 @@
+import { PROPOSAL_ACTIONS } from '../proposals/proposal-actions.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TOOL_CATALOG, assertNoExternal, toolDef } from './tool-catalog.js';
@@ -27,9 +28,9 @@ describe('tool catalog', () => {
     for (const t of TOOL_CATALOG) expect(scopesOf(t.id).length).toBeGreaterThan(0);
   });
 
-  it('toda tool que escribe datos exige aceptación, salvo las propose_* (crean una tarjeta que decide la persona)', () => {
+  it('toda tool que escribe datos exige aceptación, salvo las que solo crean una tarjeta que decide la persona)', () => {
     for (const t of TOOL_CATALOG.filter((x) => x.risk !== 'read')) {
-      expect(t.acceptance || t.id.startsWith('propose_'), t.id).toBe(true);
+      expect(t.acceptance || t.id.startsWith('propose_') || Object.hasOwn(PROPOSAL_ACTIONS, t.id), t.id).toBe(true);
     }
   });
 
