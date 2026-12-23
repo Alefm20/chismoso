@@ -46,7 +46,7 @@ type Prepared = {
 };
 const STORED = {
   id: true, externalId: true, seenUrls: true, title: true, brand: true, sku: true, url: true, condition: true, categoryId: true,
-  competitorId: true, available: true, absentDays: true, sellerNameEnc: true,
+  competitorId: true, available: true, absentDays: true, sellerNameEnc: true, archivedAt: true,
 } satisfies Prisma.OfferSelect;
 type Stored = Prisma.OfferGetPayload<{ select: typeof STORED }>;
 
@@ -223,6 +223,12 @@ export class PersistItems {
     // En orden, como los bloqueos de observeMany: dos transacciones no se esperan entre sí.
     updates.sort((x, y) => (x.offer.id < y.offer.id ? -1 : 1));
     for (const { offer, item } of updates) {
+      if (offer.archivedAt) {
+        // Una persona la archivó: se reconoce para no crear otra, pero ni vuelve ni cambia.
+        const ids = this.identity(offer, item);
+        if (Object.keys(ids).length > 0) await tx.offer.update({ where: { id: offer.id }, data: ids });
+        continue;
+      }
       const data = this.changes(offer, item, run, whole.categories);
       const fields = Object.keys(data);
       if (fields.length > 0) await tx.offer.update({ where: { id: offer.id }, data });
@@ -287,9 +293,17 @@ export class PersistItems {
     return { created, updates };
   }
 
+  /** Con qué se la reconocerá la próxima vez. */
+  private identity(offer: Stored, item: Prepared): Pick<Prisma.OfferUncheckedUpdateInput, 'externalId' | 'seenUrls'> {
+    return {
+      ...(item.externalId !== offer.externalId ? { externalId: item.externalId! } : {}),
+      ...(item.identity && !offer.seenUrls.includes(item.identity) ? { seenUrls: [...offer.seenUrls, item.identity].slice(-MAX_SEEN_URLS) } : {}),
+    };
+  }
+
   /** Solo lo que cambia. Un dato que hoy no se leyó no borra el que había. */
   private changes(offer: Stored, item: Prepared, run: ActiveRun, categories: Map<string, string>): Prisma.OfferUncheckedUpdateInput {
-    const data: Prisma.OfferUncheckedUpdateInput = {};
+    const data: Prisma.OfferUncheckedUpdateInput = this.identity(offer, item);
     for (const field of ['title', 'brand', 'sku', 'url', 'condition'] as const) {
       const value = item[field];
       if (value !== null && value !== offer[field]) data[field] = value;
@@ -297,8 +311,6 @@ export class PersistItems {
     const categoryId = item.categoryKey && categories.get(item.categoryKey);
     if (categoryId && !offer.categoryId) data.categoryId = categoryId;
     if (run.competitorId && !offer.competitorId) data.competitorId = run.competitorId;
-    if (item.externalId !== offer.externalId) data.externalId = item.externalId!;
-    if (item.identity && !offer.seenUrls.includes(item.identity)) data.seenUrls = [...offer.seenUrls, item.identity].slice(-MAX_SEEN_URLS);
     // Estaba retirada por no verla y ha vuelto, aunque no se entienda si queda.
     const back = !offer.available && offer.absentDays >= ABSENT_DAYS_LIMIT;
     const available = item.available ?? (back || offer.available);

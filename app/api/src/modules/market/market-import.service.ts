@@ -269,8 +269,11 @@ export class MarketImportService {
     });
   }
 
-  private channel(tx: TenantTx, format: MarketFormat) {
-    return tx.sourceChannel.findFirst({ where: { baseUrl: CHANNELS[format].baseUrl, scopeKey: '' }, select: { id: true } });
+  private async channel(tx: TenantTx, format: MarketFormat) {
+    const channel = await tx.sourceChannel.findFirst({ where: { baseUrl: CHANNELS[format].baseUrl, scopeKey: '' }, select: { id: true, archivedAt: true } });
+    // Lo archivó una persona: cargar en él dejaría ofertas en un canal que no se ve.
+    if (channel?.archivedAt) throw conflict('CHANNEL_ARCHIVED', `El canal «${CHANNELS[format].name}» está archivado: recupéralo en Recogida antes de cargar el archivo`);
+    return channel;
   }
 
   private describeRows(parsed: ParsedMarketFile, offers: PlannedOffer[], competitors: Map<string, { id: string; name: string }>) {
