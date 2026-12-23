@@ -34,14 +34,18 @@ export interface AuditQuery {
   pageSize: number;
 }
 
-const SECRET_KEYS = new Set(['password', 'passwordhash', 'token', 'tokenhash', 'secret', 'link', 'cookie', 'authorization']);
+// Se compara sin mayúsculas, acentos ni separadores: api_key, API-Key y apiKey.
+const SECRET_KEY =
+  /password|passwd|contrasena|secret|credential|cookie|authorization|apikey|privatekey|accesskey|encryptionkey|clientkey|token(hash)?$|^(.*(reset|invitation))?link$/;
+const isSecretKey = (key: string) =>
+  SECRET_KEY.test(key.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, ''));
 
 /** Red de seguridad: ninguna clave con un secreto llega a la auditoría. */
 function redact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redact);
   if (value === null || typeof value !== 'object' || value instanceof Date) return value;
   return Object.fromEntries(
-    Object.entries(value).map(([k, v]) => [k, SECRET_KEYS.has(k.toLowerCase()) && v !== null ? '[oculto]' : redact(v)]),
+    Object.entries(value).map(([k, v]) => [k, isSecretKey(k) && v !== null ? '[oculto]' : redact(v)]),
   );
 }
 const json = (v: Json | undefined) => (v === null || v === undefined ? undefined : (redact(v) as Prisma.InputJsonValue));

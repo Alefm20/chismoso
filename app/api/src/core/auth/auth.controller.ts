@@ -12,12 +12,12 @@ import { SessionOnly, WebOnly } from './decorators.js';
 import { Public } from './public.decorator.js';
 
 const Email = z.email().max(254).transform((e) => e.trim().toLowerCase());
-const Password = z.string().min(8, 'La contraseña debe tener al menos 8 caracteres').max(200);
+export const Password = z.string().min(8, 'La contraseña debe tener al menos 8 caracteres').max(200);
 
 export const LoginSchema = z.object({
   email: Email,
   password: z.string().min(1).max(200),
-  /** IP del navegador según la web (para el límite de intentos). */
+  /** IP del navegador según la web, solo si la recibe de un proxy de confianza. */
   ip: z.string().max(64).optional(),
 });
 export const UserTenantSchema = z.object({
@@ -64,7 +64,7 @@ export class AuthController {
   @ApiBody({ schema: zodBodySchema(LoginSchema) })
   @ApiOkResponse({ schema: zodBodySchema(LoginResponse) })
   login(@Body(new AppZodPipe(LoginSchema)) body: z.infer<typeof LoginSchema>, @Req() req: Request) {
-    return this.auth.login(body.email, body.password, body.ip ?? req.ip ?? 'desconocida');
+    return this.auth.login(body.email, body.password, body.ip, req.ip ?? null);
   }
 
   // Invalida todas las sesiones de la persona, en todos sus dispositivos.

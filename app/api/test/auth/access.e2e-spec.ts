@@ -1,13 +1,18 @@
 // 401 sin sesión y 403 sin permiso en TODOS los endpoints de OpenAPI; clave de
 // cliente siempre; aislamiento entre empresas A y B; límites del plugin; tokens
 // manipulados o firmados con otro secreto.
-import type { INestApplication } from '@nestjs/common';
+import { Controller, Get, type INestApplication } from '@nestjs/common';
+import { ApiExcludeEndpoint } from '@nestjs/swagger';
+import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { Public } from '../../src/core/auth/public.decorator.js';
 import { buildOpenApi } from '../../src/openapi.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { cleanupTenants, createOwnerPrisma } from '../db/helpers.js';
-import { bootApi, createEmptyRole, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient } from './helpers.js';
+import { ownerSession } from '../helpers/owner-session.js';
+import { realRoutes } from '../helpers/real-routes.js';
+import { bootApi, createEmptyRole, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient, webKey } from './helpers.js';
 
 // Únicas rutas sin sesión. Una ruta nueva sin @RequirePermission/@SessionOnly
 // sale aquí y hace fallar el test.
@@ -163,7 +168,10 @@ describe('Acceso a la API (integración)', () => {
 
   it('el plugin, aunque lleve la sesión de un Dueño, no gestiona personas, roles ni empresa, ni cierra sesiones', async () => {
     const cookie = await sessionCookie(ownerA.id);
-    const forbiddenKeys = ['usuarios.gestionar', 'roles.gestionar', 'empresa.editar', 'ia.aprobar', 'ia.configurar'];
+    const forbiddenKeys = [
+      'usuarios.gestionar', 'roles.gestionar', 'empresa.editar', 'ia.aprobar', 'ia.configurar',
+      'estrategias.aprobar', 'catalogo.maestro', 'tienda.configurar', 'contactos.ver',
+    ];
     const denied = ops.filter((o) => forbiddenKeys.includes(o.permission ?? '') || o.path === '/auth/logout');
     expect(denied.length).toBeGreaterThanOrEqual(8);
     for (const op of denied) {
@@ -173,6 +181,40 @@ describe('Acceso a la API (integración)', () => {
     const me = await webClient(app).get('/me').set('Cookie', cookie).set('x-client-key', pluginKey()).expect(200);
     for (const key of forbiddenKeys) expect(me.body.permissions).not.toContain(key);
     await webClient(app).get('/users').set('Cookie', cookie).set('x-client-key', pluginKey()).expect(200);
+  });
+
+  it('el plugin no entra en las rutas provisionales ni con la sesión del Dueño de la empresa principal', async () => {
+    const principal = await ownerSession();
+    try {
+      await principal.http(app).get('/tasks').set('x-client-key', webKey()).expect(200);
+      for (const op of ops.filter((o) => o.permission === 'provisional.dueno')) {
+        const res = await call(op).set('Cookie', principal.cookie).set('x-client-key', pluginKey()).send({});
+        expect({ op: `${op.method} ${op.path}`, status: res.status }).toEqual({ op: `${op.method} ${op.path}`, status: 403 });
+      }
+    } finally {
+      await principal.cleanup();
+    }
+  });
+
+  it('OpenAPI, de donde salen estas pruebas, tiene exactamente las rutas que atiende el servidor', () => {
+    expect(realRoutes(app)).toEqual(ops.map((o) => `${o.method} ${o.path}`).sort());
+  });
+
+  it('una ruta pública excluida de OpenAPI se detecta en el enrutador', async () => {
+    @Controller('oculta')
+    class HiddenController {
+      @Get(':id')
+      @Public()
+      @ApiExcludeEndpoint()
+      get() {
+        return 'abierta';
+      }
+    }
+    const hidden = (await Test.createTestingModule({ controllers: [HiddenController] }).compile()).createNestApplication({ logger: false });
+    await hidden.init();
+    expect(Object.keys(buildOpenApi(hidden).paths)).toEqual([]);
+    expect(realRoutes(hidden)).toEqual(['GET /oculta/{id}']);
+    await hidden.close();
   });
 
   it('las rutas anteriores a S2-B solo las usa el Dueño de la empresa principal', async () => {

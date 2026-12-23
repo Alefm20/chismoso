@@ -60,6 +60,11 @@ export class LoginRateLimiter {
     this.failures.set(key, list);
   }
 
+  /** Retira el último intento contado, sin perdonar los anteriores. */
+  undo(email: string, ip: string): void {
+    this.failures.get(this.key(email, ip))?.pop();
+  }
+
   succeed(email: string, ip: string): void {
     this.failures.delete(this.key(email, ip));
   }

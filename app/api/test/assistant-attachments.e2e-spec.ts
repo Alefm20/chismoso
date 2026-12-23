@@ -10,7 +10,7 @@ import { AppModule } from '../src/app.module.js';
 import { CLAUDE_SPAWNER, type ClaudeChild, type ClaudeSpawner } from '../src/modules/assistant/runtime/claude-spawner.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
 import { pdfWithText } from './helpers/minimal-pdf.js';
-import { ownerSession } from './helpers/owner-session.js';
+import { letPluginIntoProvisionalRoutes, ownerSession } from './helpers/owner-session.js';
 import { purgeAudit } from './helpers/purge-audit.js';
 
 class FakeChild extends EventEmitter {
@@ -56,6 +56,7 @@ describe('Adjuntos del chat (e2e)', () => {
     app = moduleRef.createNestApplication();
     await app.init();
     session = await ownerSession();
+    letPluginIntoProvisionalRoutes();
     prisma = app.get(PrismaService);
     await prisma.assistantSession.deleteMany({});
   });

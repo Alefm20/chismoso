@@ -49,4 +49,5 @@ export function isPermissionKey(key: string): key is PermissionKey {
  */
 export const PLUGIN_DENIED_PERMISSIONS: ReadonlySet<string> = new Set<PermissionKey>([
   'usuarios.gestionar', 'roles.gestionar', 'empresa.editar', 'ia.aprobar', 'ia.configurar',
+  'estrategias.aprobar', 'catalogo.maestro', 'tienda.configurar', 'contactos.ver',
 ]);

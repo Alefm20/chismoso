@@ -3,16 +3,25 @@
 // cuentan su antes/después al interceptor de auditoría con db.describe().
 import { Injectable } from '@nestjs/common';
 import type { z } from 'zod';
-import { AuthService, newToken, sha256 } from '../auth/auth.service.js';
-import { PERMISSION_KEYS, PERMISSION_REGISTRY } from '../auth/permission-registry.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import { AuthService, lockAccess, newInvitationToken, sha256 } from '../auth/auth.service.js';
+import { PERMISSION_KEYS, PERMISSION_REGISTRY, type PermissionKey } from '../auth/permission-registry.js';
+import { loadRole } from '../auth/role-permissions.js';
 import { tenantOf, type RequestCtx } from '../context/request-context.js';
-import { conflict, forbidden, notFound, unprocessable } from '../errors/app-error.js';
+import { conflict, forbidden, notFound, unauthenticated, unprocessable } from '../errors/app-error.js';
 import type { TenantTx } from '../prisma/prisma.service.js';
 import { TenantDb } from '../prisma/tenant-db.js';
 import type { CreateRoleSchema, UpdateMemberSchema, UpdateRoleSchema, UpdateTenantSchema } from './iam.schemas.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const INVITATION_DAYS = 7;
+// Los enlaces de recuperación duran 1 h; el doble, por si los relojes no van iguales.
+const RESET_LINK_WINDOW_MS = 2 * 3600 * 1000;
+
+/** Acción con la que se audita la creación de un enlace; `voidPreparedBy` los busca por ella. */
+export const RESET_LINK_ACTION = 'usuarios.enlace_recuperacion';
+
+const LIVE_INVITATION = () => ({ acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } }) satisfies Prisma.InvitationWhereInput;
 
 export function assertUuid(id: string): string {
   if (!UUID_RE.test(id)) throw notFound();
@@ -37,6 +46,25 @@ export class IamService {
     private readonly db: TenantDb,
     private readonly auth: AuthService,
   ) {}
+
+  /**
+   * Escritura sobre personas, roles o invitaciones: de una en una por empresa y con
+   * los permisos que el actor tiene al llegarle el turno, no los que leyó el guard.
+   */
+  private write<T>(ctx: RequestCtx, permission: PermissionKey, fn: (tx: TenantTx, actor: RequestCtx) => Promise<T>): Promise<T> {
+    const tenantId = tenantOf(ctx);
+    return this.db.run(tenantId, async (tx) => {
+      await lockAccess(tx, tenantId);
+      const [user] = await tx.$queryRaw<{ status: string; session_version: number }[]>`
+        SELECT status::text AS status, session_version FROM public.auth_user_profile(${ctx.userId}::uuid)`;
+      if (user?.status !== 'ACTIVO' || user.session_version !== ctx.sessionVersion) throw unauthenticated();
+      const m = await tx.membership.findFirst({ where: { userId: ctx.userId, status: 'ACTIVO', archivedAt: null } });
+      if (!m) throw forbidden('TENANT_FORBIDDEN', 'No perteneces a esa empresa');
+      const { permissions } = await loadRole(tx, m.roleId, ctx.client);
+      if (!permissions.has(permission)) throw forbidden();
+      return fn(tx, { ...ctx, roleId: m.roleId, permissions });
+    });
+  }
 
   // ---------- Me ----------
   async me(ctx: RequestCtx) {
@@ -86,7 +114,7 @@ export class IamService {
         tx.membership.findMany({ where: { archivedAt: null }, include: { role: { select: { name: true } } }, orderBy: { createdAt: 'asc' } }),
         this.memberUsers(tx),
         tx.invitation.findMany({
-          where: { acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+          where: LIVE_INVITATION(),
           include: { role: { select: { name: true } } },
           orderBy: { createdAt: 'desc' },
         }),
@@ -140,18 +168,21 @@ export class IamService {
 
   async invite(ctx: RequestCtx, email: string, roleId: string) {
     const tenantId = tenantOf(ctx);
-    const token = newToken();
-    return this.db.run(tenantId, async (tx) => {
+    const token = newInvitationToken(tenantId);
+    return this.write(ctx, 'usuarios.gestionar', async (tx, actor) => {
       const role = await this.visibleRole(tx, roleId);
-      this.assertWithinActor(ctx, await this.rolePermissionKeys(tx, role.id));
+      this.assertWithinActor(actor, await this.rolePermissionKeys(tx, role.id));
       const users = await this.memberUsers(tx);
       const existing = users.find((u) => u.email.toLowerCase() === email);
       if (existing) {
         const m = await tx.membership.findFirst({ where: { userId: existing.id, archivedAt: null } });
         if (m?.status === 'ACTIVO') throw conflict('ALREADY_MEMBER', 'Esa persona ya es miembro de la empresa');
-        if (m) this.assertWithinActor(ctx, await this.rolePermissionKeys(tx, m.roleId), 'MEMBER_ABOVE_ACTOR');
+        if (m) this.assertWithinActor(actor, await this.rolePermissionKeys(tx, m.roleId), 'MEMBER_ABOVE_ACTOR');
       }
-      await this.revokeInvitations(tx, email);
+      // Reinvitar anula la anterior: tampoco se puede con una de un rol superior.
+      const pending = await tx.invitation.findMany({ where: { ...LIVE_INVITATION(), email: { equals: email, mode: 'insensitive' } }, select: { roleId: true } });
+      for (const p of pending) this.assertWithinActor(actor, await this.rolePermissionKeys(tx, p.roleId));
+      await this.revokeInvitations(tx, { email: { equals: email, mode: 'insensitive' } });
       const inv = await tx.invitation.create({
         data: {
           tenantId,
@@ -169,11 +200,36 @@ export class IamService {
     });
   }
 
-  private async revokeInvitations(tx: TenantTx, email: string) {
-    await tx.invitation.updateMany({
-      where: { email: { equals: email, mode: 'insensitive' }, acceptedAt: null, revokedAt: null },
-      data: { revokedAt: new Date() },
+  async revokeInvitation(ctx: RequestCtx, id: string) {
+    assertUuid(id);
+    return this.write(ctx, 'usuarios.gestionar', async (tx, actor) => {
+      const inv = await tx.invitation.findFirst({ where: { ...LIVE_INVITATION(), id }, include: { role: { select: { name: true } } } });
+      if (!inv) throw notFound('No hay una invitación pendiente con ese identificador');
+      this.assertWithinActor(actor, await this.rolePermissionKeys(tx, inv.roleId));
+      await this.revokeInvitations(tx, { id });
+      this.db.describe({ entityId: id, before: { email: inv.email, roleId: inv.roleId, roleName: inv.role.name }, after: { revoked: true } });
+      return { ok: true as const };
     });
+  }
+
+  private async revokeInvitations(tx: TenantTx, where: Prisma.InvitationWhereInput) {
+    await tx.invitation.updateMany({ where: { ...where, acceptedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
+  }
+
+  /** Lo que esas personas dejaron preparado: sus invitaciones y los enlaces que pidieron para otras. */
+  private async voidPreparedBy(tx: TenantTx, userIds: string[]) {
+    await this.revokeInvitations(tx, { invitedBy: { in: userIds } });
+    const asked = await tx.auditEvent.findMany({
+      where: { action: RESET_LINK_ACTION, userId: { in: userIds }, occurredAt: { gte: new Date(Date.now() - RESET_LINK_WINDOW_MS) } },
+      select: { entityId: true },
+    });
+    await this.voidLinksOf(tx, asked.map((e) => e.entityId));
+  }
+
+  private async voidLinksOf(tx: TenantTx, userIds: string[]) {
+    const ids = new Set(userIds);
+    if (!ids.size) return;
+    for (const u of await this.memberUsers(tx)) if (ids.has(u.id)) await this.auth.voidResetLinks(u.email, tx);
   }
 
   /**
@@ -182,11 +238,12 @@ export class IamService {
    */
   async passwordResetLink(ctx: RequestCtx, userId: string) {
     assertUuid(userId);
+    if (userId === ctx.userId) throw unprocessable('CANNOT_MODIFY_SELF', 'Cambia tu contraseña desde tu cuenta');
     const tenantId = tenantOf(ctx);
-    return this.db.run(tenantId, async (tx) => {
+    return this.write(ctx, 'usuarios.gestionar', async (tx, actor) => {
       const m = await tx.membership.findFirst({ where: { userId, archivedAt: null } });
       if (!m) throw notFound('Ese usuario no es miembro de la empresa');
-      this.assertWithinActor(ctx, await this.rolePermissionKeys(tx, m.roleId), 'MEMBER_ABOVE_ACTOR');
+      this.assertWithinActor(actor, await this.rolePermissionKeys(tx, m.roleId), 'MEMBER_ABOVE_ACTOR');
       const all = await tx.$queryRaw<{ tenant_id: string }[]>`
         SELECT tenant_id FROM public.auth_memberships_for_user(${userId}::uuid)`;
       if (all.some((x) => x.tenant_id !== tenantId)) {
@@ -203,13 +260,13 @@ export class IamService {
   async updateMember(ctx: RequestCtx, userId: string, input: z.infer<typeof UpdateMemberSchema>) {
     assertUuid(userId);
     if (userId === ctx.userId) throw unprocessable('CANNOT_MODIFY_SELF', 'No puedes cambiar tu propio rol ni desactivarte');
-    return this.db.run(tenantOf(ctx), async (tx) => {
+    return this.write(ctx, 'usuarios.gestionar', async (tx, actor) => {
       const m = await tx.membership.findFirst({ where: { userId, archivedAt: null }, include: { role: { select: { name: true } } } });
       if (!m) throw notFound('Ese usuario no es miembro de la empresa');
       // Superiores: no se toca a quien tiene permisos que el gestor no tiene.
-      this.assertWithinActor(ctx, await this.rolePermissionKeys(tx, m.roleId), 'MEMBER_ABOVE_ACTOR');
+      this.assertWithinActor(actor, await this.rolePermissionKeys(tx, m.roleId), 'MEMBER_ABOVE_ACTOR');
       const role = input.roleId ? await this.visibleRole(tx, input.roleId) : null;
-      if (role) this.assertWithinActor(ctx, await this.rolePermissionKeys(tx, role.id));
+      if (role) this.assertWithinActor(actor, await this.rolePermissionKeys(tx, role.id));
       const demoting = (role && role.id !== m.roleId) || input.status === 'DESACTIVADO';
       if (demoting && (await this.isLastOwner(tx, userId))) {
         throw conflict('LAST_OWNER', 'Es el último Dueño activo de la empresa: asigna antes otro Dueño');
@@ -219,14 +276,12 @@ export class IamService {
         data: { ...(role ? { roleId: role.id } : {}), ...(input.status ? { status: input.status } : {}) },
         include: { role: { select: { name: true } } },
       });
-      // Una invitación pendiente devolvería el rol o el acceso de antes.
+      // Una invitación pendiente devolvería el rol o el acceso de antes, y un enlace
+      // de recuperación daría a quien lo tenga el rol nuevo.
       const user = (await this.memberUsers(tx)).find((u) => u.id === userId);
-      if (user) {
-        await this.revokeInvitations(tx, user.email);
-        // Y un enlace de recuperación daría a quien lo tenga el rol nuevo: crear otro,
-        // que nadie ve, anula los anteriores.
-        await this.auth.createPasswordResetLink(user.email, tx);
-      }
+      if (user) await this.revokeInvitations(tx, { email: { equals: user.email, mode: 'insensitive' } });
+      await this.voidLinksOf(tx, [userId]);
+      if (demoting) await this.voidPreparedBy(tx, [userId]);
       if (input.status === 'DESACTIVADO') await this.auth.revokeSessions(userId, tx);
       const view = (x: typeof m) => ({ userId: x.userId, roleId: x.roleId, roleName: x.role.name, status: x.status });
       this.db.describe({ entityType: 'membership', entityId: m.id, before: view(m), after: view(updated) });
@@ -271,14 +326,12 @@ export class IamService {
 
   async createRole(ctx: RequestCtx, input: z.infer<typeof CreateRoleSchema>) {
     const tenantId = tenantOf(ctx);
-    return this.db.run(tenantId, async (tx) => {
-      this.assertWithinActor(ctx, input.permissions);
+    return this.write(ctx, 'roles.gestionar', async (tx, actor) => {
+      this.assertWithinActor(actor, input.permissions);
       const ids = await this.permissionIds(tx, input.permissions);
       const base = slugify(input.name);
       const taken = new Set((await tx.role.findMany({ where: { key: { startsWith: base } }, select: { key: true } })).map((r) => r.key));
-      if ((await tx.role.count({ where: { name: { equals: input.name, mode: 'insensitive' }, archivedAt: null } })) > 0) {
-        throw conflict('ROLE_EXISTS', 'Ya hay un rol con ese nombre');
-      }
+      await this.assertNameFree(tx, input.name);
       let key = base;
       for (let i = 2; taken.has(key); i++) key = `${base}-${i}`;
       const role = await tx.role.create({
@@ -290,16 +343,23 @@ export class IamService {
     });
   }
 
+  private async assertNameFree(tx: TenantTx, name: string, ownId?: string) {
+    const taken = await tx.role.count({ where: { name: { equals: name, mode: 'insensitive' }, archivedAt: null, ...(ownId ? { id: { not: ownId } } : {}) } });
+    if (taken > 0) throw conflict('ROLE_EXISTS', 'Ya hay un rol con ese nombre');
+  }
+
   async updateRole(ctx: RequestCtx, id: string, input: z.infer<typeof UpdateRoleSchema>) {
-    return this.db.run(tenantOf(ctx), async (tx) => {
-      const role = await this.editableRole(ctx, tx, id);
+    return this.write(ctx, 'roles.gestionar', async (tx, actor) => {
+      const role = await this.editableRole(actor, tx, id);
       const before = { name: role.name, permissions: order(role.permissions.map((p) => p.permission.key)) };
+      if (input.name) await this.assertNameFree(tx, input.name, id);
       if (input.name) await tx.role.update({ where: { id }, data: { name: input.name } });
       if (input.permissions) {
-        this.assertWithinActor(ctx, input.permissions);
+        this.assertWithinActor(actor, input.permissions);
         const ids = await this.permissionIds(tx, input.permissions);
         await tx.rolePermission.deleteMany({ where: { roleId: id } });
         await tx.rolePermission.createMany({ data: ids.map((permissionId) => ({ roleId: id, permissionId })) });
+        await this.voidAfterRoleChange(tx, id, before.permissions, input.permissions);
       }
       const after = { name: input.name ?? role.name, permissions: input.permissions ? order(input.permissions) : before.permissions };
       this.db.describe({ entityType: 'role', entityId: id, before, after });
@@ -308,12 +368,22 @@ export class IamService {
     });
   }
 
+  /** Un rol que cambia cambia a sus miembros: lo preparado con el alcance de antes deja de valer. */
+  private async voidAfterRoleChange(tx: TenantTx, roleId: string, before: string[], after: string[]) {
+    const members = (await tx.membership.findMany({ where: { roleId, archivedAt: null }, select: { userId: true } })).map((m) => m.userId);
+    if (after.some((k) => !before.includes(k))) {
+      await this.revokeInvitations(tx, { roleId });
+      await this.voidLinksOf(tx, members);
+    }
+    if (before.some((k) => !after.includes(k))) await this.voidPreparedBy(tx, members);
+  }
+
   async deleteRole(ctx: RequestCtx, id: string) {
-    return this.db.run(tenantOf(ctx), async (tx) => {
-      const role = await this.editableRole(ctx, tx, id);
+    return this.write(ctx, 'roles.gestionar', async (tx, actor) => {
+      const role = await this.editableRole(actor, tx, id);
       const inUse =
         (await tx.membership.count({ where: { roleId: id, archivedAt: null } })) +
-        (await tx.invitation.count({ where: { roleId: id, acceptedAt: null, revokedAt: null } }));
+        (await tx.invitation.count({ where: { ...LIVE_INVITATION(), roleId: id } }));
       if (inUse > 0) throw conflict('ROLE_IN_USE', 'El rol está asignado: cambia antes el rol de esas personas');
       await tx.role.update({ where: { id }, data: { archivedAt: new Date() } });
       this.db.describe({ entityType: 'role', entityId: id, before: { name: role.name, archivedAt: null }, after: { archived: true } });
