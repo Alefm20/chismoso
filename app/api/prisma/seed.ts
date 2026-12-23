@@ -178,9 +178,25 @@ async function seedCategories(marketId: string, nodes: CatNode[], parent: { id: 
   }
 }
 
+/** Con un dueño ya creado, otro correo crearía un segundo dueño: se para antes de escribir. */
+async function assertSameOwner(email: string) {
+  const owners = await prisma.membership.findMany({
+    where: { tenant: { isPrincipal: true }, role: { tenantId: null, key: 'dueno' }, archivedAt: null },
+    select: { user: { select: { email: true } } },
+  });
+  if (owners.length > 0 && !owners.some((o) => o.user.email.toLowerCase() === email)) {
+    throw new Error('La empresa principal ya tiene dueño con otro correo: usa el suyo en SEED_OWNER_EMAIL o invita a la persona nueva desde la aplicación');
+  }
+}
+
 async function main() {
   const ownerEmail = requireEnv('SEED_OWNER_EMAIL').toLowerCase();
   const ownerPassword = requireEnv('SEED_OWNER_PASSWORD');
+  // Los mismos límites que pone la API al elegir contraseña.
+  if (ownerPassword.length < 8 || ownerPassword.length > 200) {
+    throw new Error('SEED_OWNER_PASSWORD debe tener entre 8 y 200 caracteres');
+  }
+  await assertSameOwner(ownerEmail);
 
   for (const m of MARKETS) {
     const market = await prisma.market.upsert({
@@ -219,11 +235,10 @@ async function main() {
     await prisma.exchangeRateSeries.upsert({ where: { key: s.key }, update: { name: s.name }, create: s });
   }
 
-  const ingenius = await prisma.tenant.upsert({
-    where: { slug: 'ingenius' },
-    update: { isPrincipal: true },
-    create: { name: 'Ingenius', slug: 'ingenius', isPrincipal: true },
-  });
+  // La crea la migración; se busca por is_principal porque su slug puede cambiar.
+  const principal =
+    (await prisma.tenant.findFirst({ where: { isPrincipal: true } })) ??
+    (await prisma.tenant.create({ data: { name: 'Ingenius', slug: 'ingenius', isPrincipal: true } }));
 
   // No se pisa la contraseña de un dueño ya creado (pudo cambiarla).
   const owner = await prisma.user.upsert({
@@ -233,12 +248,12 @@ async function main() {
   });
 
   await prisma.membership.upsert({
-    where: { userId_tenantId: { userId: owner.id, tenantId: ingenius.id } },
+    where: { userId_tenantId: { userId: owner.id, tenantId: principal.id } },
     update: {},
-    create: { userId: owner.id, tenantId: ingenius.id, roleId: roleIds.get('dueno')!, status: 'ACTIVO' },
+    create: { userId: owner.id, tenantId: principal.id, roleId: roleIds.get('dueno')!, status: 'ACTIVO' },
   });
 
-  console.log(`Semilla aplicada: empresa ${ingenius.slug}`);
+  console.log(`Semilla aplicada: empresa ${principal.slug}`);
 }
 
 main()
