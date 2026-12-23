@@ -66,33 +66,73 @@ const HEADERS: Record<keyof ImportColumns, string[]> = {
 
 export type QuantityResult = { ok: true; value: string } | { ok: false; error: string };
 
-/** Stock: número o texto numérico (1,300.50 · 2,5); vacío o «-» = 0. */
+const NOT_A_NUMBER = { ok: false, error: 'El stock no es un número' } as const;
+
+/**
+ * Número escrito como texto, con punto decimal; null si no lo es. El último separador
+ * es el decimal (1.234,50 · 1,234.50 · 0,125) y uno repetido es de miles (1.234.567).
+ */
+function plainNumber(s: string): string | null {
+  if (s.length > 40 || !/^-?[\d.,]+$/.test(s) || !/\d/.test(s)) return null;
+  const sign = s.startsWith('-') ? '-' : '';
+  const digits = s.slice(sign.length);
+  const last = Math.max(digits.lastIndexOf(','), digits.lastIndexOf('.'));
+  if (last < 0) return s;
+  const integer = digits.slice(0, last);
+  const decimals = digits.slice(last + 1);
+  if (/^\d*$/.test(integer)) return `${sign}${integer || '0'}.${decimals || '0'}`;
+  if (/^\d{1,3}(,\d{3})+$/.test(integer) || /^\d{1,3}(\.\d{3})+$/.test(integer)) {
+    const thousands = integer.replace(/[.,]/g, '');
+    if (!integer.includes(digits[last])) return `${sign}${thousands}.${decimals || '0'}`;
+    if (decimals.length === 3) return `${sign}${thousands}${decimals}`;
+  }
+  return null;
+}
+
+/** Un solo separador y tres cifras detrás: 1,234 puede ser mil doscientos o uno y pico. */
+const AMBIGUOUS = /^-?[1-9]\d{0,2}[.,]\d{3}$/;
+
+/** Stock: número o texto numérico; vacío o «-» = 0. */
 export function parseQuantity(value: Scalar): QuantityResult {
-  let raw: string;
+  let raw: string | null;
   if (value === null) return { ok: true, value: '0.0000' };
   if (typeof value === 'number') {
-    if (!Number.isFinite(value)) return { ok: false, error: 'El stock no es un número' };
-    raw = String(value);
+    raw = Number.isFinite(value) ? String(value) : null;
   } else if (typeof value === 'string') {
     const s = value.replace(/\s/g, '');
     if (s === '' || s === '-') return { ok: true, value: '0.0000' };
-    if (!/^-?[\d.,]+$/.test(s)) return { ok: false, error: 'El stock no es un número' };
-    if (s.includes(',') && s.includes('.')) raw = s.replace(/,/g, '');
-    else if (/^-?\d{1,3}(,\d{3})+$/.test(s)) raw = s.replace(/,/g, '');
-    else raw = s.replace(',', '.');
+    if (AMBIGUOUS.test(s)) return { ok: false, error: `El stock «${s}» es ambiguo: escríbelo sin separador de miles o como número` };
+    raw = plainNumber(s);
   } else {
-    return { ok: false, error: 'El stock no es un número' };
+    raw = null;
   }
-  let d: Prisma.Decimal;
-  try {
-    d = new Prisma.Decimal(raw);
-  } catch {
-    return { ok: false, error: 'El stock no es un número' };
-  }
+  if (raw === null) return NOT_A_NUMBER;
+  const d = new Prisma.Decimal(raw);
   if (d.isNegative() && !d.isZero()) return { ok: false, error: 'El stock no puede ser negativo' };
   const rounded = d.toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
   if (rounded.greaterThan(MAX_QTY)) return { ok: false, error: 'El stock es demasiado grande' };
   return { ok: true, value: rounded.toFixed(4) };
+}
+
+/**
+ * SKU de una celda que no es texto. Excel guarda 15 cifras y muestra lo que diga el
+ * formato: si lo que ve la persona puede no ser el valor, `error`. Con un formato
+ * solo de ceros (00000), los de la izquierda forman parte del SKU.
+ */
+function typedSku(value: number | boolean | Date, format = ''): { sku: string | null; error?: string } {
+  const asText = 'escríbelo como texto en el Excel';
+  if (value instanceof Date) return { sku: null, error: `El SKU es una fecha: ${asText}` };
+  if (typeof value === 'boolean') return { sku: null, error: `El SKU es un valor lógico: ${asText}` };
+  const digits = String(value);
+  if (digits.includes('e') || digits.replace(/\D/g, '').length > 15) {
+    return { sku: null, error: `El SKU es un número que Excel no guarda exacto (más de 15 cifras): ${asText}` };
+  }
+  const integerFormat = format.split(';')[0].replace(/\[[^\]]*\]/g, '').trim().split('.')[0];
+  if (!integerFormat.includes('00')) return { sku: digits };
+  if (/^0+$/.test(integerFormat) && !format.split(';')[0].includes('.') && Number.isInteger(value) && value >= 0) {
+    return { sku: digits.padStart(integerFormat.length, '0') };
+  }
+  return { sku: null, error: `El SKU es un número con un formato que cambia cómo se ve: ${asText}` };
 }
 
 function generatedSku(name: string): string {
@@ -131,11 +171,13 @@ export async function parseProductsXlsx(buffer: Buffer): Promise<ParsedImport> {
     if (!sheet.complete) throw tooMuchText();
     const rows: ParsedImportRow[] = [];
     const firstRowOfSku = new Map<string, number>();
-    for (const { row: r, cells } of sheet.rows) {
+    for (const { row: r, cells, formats } of sheet.rows) {
       if (r <= header.row) continue;
       const nameCell = cells[name!.col] ?? null;
       const { text: nameText, tooLong: longName } = text(nameCell, MAX_NAME);
-      const { text: skuText, tooLong: longSku } = text(sku ? (cells[sku.col] ?? null) : null, MAX_SKU);
+      const skuCell = sku ? (cells[sku.col] ?? null) : null;
+      const typed = skuCell === null || typeof skuCell === 'string' ? null : typedSku(skuCell, formats.get(sku!.col));
+      const { text: skuText, tooLong: longSku } = text(typed?.sku ?? skuCell, MAX_SKU);
       if (!nameText && !skuText) continue;
       const errors: string[] = [];
       if (!nameText) errors.push('Falta el nombre');
@@ -144,11 +186,12 @@ export async function parseProductsXlsx(buffer: Buffer): Promise<ParsedImport> {
       else if (CONTROL.test(nameText)) errors.push('El nombre tiene caracteres no válidos');
       const finalSku = sku ? skuText : generatedSku(nameText);
       if (!finalSku) errors.push('Falta el SKU');
+      else if (typed?.error) errors.push(typed.error);
       else if (longSku) errors.push(`El SKU supera ${MAX_SKU} caracteres`);
       else if (CONTROL.test(finalSku)) errors.push('El SKU tiene caracteres no válidos');
       const qty = stock ? parseQuantity(cells[stock.col] ?? null) : ({ ok: true, value: '0.0000' } as const);
       if (!qty.ok) errors.push(qty.error);
-      if (finalSku && !longSku) {
+      if (finalSku && !longSku && !typed?.error) {
         const key = finalSku.toUpperCase();
         const first = firstRowOfSku.get(key);
         if (first !== undefined) errors.push(`SKU repetido en el archivo (fila ${first})`);

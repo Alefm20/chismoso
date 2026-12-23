@@ -120,6 +120,87 @@ describe('parser de Excel de productos', () => {
   });
 });
 
+describe('cantidades escritas como texto', () => {
+  it.each([
+    ['1.234,50', '1234.5000'],
+    ['1,234.50', '1234.5000'],
+    ['1.234.567,8', '1234567.8000'],
+    ['1,234,567', '1234567.0000'],
+    ['1.234.567', '1234567.0000'],
+    ['0,125', '0.1250'],
+    ['0.125', '0.1250'],
+    ['1234,567', '1234.5670'],
+    ['12,5', '12.5000'],
+    ['1,2340', '1.2340'],
+    ['1 234,5', '1234.5000'],
+    ['1234', '1234.0000'],
+  ])('%s se lee %s', (raw, value) => expect(parseQuantity(raw)).toEqual({ ok: true, value }));
+
+  it.each(['1,234', '1.234', '12.345', '300,125'])('%s puede ser miles o decimales: error, no se adivina', (raw) => {
+    expect(parseQuantity(raw)).toEqual({ ok: false, error: expect.stringContaining('ambiguo') });
+  });
+
+  it.each(['1,23.4', '1.23,456,7', '12,34,56', '1.234,567,8', ',', '1,2.3,4', '.'])('%s no es un número', (raw) => {
+    expect(parseQuantity(raw)).toEqual({ ok: false, error: 'El stock no es un número' });
+  });
+
+  it('un texto largo de cifras se descarta sin bloquear', () => {
+    const start = performance.now();
+    for (let i = 0; i < 5000; i++) expect(parseQuantity(`${'1'.repeat(1000)}x`).ok).toBe(false);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it('en una celda numérica no hay ambigüedad', async () => {
+    const row = (r: number, cell: string) => `<row r="${r}"><c r="A${r}" t="str"><v>Panel</v></c><c r="B${r}" t="str"><v>S${r}</v></c>${cell}</row>`;
+    const parsed = await parseProductsXlsx(rawXlsx(rawRow(1, 'Nombre', 'SKU', 'Stock') + row(2, '<c r="C2"><v>1.234</v></c>') + row(3, '<c r="C3" t="str"><v>1.234</v></c>')));
+    expect(parsed.rows.map((r) => [r.stockOnHand, r.errors.length])).toEqual([['1.2340', 0], ['0.0000', 1]]);
+  });
+});
+
+describe('SKU que no está escrito como texto', () => {
+  /** SKU de una sola fila, en una celda con ese contenido y formato. */
+  const skuOf = async (cell: string, format = 'General') => {
+    const row = `<row r="2"><c r="A2" t="str"><v>Panel</v></c><c r="B2" s="1"${cell}</c></row>`;
+    const { rows } = await parseProductsXlsx(rawXlsx(rawRow(1, 'Nombre', 'SKU') + row, { styles: numberFormat(format) }));
+    return rows[0];
+  };
+
+  it.each([
+    ['123', 'General', '123'],
+    ['123', '00000', '00123'],
+    ['1234567', '00000', '1234567'],
+    ['123', '00000;-00000', '00123'],
+    ['7501234567890', '0', '7501234567890'],
+    ['123456789012345', '0', '123456789012345'],
+    ['1234', '#,##0.00', '1234'],
+  ])('el número %s con formato %s es %s', async (n, format, sku) => {
+    expect(await skuOf(`><v>${n}</v>`, format)).toMatchObject({ sku, errors: [] });
+  });
+
+  it.each([
+    ['1234567890123456789012', '0'],
+    ['7501234567890123456', '0'],
+    ['1234567890123456', '0'],
+    ['1E-7', 'General'],
+    ['12.5', '00000'],
+    ['-5', '00000'],
+    ['123456', '000-000'],
+    ['7', '&quot;A&quot;000'],
+  ])('el número %s con formato %s es un error: no se sabe qué ve la persona', async (n, format) => {
+    expect((await skuOf(`><v>${n}</v>`, format)).errors).toEqual([expect.stringMatching(/^El SKU .*como texto/)]);
+  });
+
+  it('una fecha y un valor lógico son errores', async () => {
+    expect(await skuOf('><v>45000</v>', 'yyyy-mm-dd')).toMatchObject({ sku: '2023-03-15', errors: [expect.stringMatching(/fecha.*como texto/)] });
+    expect((await skuOf('><v>1e300</v>', 'yyyy-mm-dd')).errors).toEqual([expect.stringMatching(/fecha.*como texto/)]);
+    expect((await skuOf(' t="b"><v>1</v>')).errors).toEqual([expect.stringMatching(/lógico.*como texto/)]);
+  });
+
+  it('como texto se conserva tal cual', async () => {
+    for (const sku of ['00123', '7501234567890123456']) expect(await skuOf(` t="str"><v>${sku}</v>`)).toMatchObject({ sku, errors: [] });
+  });
+});
+
 describe('emparejamiento sugerido con el maestro', () => {
   const masters = [
     { id: 'm1', brand: 'Solaris', model: 'SX-550', aliases: ['Panel Solaris 550'] },
