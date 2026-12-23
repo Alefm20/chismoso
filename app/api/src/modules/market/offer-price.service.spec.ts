@@ -7,7 +7,6 @@ import type { ExchangeRateService } from '../fx/exchange-rate.service.js';
 import { checkObservation, OBSERVE_MAX, OfferPriceService, seenAt, type Observation } from './offer-price.service.js';
 
 const D = Prisma.Decimal;
-const day = (s: string) => new Date(`${s}T00:00:00.000Z`);
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
 /** Serie MERCADO con USD->CUP: convert la usa como inversa. */
@@ -119,7 +118,7 @@ describe('OfferPriceService.observe: historial', () => {
     await expect(m.svc.observe(m.tx, { id: 'otra' }, { amount: '1', currency: 'USD', date: '2026-11-20' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     const good = { offer: { id: 'o1' }, obs: { amount: '1', currency: 'USD', date: '2026-11-20' } };
     await expect(m.svc.observeMany(m.tx, [good, { ...good, obs: { ...good.obs, amount: 'x' } }])).rejects.toMatchObject({ code: 'OFFER_PRICE_INVALID' });
-    await expect(m.svc.observeMany(m.tx, new Array(OBSERVE_MAX + 1).fill(good))).rejects.toThrow(/hasta/);
+    await expect(m.svc.observeMany(m.tx, Array.from({ length: OBSERVE_MAX + 1 }, () => good))).rejects.toThrow(/hasta/);
     expect(m.rows).toHaveLength(0);
   });
 });

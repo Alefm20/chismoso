@@ -115,7 +115,7 @@ export class OfferPriceService {
     const clean = items.map((i) => checkObservation(i.obs, now));
     const { tenantId, offers } = await this.lockOffers(tx, [...new Set(items.map((i) => i.offer.id))]);
 
-    const results = new Array<ObserveResult>(items.length);
+    const results: ObserveResult[] = [];
     const rows: NewRow[] = [];
     const quotes = new Map<string, Quote>();
     // Por fecha: así un lote desordenado da el mismo historial que uno ordenado.
