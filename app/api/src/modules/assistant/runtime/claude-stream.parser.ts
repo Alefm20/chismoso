@@ -1,18 +1,7 @@
+import { bareToolName } from './mcp-tool-name.js';
+
 // Traduce las líneas de `claude -p --output-format stream-json --verbose
 // --include-partial-messages` a eventos normalizados para el SSE del chat.
-
-export interface AssistantCompanyCard {
-  name: string;
-  website?: string;
-  city?: string;
-  country?: string;
-  industry?: string;
-  reason?: string;
-  relationship?: string;
-  companyId?: string;
-  targetId?: string;
-  created: boolean;
-}
 
 // S7 · Propuesta a la memoria (propose_knowledge): la persona la confirma o
 // la descarta desde el chat. Solo ids y textos que devolvió la API.
@@ -46,14 +35,12 @@ export type AssistantEvent =
   | { type: 'text'; delta: string }
   | { type: 'tool_use'; id: string; name: string; summary: string }
   | { type: 'tool_result'; id: string; name: string; isError: boolean; summary: string }
-  | { type: 'companies'; companies: AssistantCompanyCard[] }
   | { type: 'knowledge'; items: AssistantKnowledgeCard[] }
   | { type: 'block'; kind: string; data: Record<string, unknown> }
   | { type: 'done'; claudeSessionId?: string; usage?: AssistantUsage; model?: string }
   | { type: 'error'; message: string };
 
 const SUMMARY_MAX = 300;
-const MCP_PREFIX = /^mcp__findwork__/;
 
 const clip = (s: string) => (s.length > SUMMARY_MAX ? `${s.slice(0, SUMMARY_MAX)}…` : s);
 
@@ -92,46 +79,6 @@ function str(v: unknown): string | undefined {
   return typeof v === 'string' && v.trim() ? v : undefined;
 }
 
-function cardFrom(c: Json, created: boolean, ids: { companyId?: string; targetId?: string } = {}): AssistantCompanyCard | null {
-  const name = str(c.name);
-  if (!name) return null;
-  const card: AssistantCompanyCard = { name, created };
-  for (const k of ['website', 'city', 'country', 'industry', 'reason', 'relationship'] as const) {
-    const v = str(c[k]);
-    if (v) card[k] = v;
-  }
-  // La web acaba en un href del dashboard: solo http/https.
-  if (card.website && !/^https?:\/\//i.test(card.website)) delete card.website;
-  if (ids.companyId) card.companyId = ids.companyId;
-  if (ids.targetId) card.targetId = ids.targetId;
-  return card;
-}
-
-function companiesFromTool(name: string, text: string): AssistantCompanyCard[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return [];
-  }
-  if (!parsed || typeof parsed !== 'object') return [];
-  const obj = parsed as Json;
-  if (name === 'propose_companies' && Array.isArray(obj.companies)) {
-    return obj.companies
-      .map((c) => (c && typeof c === 'object' ? cardFrom(c as Json, false) : null))
-      .filter((c): c is AssistantCompanyCard => c !== null);
-  }
-  if (name === 'create_company_target' && obj.company && typeof obj.company === 'object') {
-    const company = obj.company as Json;
-    const card = cardFrom({ ...company, reason: obj.reason, relationship: obj.relationship }, true, {
-      companyId: str(company.id),
-      targetId: str(obj.id),
-    });
-    return card ? [card] : [];
-  }
-  return [];
-}
-
 function knowledgeFromTool(name: string, text: string): AssistantKnowledgeCard[] {
   if (name !== 'propose_knowledge') return [];
   let parsed: unknown;
@@ -156,23 +103,11 @@ function knowledgeFromTool(name: string, text: string): AssistantKnowledgeCard[]
 
 // Tools cuyo resultado se enseña como bloque: nombre de la tool → tipo de bloque.
 const BLOCK_TOOLS: Record<string, string> = {
-  propose_review_fact: 'proposal',
-  propose_delete_fact: 'proposal',
-  propose_delete_resume: 'proposal',
-  propose_resume_version: 'resume-preview',
-  // Envío de correo: la tarjeta lleva el correo exacto y se confirma desde el propio chat.
-  propose_outreach_send: 'proposal',
-  propose_application_send: 'proposal',
-  // Paquete correo: descartar un borrador (la persona lo confirma en la tarjeta).
-  propose_discard_email_draft: 'proposal',
   // Planes con subagentes: la tarjeta del plan (la persona aprueba o rechaza ahí).
   propose_plan: 'plan',
+  // Cancelar un plan: la persona lo confirma en la tarjeta.
+  propose_cancel_plan: 'proposal',
 };
-
-// El resumen de un envío ES el correo que se aprueba: nunca se recorta. Si no cabe, no hay
-// tarjeta en el chat (queda en Acciones del asistente) antes que confirmar un texto incompleto.
-const FULL_SUMMARY_TOOLS = new Set(['propose_outreach_send', 'propose_application_send']);
-const EMAIL_SUMMARY_MAX = 24_000;
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const PROPOSAL_STATUSES = new Set(['PENDING', 'CONFIRMED', 'REJECTED', 'EXPIRED', 'FAILED']);
@@ -199,17 +134,15 @@ function blockFromTool(name: string, text: string): AssistantBlock | null {
     if (!planId || !UUID.test(planId) || !hash || !/^[0-9a-f]{64}$/i.test(hash) || !title || !status || !PLAN_STATUSES.has(status)) return null;
     return { kind, data: { planId, hash, title: clip(title), status } };
   }
-  if (kind === 'proposal' || kind === 'resume-preview') {
+  if (kind === 'proposal') {
     const id = str(o.id);
     const summary = str(o.summary);
     const status = str(o.status);
     const risk = str(o.risk);
     if (!id || !UUID.test(id) || !summary || !status || !PROPOSAL_STATUSES.has(status) || (risk !== 'write' && risk !== 'destructive')) return null;
-    const full = FULL_SUMMARY_TOOLS.has(name);
-    if (full && summary.length > EMAIL_SUMMARY_MAX) return null;
     return {
       kind,
-      data: { id, tool: str(o.tool) ?? name, summary: full ? summary : clip(summary), risk, status, expiresAt: str(o.expiresAt) ?? null, error: str(o.error) ?? null },
+      data: { id, tool: str(o.tool) ?? name, summary: clip(summary), risk, status, expiresAt: str(o.expiresAt) ?? null, error: str(o.error) ?? null },
     };
   }
   return null;
@@ -298,7 +231,7 @@ export class ClaudeStreamParser {
             events.push({ type: 'text', delta: block.text });
           } else if (block.type === 'tool_use') {
             const id = (str(block.id) ?? '');
-            const name = (str(block.name) ?? '').replace(MCP_PREFIX, '');
+            const name = bareToolName(str(block.name) ?? '');
             this.toolNames.set(id, name);
             const url = name === 'WebFetch' ? str((block.input as Json | undefined)?.url) : undefined;
             if (url && HTTP_URL.test(url)) this.fetchUrls.set(id, url);
@@ -322,8 +255,6 @@ export class ClaudeStreamParser {
             const fetched = this.fetchUrls.get(id);
             if (name === 'WebFetch' && fetched && !isRedirect(text, msg.tool_use_result)) this.fetched.add(fetched);
             if (name === 'WebSearch') for (const u of searchResultUrls(msg.tool_use_result)) this.searched.add(u);
-            const companies = companiesFromTool(name, text);
-            if (companies.length) events.push({ type: 'companies', companies });
             const knowledge = knowledgeFromTool(name, text);
             if (knowledge.length) events.push({ type: 'knowledge', items: knowledge });
             const block = blockFromTool(name, text);

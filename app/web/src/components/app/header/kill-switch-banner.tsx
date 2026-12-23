@@ -1,18 +1,15 @@
 import Link from "next/link"
 import { OctagonAlert } from "lucide-react"
-import { formatDateTime } from "@/lib/api/send-types"
+import { formatZonedDateTime } from "@/lib/date"
 
-// AC14: con la parada de emergencia activa nada se envía ni se ejecuta. Aviso
-// visible en las pantallas donde esa parada bloquea algo (envíos, confirmaciones).
+// AC14: con la parada de emergencia activa no se ejecuta nada. Aviso visible
+// en las pantallas donde esa parada bloquea algo (confirmaciones).
 export function KillSwitchBanner({
   active,
   since,
-  timeZone,
 }: {
   active: boolean
   since?: string | null
-  // Zona de la persona (sendLimits.timezone): no la del servidor.
-  timeZone?: string
 }) {
   if (!active) return null
   return (
@@ -23,8 +20,8 @@ export function KillSwitchBanner({
       <OctagonAlert className="size-4 shrink-0" aria-hidden />
       <p className="flex-1">
         <strong>Parada de emergencia activa</strong>
-        {since ? ` desde el ${formatDateTime(since, timeZone)}` : ""}. No se envía ningún correo, la cola
-        de envíos está en pausa y no se confirman acciones con efectos hasta que la desactives.
+        {since ? ` desde el ${formatZonedDateTime(since, "America/Havana")} (hora de Cuba)` : ""}. El agente no trabaja en
+        segundo plano y no se confirman acciones con efectos hasta que la desactives.
       </p>
       <Link href="/settings?tab=kill-switch" className="font-medium underline underline-offset-2">
         Ir a Parada de emergencia

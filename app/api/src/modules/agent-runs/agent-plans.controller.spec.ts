@@ -20,7 +20,7 @@ function setup() {
     cancel: vi.fn(async () => ({ id: 'p1', status: 'CANCELLED' })),
   };
   const read = {
-    scopeFor: vi.fn(async (id?: string) => (id ? { scope: 'companies', sessionId: id } : { scope: 'agent' })),
+    scopeFor: vi.fn(async (id?: string) => (id ? { scope: 'summary', sessionId: id } : { scope: 'agent' })),
     list: vi.fn(async () => ({ items: [], total: 0, limit: 20, offset: 0 })),
     get: vi.fn(async () => ({ id: 'p1' })),
     activity: vi.fn(async () => ({ steps: [], plans: [] })),
@@ -35,7 +35,7 @@ describe('AgentPlansController', () => {
     const t = setup();
     const SID = '11111111-1111-4111-8111-111111111111';
     await t.c.create({ ...body(), sessionId: SID } as never, req('plugin'));
-    expect(t.plans.createProposed).toHaveBeenCalledWith(expect.objectContaining({ scope: 'companies', sessionId: SID, origin: 'CHAT' }), 'AGENT');
+    expect(t.plans.createProposed).toHaveBeenCalledWith(expect.objectContaining({ scope: 'summary', sessionId: SID, origin: 'CHAT' }), 'AGENT');
     await t.c.create(body() as never, req('web'));
     expect(t.plans.createProposed).toHaveBeenLastCalledWith(expect.objectContaining({ scope: 'agent' }), 'PERSON');
   });

@@ -1,3 +1,4 @@
+import '../subagents/test-subagents.js';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parsePlanTemplate } from './plan-template.js';
@@ -14,9 +15,9 @@ describe('parsePlanTemplate', () => {
     const r = parsePlanTemplate(example);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.template.skill).toBe('buscar-empleadores');
+    expect(r.template.skill).toBe('ejemplo-mercado');
     expect(r.template.steps.map((s) => [s.n, s.wave, s.dependsOn])).toEqual([[1, 1, []], [2, 1, []], [3, 2, [1, 2]]]);
-    expect(r.template.limits).toEqual({ run_osm_search: 3, create_company_target: 20 });
+    expect(r.template.limits).toEqual({ knowledge_context: 3, propose_knowledge: 20 });
     expect(r.template.budget).toEqual({ maxClaudeCalls: 6, maxTurnsPerStep: 20, maxMinutes: 30 });
   });
 
@@ -38,7 +39,7 @@ describe('parsePlanTemplate', () => {
     expect(errorsOf(example.replace('| depende: 1,2', '| depende: 4'))).toContain('depende de 4');
   });
   it('rechaza una tool external en Límites', () => {
-    const md = example.replace('- run_osm_search: 3', '- herramienta_inventada: 3');
+    const md = example.replace('- knowledge_context: 3', '- herramienta_inventada: 3');
     expect(errorsOf(md)).toContain('no existe en el catálogo');
   });
   it('rechaza un presupuesto no numérico', () => {
@@ -53,8 +54,8 @@ describe('parsePlanTemplate', () => {
     expect(errorsOf(example.replace('3. Evaluar', '5. Evaluar'))).toContain('consecutivos');
   });
   it('rechaza límites con tope 0 o repetidos', () => {
-    expect(errorsOf(example.replace('run_osm_search: 3', 'run_osm_search: 0'))).toContain('mal formado');
-    expect(errorsOf(example.replace('- create_company_target: 20', '- run_osm_search: 4'))).toContain('límite repetido');
+    expect(errorsOf(example.replace('knowledge_context: 3', 'knowledge_context: 0'))).toContain('mal formado');
+    expect(errorsOf(example.replace('- propose_knowledge: 20', '- knowledge_context: 4'))).toContain('límite repetido');
   });
   it('rechaza atributos de paso desconocidos', () => {
     expect(errorsOf(example.replace('| ola: 2', '| olas: 2'))).toContain('atributo desconocido «olas»');
@@ -64,12 +65,12 @@ describe('parsePlanTemplate', () => {
     expect(errorsOf(example.replace('maxMinutes: 30', 'maxMinutes: 0x10'))).toContain('maxMinutes');
   });
   it('acepta CRLF y espacios extra', () => {
-    const r = parsePlanTemplate(example.replace(/\n/g, '\r\n').replace('| subagente: buscador-empleadores', '  |   subagente:   buscador-empleadores  '));
+    const r = parsePlanTemplate(example.replace(/\n/g, '\r\n').replace('| subagente: ejemplo-lector', '  |   subagente:   ejemplo-lector  '));
     expect(r.ok).toBe(true);
   });
   it('rechaza frontmatter ausente o malformado', () => {
     expect(errorsOf('## Preguntas\n')).toContain('frontmatter');
-    expect(errorsOf(example.replace('skill: buscar-empleadores', 'skill: otra'))).toContain('skill inválida');
-    expect(errorsOf(example.replace('title: Buscar empresas que contraten con mi stack\n', ''))).toContain('falta title');
+    expect(errorsOf(example.replace('skill: ejemplo-mercado', 'skill: otra'))).toContain('skill inválida');
+    expect(errorsOf(example.replace('title: Estudiar un tema con lo que ya se sabe\n', ''))).toContain('falta title');
   });
 });

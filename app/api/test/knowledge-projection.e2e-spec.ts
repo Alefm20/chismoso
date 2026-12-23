@@ -4,19 +4,18 @@ import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { KnowledgeProjector } from '../src/modules/knowledge/knowledge.projector.js';
 import { KnowledgeService } from '../src/modules/knowledge/knowledge.service.js';
+import { planData, stepData } from './helpers/plan-data.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
 
-// S2 · Proyección: lo que FindWork ya sabe entra al cerebro sin duplicar,
+// S2 · Proyección: lo que Chismoso ya sabe entra al cerebro sin duplicar,
 // respetando lo que la persona curó (CA1).
 describe('Knowledge projection (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
   let projector: KnowledgeProjector;
   let knowledge: KnowledgeService;
-  let profileId: string;
-  let factId: string;
-  let companyId: string;
-  let searchId: string;
+  let planId: string;
+  let noteId: string;
   const person = { kind: 'PERSON' as const, id: 'web' };
 
   async function wipeGraph() {
@@ -27,10 +26,7 @@ describe('Knowledge projection (e2e)', () => {
 
   async function cleanup() {
     await wipeGraph();
-    await prisma.companyTarget.deleteMany({ where: { company: { name: { endsWith: 'KGP' } } } });
-    await prisma.company.deleteMany({ where: { name: { endsWith: 'KGP' } } });
-    await prisma.searchDefinition.deleteMany({ where: { name: { endsWith: 'KGP' } } });
-    await prisma.professionalFact.deleteMany({ where: { content: { endsWith: 'KGP' } } });
+    await prisma.agentPlan.deleteMany({});
   }
 
   beforeAll(async () => {
@@ -43,20 +39,13 @@ describe('Knowledge projection (e2e)', () => {
     knowledge = app.get(KnowledgeService);
     await cleanup();
 
-    const profile = (await prisma.candidateProfile.findFirst()) ?? (await prisma.candidateProfile.create({ data: {} }));
-    profileId = profile.id;
-    factId = (
-      await prisma.professionalFact.create({
-        data: { profileId, kind: 'EXPERIENCE', content: '3 años en Next.js KGP', origin: 'EXTRACTED_AI', status: 'PENDING_REVIEW' },
+    noteId = (await knowledge.upsertNode({ type: 'Learning', key: 'nota:kgp', label: 'Nota KGP', status: 'CONFIRMED', origin: 'USER' }, { kind: 'SYSTEM' })).id;
+    const report = { status: 'DONE', summary: 'ok', findings: [], refs: { KnowledgeNode: [noteId, '00000000-0000-4000-8000-00000000dead'] }, outOfScope: [] };
+    planId = (
+      await prisma.agentPlan.create({
+        data: { ...planData({ title: 'Neveras KGP', status: 'DONE', summary: 'Hay tres marcas' }), steps: { create: [stepData(1, { status: 'DONE', report })] } },
       })
     ).id;
-    searchId = (
-      await prisma.searchDefinition.create({
-        data: { name: 'Frontend remoto KGP', path: 'PORTAL', technologies: ['React'] },
-      })
-    ).id;
-    companyId = (await prisma.company.create({ data: { name: 'Acme KGP' } })).id;
-    await prisma.companyTarget.create({ data: { companyId, path: 'WEB_PROSPECTING', searchDefinitionId: searchId } });
   });
 
   afterAll(async () => {
@@ -64,7 +53,7 @@ describe('Knowledge projection (e2e)', () => {
     await app.close();
   });
 
-  it('proyecta perfil, búsquedas y empresas con sus relaciones, y repetirla no duplica', async () => {
+  it('proyecta la persona, el plan y su resultado con lo que produjo, y repetirla no duplica', async () => {
     await projector.projectAll();
     const nodes1 = await prisma.knowledgeNode.count();
     const edges1 = await prisma.knowledgeEdge.count();
@@ -73,38 +62,36 @@ describe('Knowledge projection (e2e)', () => {
     expect(await prisma.knowledgeEdge.count()).toBe(edges1);
     expect(second).toMatchObject({ nodes: 0, edges: 0 });
 
-    const fact = await prisma.knowledgeNode.findFirstOrThrow({ where: { refEntityType: 'ProfessionalFact', refEntityId: factId } });
-    expect(fact).toMatchObject({ type: 'Experience', status: 'PENDING', origin: 'DOCUMENT', layer: 'SEMANTIC' });
-
-    const search = await prisma.knowledgeNode.findFirstOrThrow({
-      where: { type: 'Search', refEntityId: searchId },
+    expect(await prisma.knowledgeNode.count({ where: { type: 'Person', key: 'me' } })).toBe(1);
+    const plan = await prisma.knowledgeNode.findFirstOrThrow({
+      where: { type: 'Plan', refEntityId: planId },
       include: { outgoing: { include: { to: true } } },
     });
-    const rels = search.outgoing.map((e) => `${e.relation}:${e.to.label}`);
-    expect(rels).toEqual(expect.arrayContaining(['FOUND:Acme KGP', 'USES_TECHNOLOGY:React']));
+    expect(plan).toMatchObject({ label: 'Neveras KGP', status: 'CONFIRMED', origin: 'ACTIVITY', layer: 'EPISODIC' });
+    // El id que no existe no crea nodo ni arista.
+    expect(plan.outgoing.map((e) => `${e.relation}:${e.to.label}`)).toEqual(['PRODUCED:Nota KGP']);
+    const outcome = await prisma.knowledgeNode.findFirstOrThrow({ where: { type: 'PlanOutcome', refEntityId: planId } });
+    expect(outcome).toMatchObject({ status: 'INFERRED', origin: 'AGENT' });
   });
 
-  it('curar un nodo de hecho lo aplica al ProfessionalFact y la proyección no lo revierte', async () => {
-    const node = await prisma.knowledgeNode.findFirstOrThrow({ where: { refEntityId: factId } });
+  it('un resultado confirmado a mano sigue confirmado tras reproyectar', async () => {
+    const node = await prisma.knowledgeNode.findFirstOrThrow({ where: { type: 'PlanOutcome', refEntityId: planId } });
     await knowledge.curate(node.id, { decision: 'CONFIRM' }, person);
-    expect((await prisma.professionalFact.findUniqueOrThrow({ where: { id: factId } })).status).toBe('CONFIRMED');
     await projector.projectAll();
     expect((await prisma.knowledgeNode.findUniqueOrThrow({ where: { id: node.id } })).status).toBe('CONFIRMED');
   });
 
-  it('un nodo de empresa rechazado a mano sigue rechazado tras reproyectar', async () => {
-    const company = await prisma.knowledgeNode.findFirstOrThrow({ where: { type: 'Company', refEntityId: companyId } });
-    await knowledge.curate(company.id, { decision: 'REJECT' }, person);
+  it('un nodo de plan rechazado a mano sigue rechazado tras reproyectar', async () => {
+    const node = await prisma.knowledgeNode.findFirstOrThrow({ where: { type: 'Plan', refEntityId: planId } });
+    await knowledge.curate(node.id, { decision: 'REJECT' }, person);
     await projector.projectAll();
-    expect((await prisma.knowledgeNode.findUniqueOrThrow({ where: { id: company.id } })).status).toBe('REJECTED');
+    expect((await prisma.knowledgeNode.findUniqueOrThrow({ where: { id: node.id } })).status).toBe('REJECTED');
   });
 
   it('si la entidad fuente desaparece, el nodo queda OBSOLETE (no se borra)', async () => {
-    const tmp = await prisma.professionalFact.create({
-      data: { profileId, kind: 'SKILL', content: 'Liderazgo KGP', origin: 'ORIGINAL_CV', status: 'CONFIRMED' },
-    });
-    await projector.projectFact(tmp.id);
-    await prisma.professionalFact.delete({ where: { id: tmp.id } });
+    const tmp = await prisma.agentPlan.create({ data: planData({ title: 'Efímero KGP' }) });
+    await projector.projectPlan(tmp.id);
+    await prisma.agentPlan.delete({ where: { id: tmp.id } });
     const res = await projector.projectAll();
     expect(res.obsoleted).toBeGreaterThanOrEqual(1);
     const node = await prisma.knowledgeNode.findFirstOrThrow({ where: { refEntityId: tmp.id } });

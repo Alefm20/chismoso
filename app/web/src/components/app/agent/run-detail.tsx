@@ -41,20 +41,10 @@ function outputSummary(step: AgentRunStep): string | null {
   return json.length > 200 ? `${json.slice(0, 200)}…` : json
 }
 
-// Página existente donde la persona puede actuar sobre la sugerencia.
-export function suggestionLink(refs: Record<string, string> | undefined) {
-  if (!refs) return null
-  if (refs.searchDefinitionId || refs.zone) return { href: "/search", label: "Ir al Centro de búsqueda" }
-  if (refs.opportunityId) return { href: "/opportunities", label: "Ir a Oportunidades" }
-  if (refs.companyTargetId || refs.companyId) return { href: "/companies", label: "Ir a Empresas" }
-  return null
-}
-
 function SuggestionItem({ runId, index, suggestion }: { runId: string; index: number; suggestion: AgentSuggestion }) {
   // El estado lo manda la API (el de su propuesta si la hay): no se calcula aquí.
   const [status, setStatus] = useState<SuggestionStatus>(suggestion.status ?? "PENDING")
   const [pending, startTransition] = useTransition()
-  const link = suggestionLink(suggestion.refs)
   const hint = suggestionStatusHint(status)
 
   function decide(next: "ACCEPTED" | "DISMISSED") {
@@ -103,11 +93,6 @@ function SuggestionItem({ runId, index, suggestion }: { runId: string; index: nu
             </Link>
           )}
         </div>
-      )}
-      {status === "ACCEPTED" && link && (
-        <Link href={link.href} className="text-sm font-medium text-primary underline-offset-2 hover:underline">
-          {link.label}
-        </Link>
       )}
     </li>
   )

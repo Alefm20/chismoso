@@ -51,15 +51,15 @@ describe('PlanStreamService', () => {
     t.steps[0].status = 'RUNNING';
     t.stream.stream(t.plan.id, 2000).subscribe({ next: (e) => got.push(e) });
     await vi.advanceTimersByTimeAsync(2000);
-    t.steps[0].currentAction = 'start_web_search';
+    t.steps[0].currentAction = 'knowledge_context';
     await vi.advanceTimersByTimeAsync(2000);
-    t.steps[0].currentAction = 'start_web_search'; // sin cambio: nada
+    t.steps[0].currentAction = 'knowledge_context'; // sin cambio: nada
     await vi.advanceTimersByTimeAsync(2000);
     t.steps[0].status = 'DONE';
     await vi.advanceTimersByTimeAsync(2000);
     const actions = got.filter((e) => e.type === 'step.action').map((e) => [e.stepOrder, e.action]);
     expect(actions).toEqual([
-      [1, 'start_web_search'],
+      [1, 'knowledge_context'],
       [1, null],
     ]);
   });

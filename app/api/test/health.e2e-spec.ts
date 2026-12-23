@@ -4,7 +4,7 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 
-// Integración contra Postgres real (DEC-028): base findwork_test.
+// Integración contra Postgres real (DEC-028): base de pruebas.
 describe('GET /health (e2e)', () => {
   let app: INestApplication<App>;
 

@@ -20,7 +20,7 @@ function stubActivity(steps: { status: "RUNNING" | "QUEUED" }[]) {
     "fetch",
     vi.fn(async () =>
       Response.json({
-        steps: steps.map((s, i) => ({ planId: "p", planTitle: "P", order: i + 1, wave: 1, subagentType: "buscador-empleo", title: `t${i}`, status: s.status, startedAt: null })),
+        steps: steps.map((s, i) => ({ planId: "p", planTitle: "P", order: i + 1, wave: 1, subagentType: "investigador-web", title: `t${i}`, status: s.status, startedAt: null })),
         plans: steps.length ? [{ id: "p", title: "P", status: "RUNNING", startedAt: null, approvedAt: null }] : [],
       }),
     ),

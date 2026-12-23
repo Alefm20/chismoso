@@ -20,7 +20,7 @@ describe("PlansTab", () => {
     vi.stubGlobal("fetch", vi.fn(async () => list()))
     render(<PlansTab />)
     expect(screen.getByRole("status", { name: "Cargando planes" })).toBeTruthy()
-    expect(await screen.findByText("Buscar empleadores de NestJS en Valencia")).toBeTruthy()
+    expect(await screen.findByText("Comparar precios en Valencia")).toBeTruthy()
     expect(screen.getByText("En marcha")).toBeTruthy()
     expect(screen.getByText("1/4")).toBeTruthy()
     expect(screen.getByText(/4\/12 llamadas/)).toBeTruthy()
@@ -29,7 +29,7 @@ describe("PlansTab", () => {
   it("la fila abre el grafo del plan", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => list()))
     render(<PlansTab />)
-    fireEvent.click(await screen.findByRole("button", { name: /Buscar empleadores/ }))
+    fireEvent.click(await screen.findByRole("button", { name: /Comparar precios/ }))
     expect(screen.getByText(/^grafo /)).toBeTruthy()
   })
 
@@ -47,14 +47,14 @@ describe("PlansTab", () => {
     render(<PlansTab />)
     expect((await screen.findByRole("alert")).textContent).toContain("No se pudieron cargar los planes.")
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }))
-    expect(await screen.findByText("Buscar empleadores de NestJS en Valencia")).toBeTruthy()
+    expect(await screen.findByText("Comparar precios en Valencia")).toBeTruthy()
   })
 
   it("los filtros piden active=true, todos y status=NEEDS_ATTENTION", async () => {
     const fetchMock = vi.fn<(url: string) => Promise<Response>>(async () => list())
     vi.stubGlobal("fetch", fetchMock)
     render(<PlansTab />)
-    await screen.findByText("Buscar empleadores de NestJS en Valencia")
+    await screen.findByText("Comparar precios en Valencia")
     expect(fetchMock.mock.calls[0][0]).toBe("/api/agent-plans?active=true&limit=10&offset=0")
     fireEvent.click(screen.getByRole("button", { name: "Todos" }))
     await waitFor(() => expect(fetchMock.mock.calls.at(-1)![0]).toBe("/api/agent-plans?limit=10&offset=0"))

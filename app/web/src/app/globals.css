@@ -135,36 +135,3 @@
   animation: none;
   mix-blend-mode: normal;
 }
-/* Mapa de Empresas (Leaflet): teselas OSM atenuadas/invertidas en modo
-   oscuro y controles con los colores del tema. */
-.dark .companies-map:not(.map-satellite) .leaflet-tile-pane {
-  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9);
-}
-.dark .companies-map .leaflet-control-zoom a,
-.dark .companies-map .leaflet-control-attribution,
-.dark .companies-map .leaflet-tooltip {
-  background: var(--popover);
-  color: var(--popover-foreground);
-  border-color: var(--border);
-}
-.dark .companies-map .leaflet-control-attribution a {
-  color: var(--primary);
-}
-.companies-map {
-  background: var(--muted);
-}
-.companies-map .findwork-marker,
-.companies-map .findwork-cluster {
-  background: transparent;
-  border: 0;
-}
-
-/* Barra indeterminada de la bandeja de búsquedas (search-activity-tray). */
-@keyframes search-progress {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(300%);
-  }
-}

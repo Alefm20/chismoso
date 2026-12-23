@@ -16,8 +16,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "FindWork",
-  description: "Tu agente de búsqueda de empleo",
+  title: "Chismoso",
+  description: "Tu asistente con memoria, planes y avisos",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

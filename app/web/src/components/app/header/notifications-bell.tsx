@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import type { AppNotification } from "@/lib/api/autonomy-types"
 import { relativeTime } from "@/components/app/summary/summary-format"
-import { NotificationIcon } from "@/components/app/notifications/severity"
+import { SeverityIcon } from "@/components/app/notifications/severity"
 import { notificationHref } from "@/components/app/notifications/notification-meta"
 import {
   getUnreadCount,
@@ -138,7 +138,7 @@ export function NotificationsBell() {
                   disabled={pending}
                   className="flex w-full gap-3 px-4 py-2.5 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
                 >
-                  <NotificationIcon notification={n} className="mt-0.5" />
+                  <SeverityIcon severity={n.severity} className="mt-0.5" />
                   <span className="min-w-0 flex-1">
                     <span className={n.readAt ? "block text-sm" : "block text-sm font-semibold"}>{n.title}</span>
                     {n.body && <span className="block text-xs text-muted-foreground">{n.body}</span>}

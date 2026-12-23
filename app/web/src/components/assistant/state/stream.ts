@@ -1,7 +1,6 @@
 // Funciones puras del chat: mensajes guardados y eventos SSE → lo que se pinta.
 import type {
   AssistantBlock,
-  AssistantCompanyCard,
   AssistantEvent,
   AssistantKnowledgeCard,
   AssistantMessage,
@@ -18,7 +17,6 @@ export type ChatItem =
   | { kind: "user"; id: string; content: string; attachments?: string[] }
   | { kind: "assistant"; id: string; content: string; meta?: ChatMeta }
   | { kind: "tool"; id: string; name: string; done: boolean; isError: boolean }
-  | { kind: "companies"; id: string; companies: AssistantCompanyCard[] }
   | { kind: "knowledge"; id: string; items: AssistantKnowledgeCard[] }
   | { kind: "block"; id: string; block: AssistantBlock }
   | { kind: "system"; id: string; content: string };
@@ -59,12 +57,6 @@ export function itemsFromMessages(messages: AssistantMessage[]): ChatItem[] {
           ...(meta ? { meta } : {}),
         });
       }
-      if (m.data?.companies?.length)
-        items.push({
-          kind: "companies",
-          id: `${m.id}-c`,
-          companies: m.data.companies,
-        });
       if (m.data?.knowledge?.length)
         items.push({
           kind: "knowledge",
@@ -112,11 +104,6 @@ export function applyEvent(
           ? { ...i, done: true, isError: event.isError }
           : i,
       );
-    case "companies":
-      return [
-        ...items,
-        { kind: "companies", id: uid(), companies: event.companies },
-      ];
     case "knowledge":
       return [...items, { kind: "knowledge", id: uid(), items: event.items }];
     case "block":
@@ -157,19 +144,11 @@ export function httpErrorMessage(status: number, fallback?: string) {
     return "El asistente ya está trabajando en otra petición. Espera a que termine o detenla.";
   if (status === 503)
     return "El asistente está deshabilitado en la API (ASSISTANT_ENABLED=false).";
-  if (status === 502) return "La API de FindWork no responde. ¿Está arrancada?";
+  if (status === 502) return "La API de Chismoso no responde. ¿Está arrancada?";
   return fallback || `Error ${status}`;
 }
 
 // Cambios que hacen las tarjetas sobre un mensaje ya pintado.
-export function withCompanyAdded(items: ChatItem[], itemId: string, index: number, ids: { companyId: string; targetId: string }): ChatItem[] {
-  return items.map((i) =>
-    i.kind === "companies" && i.id === itemId
-      ? { ...i, companies: i.companies.map((c, n) => (n === index ? { ...c, ...ids, created: true } : c)) }
-      : i,
-  );
-}
-
 export function withKnowledgeStatus(items: ChatItem[], itemId: string, index: number, status: string): ChatItem[] {
   return items.map((i) =>
     i.kind === "knowledge" && i.id === itemId

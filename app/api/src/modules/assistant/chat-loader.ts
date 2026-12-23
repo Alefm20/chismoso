@@ -75,8 +75,8 @@ function toChat(dir: string, raw: Record<string, unknown> & { body: string }, kn
   let skillList: SkillName[];
   if (skills === '*') skillList = [...CHAT_SKILLS];
   else if (isStrings(skills)) {
-    for (const s of skills) if (!(s in SKILL_AREAS)) throw new Error(`${where}: skill desconocida «${s}»`);
-    skillList = skills as SkillName[];
+    for (const s of skills) if (!Object.hasOwn(SKILL_AREAS, s)) throw new Error(`${where}: skill desconocida «${s}»`);
+    skillList = skills;
   } else throw new Error(`${where}: skills debe ser una lista o "*"`);
 
   let hookList: string[];
@@ -120,21 +120,24 @@ export function loadBaseTemplate(root = CHAT_DIR): string {
 // Skills del asistente: src/assistant/skills/<skill>/SKILL.md. `claude
 // --plugin-dir` exige un plugin por carpeta, así que al arrancar se monta en
 // un directorio temporal la estructura de siempre (skills/ y plugins/<área>/)
-// con un plugin por área: los ids de skill (`findwork-<área>:<skill>`) no cambian.
+// con un plugin por área: los ids de skill (`chismoso-<área>:<skill>`) no cambian.
+// Sin skills registradas la raíz queda vacía y no se carga ningún plugin.
 // Cada proceso (API, worker, otra instancia) monta el suyo con mkdtemp: nunca
 // se borra un directorio que otro `claude -p` en marcha pueda estar leyendo.
 export const SKILLS_DIR = fileURLToPath(new URL('./skills/', import.meta.url));
 
+/** Hay alguna skill con plan.md: sin ella no se puede proponer ningún plan. */
+export function hasPlanTemplates(source = SKILLS_DIR): boolean {
+  return Object.keys(SKILL_AREAS).some((skill) => existsSync(join(source, skill, 'plan.md')));
+}
+
 const AREA_DESCRIPTIONS: Record<string, string> = {
-  busqueda: 'Skills de búsqueda de FindWork para el chat del dashboard.',
-  empresas: 'Skills de evaluación de empresas de FindWork para el chat del dashboard.',
-  correo: 'Skills de gestión de correos de FindWork para el chat del dashboard.',
-  perfil: 'Skills de perfil y CV de FindWork para el chat del dashboard.',
-  'segundo-plano': 'Skills de FindWork que solo se ejecutan en segundo plano (enriquecimiento con IA).',
+  mercado: 'Skills de mercado de Chismoso para el chat del dashboard.',
+  'segundo-plano': 'Skills de Chismoso que solo se ejecutan en segundo plano.',
 };
 
 /** Monta los plugins de skills en un directorio nuevo y devuelve su raíz. */
-export function buildSkillPlugins(source = SKILLS_DIR, target = mkdtempSync(join(tmpdir(), 'findwork-skill-plugins-'))): string {
+export function buildSkillPlugins(source = SKILLS_DIR, target = mkdtempSync(join(tmpdir(), 'chismoso-skill-plugins-'))): string {
   for (const [skill, area] of Object.entries(SKILL_AREAS)) {
     const from = join(source, skill);
     if (!existsSync(join(from, 'SKILL.md'))) continue;
@@ -145,7 +148,7 @@ export function buildSkillPlugins(source = SKILLS_DIR, target = mkdtempSync(join
       mkdirSync(dirname(manifest), { recursive: true });
       writeFileSync(
         manifest,
-        `${JSON.stringify({ name: `findwork-${area}`, version: '0.1.0', description: AREA_DESCRIPTIONS[area] ?? '' }, null, 2)}\n`,
+        `${JSON.stringify({ name: `chismoso-${area}`, version: '0.1.0', description: AREA_DESCRIPTIONS[area] ?? '' }, null, 2)}\n`,
       );
     }
   }

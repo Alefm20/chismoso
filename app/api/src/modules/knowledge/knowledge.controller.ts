@@ -97,7 +97,7 @@ export class KnowledgeController {
     return this.knowledge.curate(id, input, { kind: 'PERSON', id: req.client });
   }
 
-  /** Reconstruye el cerebro desde lo que FindWork ya sabe (idempotente). */
+  /** Reconstruye el cerebro desde lo que Chismoso ya sabe (idempotente). */
   @Post('project')
   project(@Req() req: Request) {
     assertWeb(req.client);
@@ -105,7 +105,7 @@ export class KnowledgeController {
   }
 
   @Get('export')
-  @Header('Content-Disposition', 'attachment; filename="findwork-brain.json"')
+  @Header('Content-Disposition', 'attachment; filename="chismoso-brain.json"')
   export() {
     return this.query.export();
   }

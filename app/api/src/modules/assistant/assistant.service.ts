@@ -15,11 +15,11 @@ import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { AuditService } from '../../core/audit/audit.service.js';
-import { ContextBuilder, MEMORY_TAG } from '../knowledge/context-builder.js';
+import { ContextBuilder } from '../knowledge/context-builder.js';
 import type { ClientName } from '../../core/auth/client-key.guard.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../core/prisma/prisma.service.js';
-import { UNTITLED_SESSION, buildSystemPrompt, sessionTitle, titleFromMessage, withMemory } from './prompts/assistant-prompt.js';
+import { UNTITLED_SESSION, buildSystemPrompt, titleFromMessage, withMemory } from './prompts/assistant-prompt.js';
 import { hasSkills } from './scopes/scope-skills.js';
 import { resolveSkillPluginRoot } from './chat-loader.js';
 import { toClaudeMessage } from './prompts/slash-command.js';
@@ -27,20 +27,16 @@ import { MODEL_CATALOG, resolveModel } from './models/model-catalog.js';
 import { attachmentInput } from './attachments/attachment-input.js';
 import { AttachmentsService } from './attachments/attachments.service.js';
 import { ProposalsService } from './proposals/proposals.service.js';
-import { SCOPE_KEYS, type ScopeKey } from './scopes/scope-keys.js';
-import { scopeDef, scopeSkills, scopeViews } from './scopes/scope-registry.js';
+import type { ScopeKey } from './scopes/scope-keys.js';
+import { scopeDef, scopeSkills, scopeViews, sessionScope, type SessionScope } from './scopes/scope-registry.js';
 import { buildSuggestions, hasDynamicSuggestions, type AssistantSuggestion } from './scopes/suggestions.js';
 import { SummaryService } from '../summary/summary.service.js';
-import {
-  assistantContextSchema,
-  type CreateAssistantSessionInput,
-} from './assistant.schemas.js';
+import type { CreateAssistantSessionInput } from './assistant.schemas.js';
 import { buildClaudeArgs, buildClaudeEnv } from './runtime/claude-args.js';
 import { limitsForScope } from './runtime/scope-limits.js';
 import { CLAUDE_SPAWNER, type ClaudeChild, type ClaudeSpawner } from './runtime/claude-spawner.js';
 import {
   ClaudeStreamParser,
-  type AssistantCompanyCard,
   type AssistantBlock,
   type AssistantEvent,
   type AssistantKnowledgeCard,
@@ -68,12 +64,12 @@ export interface AssistantRun {
 const STDERR_TAIL = 500;
 
 // Directorio de trabajo de cada `claude -p` (aislado del repo).
-const assistantCwd = () => join(tmpdir(), 'findwork-assistant');
+const assistantCwd = () => join(tmpdir(), 'chismoso-assistant');
 // Los ids de sesión de Claude son UUID: nada de rutas arbitrarias al borrar.
 const CLAUDE_SESSION_ID = /^[A-Za-z0-9-]{1,100}$/;
 
 // Bloques que representan una propuesta (su estado se repinta al reabrir).
-const PROPOSAL_BLOCKS = new Set(['proposal', 'resume-preview']);
+const PROPOSAL_BLOCKS = new Set(['proposal']);
 
 @Injectable()
 export class AssistantService implements OnModuleInit, OnModuleDestroy {
@@ -134,7 +130,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
       defaultModel: this.config.get<string>('ASSISTANT_DEFAULT_MODEL'),
       claudeBin: this.config.get<string>('CLAUDE_BIN') || 'claude',
       // Turnos y tiempo por ámbito: ver limitsForScope.
-      limitsFor: (scope: ScopeKey) =>
+      limitsFor: (scope: SessionScope) =>
         limitsForScope(scope, {
           ASSISTANT_MAX_TURNS: this.config.get<string>('ASSISTANT_MAX_TURNS'),
           ASSISTANT_TIMEOUT_MS: this.config.get<string>('ASSISTANT_TIMEOUT_MS'),
@@ -195,9 +191,9 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
       data: {
         scope: input.scope,
         model: input.model ?? null,
-        title: input.title ?? (input.context ? sessionTitle(input.context) : UNTITLED_SESSION),
-        // Sin contexto (chat en blanco) se guarda {}: la columna es obligatoria.
-        context: input.context ?? {},
+        title: input.title ?? UNTITLED_SESSION,
+        // El chat empieza en blanco; la columna es obligatoria.
+        context: {},
       },
     });
     await this.audit.record({
@@ -206,7 +202,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
       action: 'assistant.session.created',
       entityType: 'AssistantSession',
       entityId: session.id,
-      after: { title: session.title, objective: input.context?.objective ?? null, scope: session.scope, model: session.model },
+      after: { title: session.title, scope: session.scope, model: session.model },
     });
     return session;
   }
@@ -285,9 +281,10 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
         // el directorio aún no existe: se usa la ruta tal cual
       }
       const file = join(configDir, 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'), `${claudeSessionId}.jsonl`);
-      rmSync(file, { force: true });
+      rmSync(file);
       return true;
     } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false; // no había copia
       this.logger.warn(`no se pudo borrar la transcripción de Claude: ${(err as Error).message}`);
       return false;
     }
@@ -300,30 +297,9 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
     this.running.stop('cancelled');
   }
 
-  // S5: la memoria sale del cerebro (independiente de --resume). Si aún no
-  // hay nada proyectado, el resumen de perfil de siempre.
+  // S5: la memoria sale del cerebro (independiente de --resume).
   private async memory(): Promise<string> {
-    const built = await this.contextBuilder.build();
-    return built.empty ? (await this.profileSummary()).replace(MEMORY_TAG, '') : built.text;
-  }
-
-  private async profileSummary(): Promise<string> {
-    const profile = await this.prisma.candidateProfile.findFirst();
-    if (!profile) return '';
-    const [skills, prefs, facts] = await Promise.all([
-      this.prisma.candidateSkill.findMany({ where: { profileId: profile.id }, include: { technology: true } }),
-      this.prisma.jobPreference.findUnique({ where: { profileId: profile.id } }),
-      this.prisma.professionalFact.findMany({
-        where: { profileId: profile.id, status: { in: ['CONFIRMED', 'CORRECTED'] } },
-        take: 20,
-        orderBy: { updatedAt: 'desc' },
-      }),
-    ]);
-    const lines: string[] = [];
-    if (skills.length) lines.push(`Tecnologías: ${skills.map((s) => s.technology.name).join(', ')}`);
-    if (prefs) lines.push(`Preferencias: ${JSON.stringify(prefs.data).slice(0, 1500)}`);
-    for (const f of facts) lines.push(`- ${f.kind}: ${f.content.slice(0, 200)}`);
-    return lines.join('\n');
+    return (await this.contextBuilder.build()).text;
   }
 
   /**
@@ -362,12 +338,9 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
     try {
       const session = await this.prisma.assistantSession.findUnique({ where: { id: sessionId } });
       if (!session) throw new NotFoundException('sesión no encontrada');
-      // Sesiones antiguas traen el contexto del formulario; las nuevas, {}.
-      const parsed = assistantContextSchema.safeParse(session.context);
-      const context = parsed.success ? parsed.data : null;
       const isFirst = (await this.prisma.assistantMessage.count({ where: { sessionId } })) === 0;
-      // El ámbito queda fijo en la sesión; sesiones antiguas = `all`.
-      const scope: ScopeKey = (SCOPE_KEYS as readonly string[]).includes(session.scope) ? (session.scope as ScopeKey) : 'all';
+      // El ámbito queda fijo en la sesión.
+      const scope = sessionScope(session.scope);
       const modelId = resolveModel(model ?? session.model, settings.defaultModel);
       run.model = modelId;
       limits = settings.limitsFor(scope);
@@ -416,7 +389,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
         scope,
         sessionId,
         model: modelId,
-        systemPrompt: buildSystemPrompt(scope, context, Boolean(settings.pluginDir)),
+        systemPrompt: buildSystemPrompt(scope, Boolean(settings.pluginDir)),
         mcpServerPath: settings.mcpServerPath,
         maxTurns: limits.maxTurns,
         resumeSessionId: session.claudeSessionId,
@@ -480,7 +453,6 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
   ) {
     const child = run.child as ClaudeChild;
     const parser = new ClaudeStreamParser();
-    const companies: AssistantCompanyCard[] = [];
     const knowledge: AssistantKnowledgeCard[] = [];
     const blocks: AssistantBlock[] = [];
     let finalEvent: AssistantStreamEvent | null = null;
@@ -535,7 +507,6 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
             }),
           );
         }
-        if (event.type === 'companies') companies.push(...event.companies);
         if (event.type === 'knowledge') knowledge.push(...event.items);
         if (event.type === 'block') blocks.push({ kind: event.kind, data: event.data });
         emit(event);
@@ -560,13 +531,12 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
     }
 
     await Promise.allSettled(pending);
-    const hasCards = companies.length > 0 || knowledge.length > 0 || blocks.length > 0;
+    const hasCards = knowledge.length > 0 || blocks.length > 0;
     // El uso solo se guarda si hay respuesta que lo lleve (texto o tarjetas).
     const withUsage = (parser.text || hasCards) && usage;
     const data: Prisma.InputJsonValue | undefined =
       hasCards || withUsage
         ? ({
-            ...(companies.length ? { companies } : {}),
             ...(knowledge.length ? { knowledge } : {}),
             ...(blocks.length ? { blocks } : {}),
             ...(withUsage ? { usage, model: run.model } : {}),

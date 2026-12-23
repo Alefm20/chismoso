@@ -14,7 +14,7 @@ import { PLAN_TICK_LOCK_KEY, PlanOrchestrator } from './plan-orchestrator.servic
 // Una acción de propuesta mínima: el catálogo real necesita BD para preparar.
 vi.mock('../../assistant/proposals/proposal-actions.js', () => ({
   proposalAction: (name: string) =>
-    name === 'create_company_target' ? { schema: z.object({ companyId: z.string() }), prepare: async (p: { companyId: string }) => ({ summary: 'Guardar empresa', risk: p.companyId.startsWith('d') ? 'destructive' : 'write' }) } : undefined,
+    name === 'demo_action' ? { suggestedByAgent: true, schema: z.object({ itemId: z.string() }), prepare: async (p: { itemId: string }) => ({ summary: 'Guardar algo', risk: p.itemId.startsWith('d') ? 'destructive' : 'write' }) } : undefined,
 }));
 
 interface Info {
@@ -43,7 +43,7 @@ function setup(handler: (i: Info) => Promise<Reply> | Reply, opts: { killSwitch?
     const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), kill: () => (killed.push(info), true) });
     void Promise.resolve(handler(info)).then((r) => {
       child.stdout.write(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: r.text }] } }) + '\n');
-      if (r.tools) child.stdout.write(JSON.stringify({ type: 'assistant', message: { content: r.tools.map((n, k) => ({ type: 'tool_use', id: `tu${k}`, name: `mcp__findwork__${n}`, input: { q: n } })) } }) + '\n');
+      if (r.tools) child.stdout.write(JSON.stringify({ type: 'assistant', message: { content: r.tools.map((n, k) => ({ type: 'tool_use', id: `tu${k}`, name: `mcp__chismoso__${n}`, input: { q: n } })) } }) + '\n');
       if (r.results) child.stdout.write(JSON.stringify({ type: 'user', message: { content: r.results.map((x) => ({ type: 'tool_result', tool_use_id: x.id, is_error: x.isError ?? false, content: x.text })) } }) + '\n');
       child.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', usage: r.usage ?? { input_tokens: 10, output_tokens: 5 } }) + '\n');
       setImmediate(() => child.emit('close', r.error ? 1 : 0));
@@ -125,12 +125,12 @@ describe('PlanOrchestrator', () => {
     await t.run();
     const s1 = t.spawned.find((s) => s.order === 1)!;
     expect(s1.system).toContain('busca');
-    expect(s1.system).toContain('run_osm_search');
+    expect(s1.system).toContain('knowledge_context');
     expect(s1.system).toContain('outOfScope');
     expect(s1.args[s1.args.indexOf('--max-turns') + 1]).toBe('10'); // min(20, maxTurnsPerStep 10)
-    expect(s1.args[s1.args.indexOf('--allowedTools') + 1]).toContain('mcp__findwork__run_osm_search');
+    expect(s1.args[s1.args.indexOf('--allowedTools') + 1]).toContain('mcp__chismoso__knowledge_context');
     const s2 = t.spawned.find((s) => s.order === 2)!;
-    expect(s2.args[s2.args.indexOf('--allowedTools') + 1]).not.toContain('mcp__findwork__');
+    expect(s2.args[s2.args.indexOf('--allowedTools') + 1]).not.toContain('mcp__chismoso__');
   });
 
   it('como máximo 2 pasos RUNNING en todo el sistema', async () => {
@@ -218,12 +218,12 @@ describe('PlanOrchestrator', () => {
     t = setup((i) =>
       i.kind === 'coordinator'
         ? { text: decision('CONTINUE') }
-        : { text: rep('DONE_WITH_CONCERNS', { outOfScope: [{ tool: 'create_company_target', params: { companyId: 'c1' }, reason: 'encaja' }, { tool: 'tool_inexistente', params: {}, reason: 'x' }] }) },
+        : { text: rep('DONE_WITH_CONCERNS', { outOfScope: [{ tool: 'demo_action', params: { itemId: 'c1' }, reason: 'encaja' }, { tool: 'tool_inexistente', params: {}, reason: 'x' }] }) },
     );
     await t.approvedPlan();
     await t.run();
     expect(t.proposals).toHaveLength(1);
-    expect(t.proposals[0]).toMatchObject({ status: 'PENDING', tool: 'create_company_target', params: { companyId: 'c1' } });
+    expect(t.proposals[0]).toMatchObject({ status: 'PENDING', tool: 'demo_action', params: { itemId: 'c1' } });
     expect(t.proposals[0].sessionId).toContain(planOf(t).id);
     expect(stepStatuses(t).slice(0, 2)).toEqual(['DONE_WITH_CONCERNS', 'DONE_WITH_CONCERNS']);
     expect(t.proposals).toHaveLength(1); // misma acción de dos pasos: una sola propuesta
@@ -377,13 +377,13 @@ describe('PlanOrchestrator', () => {
   it('ejecuta lo aprobado: las tools salen del paso, nunca se añaden otras', async () => {
     t = setup(ok);
     await t.approvedPlan();
-    t.steps[0].tools = ['run_osm_search', 'herramienta_vieja'];
+    t.steps[0].tools = ['knowledge_context', 'herramienta_vieja'];
     t.steps[0].skills = [];
     await t.run();
     const allowed = t.spawned.find((s) => s.order === 1)!.args;
     const v = allowed[allowed.indexOf('--allowedTools') + 1];
-    expect(v).toContain('mcp__findwork__run_osm_search');
-    expect(v).not.toContain('start_web_search');
+    expect(v).toContain('mcp__chismoso__knowledge_context');
+    expect(v).not.toContain('knowledge_neighbors');
     expect(v).not.toContain('herramienta_vieja');
     expect(v).not.toContain('Skill');
   });
@@ -450,14 +450,14 @@ describe('PlanOrchestrator', () => {
   it('outOfScope: excluye destructive, topa en 10 por plan y registra lo descartado', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const items = [
-      { tool: 'create_company_target', params: { companyId: 'd-destructiva' }, reason: 'x' },
-      ...Array.from({ length: 12 }, (_, n) => ({ tool: 'create_company_target', params: { companyId: `c${n}` }, reason: 'x' })),
+      { tool: 'demo_action', params: { itemId: 'd-destructiva' }, reason: 'x' },
+      ...Array.from({ length: 12 }, (_, n) => ({ tool: 'demo_action', params: { itemId: `c${n}` }, reason: 'x' })),
     ];
     t = setup((i) => (i.kind === 'coordinator' ? { text: decision('CONTINUE') } : { text: rep('DONE', { outOfScope: i.order === 1 ? items : [] }) }));
     await t.approvedPlan();
     await t.run();
     expect(t.proposals).toHaveLength(10);
-    expect(t.proposals.some((p) => p.params.companyId === 'd-destructiva')).toBe(false);
+    expect(t.proposals.some((p) => p.params.itemId === 'd-destructiva')).toBe(false);
     const msgs = warn.mock.calls.map((c) => String(c[0]));
     expect(msgs.some((m) => m.includes('riesgo destructive'))).toBe(true);
     expect(msgs.some((m) => m.includes('tope de 10'))).toBe(true);
@@ -528,30 +528,30 @@ describe('PlanOrchestrator', () => {
   });
 
   it('tope por tool: al pasarse mata el paso; con informe previo queda DONE_WITH_CONCERNS', async () => {
-    t = setup((i) => (i.kind === 'coordinator' ? { text: decision('CONTINUE') } : { text: rep(), tools: i.order === 1 ? ['run_osm_search', 'run_osm_search', 'run_osm_search', 'run_osm_search'] : [] }));
-    await t.approvedPlan(); // limits: run_osm_search 3
+    t = setup((i) => (i.kind === 'coordinator' ? { text: decision('CONTINUE') } : { text: rep(), tools: i.order === 1 ? ['knowledge_context', 'knowledge_context', 'knowledge_context', 'knowledge_context'] : [] }));
+    await t.approvedPlan(); // limits: knowledge_context 3
     await t.run();
     expect(t.killed.map((k) => k.order)).toEqual([1]);
     expect(t.steps[0].status).toBe('DONE_WITH_CONCERNS');
-    expect(t.steps[0].report.toolUsage).toEqual({ run_osm_search: 4 });
-    expect(JSON.stringify(t.steps[0].report.findings)).toContain('tope de run_osm_search superado');
+    expect(t.steps[0].report.toolUsage).toEqual({ knowledge_context: 4 });
+    expect(JSON.stringify(t.steps[0].report.findings)).toContain('tope de knowledge_context superado');
   });
 
   it('tope por tool sin informe: FAILED con «tope de <tool> superado»', async () => {
-    t = setup((i) => (i.kind === 'coordinator' ? { text: decision('CONTINUE') } : { text: i.order === 1 ? 'trabajando' : rep(), tools: i.order === 1 ? Array(4).fill('run_osm_search') : [] }));
+    t = setup((i) => (i.kind === 'coordinator' ? { text: decision('CONTINUE') } : { text: i.order === 1 ? 'trabajando' : rep(), tools: i.order === 1 ? Array(4).fill('knowledge_context') : [] }));
     await t.approvedPlan();
     await t.run();
-    expect(t.steps[0]).toMatchObject({ status: 'FAILED', error: 'tope de run_osm_search superado' });
+    expect(t.steps[0]).toMatchObject({ status: 'FAILED', error: 'tope de knowledge_context superado' });
   });
 
   it('el tope suma todo el plan, no solo el paso; una tool sin tope no se limita', async () => {
     t = setup((i) => {
       if (i.kind === 'coordinator') return { text: decision('CONTINUE') };
-      if (i.order === 1) return { text: rep(), tools: [...Array(8).fill('create_company_target'), ...Array(30).fill('get_profile')] };
-      if (i.order === 3) return { text: rep(), tools: Array(3).fill('create_company_target') };
+      if (i.order === 1) return { text: rep(), tools: [...Array(8).fill('propose_knowledge'), ...Array(30).fill('system_health')] };
+      if (i.order === 3) return { text: rep(), tools: Array(3).fill('propose_knowledge') };
       return { text: rep() };
     });
-    await t.approvedPlan((i) => (i.limits = { create_company_target: 10 }));
+    await t.approvedPlan((i) => (i.limits = { propose_knowledge: 10 }));
     await t.run();
     expect(t.steps[0].status).toBe('DONE');
     await t.run();
@@ -563,14 +563,14 @@ describe('PlanOrchestrator', () => {
     t = setup(ok);
     await t.approvedPlan();
     await t.run();
-    const s2 = t.spawned.find((s) => s.order === 2)!; // investigador-web: sin tools de FindWork
-    expect(s2.args[s2.args.indexOf('--allowedTools') + 1]).not.toContain('mcp__findwork__');
+    const s2 = t.spawned.find((s) => s.order === 2)!; // investigador-web: sin tools de Chismoso
+    expect(s2.args[s2.args.indexOf('--allowedTools') + 1]).not.toContain('mcp__chismoso__');
     const s1 = t.spawned.find((s) => s.order === 1)!;
     expect(s1.args[s1.args.indexOf('--allowedTools') + 1]).not.toContain('send_mail');
   });
   it('registra la acción en curso del subagente con throttle y la limpia al terminar el paso', async () => {
     let release!: () => void;
-    t = setup((i) => (i.order === 1 ? new Promise<Reply>((r) => (release = () => r({ text: rep(), tools: ['start_web_search', 'get_profile'] }))) : { text: i.kind === 'coordinator' ? decision('CONTINUE') : rep() }));
+    t = setup((i) => (i.order === 1 ? new Promise<Reply>((r) => (release = () => r({ text: rep(), tools: ['knowledge_neighbors', 'system_health'] }))) : { text: i.kind === 'coordinator' ? decision('CONTINUE') : rep() }));
     await t.approvedPlan();
     await t.orch.tick();
     await new Promise((r) => setTimeout(r, 10));
@@ -583,7 +583,7 @@ describe('PlanOrchestrator', () => {
     release();
     await t.orch.idle();
     // Dos tools en el mismo instante: una sola escritura (throttle) y la limpieza final a null.
-    expect(writes.filter((w) => w !== null)).toEqual(['start_web_search']);
+    expect(writes.filter((w) => w !== null)).toEqual(['knowledge_neighbors']);
     expect(writes.at(-1)).toBeNull();
     expect(t.steps.every((s) => !s.currentAction)).toBe(true);
   });
@@ -604,7 +604,7 @@ describe('PlanOrchestrator · registro de acciones por subagente', () => {
   it('guarda cada tool_use con su entrada y la cierra con su tool_result (ok/error)', async () => {
     const t = setup((i) =>
       i.kind === 'step' && i.order === 1
-        ? { text: rep(), tools: ['search_jobs', 'get_company'], results: [{ id: 'tu0', text: '3 vacantes' }, { id: 'tu1', isError: true, text: 'no existe' }] }
+        ? { text: rep(), tools: ['knowledge_context', 'knowledge_neighbors'], results: [{ id: 'tu0', text: '3 datos' }, { id: 'tu1', isError: true, text: 'no existe' }] }
         : ok(i),
     );
     await t.approvedPlan();
@@ -612,15 +612,15 @@ describe('PlanOrchestrator · registro de acciones por subagente', () => {
     const step1 = t.steps.find((s) => s.order === 1)!;
     const rows = t.actions.filter((a) => a.stepId === step1.id);
     expect(rows.map((a) => [a.tool, a.input, a.ok, a.result])).toEqual([
-      ['search_jobs', '{"q":"search_jobs"}', true, '3 vacantes'],
-      ['get_company', '{"q":"get_company"}', false, 'no existe'],
+      ['knowledge_context', '{"q":"knowledge_context"}', true, '3 datos'],
+      ['knowledge_neighbors', '{"q":"knowledge_neighbors"}', false, 'no existe'],
     ]);
     expect(rows.every((a) => a.finishedAt instanceof Date)).toBe(true);
-    expect(t.seen.some((e) => e.type === 'step.action' && e.stepOrder === 1 && e.action === 'search_jobs')).toBe(true);
+    expect(t.seen.some((e) => e.type === 'step.action' && e.stepOrder === 1 && e.action === 'knowledge_context')).toBe(true);
   });
 
   it('una caída de la BD al registrar no rompe el paso', async () => {
-    const t = setup((i) => (i.kind === 'step' ? { text: rep(), tools: ['search_jobs'] } : ok(i)));
+    const t = setup((i) => (i.kind === 'step' ? { text: rep(), tools: ['knowledge_context'] } : ok(i)));
     t.prisma.agentPlanStepAction.create.mockRejectedValue(new Error('down'));
     await t.approvedPlan();
     await t.run();

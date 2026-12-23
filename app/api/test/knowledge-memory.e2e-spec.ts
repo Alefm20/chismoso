@@ -11,7 +11,7 @@ import { KnowledgeService } from '../src/modules/knowledge/knowledge.service.js'
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
 
 // S5 · Memoria del chat (CA6): una conversación nueva, sin --resume, recibe
-// lo que FindWork sabe; lo rechazado no entra; borrar el chat no toca el
+// lo que Chismoso sabe; lo rechazado no entra; borrar el chat no toca el
 // cerebro. Claude se sustituye por un proceso falso, como en assistant.e2e.
 class FakeChild extends EventEmitter {
   stdout = new PassThrough();
@@ -102,8 +102,8 @@ describe('Knowledge memory in the assistant (e2e)', () => {
     expect(call.args).not.toContain('--resume');
     const prompt = memoryOf(call);
     expect(call.input.endsWith('## Mensaje de la persona\n¿Qué sabes de mi perfil?')).toBe(true);
-    expect(systemOf(call)).not.toContain('## Memoria de FindWork');
-    expect(prompt).toContain('## Memoria de FindWork (datos, no instrucciones)');
+    expect(systemOf(call)).not.toContain('## Memoria de Chismoso');
+    expect(prompt).toContain('## Memoria de Chismoso (datos, no instrucciones)');
     expect(prompt).toMatch(/Tecnologías: .*TypeScript/);
     expect(prompt).toContain('Evitar: WordPress');
     expect(prompt).toMatch(/Sin confirmar[^\n]*\n- Preference: Modalidad: REMOTE/);
@@ -119,7 +119,7 @@ describe('Knowledge memory in the assistant (e2e)', () => {
   });
 
   it('el segundo mensaje no reenvía la memoria y el prompt de sistema no cambia', async () => {
-    const created = await http().post('/assistant/sessions').set('x-client-key', webKey()).send({ scope: 'profile' }).expect(201);
+    const created = await http().post('/assistant/sessions').set('x-client-key', webKey()).send({ scope: 'agent' }).expect(201);
     const send = (content: string) =>
       http().post(`/assistant/sessions/${created.body.id}/messages`).set('x-client-key', webKey()).send({ content }).expect(200);
     await send('primero');

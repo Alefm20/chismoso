@@ -4,7 +4,7 @@ import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
 import { TasksService } from '../src/core/tasks/tasks.service.js';
 
-// Integración contra Postgres real (DEC-028): base findwork_test.
+// Integración contra Postgres real (DEC-028): base de pruebas.
 describe('TasksService (e2e)', () => {
   let app: INestApplication;
   let tasks: TasksService;
