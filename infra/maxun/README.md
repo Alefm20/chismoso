@@ -10,7 +10,7 @@ Aquí solo está la guía. Lo demás ya tiene su sitio:
 
 ## Instalar
 
-1. Comprueba que el servidor tiene 8 GB de memoria o más.
+1. Comprueba que el servidor tiene 12 GB de memoria o más.
 2. Pon las reglas de cortafuegos de `docs/despliegue.md`. Sin ellas, el navegador de Maxun podría intentar llegar a la red privada del servidor.
 3. Rellena en `.env` las variables internas, cada una con un valor distinto: `MAXUN_DB_PASSWORD`, `MAXUN_JWT_SECRET`, `MAXUN_SESSION_SECRET`, `MAXUN_ENCRYPTION_KEY`, `MAXUN_MINIO_PASSWORD` y `MAXUN_BROWSER_TOKEN`.
 4. Arranca: `docker compose --profile maxun up -d`.

@@ -566,7 +566,7 @@ describe('PlanOrchestrator', () => {
     t = setup(ok);
     await t.approvedPlan();
     await t.run();
-    const s2 = t.spawned.find((s) => s.order === 2)!; // investigador-web: sin tools de Chismoso
+    const s2 = t.spawned.find((s) => s.order === 2)!; // investigador-web: sin tools de VigIA
     expect(s2.args[s2.args.indexOf('--allowedTools') + 1]).not.toContain('mcp__chismoso__');
     const s1 = t.spawned.find((s) => s.order === 1)!;
     expect(s1.args[s1.args.indexOf('--allowedTools') + 1]).not.toContain('send_mail');

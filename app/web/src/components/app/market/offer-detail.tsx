@@ -3,13 +3,15 @@
 // ha relacionado y quién vende. Se abre encima de la lista, sin perder los filtros.
 import { useState } from "react"
 import Link from "next/link"
-import { GitCompareIcon, LineChartIcon, PencilIcon, TagIcon, XIcon } from "lucide-react"
+import { ArchiveIcon, ArchiveRestoreIcon, GitCompareIcon, LineChartIcon, PencilIcon, TagIcon, XIcon } from "lucide-react"
+import { toast } from "sonner"
 import { AppliedRate } from "@/components/ds/data/applied-rate"
 import { ConfidenceBadge } from "@/components/ds/market/confidence-badge"
 import { PriceHistoryChart } from "@/components/ds/market/price-history-chart"
 import { SourceLink } from "@/components/ds/market/source-link"
 import { Can } from "@/components/ds/permissions/permissions"
 import { InfoCard } from "@/components/ds/screens/detail-screen"
+import { FormDialog } from "@/components/ds/screens/form-dialog"
 import { ErrorState } from "@/components/ds/states/error-state"
 import { LoadingState } from "@/components/ds/states/loading-state"
 import { Badge } from "@/components/ui/badge"
@@ -18,12 +20,12 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useApiQuery } from "@/hooks/use-api-query"
-import { unwrapAction } from "@/lib/api/api-errors"
+import { errorMessage, unwrapAction } from "@/lib/api/api-errors"
 import type { OfferDetail } from "@/lib/api/market-types"
 import { formatPrice } from "@/lib/format"
 import { formatDay } from "@/lib/fx/rates"
 import { cn } from "@/lib/utils"
-import { getOffer, readSeller } from "@/server-actions/market"
+import { archiveOffer, getOffer, readSeller, updateOffer } from "@/server-actions/market"
 import { NoRate, PrivateData, UsdPrice, WARNING_BADGE } from "./market-parts"
 import { appliedRate, CONFIDENCE_LEVEL, cubaDay, historyChart, MATCH_STATUS, priceText, priceUpdateText } from "./market-utils"
 import { EditOfferDialog, OfferPriceDialog } from "./offer-dialog"
@@ -98,13 +100,83 @@ function CurrentPrice({ offer }: { offer: OfferDetail }) {
   )
 }
 
-function Content({ offer, notice, onPrice, onEdit }: { offer: OfferDetail; notice: string | null; onPrice: Parameters<typeof OfferPriceDialog>[0]["onSaved"]; onEdit: () => Promise<void> }) {
+type OfferActions = { onPrice: Parameters<typeof OfferPriceDialog>[0]["onSaved"]; onEdit: () => Promise<void> }
+
+function Actions({ offer, onPrice, onEdit }: { offer: OfferDetail } & OfferActions) {
+  const [recovering, setRecovering] = useState(false)
+
+  async function recover() {
+    setRecovering(true)
+    try {
+      unwrapAction(await updateOffer(offer.id, { archived: false }))
+      toast.success("Oferta recuperada")
+      await onEdit()
+    } catch (err) {
+      toast.error(errorMessage(err))
+    } finally {
+      setRecovering(false)
+    }
+  }
+
+  if (offer.archivedAt) {
+    return (
+      <Button variant="outline" disabled={recovering} onClick={() => void recover()}>
+        <ArchiveRestoreIcon aria-hidden />
+        {recovering ? "Recuperando…" : "Recuperar"}
+      </Button>
+    )
+  }
+  return (
+    <>
+      <OfferPriceDialog
+        offer={offer}
+        onSaved={onPrice}
+        trigger={
+          <Button>
+            <TagIcon aria-hidden />
+            Poner otro precio
+          </Button>
+        }
+      />
+      <EditOfferDialog
+        offer={offer}
+        onSaved={onEdit}
+        trigger={
+          <Button variant="outline">
+            <PencilIcon aria-hidden />
+            Editar
+          </Button>
+        }
+      />
+      <FormDialog
+        title={`¿Archivar ${offer.title}?`}
+        description="Dejará de salir en la lista y de contar al comparar, aunque se vuelva a leer. Su historial de precios se conserva. Para recuperarla, búscala entre las archivadas."
+        submitLabel="Archivar"
+        successMessage="Oferta archivada"
+        destructive
+        trigger={
+          <Button variant="outline">
+            <ArchiveIcon aria-hidden />
+            Archivar
+          </Button>
+        }
+        onSubmit={async () => {
+          unwrapAction(await archiveOffer(offer.id))
+          await onEdit()
+        }}
+      />
+    </>
+  )
+}
+
+function Content({ offer, notice, onPrice, onEdit }: { offer: OfferDetail; notice: string | null } & OfferActions) {
   const chart = historyChart(offer.history)
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
         <ConfidenceBadge level={CONFIDENCE_LEVEL[offer.confidence]} />
         <Badge variant="outline">{offer.condition ?? "Estado sin indicar"}</Badge>
+        {offer.archivedAt && <Badge variant="outline">Archivada</Badge>}
         {!offer.available && (
           <Badge variant="outline" className={WARNING_BADGE}>
             Agotada o retirada
@@ -117,26 +189,7 @@ function Content({ offer, notice, onPrice, onEdit }: { offer: OfferDetail; notic
       </p>
       <Can permission="ofertas.editar">
         <div className="flex flex-wrap gap-2">
-          <OfferPriceDialog
-            offer={offer}
-            onSaved={onPrice}
-            trigger={
-              <Button>
-                <TagIcon aria-hidden />
-                Poner otro precio
-              </Button>
-            }
-          />
-          <EditOfferDialog
-            offer={offer}
-            onSaved={onEdit}
-            trigger={
-              <Button variant="outline">
-                <PencilIcon aria-hidden />
-                Editar
-              </Button>
-            }
-          />
+          <Actions offer={offer} onPrice={onPrice} onEdit={onEdit} />
         </div>
       </Can>
       <p role="status" aria-label="Qué pasó con el precio" className="rounded-lg bg-muted p-3 text-sm font-medium empty:hidden">
@@ -166,12 +219,14 @@ function Content({ offer, notice, onPrice, onEdit }: { offer: OfferDetail; notic
             ))}
           </ul>
         )}
-        <Can permission="ofertas.editar">
-          <Link href={`/matching?offer=${offer.id}`} className={cn(buttonVariants({ variant: "outline" }), "w-fit")}>
-            <GitCompareIcon aria-hidden />
-            {offer.match ? "Cambiar la marca y modelo" : "Emparejar"}
-          </Link>
-        </Can>
+        {!offer.archivedAt && (
+          <Can permission="ofertas.editar">
+            <Link href={`/matching?offer=${offer.id}`} className={cn(buttonVariants({ variant: "outline" }), "w-fit")}>
+              <GitCompareIcon aria-hidden />
+              {offer.match ? "Cambiar la marca y modelo" : "Emparejar"}
+            </Link>
+          </Can>
+        )}
       </InfoCard>
       <InfoCard
         title="Quién vende"
@@ -180,7 +235,7 @@ function Content({ offer, notice, onPrice, onEdit }: { offer: OfferDetail; notic
           { label: "Provincia", value: offer.province ?? undefined },
         ]}
       >
-        {(offer.hasSellerName || offer.hasSellerPhone) && (
+        {!offer.archivedAt && (offer.hasSellerName || offer.hasSellerPhone) && (
           <PrivateData label="Ver quién vende" load={() => readSeller(offer.id)}>
             {(s) => (
               <p>
@@ -212,7 +267,7 @@ function Loaded({ offerId, onChanged }: { offerId: string; onChanged?: () => Pro
           <XIcon aria-hidden />
         </SheetClose>
       </SheetHeader>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-6">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-6 *:shrink-0">
         {query.error ? (
           <ErrorState title="No se pudo abrir la oferta" description={query.error} onRetry={() => void query.reload()} retrying={query.loading} />
         ) : !query.data ? (

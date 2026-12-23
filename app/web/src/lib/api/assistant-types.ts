@@ -222,7 +222,7 @@ export type AssistantEvent =
 
 export const ASSISTANT_MESSAGE_MAX_CHARS = 4000;
 
-/** Lo que se lee mientras el asistente usa una tool. Una tool nueva necesita su línea aquí y en `TOOL_ABILITY`. */
+/** Lo que se lee mientras el asistente usa una tool. Una tool nueva necesita su línea aquí y su acción en `ASSISTANT_TOPICS`. */
 const TOOL_LABEL: Record<string, string> = {
   system_health: "Comprobando la API",
   knowledge_context: "Consultando la memoria",
@@ -250,57 +250,56 @@ const TOOL_LABEL: Record<string, string> = {
   get_rate: "Mirando la tasa",
   convert_amount: "Convirtiendo el importe",
   propose_rate: "Preparando una propuesta",
+  search_competitors: "Buscando competencias",
+  get_competitor: "Mirando la competencia",
+  propose_competitor: "Preparando una propuesta",
+  update_competitor: "Preparando una propuesta",
+  search_offers: "Buscando ofertas",
+  get_offer: "Mirando la oferta",
+  get_price_history: "Mirando el historial de precios",
+  propose_offer: "Preparando una propuesta",
+  list_match_queue: "Mirando la cola de emparejar",
+  suggest_matches: "Buscando productos equivalentes",
+  propose_match: "Preparando una propuesta",
+  list_channels: "Mirando los canales",
+  list_runs: "Mirando las lecturas",
+  get_run: "Mirando la lectura",
+  get_recipe: "Mirando la receta",
+  trigger_collection: "Preparando una propuesta",
+  get_store_status: "Mirando la conexión con la tienda",
+  search_store_products: "Buscando en la tienda",
+  get_store_product_history: "Mirando la evolución en la tienda",
+  trigger_store_sync: "Preparando una propuesta",
+  read_page: "Leyendo la página",
+  save_recipe_draft: "Guardando un borrador de receta",
+  test_recipe: "Probando la receta",
+  propose_recipe_activation: "Preparando una propuesta",
+  propose_web_channel: "Preparando una propuesta",
   get_summary: "Mirando el resumen",
   list_notifications: "Leyendo los avisos",
   list_scheduled_agents: "Mirando los agentes programados",
   propose_scheduled_agent: "Preparando una propuesta",
+  // Corregir, archivar y recuperar.
+  list_archived_products: "Buscando entre los productos archivados",
+  list_archived_offers: "Buscando entre las ofertas archivadas",
+  list_archived_channels: "Mirando los canales archivados",
+  propose_archive_competitor: "Preparando una propuesta",
+  propose_archive_product: "Preparando una propuesta",
+  propose_archive_offer: "Preparando una propuesta",
+  propose_archive_channel: "Preparando una propuesta",
+  propose_offer_update: "Preparando una propuesta",
+  propose_channel_update: "Preparando una propuesta",
+  propose_match_rejection: "Preparando una propuesta",
+  propose_knowledge_update: "Preparando una propuesta",
   Skill: "Cargando la skill",
   WebSearch: "Buscando en la web",
   WebFetch: "Leyendo una página web",
-};
-
-/** Lo que permite cada tool, para completar «Aquí puedo…». Varias pueden decir lo mismo. */
-const TOOL_ABILITY: Record<string, string> = {
-  knowledge_context: "consultar la memoria",
-  knowledge_neighbors: "consultar la memoria",
-  propose_knowledge: "proponer datos para la memoria",
-  propose_plan: "preparar planes de trabajo",
-  list_active_plans: "contarte cómo van los planes",
-  get_plan_status: "contarte cómo van los planes",
-  get_plan_step_log: "contarte cómo van los planes",
-  propose_cancel_plan: "proponer que se cancele un plan",
-  list_users: "ver quién tiene acceso",
-  search_audit: "buscar en la auditoría",
-  get_market_study: "explicar el estudio de mercado",
-  get_most_offered: "explicar el estudio de mercado",
-  get_trends: "explicar el estudio de mercado",
-  compare_product_market: "comparar un producto con el mercado",
-  save_market_report: "proponer que se guarde un informe",
-  search_products: "buscar productos",
-  get_product: "buscar productos",
-  list_product_categories: "buscar productos",
-  propose_product: "proponer cambios en los productos",
-  propose_product_update: "proponer cambios en los productos",
-  list_rate_series: "consultar las tasas",
-  get_rate: "consultar las tasas",
-  convert_amount: "convertir importes",
-  propose_rate: "proponer una tasa",
-  get_summary: "resumir qué cambió y qué está pendiente",
-  list_notifications: "leer tus avisos",
-  list_scheduled_agents: "ver los agentes programados",
-  propose_scheduled_agent: "proponer un agente programado",
 };
 
 const isProposal = (tool: string) => tool.startsWith("propose_");
 
 /** Una tool que la web aún no conoce no enseña su nombre interno. */
 export const toolLabel = (tool: string) => TOOL_LABEL[tool] ?? (isProposal(tool) ? "Preparando una propuesta" : "Consultando datos");
-
-/** Lo que una persona puede pedir en una pantalla, sin repetir. `tools` ya viene filtrado por persona. */
-export function abilitiesOf(tools: readonly string[]): string[] {
-  const known = tools.filter((t) => t !== "system_health").map((t) => TOOL_ABILITY[t] ?? (isProposal(t) ? "proponer cambios" : "consultar los datos de esta pantalla"));
-  return [...new Set(known)];
-}
 
 // Parser incremental de text/event-stream: acumula hasta "\n\n".
 export function createSseParser() {

@@ -64,9 +64,9 @@ export function createServer(api: ApiClient, options: ServerOptions = {}) {
   server.registerTool(
     'system_health',
     {
-      title: 'Estado de Chismoso',
+      title: 'Estado de VigIA',
       description:
-        'Comprueba que la API de Chismoso y su base de datos responden. Úsala antes de trabajar si sospechas que los servidores no están arrancados.',
+        'Comprueba que la API de VigIA y su base de datos responden. Úsala antes de trabajar si sospechas que los servidores no están arrancados.',
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
@@ -81,7 +81,7 @@ export function createServer(api: ApiClient, options: ServerOptions = {}) {
           content: [
             {
               type: 'text',
-              text: `La API de Chismoso no responde: ${(err as Error).message}. ¿Está arrancada (npm run dev en app/api)?`,
+              text: `La API de VigIA no responde: ${(err as Error).message}. ¿Está arrancada (npm run dev en app/api)?`,
             },
           ],
         };
@@ -96,7 +96,7 @@ export function createServer(api: ApiClient, options: ServerOptions = {}) {
   });
 
   // Cerebro: leer la memoria y proponer.
-  registerKnowledgeTools(server, api, { ok, fail });
+  registerKnowledgeTools(server, api, { ok, fail }, { sessionId: options.sessionId });
   // Planes con subagentes: propone un plan que la persona aprueba en la tarjeta del chat.
   registerPlanTools(server, api, { ok, fail }, { sessionId: options.sessionId });
   for (const register of DOMAIN_TOOLS) register(server, api, { ok, fail }, { sessionId: options.sessionId });

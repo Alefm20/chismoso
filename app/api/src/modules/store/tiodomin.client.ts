@@ -23,7 +23,7 @@ const BRANDS = '/api/public/brands';
 const DEPARTMENTS = '/api/departments';
 const ACCOUNT_PRODUCTS = '/api/products';
 
-const USER_AGENT = 'Chismoso/0.1 (store reader)';
+const USER_AGENT = 'VigIA/0.1 (store reader)';
 const PER_PAGE = '100';
 // La tienda admite 60 peticiones por minuto: nunca menos de un segundo.
 const MIN_INTERVAL_MS = 1000;

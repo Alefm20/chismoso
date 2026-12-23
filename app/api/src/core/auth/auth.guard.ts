@@ -16,7 +16,7 @@ import type { CtxRequest, RequestCtx } from '../context/request-context.js';
 import { forbidden, unauthenticated } from '../errors/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AccessService } from './access.service.js';
-import { REQUIRED_PERMISSION, TENANT_HEADER } from './decorators.js';
+import { ACCEPTS_SEARCH_TOKEN, REQUIRED_PERMISSION, TENANT_HEADER } from './decorators.js';
 import { IS_PUBLIC } from './public.decorator.js';
 import { loadRole } from './role-permissions.js';
 import { decodeSession, isSecureOrigin, readSessionCookie, requireAuthSecret } from './session-token.js';
@@ -39,7 +39,7 @@ export class AuthGuard implements CanActivate {
     const client = req.client;
     if (!client) throw unauthenticated();
     if (client === 'plugin') {
-      req.ctx = await this.agentCtx(req);
+      req.ctx = await this.agentCtx(req, this.reflector.get<boolean>(ACCEPTS_SEARCH_TOKEN, handler) === true);
       return true;
     }
 
@@ -71,10 +71,10 @@ export class AuthGuard implements CanActivate {
     return true;
   }
 
-  private async agentCtx(req: CtxRequest): Promise<RequestCtx> {
+  private async agentCtx(req: CtxRequest, search: boolean): Promise<RequestCtx> {
     const token = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? '')?.[1];
     if (!token) throw unauthenticated('Falta la identidad de la persona que usa el asistente');
-    const agent = await this.access.fromAgentToken(token);
+    const agent = await this.access.fromAgentToken(token, { search });
     const asked = req.headers[TENANT_HEADER];
     if (!agent || (asked !== undefined && asked !== agent.access.tenantId)) {
       throw unauthenticated('La sesión del asistente no es válida o ha terminado');

@@ -6,12 +6,13 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { useAssistant } from "../state/assistant-provider";
 import { useComposer } from "../state/composer-context";
-import { ScopeAbilities, SuggestionCards } from "../ui/empty-chat";
+import { EmptyChatOptions } from "../ui/empty-chat";
 import { AccessNote } from "../ui/access-note";
 import { DisabledBanner, ErrorNote, ScopeMismatchNote } from "../ui/status-note";
 import { ChatComposer } from "./chat-composer";
 import { MessageList, SUGGESTIONS } from "./message-list";
 import { cn } from "@/lib/utils";
+import { topicsFor } from "@/lib/api/assistant-topics";
 import type { AssistantSuggestion } from "@/lib/api/assistant-types";
 import { useGreeting } from "./greetings";
 import { SessionList } from "./session-list";
@@ -23,6 +24,7 @@ import { SessionList } from "./session-list";
  * `variant="compact"` (widget y panel): el mismo hero a la medida de 420 px.
  * `sendOnPick` (página y panel): una sugerencia se envía al pulsarla; sin él
  * (widget) solo rellena el cuadro. Si no se puede enviar, queda escrita.
+ * Las acciones de los temas nunca se envían solas: siempre rellenan el cuadro.
  */
 // Columna de lectura de la página: el scroll ocupa todo el ancho y esto, no.
 const PAGE_COLUMN = "mx-auto w-full max-w-3xl";
@@ -58,6 +60,12 @@ export function ChatPanel({
       picking.current = false;
     }
   };
+  // Una acción solo se escribe; con la zona desplazada, se vuelve arriba para ver el cuadro.
+  const zone = useRef<HTMLDivElement>(null);
+  const write = (prompt: string) => {
+    fill(prompt);
+    if (zone.current) zone.current.scrollTop = 0;
+  };
   // Sin la lista de pantallas no se sabe si la de la conversación existe.
   const showMismatch = a.scopeMismatch && a.scopes.length > 0;
   const composerTransition = reduced ? { duration: 0 } : { type: "spring" as const, stiffness: 260, damping: 32 };
@@ -78,75 +86,80 @@ export function ChatPanel({
 
   if (hero) {
     // Un solo árbol: el saludo sale con AnimatePresence y el cuadro (el mismo
-    // nodo) se desplaza del centro al pie con `layout`.
+    // nodo) se desplaza del centro al pie con `layout`. Vacío, si no cabe (ventana
+    // baja, móvil) se desplaza todo junto: por eso nada de dentro lleva min-h-0.
     return (
       <>
         {a.enabled === false && <DisabledBanner />}
-        <AnimatePresence mode="wait" initial={false}>
-          {empty ? (
-            <motion.div
-              key="hero"
-              initial={reduced ? { opacity: 0 } : { opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduced ? { opacity: 0 } : { opacity: 0, y: -24, transition: { duration: 0.2 } }}
-              className={cn(
-                "flex min-h-0 flex-1 flex-col items-center justify-end text-center",
-                compact ? "gap-3 px-4 pb-5" : "gap-6 px-4 pb-8",
-              )}
-            >
-              <HeroGreeting compact={compact} />
-              <p className={cn("max-w-sm text-muted-foreground", compact ? "text-xs" : "text-sm")}>
-                {a.pageScope && <ScopeAbilities scope={a.pageScope} />} Los cambios los confirma siempre una persona.
-              </p>
-            </motion.div>
-          ) : (
-            <motion.div
-              key="messages"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="flex min-h-0 flex-1 flex-col"
-            >
-              <MessageList contentClassName={compact ? undefined : PAGE_COLUMN} />
-            </motion.div>
-          )}
-        </AnimatePresence>
-        {/* Fuera del hero: también avisa con la conversación aún vacía. */}
-        {showMismatch && (
-          <div className={compact ? undefined : PAGE_COLUMN}>
-            <ScopeMismatchNote
-              label={a.scopes.find((s) => s.key === a.sessionScope)?.label ?? null}
-              disabled={a.running}
-              onNew={a.newChat}
-            />
-          </div>
-        )}
-        <motion.div layout="position" transition={composerTransition} className={cn("mx-auto w-full", compact ? "px-3 pb-3" : "max-w-2xl px-4 pb-4")}>
-          {/* Con el chat vacío no hay lista de mensajes: el error (p. ej. no se
-              pudo crear la conversación) se ve encima del cuadro. */}
-          {empty && a.error && <div className="mb-2"><ErrorNote>{a.error}</ErrorNote></div>}
-          {a.lost && <div className="mb-2"><AccessNote lost={a.lost} onRetry={a.forgetLost} draft={draft.trim() !== ""} /></div>}
-          <ChatComposer bare />
-          {!empty && (
-            <p className="mt-2 text-center text-[11px] text-muted-foreground">
-              El asistente puede equivocarse. No cambia nada sin que una persona lo confirme.
-            </p>
-          )}
-        </motion.div>
-        <AnimatePresence initial={false}>
-          {empty && (
-            <motion.div
-              key="suggestions"
-              exit={{ opacity: 0 }}
-              className={cn("flex min-h-0 flex-1 justify-center", compact ? "px-3" : "px-4")}
-            >
-              <SuggestionCards
-                suggestions={suggestions}
-                onPick={(s) => void pick(s)}
-                className={cn("grid h-fit w-full gap-2", !compact && "max-w-2xl sm:grid-cols-3")}
+        <motion.div ref={zone} layoutScroll className={cn("flex min-h-0 flex-1 flex-col", empty ? "overflow-y-auto" : "overflow-hidden")}>
+          <AnimatePresence mode="wait" initial={false}>
+            {empty ? (
+              <motion.div
+                key="hero"
+                initial={reduced ? { opacity: 0 } : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduced ? { opacity: 0 } : { opacity: 0, y: -24, transition: { duration: 0.2 } }}
+                className={cn(
+                  "flex flex-1 flex-col items-center justify-end pt-4 text-center",
+                  compact ? "gap-3 px-4 pb-5" : "gap-4 px-4 pb-6",
+                )}
+              >
+                <HeroGreeting compact={compact} />
+                <p className={cn("max-w-sm text-muted-foreground", compact ? "text-xs" : "text-sm")}>
+                  Tú confirmas cada cambio.
+                </p>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="messages"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <MessageList contentClassName={compact ? undefined : PAGE_COLUMN} />
+              </motion.div>
+            )}
+          </AnimatePresence>
+          {/* Fuera del hero: también avisa con la conversación aún vacía. */}
+          {showMismatch && (
+            <div className={compact ? undefined : PAGE_COLUMN}>
+              <ScopeMismatchNote
+                label={a.scopes.find((s) => s.key === a.sessionScope)?.label ?? null}
+                disabled={a.running}
+                onNew={a.newChat}
               />
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
+          <motion.div layout="position" transition={composerTransition} className={cn("mx-auto w-full", compact ? "px-3 pb-3" : "max-w-2xl px-4 pb-4")}>
+            {/* Con el chat vacío no hay lista de mensajes: el error (p. ej. no se
+                pudo crear la conversación) se ve encima del cuadro. */}
+            {empty && a.error && <div className="mb-2"><ErrorNote>{a.error}</ErrorNote></div>}
+            {a.lost && <div className="mb-2"><AccessNote lost={a.lost} onRetry={a.forgetLost} draft={draft.trim() !== ""} /></div>}
+            <ChatComposer bare />
+            {!empty && (
+              <p className="mt-2 text-center text-[11px] text-muted-foreground">
+                El asistente puede equivocarse. No cambia nada sin que una persona lo confirme.
+              </p>
+            )}
+          </motion.div>
+          <AnimatePresence initial={false}>
+            {empty && (
+              <motion.div
+                key="suggestions"
+                exit={{ opacity: 0 }}
+                className={cn("flex flex-1 justify-center pb-4", compact ? "px-3" : "px-4")}
+              >
+                <EmptyChatOptions
+                  topics={topicsFor(a.pageScope?.tools ?? [])}
+                  suggestions={suggestions}
+                  onSuggestion={(s) => void pick(s)}
+                  onAction={write}
+                  compact={compact}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.div>
       </>
     );
   }

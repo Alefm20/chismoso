@@ -6,27 +6,29 @@ import type { BackgroundTask, Prisma } from '../../../generated/prisma/client.js
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { TenantDb } from '../../../core/prisma/tenant-db.js';
 import { SystemSettingsService } from '../../../core/system-settings/system-settings.service.js';
+import { recipeNotice } from '../../notifications/market-notices.js';
 import { RecipeProcessError, RecipeReader } from '../recipe-process.js';
-import { errorName, publicErrors, runError, siteLink, type StoredError } from '../run-errors.js';
+import type { Recipe } from '../recipe/recipe.types.js';
+import { errorName, publicErrors, runError, type StoredError } from '../run-errors.js';
 import type { ReadItem } from '../run-result.schema.js';
 import { siteOf } from '../runs.service.js';
 import { StrategiesService } from '../strategies.service.js';
 import { clean } from './page-digest.js';
-import { metricsOf, recipeHash, SAMPLE_SIZE, testProblems, testRecipe, type TestMetrics } from './recipe-rules.js';
+import { metricsOf, ownLink, recipeHash, SAMPLE_SIZE, testProblems, testRecipe, type TestMetrics } from './recipe-rules.js';
 import { findStrategy, readTestKey, type StoredMetrics, type StrategyRow, TEST_TASK } from './strategy-view.js';
 
 /** Más de lo que puede durar una prueba: su trabajador ya no existe. */
 const LOST_AFTER_MS = 5 * 60_000;
-const NOTHING = { found: 0, withTitle: 0, withPrice: 0, withErrors: 0, skipped: 0, pagesRead: 0, complete: false, seconds: 0 };
+const NOTHING = { found: 0, withTitle: 0, withPrice: 0, withLink: 0, incomplete: 0, sampleIncomplete: 0, withErrors: 0, skipped: 0, pagesRead: 0, complete: false, seconds: 0 };
 
-const sampleItem = (i: ReadItem, siteUrl: string, currency: string | null) => ({
+const sampleItem = (i: ReadItem, recipe: Recipe, siteUrl: string, currency: string | null) => ({
   title: i.title && clean(i.title, 300),
   price: i.price,
   currency: i.currency ?? currency,
   sku: i.sku && clean(i.sku, 120, true),
   brand: i.brand && clean(i.brand, 120),
   available: i.availability === null ? null : i.availability === 'IN_STOCK',
-  url: siteLink(i.url, siteUrl),
+  url: ownLink(i, recipe, siteUrl),
   category: i.categoryKey && clean(i.categoryKey, 120),
   problems: i.errors.map((e) => ({ field: e.field, code: e.code })),
 });
@@ -105,8 +107,8 @@ export class RecipeTestWorker implements OnModuleDestroy {
     const currency = strategy.channel.currency?.trim() ?? null;
     try {
       const result = await this.reader.read(testRecipe(checked.recipe), this.closing.signal);
-      const metrics = metricsOf(result, currency);
-      await this.save(task, strategy, metrics, testProblems(metrics, checked.recipe), publicErrors(result.errors, baseUrl), result.items.slice(0, SAMPLE_SIZE).map((i) => sampleItem(i, baseUrl, currency)));
+      const metrics = metricsOf(result, checked.recipe, baseUrl, currency);
+      await this.save(task, strategy, metrics, testProblems(metrics, checked.recipe), publicErrors(result.errors, baseUrl), result.items.slice(0, SAMPLE_SIZE).map((i) => sampleItem(i, checked.recipe, baseUrl, currency)));
     } catch (err) {
       if (!(err instanceof RecipeProcessError) || this.closing.signal.aborted) throw err;
       const error = runError(err.code);
@@ -130,13 +132,7 @@ export class RecipeTestWorker implements OnModuleDestroy {
       });
       const { count: pending } = await tx.strategy.updateMany({ where: { id: strategy.id, status: { in: ['BORRADOR', 'PROPUESTA'] } }, data: { status: passed ? 'PROPUESTA' : 'BORRADOR' } });
       if (passed && byAgent && pending > 0) {
-        await tx.notification.createMany({
-          data: [{
-            tenantId, kind: 'RECIPE_PENDING', title: `Hay una receta por aprobar para «${strategy.channel.name}»`, body: `La prueba leyó ${metrics.found} productos. Revisa la muestra antes de activarla.`,
-            link: `/collection/${strategy.channelId}`, entityType: 'strategy', entityId: strategy.id, dedupeKey: `recipe-pending:${strategy.id}`,
-          }],
-          skipDuplicates: true,
-        });
+        await recipeNotice(tx, tenantId, { id: strategy.id, channelId: strategy.channelId, channelName: strategy.channel.name, found: metrics.found });
       }
       await this.audit.record(
         {

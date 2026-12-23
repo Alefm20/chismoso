@@ -17,12 +17,14 @@ import { assertUuid } from '../../core/iam/iam.service.js';
 import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { likeWords } from '../catalog/catalog.service.js';
-import { dec, matchView, offerInclude, offerView } from './market-views.js';
+import { matchView, offerInclude, offerView } from './market-views.js';
+import { comparableOf } from '../study/comparable-unit.js';
 import type { ManualMatchSchema, MatchQueueQuerySchema } from './market.schemas.js';
 import { createMasterMatcher, equivalenceIssues, type MasterForMatch, type MasterMatcher, type OfferForMatch } from './match-suggester.js';
 
 /** Ofertas por llamada a suggestFor: cabe con holgura en los 5 s de una transacción. */
 export const SUGGEST_MAX = 500;
+const CONFIRM_BATCH = 200;
 
 const masterInclude = { category: { select: { path: true, market: { select: { key: true, comparableUnit: true } } } } } satisfies Prisma.MasterProductInclude;
 const matchInclude = { masterProduct: { include: masterInclude } } satisfies Prisma.OfferProductMatchInclude;
@@ -32,6 +34,18 @@ type OfferFields = Prisma.OfferGetPayload<{ select: typeof offerFields }>;
 const forMatch = (o: OfferFields): OfferForMatch => ({ title: o.title, brand: o.brand, sku: o.sku, condition: o.condition, market: o.category?.market.key ?? null });
 type MasterFields = Pick<MasterForMatch, 'id' | 'brand' | 'model' | 'aliases' | 'attributes'> & { category: { market: { key: string } } };
 const masterForMatch = (m: MasterFields): MasterForMatch => ({ id: m.id, brand: m.brand, model: m.model, aliases: m.aliases, attributes: m.attributes, market: m.category.market.key });
+
+/**
+ * Tras una carga grande y hasta el siguiente ANALYZE, Postgres cree que ofertas y sugerencias
+ * están casi vacías y las une fila a fila: con 5.000 × 5.000, varios segundos por consulta. Para
+ * lo que recorre muchas ofertas, dentro de `fn` no se le deja.
+ */
+async function withoutNestedLoops<T>(tx: TenantTx, fn: () => Promise<T>): Promise<T> {
+  await tx.$executeRaw`SET LOCAL enable_nestloop = off`;
+  const result = await fn();
+  await tx.$executeRaw`SET LOCAL enable_nestloop = on`;
+  return result;
+}
 
 @Injectable()
 export class MatchesService {
@@ -59,10 +73,12 @@ export class MatchesService {
     if (offerIds.length === 0) return { created: 0, removed: 0 };
     if (offerIds.length > SUGGEST_MAX) throw new Error(`suggestFor admite hasta ${SUGGEST_MAX} ofertas por llamada`);
     const match = matcher ?? (await this.loadMatcher(tx));
-    const offers = await tx.offer.findMany({
-      where: { id: { in: [...offerIds] }, archivedAt: null, itemType: 'PRODUCTO', matches: { none: { status: 'CONFIRMADO' } } },
-      select: { id: true, ...offerFields, matches: { select: { id: true, masterProductId: true, status: true, confidence: true } } },
-    });
+    const offers = await withoutNestedLoops(tx, () =>
+      tx.offer.findMany({
+        where: { id: { in: [...offerIds] }, archivedAt: null, itemType: 'PRODUCTO', matches: { none: { status: 'CONFIRMADO' } } },
+        select: { id: true, ...offerFields, matches: { select: { id: true, masterProductId: true, status: true, confidence: true } } },
+      }),
+    );
     const created: Prisma.OfferProductMatchCreateManyInput[] = [];
     const removed: string[] = [];
     const changed = new Map<string, { ids: string[]; data: { confidence: number; method: 'EXACTO' | 'ATRIBUTOS' } }>();
@@ -104,12 +120,14 @@ export class MatchesService {
     const total = { offers: 0, created: 0, removed: 0 };
     for (let after: string | undefined; ; ) {
       const ids = await this.db.run(tenantId, async (tx) => {
-        const batch = await tx.offer.findMany({
-          where: { archivedAt: null, itemType: 'PRODUCTO', matches: { none: { status: 'CONFIRMADO' } }, ...(after ? { id: { gt: after } } : {}) },
-          select: { id: true },
-          orderBy: { id: 'asc' },
-          take: SUGGEST_MAX,
-        });
+        const batch = await withoutNestedLoops(tx, () =>
+          tx.offer.findMany({
+            where: { archivedAt: null, itemType: 'PRODUCTO', matches: { none: { status: 'CONFIRMADO' } }, ...(after ? { id: { gt: after } } : {}) },
+            select: { id: true },
+            orderBy: { id: 'asc' },
+            take: SUGGEST_MAX,
+          }),
+        );
         const done = await this.suggestFor(tx, tenantId, batch.map((o) => o.id), matcher);
         if (done.created + done.removed > 0) {
           await this.audit.record({ tenantId, actorType: 'PERSON', actorId: ctx.userId, action: 'ofertas.emparejar.sugerir', entityType: 'offer_product_match', entityId: tenantId, after: { ofertas: batch.length, nuevas: done.created, quitadas: done.removed } }, tx);
@@ -121,6 +139,50 @@ export class MatchesService {
       });
       if (ids.length < SUGGEST_MAX) return total;
       after = ids.at(-1);
+    }
+  }
+
+  /**
+   * Confirma de una vez las sugerencias de marca y modelo exactos y sin ningún aviso, en las
+   * ofertas de esos canales. Solo para la carga por orden, con el permiso que la persona ya
+   * dio: `note` lo dice en la auditoría de cada una. No toca lo confirmado ni lo rechazado,
+   * y con dos modelos exactos no elige.
+   */
+  async confirmExact(ctx: RequestCtx, channelUrls: string[], note: string): Promise<number> {
+    const tenantId = tenantOf(ctx);
+    const matcher = await this.db.run(tenantId, (tx) => this.loadMatcher(tx));
+    let total = 0;
+    for (let after: string | undefined; ; ) {
+      const last = await this.db.run(tenantId, async (tx) => {
+        const batch = await tx.offer.findMany({
+          where: { archivedAt: null, itemType: 'PRODUCTO', channel: { baseUrl: { in: channelUrls } }, matches: { some: { status: 'PENDIENTE' }, none: { status: 'CONFIRMADO' } }, ...(after ? { id: { gt: after } } : {}) },
+          select: { id: true }, orderBy: { id: 'asc' }, take: CONFIRM_BATCH,
+        });
+        const ids = batch.map((o) => o.id);
+        await tx.$queryRaw`SELECT id FROM offer WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
+        // Con las ofertas bloqueadas: lo que alguien decidiera entretanto ya se ve.
+        const offers = await tx.offer.findMany({ where: { id: { in: ids }, archivedAt: null, matches: { none: { status: 'CONFIRMADO' } } }, select: { id: true, ...offerFields, matches: true } });
+        const chosen = offers.flatMap((o) => {
+          const rejected = new Set(o.matches.filter((m) => m.status === 'RECHAZADO').map((m) => m.masterProductId));
+          const exact = matcher(forMatch(o), rejected).filter((s) => s.method === 'EXACTO');
+          const match = exact.length === 1 && exact[0].warnings.length === 0 ? o.matches.find((m) => m.masterProductId === exact[0].masterProductId && m.status === 'PENDIENTE') : undefined;
+          return match ? [match] : [];
+        });
+        if (chosen.length > 0) {
+          await tx.offerProductMatch.updateMany({ where: { id: { in: chosen.map((m) => m.id) }, status: 'PENDIENTE' }, data: { status: 'CONFIRMADO', decidedBy: ctx.userId, decidedAt: new Date() } });
+          await this.audit.recordMany(
+            chosen.map((m) => ({
+              tenantId, actorType: 'PERSON', actorId: ctx.userId, userId: ctx.userId, action: 'ofertas.emparejar.confirmar', entityType: 'offer_product_match', entityId: m.id,
+              before: { status: 'PENDIENTE' }, after: { status: 'CONFIRMADO', offerId: m.offerId, masterProductId: m.masterProductId, method: 'EXACTO', nota: note },
+            })),
+            tx,
+          );
+        }
+        total += chosen.length;
+        return ids.length < CONFIRM_BATCH ? null : ids.at(-1)!;
+      });
+      if (last === null) return total;
+      after = last;
     }
   }
 
@@ -145,14 +207,10 @@ export class MatchesService {
        ${q.market ? Prisma.sql`AND (${market} OR ${q.market} = ANY(s.markets))` : Prisma.empty}
        ${Prisma.join(likeWords(q.q).map((like) => Prisma.sql`AND lower(concat_ws(' ', o.title, o.brand, o.sku)) LIKE ${like}`).concat(Prisma.empty), ' ')}`;
     const { ids, total, offers, pending } = await this.db.run(tenantOf(ctx), async (tx) => {
-      // Tras una carga grande y hasta el siguiente ANALYZE, Postgres cree que estas tablas están
-      // casi vacías y une fila a fila: 5.000 × 5.000 pasaba de los 5 s de la transacción.
-      await tx.$executeRaw`SET LOCAL enable_nestloop = off`;
-      const [page] = await tx.$queryRaw<{ ids: string[]; total: bigint }[]>`
+      const [page] = await withoutNestedLoops(tx, () => tx.$queryRaw<{ ids: string[]; total: bigint }[]>`
         WITH found AS MATERIALIZED (SELECT o.id, o.last_seen_at, s.best ${from})
         SELECT ARRAY(SELECT id::text FROM found ORDER BY best DESC NULLS LAST, last_seen_at DESC, id LIMIT ${q.pageSize} OFFSET ${(q.page - 1) * q.pageSize}) AS ids,
-               (SELECT count(*) FROM found) AS total`;
-      await tx.$executeRaw`SET LOCAL enable_nestloop = on`;
+               (SELECT count(*) FROM found) AS total`);
       const { ids } = page;
       const offers = await tx.offer.findMany({ where: { id: { in: ids } }, include: { ...offerInclude, category: offerFields.category } });
       const pending = await tx.offerProductMatch.findMany({
@@ -173,7 +231,7 @@ export class MatchesService {
         const { category } = m.masterProduct;
         return {
           id: m.id, masterProductId: m.masterProductId, brand: master.brand, model: master.model, market: master.market, categoryPath: category.path,
-          comparableQty: dec(m.masterProduct.comparableQty), comparableUnit: category.market.comparableUnit, confidence: m.confidence.toFixed(4), method: m.method,
+          ...comparableOf(m.masterProduct), confidence: m.confidence.toFixed(4), method: m.method,
           reasons: why?.reasons ?? [], warnings: why?.warnings ?? ['El producto o la oferta han cambiado desde que se sugirió'], blocked: equivalenceIssues(forMatch(o), master),
         };
       });

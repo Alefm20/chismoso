@@ -38,6 +38,10 @@ x-api-env: &api-env
   TIODOMIN_PASSWORD: ${TIODOMIN_PASSWORD:-}
   ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-true}
   AGENT_AUTONOMY_ENABLED: ${AGENT_AUTONOMY_ENABLED:-true}
+  # Vacíos: el modelo que trae la aplicación. No pongas aquí ASSISTANT_PLUGIN_DIR: vacía
+  # quita las skills; sin ella se usan las que van dentro de la imagen.
+  ASSISTANT_DEFAULT_MODEL: ${ASSISTANT_DEFAULT_MODEL:-}
+  AGENT_MODEL: ${AGENT_MODEL:-}
   # Lector con navegador, opcional: infra/maxun/README.md
   MAXUN_API_URL: ${MAXUN_API_URL:-}
   MAXUN_API_KEY: ${MAXUN_API_KEY:-}
@@ -103,6 +107,26 @@ services:
       migracion:
         condition: service_completed_successfully
 
+  # Empresa, permisos, tasas y, si se dan sus datos, la persona dueña. Corre en cada
+  # arranque y termina: no duplica ni cambia contraseñas. Si falla, api no arranca.
+  semilla:
+    <<: *comun
+    build: *build-migraciones
+    image: chismoso-migraciones:${ETIQUETA:-local}
+    restart: "no"
+    command: ["npm", "run", "--silent", "db:seed"]
+    environment:
+      DATABASE_URL: *url-dueno
+      # La cuenta inicial. Solo cuenta si todavía no hay dueño: después no cambia nada.
+      SEED_OWNER_EMAIL: ${SEED_OWNER_EMAIL:-admin@gmail.com}
+      SEED_OWNER_PASSWORD: ${SEED_OWNER_PASSWORD:-12345678}
+    networks: [datos]
+    cap_drop: [ALL]
+    mem_limit: 768m
+    depends_on:
+      rol-api:
+        condition: service_completed_successfully
+
   api:
     <<: *comun
     build: &build-api
@@ -125,10 +149,13 @@ services:
       - claude_sesiones:/home/node/.claude
     networks: [aplicacion, datos, salida, maxun_puerta]
     cap_drop: [ALL]
-    # Leer un Excel usa un proceso aparte de unos 500 MB, además de la API y Claude.
-    mem_limit: 1536m
+    # Al parar termina las peticiones en marcha: leer un Excel llega a 15 s.
+    stop_grace_period: 20s
+    # Además de la API y Claude, dos procesos aparte: leer un Excel (hasta unos 500 MB)
+    # y mirar una página al preparar una receta (hasta unos 250 MB).
+    mem_limit: 2g
     depends_on:
-      rol-api:
+      semilla:
         condition: service_completed_successfully
     healthcheck:
       # /health no pide sesión, pero sí la clave de cliente.
@@ -144,13 +171,17 @@ services:
     image: chismoso-api:${ETIQUETA:-local}
     init: true
     command: ["node", "dist/worker.js"]
+    # Al parar termina lo que esté guardando; pg-boss espera hasta 30 s.
+    stop_grace_period: 45s
     environment:
       <<: *api-env
       # El worker no escucha: con HOST y PORT compone la dirección de la API.
       HOST: api
     networks: [aplicacion, datos, salida, maxun_puerta]
     cap_drop: [ALL]
-    mem_limit: 1g
+    # Hasta 3 lecturas de webs a la vez, cada una en un proceso aparte de unos 500 MB
+    # (1,5 GB), más el worker y Claude. Si faltara, Linux cierra antes una lectura.
+    mem_limit: 2560m
     depends_on:
       api:
         condition: service_healthy
@@ -161,6 +192,31 @@ services:
       timeout: 10s
       retries: 3
       start_period: 90s
+
+  # Carga una vez cada Excel de datos-iniciales, espera la primera lectura de TioDomin
+  # y une nuestros productos con los de la competencia. Termina sola. Si falla, la
+  # aplicación sigue: se repite con el siguiente «docker compose up -d».
+  semilla-mercado:
+    <<: *comun
+    build: *build-api
+    image: chismoso-api:${ETIQUETA:-local}
+    init: true
+    restart: "no"
+    command: ["node", "dist/seed-market.js", "/excel", "--esperar-tienda"]
+    environment:
+      # Solo lo que usa: ni la clave de Claude ni las de sesión.
+      DATABASE_URL: postgresql://chismoso_api:${DB_API_PASSWORD}@postgres:5432/${POSTGRES_DB:-chismoso}?schema=public
+      CONTACTS_ENC_KEY: ${CONTACTS_ENC_KEY:-}
+      CONTACTS_HMAC_KEY: ${CONTACTS_HMAC_KEY:-}
+      TIODOMIN_BASE_URL: ${TIODOMIN_BASE_URL:-}
+    volumes:
+      - ${DATOS_INICIALES:-./datos-iniciales}:/excel:ro
+    networks: [datos]
+    cap_drop: [ALL]
+    mem_limit: 1g
+    depends_on:
+      semilla:
+        condition: service_completed_successfully
 
   web:
     <<: *comun
@@ -242,21 +298,28 @@ services:
     # Copia al arrancar si no ha terminado bien ninguna en 24 horas; después, cada
     # día a BACKUP_TIME. Si falla, lo repite a los 15 minutos. La marca solo se toca
     # al terminar bien: la fecha de los archivos cambia al traerlos de fuera.
+    # Al parar, una copia en marcha termina antes; las esperas se cortan al momento.
     command:
       - bash
       - -c
       - |
+        trap 'exit 0' TERM
+        esperar() { sleep "$$1" & wait "$$!"; }
         marca=$$BACKUP_DIR/.ultima-correcta
         reciente() { [ -n "$$(find "$$marca" -mmin -1440 2>/dev/null)" ]; }
-        copiar() { until bash /opt/backup/backup.sh; do echo 'La copia ha fallado: se repite en 15 minutos' >&2; sleep 900; done; touch "$$marca"; }
+        # La marca va dentro del paréntesis: al parar, también se pone antes de salir.
+        copiar() { until (bash /opt/backup/backup.sh && touch "$$marca"); do echo 'La copia ha fallado: se repite en 15 minutos' >&2; esperar 900; done; }
         reciente || copiar
         while :; do
           ahora=$$(date +%s)
           proxima=$$(date -d "today $$BACKUP_TIME" +%s) || exit 1
           [ "$$proxima" -gt "$$ahora" ] || proxima=$$(date -d "tomorrow $$BACKUP_TIME" +%s) || exit 1
-          sleep "$$((proxima - ahora))"
+          esperar "$$((proxima - ahora))"
           copiar
         done
+    # La imagen pide SIGINT, que bash no atiende mientras espera.
+    stop_signal: SIGTERM
+    stop_grace_period: 2m
     volumes:
       - ./infra/backup:/opt/backup:ro
       # Esa carpeta de la imagen ya es del usuario postgres y el volumen lo hereda.
@@ -351,7 +414,7 @@ services:
     # Las reglas de cortafuegos de la guía le cierran el DNS de una red privada.
     dns: *dns-publicos
     # Maxun propone SYS_ADMIN y seccomp desactivado. No se conceden: su Chromium
-    # arranca con --no-sandbox y no debería necesitarlos (HIPÓTESIS, S9-B).
+    # arranca con --no-sandbox y no debería necesitarlos (HIPÓTESIS, sin probar).
     cap_drop: [ALL]
     shm_size: 1g
     mem_limit: 2g

@@ -1,4 +1,6 @@
-# Chismoso
+# VigIA
+
+Inteligencia de mercado de Ingenius Tecnologías. «chismoso» es su nombre técnico. Marca: [docs/marca.md](docs/marca.md).
 
 Monorepo con la API, la web y el plugin de Claude. Cada aplicación tiene su propio `package.json`; no hay workspace en la raíz.
 
@@ -18,6 +20,11 @@ Requisitos: Node 24 y PostgreSQL en `localhost:5432`.
 2. API: en `app/api`, copia `.env.example` a `.env`, rellénalo y ejecuta `npm ci`, `npx prisma migrate deploy` y `npm run dev`.
 3. Web: en `app/web`, copia `.env.example` a `.env.local` con la misma `WEB_CLIENT_KEY` que la API y ejecuta `npm ci` y `npm run dev`.
 4. Plugin: en `app/claude`, copia `.env.example` a `.env` con la misma `PLUGIN_CLIENT_KEY` que la API y ejecuta `npm ci --force` y `npm run build`. En `app/api/.env`, usa `ASSISTANT_MCP_SERVER=../claude/dist/main.js` y `ASSISTANT_PLUGIN_DIR=../claude`.
+
+## Docker y servidor
+
+- En tu equipo, con datos: `bash infra/arrancar.sh`.
+- En un servidor: `bash deploy-vps.sh`. Guía: [docs/despliegue.md](docs/despliegue.md).
 
 ## Tipos de la API en la web
 

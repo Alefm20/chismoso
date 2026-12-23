@@ -38,11 +38,12 @@ const MAX_SAME_MEASURE = 10;
 const MAX_SAME_CODE = 20;
 
 const plain = (s: string) => s.normalize('NFKC').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const compact = (s: string) => normalize(s.normalize('NFKC')).replace(/ /g, '');
+/** Solo letras y cifras, en minúsculas: «TN-1050» y «tn 1050» son lo mismo. */
+export const compact = (s: string) => normalize(s.normalize('NFKC')).replace(/ /g, '');
 
 // ---------- Medidas ----------
 type Unit = 'W' | 'kWh' | 'V' | 'A' | 'm' | 'mm2' | 'páginas';
-type Measures = Partial<Record<Unit, number[]>>;
+export type Measures = Partial<Record<Unit, number[]>>;
 const UNITS: [pattern: string, unit: Unit, factor: number][] = [
   ['kwp?', 'W', 1000], ['wp?|watts?', 'W', 1], ['kwh', 'kWh', 1], ['wh', 'kWh', 0.001], ['v(?:dc|ac|cc|ca)?|volts?|voltios?', 'V', 1], ['a|amp|amperios?', 'A', 1],
   ['mm2?', 'mm2', 1], ['m|mts?|metros?', 'm', 1], ['pags?|paginas?|copias', 'páginas', 1],
@@ -68,6 +69,14 @@ export function textMeasures(text: string): Measures {
   return out;
 }
 
+/** El texto sin sus medidas, para buscar códigos. Los amperios se quedan: «12A» también es un modelo de tóner. */
+export const withoutMeasures = (text: string): string =>
+  plain(text).replace(MEASURE, (whole: string, _digits: string, written: string) => (UNIT_OF.find((u) => u.whole.test(written))!.unit === 'A' ? whole : ' '));
+
+/** Los dos textos dan la misma clase de medida y ninguna coincide: 450 W y 550 W. */
+export const measuresDiffer = (a: Measures, b: Measures): boolean =>
+  (Object.keys(a) as Unit[]).some((unit) => b[unit] !== undefined && !a[unit]!.some((x) => b[unit]!.some((y) => equalMeasure(unit, x, y))));
+
 function masterMeasures(attributes: unknown): { unit: Unit; value: number }[] {
   if (!attributes || typeof attributes !== 'object') return [];
   return Object.entries(attributes as Record<string, unknown>).flatMap(([key, v]) => {
@@ -83,7 +92,8 @@ const equalMeasure = (unit: Unit, a: number, b: number) => (unit === 'V' ? Math.
 const NOT_USED = /\b(?:sin (?:uso|usar)|(?:no|nunca|jamas) (?:usad|reparad|recargad)[oa]s?)\b/g;
 const USED = /\b(?:usad[oa]s?|segunda mano|(?:reparad|reacondicionad|recargad|rellenad|averiad)[oa]s?|refurbished|rot[oa]s?|defectuos[oa]s?|para piezas|(?<!al )vaci[oa]s?)\b|\bde uso$/;
 const isUsed = (texts: (string | null)[]) => texts.some((t) => t !== null && USED.test(normalize(t).replace(NOT_USED, '')));
-const SEVERAL = /\b(?:cajas?|pallets?|palets?|paquetes?|packs?|lotes?|juegos?|kits?|combos?|pares?|docenas?)\b|\b(?:[2-9]|[1-9]\d+) (?:paneles|unidades|uds?|piezas|toners?|baterias|cartuchos|rollos|inversores)\b/;
+/** Habla de varias unidades o de un conjunto. */
+export const SEVERAL = /\b(?:cajas?|pallets?|palets?|paquetes?|packs?|lotes?|juegos?|kits?|combos?|pares?|docenas?)\b|\b(?:[2-9]|[1-9]\d+) (?:paneles|unidades|uds?|piezas|toners?|baterias|cartuchos|rollos|inversores)\b/;
 
 /** Por qué no son lo mismo. Vacío: nada lo impide. */
 export function equivalenceIssues(offer: OfferForMatch, m: MasterForMatch, measures = textMeasures(offer.title)): string[] {
@@ -100,7 +110,7 @@ export function equivalenceIssues(offer: OfferForMatch, m: MasterForMatch, measu
 
 // ---------- Búsqueda ----------
 type Token = { text: string; /** Unida a la anterior con un guion: es el mismo código. */ glued: boolean };
-const tokens = (text: string): Token[] => {
+export const tokens = (text: string): Token[] => {
   const s = plain(text);
   return [...s.matchAll(/[a-z0-9]+/g)].map((t) => ({ text: t[0], glued: /[a-z0-9][-_]$/.test(s.slice(Math.max(0, t.index - 2), t.index)) }));
 };

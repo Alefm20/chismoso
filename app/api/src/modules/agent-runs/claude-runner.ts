@@ -34,7 +34,7 @@ export interface AgentActor extends Who {
 export const NO_ACTOR = 'la persona responsable ya no tiene acceso al asistente';
 
 export interface ClaudeRunInput {
-  /** Null solo si no lleva tools (el coordinador de un plan). */
+  /** Null solo si no lleva tools ni web (el coordinador de un plan): sin persona, sus búsquedas se niegan. */
   actor: AgentActor | null;
   systemPrompt: string;
   prompt: string;
@@ -99,7 +99,12 @@ export class ClaudeRunner {
     if (lost.length) this.logger.warn(`ejecución ${actor?.runId}: sin ${lost.join(', ')} (permisos de la persona o política de autonomía)`);
     const tooling = { ...input.tooling, tools };
     const timeoutMs = this.num('AGENT_TIMEOUT_MS', 600_000);
-    const agentToken = actor && person && tools.length ? await this.identity.token(person, { sessionId: actor.sessionId, scope: actor.scope, runId: actor.runId }, timeoutMs) : null;
+    let agentToken: string | null = null;
+    if (actor && person && (tools.length || tooling.web)) {
+      const run = { sessionId: actor.sessionId, scope: actor.scope, runId: actor.runId };
+      // Con web y sin tools (investigador-web), uno que solo cuenta sus búsquedas.
+      agentToken = tools.length ? await this.identity.token(person, run, timeoutMs) : await this.identity.searchToken(person, run, timeoutMs);
+    }
     // La cancelaron mientras se preparaba.
     if (input.signal?.aborted) return stopped('cancelled');
     const pluginDirRaw = this.pluginRoot();

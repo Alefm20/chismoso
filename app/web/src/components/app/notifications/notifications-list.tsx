@@ -81,7 +81,7 @@ export function NotificationsList({
                 </p>
                 {n.body && <p className="text-sm break-words text-muted-foreground">{n.body}</p>}
                 <p className="text-xs text-muted-foreground">
-                  {kindLabel(n.kind)} · {notificationWhen(n)}
+                  {kindLabel(n)} · {notificationWhen(n)}
                 </p>
               </div>
               {!n.readAt && (

@@ -372,6 +372,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assistant/web-searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WebSearchController_take"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/audit": {
         parameters: {
             query?: never;
@@ -558,7 +574,7 @@ export interface paths {
         get: operations["CollectionChannelsController_get"];
         put?: never;
         post?: never;
-        delete?: never;
+        delete: operations["CollectionChannelsController_archive"];
         options?: never;
         head?: never;
         patch: operations["CollectionChannelsController_update"];
@@ -1358,7 +1374,7 @@ export interface paths {
         get: operations["OffersController_get"];
         put?: never;
         post?: never;
-        delete?: never;
+        delete: operations["OffersController_archive"];
         options?: never;
         head?: never;
         patch: operations["OffersController_update"];
@@ -1631,6 +1647,22 @@ export interface paths {
         put: operations["StoreController_link"];
         post?: never;
         delete: operations["StoreController_unlink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store/products/{id}/product": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StoreController_createProduct"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2360,7 +2392,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    tool: "cancel_plan" | "create_scheduled_agent" | "create_product" | "update_product" | "save_rate" | "activate_recipe" | "create_web_channel" | "save_market_report";
+                    tool: "cancel_plan" | "create_scheduled_agent" | "create_product" | "update_product" | "propose_archive_product" | "start_collection" | "propose_archive_channel" | "propose_channel_update" | "save_rate" | "propose_knowledge_update" | "create_competitor" | "update_competitor" | "create_offer" | "match_offer" | "propose_archive_competitor" | "propose_archive_offer" | "propose_offer_update" | "propose_match_rejection" | "activate_recipe" | "create_web_channel" | "start_store_sync" | "save_market_report";
                     params: {
                         [key: string]: unknown;
                     };
@@ -2667,6 +2699,26 @@ export interface operations {
             query?: {
                 scope?: "all" | "summary" | "notifications" | "study" | "competitors" | "offers" | "matching" | "products" | "collection" | "rates" | "agent" | "settings" | "store" | "users" | "audit";
             };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    WebSearchController_take: {
+        parameters: {
+            query?: never;
             header?: {
                 /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
                 "X-Tenant-Id"?: string;
@@ -3058,7 +3110,9 @@ export interface operations {
     };
     CollectionChannelsController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                archived?: unknown;
+            };
             header?: {
                 /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
                 "X-Tenant-Id"?: string;
@@ -3086,11 +3140,14 @@ export interface operations {
                         health: "OK" | "DEGRADADO" | "ROTO" | null;
                         competitorId: string | null;
                         offerCount: number;
+                        archivedAt: string | null;
                         /** @description Hora de Cuba (0-23); null: no se lee sola */
                         dailyHour: number | null;
                         method: string | null;
                         /** @description Receta aprobada y activa; null: no hay ninguna */
                         recipeVersion: number | null;
+                        /** @description Hay una receta probada que espera aprobación; null: sin estrategias.ver */
+                        recipePending: boolean | null;
                         nextRunAt: string | null;
                         lastRun: {
                             id: string;
@@ -3155,6 +3212,7 @@ export interface operations {
                         health: "OK" | "DEGRADADO" | "ROTO" | null;
                         competitorId: string | null;
                         offerCount: number;
+                        archivedAt: string | null;
                     };
                 };
             };
@@ -3210,11 +3268,14 @@ export interface operations {
                         health: "OK" | "DEGRADADO" | "ROTO" | null;
                         competitorId: string | null;
                         offerCount: number;
+                        archivedAt: string | null;
                         /** @description Hora de Cuba (0-23); null: no se lee sola */
                         dailyHour: number | null;
                         method: string | null;
                         /** @description Receta aprobada y activa; null: no hay ninguna */
                         recipeVersion: number | null;
+                        /** @description Hay una receta probada que espera aprobación; null: sin estrategias.ver */
+                        recipePending: boolean | null;
                         nextRunAt: string | null;
                         lastRun: {
                             id: string;
@@ -3273,11 +3334,14 @@ export interface operations {
                         health: "OK" | "DEGRADADO" | "ROTO" | null;
                         competitorId: string | null;
                         offerCount: number;
+                        archivedAt: string | null;
                         /** @description Hora de Cuba (0-23); null: no se lee sola */
                         dailyHour: number | null;
                         method: string | null;
                         /** @description Receta aprobada y activa; null: no hay ninguna */
                         recipeVersion: number | null;
+                        /** @description Hay una receta probada que espera aprobación; null: sin estrategias.ver */
+                        recipePending: boolean | null;
                         nextRunAt: string | null;
                         lastRun: {
                             id: string;
@@ -3304,6 +3368,33 @@ export interface operations {
             };
         };
     };
+    CollectionChannelsController_archive: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+        };
+    };
     CollectionChannelsController_update: {
         parameters: {
             query?: never;
@@ -3322,6 +3413,8 @@ export interface operations {
                     /** @enum {string} */
                     status?: "ACTIVO" | "PAUSADO";
                     dailyHour?: number | null;
+                    /** @enum {boolean} */
+                    archived?: false;
                 };
             };
         };
@@ -3344,11 +3437,14 @@ export interface operations {
                         health: "OK" | "DEGRADADO" | "ROTO" | null;
                         competitorId: string | null;
                         offerCount: number;
+                        archivedAt: string | null;
                         /** @description Hora de Cuba (0-23); null: no se lee sola */
                         dailyHour: number | null;
                         method: string | null;
                         /** @description Receta aprobada y activa; null: no hay ninguna */
                         recipeVersion: number | null;
+                        /** @description Hay una receta probada que espera aprobación; null: sin estrategias.ver */
+                        recipePending: boolean | null;
                         nextRunAt: string | null;
                         lastRun: {
                             id: string;
@@ -3493,7 +3589,14 @@ export interface operations {
                             problems: string[];
                             found: number;
                             withTitle: number;
+                            /** @description Con precio y moneda */
                             withPrice: number;
+                            /** @description Con enlace propio */
+                            withLink?: number;
+                            /** @description Les falta precio, moneda o enlace: con más del 10 % la prueba no vale */
+                            incomplete?: number;
+                            /** @description Lo mismo, solo en la muestra */
+                            sampleIncomplete?: number;
                             withErrors: number;
                             skipped: number;
                             pagesRead: number;
@@ -3587,7 +3690,14 @@ export interface operations {
                             problems: string[];
                             found: number;
                             withTitle: number;
+                            /** @description Con precio y moneda */
                             withPrice: number;
+                            /** @description Con enlace propio */
+                            withLink?: number;
+                            /** @description Les falta precio, moneda o enlace: con más del 10 % la prueba no vale */
+                            incomplete?: number;
+                            /** @description Lo mismo, solo en la muestra */
+                            sampleIncomplete?: number;
                             withErrors: number;
                             skipped: number;
                             pagesRead: number;
@@ -5293,6 +5403,7 @@ export interface operations {
                                 available: boolean;
                                 firstSeenAt: string;
                                 lastSeenAt: string;
+                                archivedAt: string | null;
                                 match: {
                                     id: string;
                                     masterProductId: string;
@@ -5606,6 +5717,8 @@ export interface operations {
                 available?: unknown;
                 from?: string;
                 to?: string;
+                changedDays?: number;
+                archived?: unknown;
                 page?: number;
                 pageSize?: number;
             };
@@ -5665,6 +5778,7 @@ export interface operations {
                             available: boolean;
                             firstSeenAt: string;
                             lastSeenAt: string;
+                            archivedAt: string | null;
                             match: {
                                 id: string;
                                 masterProductId: string;
@@ -5782,6 +5896,7 @@ export interface operations {
                         available: boolean;
                         firstSeenAt: string;
                         lastSeenAt: string;
+                        archivedAt: string | null;
                         match: {
                             id: string;
                             masterProductId: string;
@@ -6134,6 +6249,7 @@ export interface operations {
                         available: boolean;
                         firstSeenAt: string;
                         lastSeenAt: string;
+                        archivedAt: string | null;
                         match: {
                             id: string;
                             masterProductId: string;
@@ -6172,6 +6288,33 @@ export interface operations {
             };
         };
     };
+    OffersController_archive: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+        };
+    };
     OffersController_update: {
         parameters: {
             query?: never;
@@ -6196,6 +6339,8 @@ export interface operations {
                     confidence?: "CONFIRMADO" | "RUMOR" | "DUDOSO";
                     note?: string | null;
                     available?: boolean;
+                    /** @enum {boolean} */
+                    archived?: false;
                 };
             };
         };
@@ -6246,6 +6391,7 @@ export interface operations {
                         available: boolean;
                         firstSeenAt: string;
                         lastSeenAt: string;
+                        archivedAt: string | null;
                         match: {
                             id: string;
                             masterProductId: string;
@@ -6475,6 +6621,7 @@ export interface operations {
                 q?: string;
                 market?: string;
                 category?: string;
+                archived?: unknown;
                 page?: number;
                 pageSize?: number;
             };
@@ -6508,6 +6655,18 @@ export interface operations {
                                 comparableUnit: string;
                                 marketKey: string;
                                 categoryPath: string;
+                            } | null;
+                            store: {
+                                /** @enum {string} */
+                                presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                                /** @description Día de la última lectura, YYYY-MM-DD */
+                                day: string | null;
+                                stock: {
+                                    /** @enum {string} */
+                                    state: "HAY" | "NO_HAY" | "SIN_CONFIRMAR";
+                                    /** @description Decimal(18,4) como texto */
+                                    quantity: string | null;
+                                };
                             } | null;
                             archivedAt: string | null;
                         }[];
@@ -6562,6 +6721,18 @@ export interface operations {
                             comparableUnit: string;
                             marketKey: string;
                             categoryPath: string;
+                        } | null;
+                        store: {
+                            /** @enum {string} */
+                            presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                            /** @description Día de la última lectura, YYYY-MM-DD */
+                            day: string | null;
+                            stock: {
+                                /** @enum {string} */
+                                state: "HAY" | "NO_HAY" | "SIN_CONFIRMAR";
+                                /** @description Decimal(18,4) como texto */
+                                quantity: string | null;
+                            };
                         } | null;
                         archivedAt: string | null;
                     };
@@ -6701,6 +6872,18 @@ export interface operations {
                             marketKey: string;
                             categoryPath: string;
                         } | null;
+                        store: {
+                            /** @enum {string} */
+                            presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                            /** @description Día de la última lectura, YYYY-MM-DD */
+                            day: string | null;
+                            stock: {
+                                /** @enum {string} */
+                                state: "HAY" | "NO_HAY" | "SIN_CONFIRMAR";
+                                /** @description Decimal(18,4) como texto */
+                                quantity: string | null;
+                            };
+                        } | null;
                         archivedAt: string | null;
                     };
                 };
@@ -6781,6 +6964,18 @@ export interface operations {
                             marketKey: string;
                             categoryPath: string;
                         } | null;
+                        store: {
+                            /** @enum {string} */
+                            presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                            /** @description Día de la última lectura, YYYY-MM-DD */
+                            day: string | null;
+                            stock: {
+                                /** @enum {string} */
+                                state: "HAY" | "NO_HAY" | "SIN_CONFIRMAR";
+                                /** @description Decimal(18,4) como texto */
+                                quantity: string | null;
+                            };
+                        } | null;
                         archivedAt: string | null;
                     };
                 };
@@ -6814,8 +7009,9 @@ export interface operations {
                             brand: string;
                             model: string;
                             market: string;
-                            /** @description Decimal(18,4) como texto */
+                            /** @description Cuántas unidades de `comparableUnit` trae; null: no se sabe y no hay precio por medida */
                             comparableQty: string | null;
+                            /** @description La medida con la que se compara: una batería va por USD/kWh y un panel por USD/W */
                             comparableUnit: string;
                         };
                         current: {
@@ -7242,6 +7438,8 @@ export interface operations {
                 q?: string;
                 linked?: "true" | "false";
                 presence?: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                stock?: "CON_EXISTENCIAS" | "SIN_EXISTENCIAS" | "SIN_CONFIRMAR";
+                pending?: "true";
                 productId?: string;
                 page?: number;
                 pageSize?: number;
@@ -7293,6 +7491,12 @@ export interface operations {
                                 /** @enum {string} */
                                 reason: "SKU" | "NOMBRE";
                                 score: number;
+                            } | null;
+                            pending: {
+                                id: string;
+                                sku: string;
+                                name: string;
+                                archived: boolean;
                             } | null;
                             latest: {
                                 /** @description YYYY-MM-DD, día de Cuba */
@@ -7394,6 +7598,12 @@ export interface operations {
                                 /** @enum {string} */
                                 reason: "SKU" | "NOMBRE";
                                 score: number;
+                            } | null;
+                            pending: {
+                                id: string;
+                                sku: string;
+                                name: string;
+                                archived: boolean;
                             } | null;
                             latest: {
                                 /** @description YYYY-MM-DD, día de Cuba */
@@ -7534,6 +7744,12 @@ export interface operations {
                             reason: "SKU" | "NOMBRE";
                             score: number;
                         } | null;
+                        pending: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            archived: boolean;
+                        } | null;
                         latest: {
                             /** @description YYYY-MM-DD, día de Cuba */
                             day: string;
@@ -7627,6 +7843,112 @@ export interface operations {
                             /** @enum {string} */
                             reason: "SKU" | "NOMBRE";
                             score: number;
+                        } | null;
+                        pending: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            archived: boolean;
+                        } | null;
+                        latest: {
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            day: string;
+                            /** @description ISO 8601 */
+                            readAt: string | null;
+                            currency: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            price: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            salePrice: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceFrom: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceTo: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            salePriceUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceFromUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceToUsd: string | null;
+                            rate: string | null;
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            rateDate: string | null;
+                            rateSeries: string | null;
+                            available: boolean | null;
+                            /** @description Decimal(18,4) como texto */
+                            stock: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            sold: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            soldInDay: string | null;
+                            /** @enum {string|null} */
+                            soldNote: "PRIMERA_FOTO" | "HUECO_DE_DIAS" | "SIN_DATO" | "ACUMULADO_BAJA" | null;
+                            warnings: string[];
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    StoreController_createProduct: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        externalId: string;
+                        /** @enum {string} */
+                        kind: "product" | "combo";
+                        name: string;
+                        slug: string | null;
+                        sku: string | null;
+                        brand: string | null;
+                        categories: string[];
+                        hasVariants: boolean | null;
+                        /** @enum {string} */
+                        presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                        /** @description ISO 8601 */
+                        hiddenAt: string | null;
+                        /** @description ISO 8601 */
+                        firstSeenAt: string;
+                        /** @description ISO 8601 */
+                        lastSeenAt: string;
+                        product: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            archived: boolean;
+                        } | null;
+                        suggestion: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            /** @enum {string} */
+                            reason: "SKU" | "NOMBRE";
+                            score: number;
+                        } | null;
+                        pending: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            archived: boolean;
                         } | null;
                         latest: {
                             /** @description YYYY-MM-DD, día de Cuba */
@@ -7741,6 +8063,8 @@ export interface operations {
                         products: {
                             total: number;
                             unlinked: number;
+                            pending: number;
+                            createdLastRun: number | null;
                         };
                     };
                 };
@@ -7839,7 +8163,14 @@ export interface operations {
                             problems: string[];
                             found: number;
                             withTitle: number;
+                            /** @description Con precio y moneda */
                             withPrice: number;
+                            /** @description Con enlace propio */
+                            withLink?: number;
+                            /** @description Les falta precio, moneda o enlace: con más del 10 % la prueba no vale */
+                            incomplete?: number;
+                            /** @description Lo mismo, solo en la muestra */
+                            sampleIncomplete?: number;
                             withErrors: number;
                             skipped: number;
                             pagesRead: number;
@@ -7931,7 +8262,14 @@ export interface operations {
                             problems: string[];
                             found: number;
                             withTitle: number;
+                            /** @description Con precio y moneda */
                             withPrice: number;
+                            /** @description Con enlace propio */
+                            withLink?: number;
+                            /** @description Les falta precio, moneda o enlace: con más del 10 % la prueba no vale */
+                            incomplete?: number;
+                            /** @description Lo mismo, solo en la muestra */
+                            sampleIncomplete?: number;
                             withErrors: number;
                             skipped: number;
                             pagesRead: number;
@@ -8017,7 +8355,14 @@ export interface operations {
                             problems: string[];
                             found: number;
                             withTitle: number;
+                            /** @description Con precio y moneda */
                             withPrice: number;
+                            /** @description Con enlace propio */
+                            withLink?: number;
+                            /** @description Les falta precio, moneda o enlace: con más del 10 % la prueba no vale */
+                            incomplete?: number;
+                            /** @description Lo mismo, solo en la muestra */
+                            sampleIncomplete?: number;
                             withErrors: number;
                             skipped: number;
                             pagesRead: number;
@@ -8103,7 +8448,14 @@ export interface operations {
                             problems: string[];
                             found: number;
                             withTitle: number;
+                            /** @description Con precio y moneda */
                             withPrice: number;
+                            /** @description Con enlace propio */
+                            withLink?: number;
+                            /** @description Les falta precio, moneda o enlace: con más del 10 % la prueba no vale */
+                            incomplete?: number;
+                            /** @description Lo mismo, solo en la muestra */
+                            sampleIncomplete?: number;
                             withErrors: number;
                             skipped: number;
                             pagesRead: number;

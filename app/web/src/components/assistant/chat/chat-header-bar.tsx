@@ -16,7 +16,7 @@ export function ChatHeaderBar({ titleId, page, onClose }: { titleId?: string; pa
   return (
     <ChatHeader
       titleId={titleId}
-      title={a.view === "chat" && a.title ? a.title : "Asistente de Chismoso"}
+      title={a.view === "chat" && a.title ? a.title : "Asistente de VigIA"}
       subtitle={scope ? `Pantalla: ${scope.label}` : null}
       icon={<Sparkles className="size-4 text-primary" aria-hidden />}
     >

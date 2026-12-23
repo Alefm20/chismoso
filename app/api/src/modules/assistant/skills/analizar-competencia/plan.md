@@ -9,11 +9,11 @@ title: Buscar el contexto público de unas competencias
 - ¿Qué quieres entender: promociones, surtido, sedes o forma de entrega?
 
 ## Pasos
-1. Buscar lo que la primera mitad de las competencias anuncia en público en ese periodo: promociones, categorías nuevas, sedes y entrega, con dirección y fecha (máximo 12 consultas web) | subagente: investigador-web | ola: 1
-2. Buscar lo mismo de la segunda mitad (máximo 12 consultas web) | subagente: investigador-web | ola: 1
+1. Buscar lo que la primera mitad de las competencias anuncia en público en ese periodo: promociones, categorías nuevas, sedes y entrega, con dirección y fecha (máximo 8 consultas web) | subagente: investigador-web | ola: 1
+2. Buscar lo mismo de la segunda mitad (máximo 8 consultas web) | subagente: investigador-web | ola: 1
 
 ## Límites
-<!-- investigador-web no tiene tools de Chismoso: su tope va escrito en cada paso. Las cifras guardadas se consultan en la conversación, con los permisos de quien pregunta. -->
+<!-- investigador-web no tiene tools de VigIA: su tope va escrito en cada paso. Las cifras guardadas se consultan en la conversación, con los permisos de quien pregunta. -->
 
 ## Presupuesto
 - maxClaudeCalls: 5

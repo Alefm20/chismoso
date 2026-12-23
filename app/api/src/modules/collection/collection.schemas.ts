@@ -6,6 +6,7 @@ import { PageDigestSchema } from './authoring/page-digest.js';
 const Health = z.enum(['OK', 'DEGRADADO', 'ROTO']);
 const RunStatus = z.enum(['EN_CURSO', 'COMPLETADA', 'FALLIDA', 'CANCELADA']);
 const Count = z.number().int();
+const boolQuery = z.enum(['true', 'false']).transform((v) => v === 'true');
 
 export const RunSchema = z.object({
   id: z.string(),
@@ -50,6 +51,7 @@ export const CollectionChannelSchema = ChannelSchema.extend({
   dailyHour: Count.nullable().describe('Hora de Cuba (0-23); null: no se lee sola'),
   method: z.string().nullable(),
   recipeVersion: Count.nullable().describe('Receta aprobada y activa; null: no hay ninguna'),
+  recipePending: z.boolean().nullable().describe('Hay una receta probada que espera aprobación; null: sin estrategias.ver'),
   nextRunAt: z.string().nullable(),
   lastRun: RunSchema.pick({ id: true, status: true, queued: true, startedAt: true, endedAt: true, itemsExtracted: true, itemsWithoutPrice: true }).nullable(),
   lastSuccessAt: z.string().nullable().describe('Fin de la última lectura con productos'),
@@ -61,10 +63,14 @@ export const CollectionChannelDetailSchema = CollectionChannelSchema.extend({
     .nullable()
     .describe('Solo con estrategias.ver'),
 });
+/** Sin él, solo los que están en uso. */
+export const ChannelsQuerySchema = z.object({ archived: boolQuery.optional() });
 export const UpdateChannelSchema = z
   .object({
     status: z.enum(['ACTIVO', 'PAUSADO']).optional(),
     dailyHour: z.number().int().min(0).max(23).nullable().optional(),
+    /** Solo para recuperar un canal archivado; se archiva con DELETE. */
+    archived: z.literal(false).optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, 'Indica al menos un campo');
@@ -100,7 +106,10 @@ const TestSchema = z.object({
   problems: z.array(z.string()).describe('Por qué no vale; vacío si es correcta'),
   found: Count,
   withTitle: Count,
-  withPrice: Count,
+  withPrice: Count.describe('Con precio y moneda'),
+  withLink: Count.optional().describe('Con enlace propio'),
+  incomplete: Count.optional().describe('Les falta precio, moneda o enlace: con más del 10 % la prueba no vale'),
+  sampleIncomplete: Count.optional().describe('Lo mismo, solo en la muestra'),
   withErrors: Count,
   skipped: Count,
   pagesRead: Count,

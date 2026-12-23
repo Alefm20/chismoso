@@ -13,6 +13,9 @@ import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { CatalogService, likeWords } from '../catalog/catalog.service.js';
 import { DEFAULT_TZ, fromDay, toDay, todayIn } from '../fx/exchange-rate.service.js';
+import { changedOfferIds } from '../summary/price-changes.js';
+import { comparableOf, measureOf } from '../study/comparable-unit.js';
+import { isBaitPrice, isPrivateSeller } from './bait-price.js';
 import { evaluateConfidence, marketSettingsFrom, median, type ConfidenceResult, type ConfidenceRules } from './confidence-rules.js';
 import { CONTACTS_READ_ACTION } from './competitors.service.js';
 import { ContactCipher } from './contact-cipher.js';
@@ -31,6 +34,19 @@ function dayStart(date: string): Date {
   return todayIn(DEFAULT_TZ, summer) === date ? summer : new Date(`${date}T05:00:00.000Z`);
 }
 const nextDay = (date: string) => fromDay(new Date(toDay(date).getTime() + 86_400_000));
+
+/**
+ * A mano no se guarda un precio de reclamo. Sin competencia no se sabe que sea una tienda:
+ * cuenta como particular, salvo en el canal de una. Quien solicita comprar no usa ese truco.
+ */
+function assertRealPrice(price: { amount: string; currency: string }, from: { kind: string; channel: { type: string; baseUrl: string }; url?: string | null; seller?: string | null; competitorId?: string | null }) {
+  if (from.kind === 'SOLICITUD') return;
+  const { type, baseUrl } = from.channel;
+  const privateSeller = isPrivateSeller({ channelType: type, channelUrl: baseUrl, url: from.url, seller: from.seller }) || (!from.competitorId && type !== 'COMPETIDOR');
+  if (!isBaitPrice(price, privateSeller)) return;
+  const message = 'Un particular pone 1 o menos para salir en los filtros: no es un precio. Deja la oferta sin precio o, si es de una tienda, anótala con su competencia';
+  throw unprocessable('OFFER_PRICE_BAIT', message, { fieldErrors: { price: [message] } });
+}
 
 @Injectable()
 export class OffersService {
@@ -80,8 +96,11 @@ export class OffersService {
    *
    * Cada precio se compara con los que se ofrecen por lo mismo: igual título, sin mirar
    * mayúsculas, o el mismo producto confirmado, en otras ofertas; las 500 más recientes.
+   *
+   * `shared`: ofertas cuyo precio es uno solo para varios modelos. Quedan dudosas sea cual
+   * sea la regla, y su precio no sirve para juzgar a las demás.
    */
-  async applyConfidenceMany(tx: TenantTx, offerIds: readonly string[], rules: ConfidenceRules): Promise<Map<string, ConfidenceResult>> {
+  async applyConfidenceMany(tx: TenantTx, offerIds: readonly string[], rules: ConfidenceRules, shared: ReadonlySet<string> = new Set()): Promise<Map<string, ConfidenceResult>> {
     const ids = [...new Set(offerIds)];
     if (ids.length === 0) return new Map();
     type Target = { id: string; title: string; price: Dec | null; usd: Dec | null; url: string | null; type: string; master: string | null };
@@ -119,7 +138,12 @@ export class OffersService {
     for (const t of targets) {
       const same = new Map([...(groups.get(`t:${t.title}`) ?? []), ...(t.master ? (groups.get(`m:${t.master}`) ?? []) : [])].map((p) => [p.id, p]));
       same.delete(t.id);
+      for (const id of shared) same.delete(id);
       const nearest = [...same.values()].sort((a, b) => b.seen.getTime() - a.seen.getTime() || (a.id < b.id ? -1 : 1)).slice(0, MAX_COMPARED);
+      if (shared.has(t.id)) {
+        results.set(t.id, { confidence: 'DUDOSO', rule: 'precio_compartido', median: null });
+        continue;
+      }
       results.set(t.id, evaluateConfidence({ amountUsd: dec(t.usd), hasPrice: t.price !== null, channelType: t.type, url: t.url, peersUsd: nearest.map((p) => p.usd.toFixed(4)) }, rules));
     }
     for (const confidence of ['CONFIRMADO', 'RUMOR', 'DUDOSO'] as const) {
@@ -150,7 +174,8 @@ export class OffersService {
       const category: Prisma.CategoryWhereInput | null =
         q.market || q.category ? { ...(q.market ? { market: { key: q.market } } : {}), ...(q.category ? await this.catalog.categorySubtree(tx, q.category) : {}) } : null;
       const where: Prisma.OfferWhereInput = {
-        archivedAt: null,
+        archivedAt: q.archived ? { not: null } : null,
+        ...(q.changedDays ? { id: { in: await changedOfferIds(tx, todayIn(DEFAULT_TZ, new Date(Date.now() - q.changedDays * 86_400_000))) } } : {}),
         ...(q.channel ? { channelId: q.channel } : {}),
         ...(q.competitor ? { competitorId: q.competitor } : {}),
         ...(q.confidence ? { confidence: q.confidence } : {}),
@@ -169,20 +194,21 @@ export class OffersService {
     });
   }
 
-  private async find(tx: TenantTx, id: string) {
+  private async find(tx: TenantTx, id: string, archived = false) {
     assertUuid(id);
-    const o = await tx.offer.findFirst({ where: { id, archivedAt: null }, include: offerInclude });
+    const o = await tx.offer.findFirst({ where: { id, ...(archived ? {} : { archivedAt: null }) }, include: offerInclude });
     if (!o) throw notFound('Oferta no encontrada');
     return o;
   }
 
   private async detail(tx: TenantTx, id: string) {
-    const offer = offerView(await this.find(tx, id));
+    const offer = offerView(await this.find(tx, id, true));
     const history = await tx.offerPriceHistory.findMany({ where: { offerId: id }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] });
     const matches = await tx.offerProductMatch.findMany({ where: { offerId: id }, include: { masterProduct: { select: { brand: true, model: true } } }, orderBy: { confidence: 'desc' } });
     return { offer, view: { ...offer, history: history.map(historyView), matches: matches.map(matchView) } };
   }
 
+  /** Ficha, también archivada, con su historial. */
   async get(ctx: RequestCtx, id: string) {
     return this.db.run(tenantOf(ctx), async (tx) => (await this.detail(tx, id)).view);
   }
@@ -196,12 +222,13 @@ export class OffersService {
   async create(ctx: RequestCtx, input: z.infer<typeof CreateOfferSchema>) {
     const tenantId = tenantOf(ctx);
     return this.db.run(tenantId, async (tx) => {
-      const channel = await tx.sourceChannel.findFirst({ where: { id: input.channelId, archivedAt: null }, select: { id: true } });
+      const channel = await tx.sourceChannel.findFirst({ where: { id: input.channelId, archivedAt: null }, select: { id: true, type: true, baseUrl: true } });
       if (!channel) throw unprocessable('CHANNEL_INVALID', 'El canal no existe', { fieldErrors: { channelId: ['El canal no existe'] } });
       await this.assertCompetitor(tx, input.competitorId);
       if (input.categoryId && !(await tx.category.findFirst({ where: { id: input.categoryId, archivedAt: null }, select: { id: true } }))) {
         throw unprocessable('CATEGORY_INVALID', 'La categoría no existe', { fieldErrors: { categoryId: ['La categoría no existe'] } });
       }
+      if (input.price) assertRealPrice({ amount: input.price, currency: input.currency! }, { kind: input.kind, channel, url: input.url, seller: input.sellerName, competitorId: input.competitorId });
       const externalId = input.externalId ? this.cipher.publicId(input.externalId) : `manual:${randomUUID()}`;
       if (await tx.offer.findFirst({ where: { channelId: channel.id, externalId }, select: { id: true } })) throw conflict('OFFER_EXISTS', 'Ya hay una oferta con ese identificador en el canal');
       const date = input.date ?? todayIn(DEFAULT_TZ);
@@ -239,11 +266,13 @@ export class OffersService {
       // Antes de leer: la moneda por defecto y el «antes» de la auditoría son los que
       // haya al tocar el turno, no los que hubiera al llegar la petición.
       await tx.$queryRaw`SELECT id FROM offer WHERE id = ${id}::uuid FOR UPDATE`;
-      const before = await this.find(tx, id);
+      const before = await this.find(tx, id, input.archived === false);
       let priceUpdate: { late: boolean; currentChanged: boolean } | null = null;
       if (input.price !== undefined) {
         const currency = input.currency ?? before.currency?.trim();
         if (!currency) throw unprocessable('VALIDATION_ERROR', 'Datos no válidos', { formErrors: [], fieldErrors: { currency: ['Indica la moneda del precio'] } });
+        const channel = await tx.sourceChannel.findUniqueOrThrow({ where: { id: before.channelId }, select: { type: true, baseUrl: true } });
+        assertRealPrice({ amount: input.price, currency }, { kind: before.kind, channel, url: before.url, competitorId: before.competitorId });
         const r = await this.prices.observe(tx, before, { amount: input.price, currency, date: input.date ?? todayIn(DEFAULT_TZ), correction: true });
         priceUpdate = { late: r.late, currentChanged: r.changed };
       }
@@ -253,11 +282,24 @@ export class OffersService {
           ...(input.confidence ? { confidence: input.confidence } : {}),
           ...(input.note !== undefined ? { note: input.note } : {}),
           ...(input.available !== undefined ? { available: input.available } : {}),
+          ...(input.archived === false ? { archivedAt: null } : {}),
         },
       });
       const after = await this.detail(tx, id);
       this.db.describe({ entityId: id, before: offerView(before), after: after.offer });
       return { ...after.view, priceUpdate };
+    });
+  }
+
+  /** Sale de listas, medianas y avisos. Conserva su historial de precios y se recupera con `archived: false`. */
+  async archive(ctx: RequestCtx, id: string) {
+    assertUuid(id);
+    return this.db.run(tenantOf(ctx), async (tx) => {
+      await tx.$queryRaw`SELECT id FROM offer WHERE id = ${id}::uuid FOR UPDATE`;
+      const before = await this.find(tx, id);
+      const after = await tx.offer.update({ where: { id: before.id }, data: { archivedAt: new Date() }, include: offerInclude });
+      this.db.describe({ entityId: id, before: offerView(before), after: offerView(after) });
+      return { ok: true as const };
     });
   }
 
@@ -304,7 +346,8 @@ export class OffersService {
         orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
         select: { offerId: true, date: true, amountUsd: true },
       });
-      const qty = master.comparableQty?.greaterThan(0) ? master.comparableQty : null;
+      // La misma medida que el estudio: una batería, por kWh aunque su mercado vaya por W (RULE-025).
+      const { qty } = measureOf(master, master.category, master.category.market.comparableUnit);
       const unit = (usd: Dec | string | null) => (usd === null || !qty ? null : new D(usd).div(qty).toDecimalPlaces(6, D.ROUND_HALF_UP).toFixed(6));
 
       // Un punto por día y oferta: el último de ese día.
@@ -361,7 +404,7 @@ export class OffersService {
       const newest = [...priced].sort((a, b) => b.lastDate!.localeCompare(a.lastDate!) || new D(a.last!).comparedTo(b.last!)).at(0);
       return {
         basis: 'OFERTADO' as const,
-        product: { id: master.id, brand: master.brand, model: master.model, market: master.category.market.key, comparableQty: dec(master.comparableQty), comparableUnit: master.category.market.comparableUnit },
+        product: { id: master.id, brand: master.brand, model: master.model, market: master.category.market.key, ...comparableOf(master) },
         current: {
           offers: counted.length,
           sellers: priced.length,

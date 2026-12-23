@@ -40,7 +40,7 @@ export const POST = withSession<{ params: Promise<{ id: string }> }>(async (req,
       },
     )
   } catch {
-    return Response.json({ message: "La API de Chismoso no responde" }, { status: 502 })
+    return Response.json({ message: "La API de VigIA no responde" }, { status: 502 })
   }
 
   if (!res.ok || !res.body) {

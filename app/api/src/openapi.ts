@@ -9,7 +9,7 @@ export const docsEnabled = (value: string | undefined = process.env.API_DOCS) =>
 // Única fuente de los contratos (DEC-027): web y plugin generan sus tipos de aquí.
 export function buildOpenApi(app: INestApplication) {
   const config = new DocumentBuilder()
-    .setTitle('Chismoso API')
+    .setTitle('VigIA API')
     .setVersion('0.0.1')
     .addCookieAuth(SESSION_COOKIE, { type: 'apiKey', in: 'cookie' }, SESSION_SECURITY)
     .build();

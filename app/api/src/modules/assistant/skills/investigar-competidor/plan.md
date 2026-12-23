@@ -9,11 +9,11 @@ title: Investigar competencias en fuentes públicas
 - ¿Qué te interesa más: qué venden, dónde se anuncian o cómo entregan?
 
 ## Pasos
-1. Investigar la primera mitad de las competencias: web oficial, provincia, qué vende, dónde se anuncia y cómo entrega, con la dirección y la fecha de cada dato (máximo 12 consultas web) | subagente: investigador-web | ola: 1
-2. Investigar la segunda mitad con el mismo detalle (máximo 12 consultas web) | subagente: investigador-web | ola: 1
+1. Investigar la primera mitad de las competencias: web oficial, provincia, qué vende, dónde se anuncia y cómo entrega, con la dirección y la fecha de cada dato (máximo 8 consultas web) | subagente: investigador-web | ola: 1
+2. Investigar la segunda mitad con el mismo detalle (máximo 8 consultas web) | subagente: investigador-web | ola: 1
 
 ## Límites
-<!-- investigador-web no tiene tools de Chismoso: su tope va escrito en cada paso. Con una sola competencia, deja solo el paso 1. Hasta 4 competencias por plan. -->
+<!-- investigador-web no tiene tools de VigIA: su tope va escrito en cada paso. Con una sola competencia, deja solo el paso 1. Hasta 4 competencias por plan. -->
 
 ## Presupuesto
 - maxClaudeCalls: 5

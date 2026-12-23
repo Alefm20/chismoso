@@ -53,7 +53,7 @@ export function StoreUnlinkDialog({ product: p, trigger, onSaved }: Props) {
   return (
     <FormDialog
       title={`¿Separar «${p.name}»?`}
-      description="Dejará de estar unido a tu producto, y la lectura diaria no lo volverá a unir sola. Lo leído se conserva."
+      description="Dejará de estar unido a tu producto, y la lectura diaria no lo volverá a unir ni a crear sola. Lo leído se conserva."
       submitLabel="Separar"
       successMessage="Productos separados"
       destructive

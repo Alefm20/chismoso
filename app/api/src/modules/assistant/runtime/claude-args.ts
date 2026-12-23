@@ -2,6 +2,7 @@ import { assertNoExternal, type ToolDef } from '../tools/tool-catalog.js';
 import { scopeDef, scopeSkills, toolsForScope, type SessionScope } from '../scopes/scope-registry.js';
 import { READER_DENYLIST } from '../../collection/reader/safe-reader.js';
 import { MCP_SERVER_NAME } from './mcp-tool-name.js';
+import { WEB_SEARCH_GATE } from '../web-search/web-search-gate.js';
 import { skillId, skillPluginDirs, type SkillName } from '../scopes/scope-skills.js';
 
 // Construcción de argv/env para `claude -p` (DEC-041, DEC-020). Funciones
@@ -52,8 +53,10 @@ const ISOLATION_SETTINGS = {
 // la lectura automática se deniegan aquí por dominio, y una regla deny gana a cualquier
 // allow. `*.` delante cubre subdominios a cualquier nivel; al final, `*` es una sola
 // etiqueta, y por eso van `.com` y `.com.do`. Exige Claude Code 2.1.172 o posterior.
+// Los buscadores van también: abiertos con WebFetch, serían búsquedas sin contar.
+const SEARCH_ENGINES = ['bing.com', 'duckduckgo.com', 'search.brave.com', 'search.yahoo.com', 'yandex.com', 'yandex.ru', 'baidu.com', 'ecosia.org', 'startpage.com', 'qwant.com'];
 const DENIED_FETCHES = [
-  ...READER_DENYLIST.suffixes.flatMap((s) => [s, `*.${s}`]),
+  ...[...READER_DENYLIST.suffixes, ...SEARCH_ENGINES].flatMap((s) => [s, `*.${s}`]),
   ...READER_DENYLIST.labels.flatMap((l) => [`${l}.*`, `*.${l}.*`, `${l}.*.*`, `*.${l}.*.*`]),
 ].map((domain) => `WebFetch(domain:${domain})`);
 
@@ -123,7 +126,11 @@ export function buildClaudeArgs(input: ClaudeArgsInput): string[] {
     '--setting-sources',
     '',
     '--settings',
-    JSON.stringify({ ...ISOLATION_SETTINGS, ...(tooling.builtin.includes('WebFetch') ? { permissions: { deny: DENIED_FETCHES } } : {}) }),
+    JSON.stringify({
+      ...ISOLATION_SETTINGS,
+      ...(tooling.builtin.includes('WebFetch') ? { permissions: { deny: DENIED_FETCHES } } : {}),
+      ...(tooling.builtin.includes('WebSearch') ? { hooks: WEB_SEARCH_GATE } : {}),
+    }),
     '--tools',
     tooling.builtin.join(','),
     '--allowedTools',
@@ -150,7 +157,7 @@ const PASSTHROUGH = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR
 
 export function buildClaudeEnv(
   source: NodeJS.ProcessEnv,
-  opts: { apiUrl: string; /** Identidad con la que actúa el plugin. Null: la ejecución va sin plugin. */ agentToken: string | null },
+  opts: { apiUrl: string; /** Identidad con la que llaman a la API el plugin y el control de búsquedas. Null: ni uno ni otro. */ agentToken: string | null },
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const key of Object.keys(source)) {

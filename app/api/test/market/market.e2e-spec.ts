@@ -42,6 +42,7 @@ const ROUTES: Record<string, string> = {
   'GET /offers/{id}/seller': 'contactos.ver',
   'POST /offers': 'ofertas.editar',
   'PATCH /offers/{id}': 'ofertas.editar',
+  'DELETE /offers/{id}': 'ofertas.editar',
   'POST /offers/{id}/match': 'ofertas.editar',
   'POST /offers/import/preview': 'ofertas.editar',
   'POST /offers/import/commit': 'ofertas.editar',
@@ -183,7 +184,7 @@ describe('Mercado (integración)', () => {
       http().patch(`/competitors/${c.id}/contacts/${contact.id}`).send({ name: 'x' }), http().delete(`/competitors/${c.id}/contacts/${contact.id}`),
       // Con una competencia propia delante tampoco se llega al contacto ajeno.
       http().patch(`/competitors/${mine.id}/contacts/${contact.id}`).send({ name: 'x' }), http().delete(`/competitors/${mine.id}/contacts/${contact.id}`),
-      http().get(`/offers/${o.id}`), http().patch(`/offers/${o.id}`).send({ note: 'x' }), http().get(`/offers/${o.id}/seller`),
+      http().get(`/offers/${o.id}`), http().patch(`/offers/${o.id}`).send({ note: 'x' }), http().patch(`/offers/${o.id}`).send({ archived: false }), http().delete(`/offers/${o.id}`), http().get(`/offers/${o.id}/seller`),
       http().get(`/products/${randomUUID()}/market`), http().get('/offers/no-es-un-id'),
     ]) {
       const res = await as(r, comprasA);
@@ -401,6 +402,19 @@ describe('Mercado (integración)', () => {
     await as(http().patch(`/offers/${o.id}`), comprasA).send({ price: '5' }).expect(422);
   });
 
+  it('un precio de reclamo de un particular se rechaza al crear y al corregir; el de una tienda vale', async () => {
+    const post = (body: object) => as(http().post('/offers'), comprasA).send({ channelId: channelA, title: `Anuncio ${TAG}`, ...body });
+    for (const [price, currency] of [['1', 'USD'], ['1', 'CUP'], ['0.5', 'EUR'], ['1.0000', 'MLC']]) {
+      const res = await post({ price, currency });
+      expect([res.status, res.body.code ?? res.body.error?.code], `${price} ${currency}`).toEqual([422, 'OFFER_PRICE_BAIT']);
+    }
+    const o = await createOffer({ price: '20', currency: 'USD' });
+    await as(http().patch(`/offers/${o.id}`), comprasA).send({ price: '1', currency: 'USD' }).expect(422);
+    expect(await get(`/offers/${o.id}`)).toMatchObject({ price: '20.0000', history: [expect.anything()] });
+    await post({ price: '1.01', currency: 'USD' }).expect(201);
+    await post({ price: '1', currency: 'USD', competitorId: (await createCompetitor()).id }).expect(201);
+  });
+
   it('sin serie MERCADO se guarda sin USD y marcado; un precio en USD no la necesita', async () => {
     const cup = await createOffer({ price: '11100', currency: 'CUP' }, comprasB, B);
     expect(cup).toMatchObject({ price: '11100.0000', priceUsd: null, usdMissing: true });
@@ -561,6 +575,22 @@ describe('Mercado (integración)', () => {
   });
 
   // ---------- Comparación ----------
+  it('GET /products/:masterId/market: una batería se compara por kWh, no por W; sin capacidad, no hay precio por medida', async () => {
+    const { id: categoryId } = await owner.category.findUniqueOrThrow({ where: { path: 'energia/baterias/litio' } });
+    const battery = (model: string, attributes: object) => owner.masterProduct.create({ data: { categoryId, brand: `${TAG}-Bat`, model, attributes, comparableQty: '2500' } });
+    const known = await battery('B5', { capacidad_kwh: 5, potencia_w: 2500 });
+    const unknown = await battery('B?', { potencia_w: 2500 });
+    const seller = await createCompetitor();
+    for (const m of [known, unknown]) await confirm((await createOffer({ competitorId: seller.id, price: '1000', currency: 'USD', date: '2026-12-02' })).id, m.id);
+    const res = await get(`/products/${known.id}/market`);
+    expect(res.product).toMatchObject({ comparableQty: '5.0000', comparableUnit: 'USD/kWh' });
+    expect(res.current).toMatchObject({ median: '1000.0000', medianUnit: '200.000000' });
+    expect(res.sellers[0].offers[0]).toMatchObject({ unitUsd: '200.000000' });
+    const without = await get(`/products/${unknown.id}/market`);
+    expect(without.product).toMatchObject({ comparableQty: null, comparableUnit: 'USD/kWh' });
+    expect(without.current).toMatchObject({ median: '1000.0000', medianUnit: null });
+  });
+
   it('GET /products/:masterId/market: solo ofertas confirmadas del mismo producto, con la medida de su mercado', async () => {
     const m = (await owner.masterProduct.create({ data: { categoryId: (await owner.category.findUniqueOrThrow({ where: { path: 'energia/paneles' } })).id, brand: `${TAG}-Sol`, model: 'Comparado', attributes: { potencia_w: 550 }, comparableQty: '550' } })).id;
     const empty = await get(`/products/${m}/market`);

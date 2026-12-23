@@ -37,6 +37,20 @@ const model = (over: object = {}) => ({
 const page = (items: unknown[], total = items.length) => ({ items, total, page: 1, pageSize: 20 });
 const TOOLS = ['search_products', 'get_product', 'list_product_categories', 'propose_product', 'propose_product_update'];
 
+describe('existencias de un producto de TioDomin', () => {
+  it('son las de la tienda, y lo que no se sabe no sale como 0', async () => {
+    const store = (state: string, quantity: string | null = null) => ({ presence: 'VISIBLE', day: '2026-12-23', stock: { state, quantity } });
+    const from = (stock: object, over: object = {}) => product({ stockOnHand: '0.0000', store: stock, ...over });
+    const { call } = await connect({
+      '/products': page([from(store('HAY')), from(store('NO_HAY')), from(store('HAY', '7.0000')), from(store('SIN_CONFIRMAR'), { stockOnHand: '3.0000' })]),
+      [`/products/${ID}`]: from(store('SIN_CONFIRMAR'), { master: null }),
+    });
+    const { items } = JSON.parse((await call('search_products')).text);
+    expect(items.map((i: { stock: string; stockWrittenByHand?: string }) => [i.stock, i.stockWrittenByHand])).toEqual([['hay', undefined], ['no hay', undefined], ['7.0000', undefined], ['sin confirmar', '3.0000']]);
+    expect(JSON.parse((await call('get_product', { productId: ID })).text)).toMatchObject({ stock: 'sin confirmar', fromTioDomin: { readOn: '2026-12-23', presence: 'VISIBLE' } });
+  });
+});
+
 describe('search_products', () => {
   it('busca productos y devuelve lo justo, sin campos de más', async () => {
     const { calls, call } = await connect({ '/products': page([product(), product({ master: null })], 41) });
@@ -57,7 +71,7 @@ describe('search_products', () => {
     const { calls, call } = await connect({ '/master-products': page([model({ aliases: Array.from({ length: 30 }, (_, i) => `a${i}`) })]) });
     const out = JSON.parse((await call('search_products', { what: 'modelos', query: 'solaris' })).text);
     expect(calls[0]).toMatchObject({ path: '/master-products', query: { q: 'solaris', page: '1', pageSize: '20' } });
-    expect(out.items[0]).toMatchObject({ id: M, brand: 'Solaris', model: 'SX', type: 'Energía', category: 'Paneles solares', attributes: { potencia_w: 550 }, comparable: '550.0000 W' });
+    expect(out.items[0]).toMatchObject({ id: M, brand: 'Solaris', model: 'SX', type: 'Energía', category: 'Paneles solares', attributes: { potencia_w: 550 }, comparable: '550 W' });
     expect(out.items[0].otherNames).toHaveLength(10);
   });
 

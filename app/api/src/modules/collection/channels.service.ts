@@ -11,11 +11,11 @@ import { DEFAULT_TZ, toDay, todayIn } from '../fx/exchange-rate.service.js';
 import { channelInclude, channelView } from '../market/market-views.js';
 import { nextReading } from './channel-health.js';
 import { readableUrl } from './authoring/page-reader.service.js';
-import type { CreateWebChannelSchema, UpdateChannelSchema } from './collection.schemas.js';
+import type { ChannelsQuerySchema, CreateWebChannelSchema, UpdateChannelSchema } from './collection.schemas.js';
 import { siteKey } from './recipe/site-url.js';
 import { taskKey } from './run-state.js';
-import { siteOf } from './runs.service.js';
-import { APPROVED, READABLE } from './strategies.service.js';
+import { RunsService, siteOf } from './runs.service.js';
+import { APPROVED, PENDING_RECIPE, READABLE } from './strategies.service.js';
 
 const include = {
   ...channelInclude,
@@ -26,15 +26,19 @@ type Row = Prisma.SourceChannelGetPayload<{ include: typeof include }>;
 
 @Injectable()
 export class ChannelsService {
-  constructor(private readonly db: TenantDb) {}
+  constructor(
+    private readonly db: TenantDb,
+    private readonly runs: RunsService,
+  ) {}
 
-  async list(ctx: RequestCtx) {
+  async list(ctx: RequestCtx, q: z.infer<typeof ChannelsQuerySchema> = {}) {
     return this.db.run(tenantOf(ctx), async (tx) => {
-      const rows = await tx.sourceChannel.findMany({ where: { archivedAt: null }, include, orderBy: [{ name: 'asc' }, { id: 'asc' }] });
-      return this.views(tx, rows);
+      const rows = await tx.sourceChannel.findMany({ where: { archivedAt: q.archived ? { not: null } : null }, include, orderBy: [{ name: 'asc' }, { id: 'asc' }] });
+      return this.views(tx, ctx, rows);
     });
   }
 
+  /** Ficha, también archivada. */
   async get(ctx: RequestCtx, id: string) {
     assertUuid(id);
     return this.db.run(tenantOf(ctx), (tx) => this.detail(tx, ctx, id));
@@ -69,51 +73,80 @@ export class ChannelsService {
     assertUuid(id);
     return this.db.run(tenantOf(ctx), async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM source_channel WHERE id = ${id}::uuid FOR UPDATE`;
-      const before = await this.find(tx, id);
-      if (!READABLE.type.in.some((t) => t === before.type)) throw conflict('CHANNEL_NOT_COLLECTED', 'Este canal se anota a mano: no tiene lectura diaria');
+      const before = await this.find(tx, id, input.archived === false);
+      const reading = input.status !== undefined || input.dailyHour !== undefined;
+      if (reading && !READABLE.type.in.some((t) => t === before.type)) throw conflict('CHANNEL_NOT_COLLECTED', 'Este canal se anota a mano: no tiene lectura diaria');
       let status: 'ACTIVO' | 'PAUSADO' | undefined = input.status;
       if (status === 'ACTIVO') {
         if (before.strategies.length === 0) throw conflict('NO_APPROVED_RECIPE', 'El canal no tiene una receta aprobada y activa');
         // Ya se está leyendo, aunque con errores: eso lo decide la próxima lectura.
         if (before.status === 'CON_ERROR') status = undefined;
       }
-      await tx.sourceChannel.update({ where: { id }, data: { ...(status ? { status } : {}), ...(input.dailyHour !== undefined ? { dailyHour: input.dailyHour } : {}) } });
+      await tx.sourceChannel.update({ where: { id }, data: { ...(status ? { status } : {}), ...(input.dailyHour !== undefined ? { dailyHour: input.dailyHour } : {}), ...(input.archived === false ? { archivedAt: null } : {}) } });
+      if (before.archivedAt) await this.runs.refreshCompetitorHealth(tx, before.competitorId);
       const after = await this.detail(tx, ctx, id);
-      this.db.describe({ entityId: id, before: { status: before.status, dailyHour: before.dailyHour }, after: { status: after.status, dailyHour: after.dailyHour } });
+      this.db.describe({ entityId: id, before: ChannelsService.audited(channelView(before), before.dailyHour), after: ChannelsService.audited(after, after.dailyHour) });
       return after;
     });
   }
 
-  private async find(tx: TenantTx, id: string): Promise<Row> {
-    const row = await tx.sourceChannel.findFirst({ where: { id, archivedAt: null }, include });
+  /**
+   * Deja de leerse y sale de las listas; sus ofertas no se tocan. La lectura que esté en
+   * marcha se cierra como cancelada en la misma transacción: su trabajador ya no puede
+   * escribir y para. Se recupera con `archived: false`, tal como estaba.
+   */
+  async archive(ctx: RequestCtx, id: string) {
+    assertUuid(id);
+    return this.db.run(tenantOf(ctx), async (tx) => {
+      // Primero la lectura y después el canal: el mismo orden que al terminarla.
+      await this.runs.cancelOpen(tx, tenantOf(ctx), id);
+      await tx.$queryRaw`SELECT 1 FROM source_channel WHERE id = ${id}::uuid FOR UPDATE`;
+      const before = await this.find(tx, id);
+      const after = await tx.sourceChannel.update({ where: { id }, data: { archivedAt: new Date() }, include: channelInclude });
+      await this.runs.refreshCompetitorHealth(tx, before.competitorId);
+      this.db.describe({ entityId: id, before: ChannelsService.audited(channelView(before), before.dailyHour), after: ChannelsService.audited(channelView(after), after.dailyHour) });
+      return { ok: true as const };
+    });
+  }
+
+  private static audited({ status, archivedAt }: { status: string; archivedAt: string | null }, dailyHour: number | null) {
+    return { status, dailyHour, archivedAt };
+  }
+
+  private async find(tx: TenantTx, id: string, archived = false): Promise<Row> {
+    const row = await tx.sourceChannel.findFirst({ where: { id, ...(archived ? {} : { archivedAt: null }) }, include });
     if (!row) throw notFound('Canal no encontrado');
     return row;
   }
 
   private async detail(tx: TenantTx, ctx: RequestCtx, id: string) {
-    const row = await this.find(tx, id);
+    const row = await this.find(tx, id, true);
     const [recipe] = row.strategies;
     return {
-      ...(await this.views(tx, [row]))[0],
+      ...(await this.views(tx, ctx, [row]))[0],
       recipe: recipe && ctx.permissions.has('estrategias.ver') ? { ...recipe, approvedAt: recipe.approvedAt?.toISOString() ?? null } : null,
     };
   }
 
-  private async views(tx: TenantTx, rows: Row[], now = new Date()) {
+  private async views(tx: TenantTx, ctx: RequestCtx, rows: Row[], now = new Date()) {
     const channelId = { in: rows.map((r) => r.id) };
     const today = await tx.scrapeRun.findMany({ where: { channelId, scheduledFor: toDay(todayIn(DEFAULT_TZ, now)) }, select: { channelId: true } });
     const done = new Set(today.map((r) => r.channelId));
     const success = await tx.scrapeRun.groupBy({ by: ['channelId'], where: { channelId, status: 'COMPLETADA', itemsExtracted: { gt: 0 } }, _max: { endedAt: true } });
+    const pending = ctx.permissions.has('estrategias.ver')
+      ? new Set((await tx.strategy.findMany({ where: { channelId, ...PENDING_RECIPE }, select: { channelId: true } })).map((s) => s.channelId))
+      : null;
     const open = rows.flatMap((r) => r.runs.filter((run) => run.status === 'EN_CURSO').map((run) => taskKey(run.id)));
     const queued = new Set((await tx.backgroundTask.findMany({ where: { idempotencyKey: { in: open }, status: 'QUEUED' }, select: { idempotencyKey: true } })).map((t) => t.idempotencyKey));
     return rows.map((c) => {
       const [run] = c.runs;
-      const ready = c.strategies.length > 0 && READABLE.status.in.some((s) => s === c.status) && READABLE.type.in.some((t) => t === c.type);
+      const ready = c.archivedAt === null && c.strategies.length > 0 && READABLE.status.in.some((s) => s === c.status) && READABLE.type.in.some((t) => t === c.type);
       return {
         ...channelView(c),
         dailyHour: c.dailyHour,
         method: c.method as string | null,
         recipeVersion: c.strategies[0]?.version ?? null,
+        recipePending: pending && pending.has(c.id),
         nextRunAt: ready && c.dailyHour !== null ? nextReading(c.dailyHour, now, done.has(c.id)).toISOString() : null,
         lastRun: run
           ? {

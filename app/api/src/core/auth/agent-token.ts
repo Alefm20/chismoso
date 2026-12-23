@@ -13,6 +13,8 @@ export const AGENT_SESSION_PREFIX = 'agent-run:';
 export const PLAN_SESSION_PREFIX = `${AGENT_SESSION_PREFIX}plan:`;
 
 const SALT = 'chismoso.agent-token.v1';
+/** Otro salt: el token de solo contar búsquedas no se descifra como token completo, ni al revés. */
+const SEARCH_SALT = 'chismoso.search-token.v1';
 const MIN_SECRET = 32;
 
 export type AgentClaims = {
@@ -38,16 +40,22 @@ export function agentTokenSecret(env: { AUTH_SECRET?: string; AGENT_TOKEN_SECRET
   return own;
 }
 
-export function signAgentToken(claims: AgentClaims, secret: string, ttlMs: number): Promise<string> {
-  return encode({ token: { ...claims }, secret, salt: SALT, maxAge: Math.ceil(ttlMs / 1000) });
-}
+const sign = (claims: AgentClaims, secret: string, ttlMs: number, salt: string) => encode({ token: { ...claims }, secret, salt, maxAge: Math.ceil(ttlMs / 1000) });
+
+export const signAgentToken = (claims: AgentClaims, secret: string, ttlMs: number): Promise<string> => sign(claims, secret, ttlMs, SALT);
+
+/** Para una ejecución con web y sin tools: solo vale en las rutas con @AcceptsSearchToken. */
+export const signSearchToken = (claims: AgentClaims, secret: string, ttlMs: number): Promise<string> => sign(claims, secret, ttlMs, SEARCH_SALT);
 
 const TEXT_CLAIMS = ['userId', 'tenantId', 'sessionId', 'scope', 'runId', 'roleId'] as const;
 
 /** Lo que dice el token, o null si está caducado, alterado o firmado con otra clave. */
-export async function readAgentToken(token: string, secret: string): Promise<AgentClaims | null> {
+export const readAgentToken = (token: string, secret: string): Promise<AgentClaims | null> => read(token, secret, SALT);
+export const readSearchToken = (token: string, secret: string): Promise<AgentClaims | null> => read(token, secret, SEARCH_SALT);
+
+async function read(token: string, secret: string, salt: string): Promise<AgentClaims | null> {
   try {
-    const payload = (await decode({ token, secret, salt: SALT })) as Record<string, unknown> | null;
+    const payload = (await decode({ token, secret, salt })) as Record<string, unknown> | null;
     if (!payload || !Number.isInteger(payload.sv)) return null;
     // La librería deja 15 s de margen al caducar; aquí, ninguno.
     if (typeof payload.exp !== 'number' || payload.exp * 1000 <= Date.now()) return null;

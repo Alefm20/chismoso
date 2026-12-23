@@ -16,7 +16,7 @@ export function planErrorMessage(status: number, action?: PlanAction): string {
   if (status === 401) return "Tu sesión se ha cerrado. Vuelve a entrar.";
   if (status === 403) return "Tu rol no permite hacer esto. Pídeselo a quien administra los usuarios.";
   if (status === 404) return "No se encontró el plan.";
-  if (status === 502 || status === 503) return "La API de Chismoso no responde. Inténtalo de nuevo en un momento.";
+  if (status === 502 || status === 503) return "La API de VigIA no responde. Inténtalo de nuevo en un momento.";
   return "No se pudo completar la acción. Inténtalo de nuevo.";
 }
 

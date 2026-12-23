@@ -35,7 +35,7 @@ export function RecipeView({ json, dailyHour }: { json: unknown; /** Hora de Cub
   const recipe = readRecipe(json)
   if (!recipe) {
     return (
-      <InfoCard title="Cómo se lee" description="Esta receta no se puede explicar en palabras. Avisa a quien administra Chismoso.">
+      <InfoCard title="Cómo se lee" description="Esta receta no se puede explicar en palabras. Avisa a quien administra VigIA.">
         <TechnicalDetail json={json} />
       </InfoCard>
     )

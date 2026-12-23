@@ -351,7 +351,7 @@ describe("AssistantWidget", () => {
     setup();
     fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
     expect(
-      screen.getByRole("dialog", { name: "Asistente de Chismoso" }),
+      screen.getByRole("dialog", { name: "Asistente de VigIA" }),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Empezar/ })).toBeNull();
     // Mismo hero que la página: titular variado y el fondo de ondas.
@@ -407,16 +407,75 @@ describe("AssistantWidget", () => {
     });
   });
 
-  it("el chat vacío dice lo que esta persona puede hacer aquí, según la API", async () => {
-    nav.pathname = "/agent";
-    const { data } = (await actions.getAssistantScopes()) as { data: { scopes: { key: string; tools: string[] }[] } };
-    vi.mocked(actions.getAssistantScopes).mockResolvedValueOnce({
-      data: { ...data, scopes: data.scopes.map((s) => (s.key === "agent" ? { ...s, tools: ["list_active_plans", "get_plan_status", "propose_algo_nuevo"] } : s)) },
-      error: null,
-    } as never);
-    setup();
-    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
-    expect(await screen.findByText(/En «Centro del agente» puedo contarte cómo van los planes y proponer cambios\./)).toBeTruthy();
+  describe("temas del chat vacío", () => {
+    // Las tools que la API da a esta persona en la pantalla abierta.
+    async function withTools(key: "all" | "agent", tools: string[]) {
+      const { data } = (await actions.getAssistantScopes()) as { data: { scopes: { key: string; tools: string[] }[] } };
+      vi.mocked(actions.getAssistantScopes).mockResolvedValueOnce({
+        data: { ...data, scopes: data.scopes.map((s) => (s.key === key ? { ...s, tools } : s)) },
+        error: null,
+      } as never);
+      vi.mocked(actions.createAssistantSession).mockClear();
+      nav.pathname = key === "all" ? "/assistant" : "/agent";
+    }
+    const openWidget = () => fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    const variants = {
+      página: () =>
+        render(
+          <AssistantProvider userId="ana">
+            <FullPage />
+          </AssistantProvider>,
+        ),
+      panel: async () => {
+        wide();
+        setup();
+        openWidget();
+        await act(async () => {
+          fireEvent.click(screen.getByRole("button", { name: "Fijar el chat a la derecha" }));
+        });
+      },
+      widget: () => {
+        setup();
+        openWidget();
+      },
+    };
+
+    it.each(["página", "panel", "widget"] as const)("%s: elegir un tema enseña sus acciones, y una acción rellena el cuadro sin enviar", async (variant) => {
+      await withTools(variant === "página" ? "all" : "agent", ["search_competitors", "propose_competitor", "get_rate", "knowledge_context"]);
+      await variants[variant]();
+      const topics = within(await screen.findByRole("group", { name: "Temas" }));
+      expect(topics.getAllByRole("button").map((b) => b.textContent)).toEqual(["Competencias", "Tasas", "Memoria y planes"]);
+      expect(screen.getByText("Tú confirmas cada cambio.")).toBeTruthy();
+      expect(screen.queryByText(/puedo/)).toBeNull();
+      // Sin tema, las sugerencias de siempre.
+      expect(screen.getByRole("list", { name: "Ejemplos" })).toBeTruthy();
+
+      const topic = topics.getByRole("button", { name: "Competencias" });
+      expect(topic.getAttribute("aria-pressed")).toBe("false");
+      fireEvent.click(topic);
+      expect(topic.getAttribute("aria-pressed")).toBe("true");
+      expect(screen.queryByRole("list", { name: "Ejemplos" })).toBeNull();
+      expect(within(screen.getByRole("list", { name: "Competencias" })).getAllByRole("button")).toHaveLength(2);
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Añadir una competencia" }));
+      });
+      expect(box().value).toMatch(/^Quiero añadir una competencia/);
+      expect(document.activeElement).toBe(box());
+      expect(actions.createAssistantSession).not.toHaveBeenCalled();
+
+      fireEvent.click(topic);
+      expect(topic.getAttribute("aria-pressed")).toBe("false");
+      expect(screen.getByRole("list", { name: "Ejemplos" })).toBeTruthy();
+    });
+
+    it("con un solo tema propio, sus acciones salen junto a las sugerencias y sin selector", async () => {
+      await withTools("agent", ["get_rate", "propose_rate", "knowledge_context", "propose_algo_nuevo"]);
+      variants.widget();
+      expect(within(await screen.findByRole("list", { name: "Tasas" })).getAllByRole("button")).toHaveLength(2);
+      expect(screen.queryByRole("group", { name: "Temas" })).toBeNull();
+      expect(screen.getByRole("list", { name: "Ejemplos" })).toBeTruthy();
+      expect(screen.queryByText(/algo_nuevo/)).toBeNull();
+    });
   });
 
   it("el selector de modelo muestra el de por defecto y el elegido viaja con el mensaje", async () => {
@@ -462,6 +521,34 @@ describe("AssistantWidget", () => {
     expect(body).toEqual({ content: "hola", model: "claude-haiku-5-5" });
   });
 
+  it("en una ficha manda cuál se está viendo; en el resto de pantallas, nada", async () => {
+    const ID = "7d0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22";
+    for (const [pathname, screenSent] of [
+      [`/competitors/${ID}`, { competitorId: ID }],
+      [`/products/${ID}`, { productId: ID }],
+      ["/products/import", undefined],
+      ["/competitors", undefined],
+    ] as const) {
+      nav.pathname = pathname;
+      const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => sseTool("knowledge_context"));
+      vi.stubGlobal("fetch", fetchMock);
+      setup();
+      await sendFirst("¿qué ofrece?");
+      expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).screen, pathname).toEqual(screenSent);
+      cleanup();
+      window.localStorage.clear();
+    }
+  });
+
+  it("si la ficha ya no existe (404), lo explica y lo escrito vuelve al cuadro", async () => {
+    nav.pathname = "/competitors/7d0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22";
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ message: "competencia no encontrada" }, { status: 404 })));
+    setup();
+    await sendFirst("¿qué ofrece?");
+    expect(await screen.findByText(/Esta competencia ya no existe o no tienes permiso/)).toBeTruthy();
+    expect(box().value).toBe("¿qué ofrece?");
+  });
+
   it("«/» lista las skills de la pantalla, filtra y se elige con el teclado", async () => {
     nav.pathname = "/agent";
     setup();
@@ -482,7 +569,7 @@ describe("AssistantWidget", () => {
     type("/");
     fireEvent.keyDown(box, { key: "Escape" });
     expect(screen.queryByRole("listbox", { name: "Skills" })).toBeNull();
-    expect(screen.getByRole("dialog", { name: "Asistente de Chismoso" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Asistente de VigIA" })).toBeTruthy();
     type("/zzz");
     expect(screen.getByText("Ninguna skill coincide.")).toBeTruthy();
   });
@@ -760,7 +847,7 @@ describe("AssistantWidget", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Fijar el chat a la derecha" }));
     });
-    expect(screen.getByRole("complementary", { name: "Asistente de Chismoso" })).toBeTruthy();
+    expect(screen.getByRole("complementary", { name: "Asistente de VigIA" })).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getAllByRole("textbox")).toHaveLength(1);
     expect(box().value).toBe("a medias");

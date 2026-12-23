@@ -12,7 +12,7 @@ export const STATE: Record<StoreStatus["state"], { label: string; text: string; 
   CON_ERROR: { label: "Con fallos", text: "La última lectura falló. Se conserva todo lo leído antes.", problem: true },
 }
 
-export const NO_ACCOUNT = "Faltan las credenciales de TioDomin. Se leen los productos y sus precios, pero no las existencias ni los vendidos. Las pone en el servidor quien lo administra: aquí no se escriben ni se ven."
+export const NO_ACCOUNT = "Faltan las credenciales de TioDomin. Se leen los productos, sus precios y si hay o no existencias, pero no cuántas ni los vendidos. Las pone en el servidor quien lo administra: aquí no se escriben ni se ven."
 
 const PARTIAL: Record<NonNullable<StoreRun["catalogState"]>, string> = { COMPLETA: "Completos", PARCIAL: "A medias: falta una parte", SIN_CONFIGURAR: "Sin leer: faltan las credenciales" }
 export const readStateText = (state: StoreRun["catalogState"]) => (state ? PARTIAL[state] : undefined)
@@ -35,7 +35,7 @@ const ERROR_HINT: Record<string, string> = {
   NETWORK: "Puede ser algo pasajero: se vuelve a probar más tarde.",
   TIMEOUT: "Puede ser algo pasajero: se vuelve a probar más tarde.",
   SERVER_ERROR: "Es un problema de la tienda en ese momento: se vuelve a probar más tarde.",
-  INVALID_RESPONSE: "La tienda puede haber cambiado. Si se repite, avisa a quien administra Chismoso.",
+  INVALID_RESPONSE: "La tienda puede haber cambiado. Si se repite, avisa a quien administra VigIA.",
   EMPTY_CATALOG: "No se da por retirado ningún producto.",
 }
 /** Los fallos iguales, juntos y sin su código. */
@@ -51,6 +51,12 @@ export function groupIssues(errors: StoreRun["errors"]) {
 
 export const PRESENCE: Record<StoreProduct["presence"], string> = { VISIBLE: "A la vista", OCULTO: "Oculto en la tienda", SIN_CONFIRMAR: "Sin confirmar", RETIRADO: "Ya no está" }
 export const PRESENCE_OPTIONS = Object.entries(PRESENCE).map(([value, label]) => ({ value, label }))
+
+export const STOCK_OPTIONS = [
+  { value: "CON_EXISTENCIAS", label: "Con existencias" },
+  { value: "SIN_EXISTENCIAS", label: "Sin existencias" },
+  { value: "SIN_CONFIRMAR", label: "Sin confirmar" },
+]
 
 const WARNING: Record<string, string> = {
   PRICE_MISSING: "La tienda no dio el precio.",
@@ -81,7 +87,7 @@ export function paidText(photo: StorePhoto | null): string {
 
 export function stockText(photo: StorePhoto | null): string {
   if (!photo) return "—"
-  if (photo.stock === null) return photo.available === false ? "Agotado" : photo.available ? "Disponible, sin cantidad" : "No se sabe"
+  if (photo.stock === null) return photo.available === false ? "Puede estar agotado" : photo.available ? "Disponible, sin cantidad" : "No se sabe"
   const qty = formatQty(photo.stock)
   if (photo.warnings.includes("STOCK_FROM_EARLIER_READ")) return `${qty} en una lectura anterior; puede estar agotado`
   return photo.warnings.includes("STOCK_ZERO_UNCERTAIN") ? `${qty}, sin confirmar` : qty

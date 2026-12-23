@@ -30,4 +30,9 @@ export class AgentIdentity {
   token(person: AgentPerson, run: { sessionId: string; scope: string; runId: string }, timeoutMs: number): Promise<string> {
     return this.access.signAgentToken(person.access, run, timeoutMs + TOKEN_MARGIN_MS);
   }
+
+  /** Para una ejecución con web y sin tools: cuenta sus búsquedas y no puede llamar a nada más. */
+  searchToken(person: AgentPerson, run: { sessionId: string; scope: string; runId: string }, timeoutMs: number): Promise<string> {
+    return this.access.signSearchToken(person.access, run, timeoutMs + TOKEN_MARGIN_MS);
+  }
 }

@@ -2,11 +2,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { pickOption } from "@/components/ds/forms/pick-option.test-data"
 import { PermissionsProvider } from "@/components/ds/permissions/permissions"
+import { replaceUrl, testUrl as url, useTestSearchParams } from "@/hooks/url.test-data"
 import type { CompetitorDetail as Detail, Offer, OfferDetail, ProductMarketData } from "@/lib/api/market-types"
 
 const actions = vi.hoisted(() =>
   Object.fromEntries(
-    ["listCompetitors", "competitorOptions", "getCompetitor", "createCompetitor", "updateCompetitor", "archiveCompetitor", "readContacts", "createContact", "updateContact", "archiveContact", "listChannels", "createChannel", "listOffers", "getOffer", "createOffer", "updateOffer", "readSeller", "getProductMarket"].map((n) => [n, vi.fn()]),
+    ["listCompetitors", "competitorOptions", "getCompetitor", "createCompetitor", "updateCompetitor", "archiveCompetitor", "readContacts", "createContact", "updateContact", "archiveContact", "listChannels", "createChannel", "listOffers", "getOffer", "createOffer", "updateOffer", "archiveOffer", "readSeller", "getProductMarket"].map((n) => [n, vi.fn()]),
   ),
 )
 vi.mock("@/server-actions/market", () => actions)
@@ -14,8 +15,7 @@ vi.mock("@/server-actions/products", () => ({ getCatalogSetup: async () => ({ da
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }))
 vi.mock("sonner", () => ({ toast }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
-const url = vi.hoisted(() => ({ search: "" }))
-vi.mock("next/navigation", () => ({ useRouter: () => router, useParams: () => ({ id: "c1" }), usePathname: () => "/offers", useSearchParams: () => new URLSearchParams(url.search) }))
+vi.mock("next/navigation", () => ({ useRouter: () => router, useParams: () => ({ id: "c1" }), usePathname: () => "/offers", useSearchParams: useTestSearchParams }))
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} })
 Element.prototype.scrollIntoView ??= () => {}
 
@@ -34,7 +34,7 @@ const OFFER: Offer = {
   id: "o1", title: "Panel Demo 550 W", externalId: "x1", kind: "OFERTA", itemType: "PRODUCTO", categoryId: null, brand: "Demo", sku: null,
   channel: { id: "h1", name: "Web de la tienda", type: "MANUAL" }, competitor: { id: "c1", name: "Tienda Demo" }, hasSellerName: false, hasSellerPhone: false, province: "La Habana",
   price: "33300.0000", currency: "CUP", priceUsd: "79.2857", usdMissing: false, confidence: "RUMOR", note: null, condition: "Usado", url: "https://www.demo.example/p/1", available: true,
-  firstSeenAt: "2026-12-01T17:00:00.000Z", lastSeenAt: "2026-12-20T17:00:00.000Z", match: null,
+  firstSeenAt: "2026-12-01T17:00:00.000Z", lastSeenAt: "2026-12-20T17:00:00.000Z", archivedAt: null, match: null,
 }
 const NO_RATE: Offer = { ...OFFER, id: "o2", title: "Cable Demo", url: "javascript:alert(1)", price: "10.0000", currency: "MLC", priceUsd: null, usdMissing: true, confidence: "DUDOSO", condition: "Nuevo", competitor: null, available: false }
 const point = (date: string, amount: string, amountUsd: string | null) => ({ date, amount, currency: "CUP", amountUsd, rate: amountUsd && "0.0023809524", rateDate: amountUsd && "2026-11-30", rateSeries: amountUsd && "BCC", usdMissing: !amountUsd })
@@ -60,6 +60,7 @@ const rowOf = async (text: string) => (await screen.findByText(text)).closest("t
 
 beforeEach(() => {
   url.search = ""
+  router.replace.mockImplementation(replaceUrl)
   actions.listOffers.mockResolvedValue(page([OFFER, NO_RATE]))
   actions.listChannels.mockResolvedValue(ok([{ ...SOURCE, competitorId: null, offerCount: 2 }]))
   actions.getOffer.mockResolvedValue(ok(DETAIL))
@@ -105,6 +106,19 @@ describe("ofertas", () => {
     expect(screen.getByRole("link", { name: "Importar precios" }).getAttribute("href")).toBe("/offers/import")
     await pickOption(/^Confianza/, "Dudoso")
     await waitFor(() => expect(actions.listOffers).toHaveBeenLastCalledWith({ page: 1, pageSize: 25, confidence: "DUDOSO" }))
+    expect(url.search).toBe("confidence=DUDOSO")
+  })
+
+  it("un enlace la abre ya filtrada; otro enlace con la lista abierta cambia el filtro, y limpiar lo quita", async () => {
+    url.search = "changed=7&kind=raro"
+    show(<OffersScreen />)
+    await rowOf("Cable Demo")
+    expect(actions.listOffers).toHaveBeenLastCalledWith({ page: 1, pageSize: 25, changedDays: 7 })
+    act(() => void (url.search = "available=false"))
+    await waitFor(() => expect(actions.listOffers).toHaveBeenLastCalledWith({ page: 1, pageSize: 25, available: "false" }))
+    await press(screen.getByRole("button", { name: "Limpiar filtros" }))
+    await waitFor(() => expect(actions.listOffers).toHaveBeenLastCalledWith({ page: 1, pageSize: 25 }))
+    expect(url.search).toBe("")
   })
 
   it("se abre una oferta desde su dirección", async () => {
@@ -189,6 +203,30 @@ describe("detalle de una oferta", () => {
   it("lleva a emparejar esa oferta", async () => {
     const { sheet } = await open()
     expect(within(sheet).getByRole("link", { name: "Emparejar" }).getAttribute("href")).toBe("/matching?offer=o1")
+  })
+
+  it("archivar se confirma; una archivada solo se puede recuperar", async () => {
+    actions.archiveOffer.mockResolvedValue(ok({ ok: true }))
+    actions.updateOffer.mockResolvedValue(ok({ ...DETAIL, priceUpdate: null }))
+    show(<OffersScreen />)
+    await press(await rowOf("Panel Demo 550 W"))
+    await press(await screen.findByRole("button", { name: "Archivar" }))
+    const dialog = await screen.findByRole("dialog", { name: /¿Archivar Panel Demo 550 W\?/ })
+    expect(actions.archiveOffer).not.toHaveBeenCalled()
+    actions.getOffer.mockResolvedValue(ok({ ...DETAIL, archivedAt: "2026-12-23T10:00:00.000Z" }))
+    await press(within(dialog).getByRole("button", { name: "Archivar" }))
+    expect(actions.archiveOffer).toHaveBeenCalledWith("o1")
+    const recover = await screen.findByRole("button", { name: "Recuperar" })
+    for (const name of ["Archivar", "Editar", "Poner otro precio", "Ver quién vende"]) expect(screen.queryByRole("button", { name })).toBeNull()
+    await press(recover)
+    expect(actions.updateOffer).toHaveBeenCalledWith("o1", { archived: false })
+  })
+
+  it("las archivadas se piden con su filtro", async () => {
+    url.search = "archived=true"
+    show(<OffersScreen />)
+    await screen.findByText("Panel Demo 550 W")
+    expect(actions.listOffers).toHaveBeenLastCalledWith(expect.objectContaining({ archived: "true" }))
   })
 
   it("sin permisos no hay botones que no vayan a funcionar", async () => {

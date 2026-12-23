@@ -56,7 +56,7 @@ export function SidebarPillGroup({
     <div
       role="group"
       aria-label={label}
-      className="relative z-20 flex w-fit flex-col items-stretch gap-0.5 self-start rounded-2xl bg-neutral-200 p-1.5 dark:bg-neutral-900"
+      className="relative z-20 flex w-fit flex-col items-stretch gap-0.5 self-start rounded-2xl bg-secondary p-1.5"
       data-open={open}
       onMouseEnter={() => update({ hovered: true })}
       onMouseLeave={() => update({ hovered: false })}
@@ -100,14 +100,14 @@ function PillLinkItem({
       className={cn(
         "relative flex items-center rounded-xl text-base font-medium transition-colors",
         active
-          ? "text-primary"
-          : "text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
+          ? "text-brand dark:text-primary-foreground"
+          : "text-muted-foreground hover:text-foreground"
       )}
     >
       {active && (
         <motion.span
           layoutId={layoutId}
-          className="absolute inset-0 rounded-xl bg-neutral-900 dark:bg-white"
+          className="absolute inset-0 rounded-xl bg-foreground dark:bg-primary"
           transition={{ type: "spring", stiffness: 400, damping: 32, mass: 0.8 }}
         />
       )}

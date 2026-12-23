@@ -31,7 +31,7 @@ const apiUrl = (id: string, suffix = "") =>
 
 const apiHeaders = (session: Session, extra?: Record<string, string>) => ({ ...clientKeyHeader(), Cookie: session.cookie, ...extra })
 
-export const unreachable = () => Response.json({ message: "La API de Chismoso no responde" }, { status: 502 })
+export const unreachable = () => Response.json({ message: "La API de VigIA no responde" }, { status: 502 })
 
 // Devuelve el cuerpo y el estado de la API tal cual (los 409/410 los muestra la tarjeta).
 export async function passthrough(res: Response): Promise<Response> {

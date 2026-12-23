@@ -10,7 +10,7 @@ import { principalTenantId } from './helpers/owner-session.js';
 import { createOwnerPrisma, testDbUrl } from './db/helpers.js';
 import { purgeAudit } from './helpers/purge-audit.js';
 
-// S2 · Proyección: lo que Chismoso ya sabe entra al cerebro sin duplicar,
+// S2 · Proyección: lo que VigIA ya sabe entra al cerebro sin duplicar,
 // respetando lo que la persona curó (CA1).
 describe('Knowledge projection (e2e)', () => {
   let app: INestApplication<App>;

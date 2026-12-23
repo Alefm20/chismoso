@@ -1,6 +1,7 @@
 "use client"
 
 import { UserMenu } from "@/components/app/access/user-menu"
+import { BrandName } from "@/components/app/brand-name"
 import { Can } from "@/components/ds/permissions/permissions"
 import { useHeaderSlots } from "./header-provider"
 import { HelpMenu } from "./help-menu"
@@ -11,7 +12,7 @@ export function DashboardHeader() {
 
   return (
     <header className="sticky top-0 z-30 flex h-14 w-full shrink-0 items-center gap-4 bg-background/80 px-6 backdrop-blur">
-      <span className="shrink-0 text-sm font-semibold whitespace-pre">Chismoso</span>
+      <BrandName className="shrink-0 text-base" />
 
       <div className="flex flex-1 items-center justify-center" ref={setTabsNode} />
 

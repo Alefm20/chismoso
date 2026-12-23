@@ -242,6 +242,30 @@ describe('Importar precios (integración)', () => {
     expect(todayIn('America/Havana', x.firstSeenAt)).toBe('2026-11-10');
   });
 
+  it('una oferta archivada no vuelve ni se duplica al cargarla otra vez; con el canal archivado no se carga nada', async () => {
+    const p = await company();
+    await load(p, await only([row('2026-12-01', 'Panel X', 100), row('2026-12-01', 'Panel Z', 200)]));
+    const gone = (await offers(p.tenant)).find((o) => o.title === 'Panel X')!;
+    await as(http().delete(`/offers/${gone.id}`), p).expect(200);
+    const later = await only([row('2026-12-05', 'Panel X', 150), row('2026-12-05', 'Panel Z', 250)]);
+    const seen = await preview(p, later);
+    expect(statuses(seen)).toEqual({ NUEVA: 0, ACTUALIZA: 1, SIN_CAMBIOS: 0, ERROR: 1 });
+    await commit(p, seen.previewId).expect(201);
+    const stored = await offers(p.tenant);
+    expect(stored).toHaveLength(2);
+    expect(history(stored.find((o) => o.id === gone.id)!)).toEqual(['2026-12-01 100']);
+    expect(stored.find((o) => o.id === gone.id)!.archivedAt).not.toBeNull();
+    // Al recuperarla vuelve a admitir precios.
+    await as(http().patch(`/offers/${gone.id}`), p).send({ archived: false }).expect(200);
+    expect(await load(p, later)).toMatchObject({ offersCreated: 0, offersUpdated: 1, pricesAdded: 1 });
+
+    const waiting = await preview(p, await only([row('2026-12-06', 'Panel Y', 300)]));
+    await owner.sourceChannel.update({ where: { id: gone.channelId }, data: { archivedAt: new Date() } });
+    expect((await commit(p, waiting.previewId).expect(409)).body.error.code).toBe('CHANNEL_ARCHIVED');
+    expect((await upload(p, later).expect(409)).body.error.code).toBe('CHANNEL_ARCHIVED');
+    expect(await offers(p.tenant)).toHaveLength(2);
+  });
+
   it('sin moneda se pregunta para todo el archivo; si algo cambia tras la vista previa, no carga nada', async () => {
     const p = await company();
     const file = await buildPreciosWorkbook([row('2026-12-01', 'Panel X', 1000)], { evolution: false, header: PRECIOS_HEADER.map((h) => (h.startsWith('Precio') ? 'Precio' : h)) });

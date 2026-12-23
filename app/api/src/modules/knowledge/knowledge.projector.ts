@@ -18,7 +18,7 @@ export interface ProjectionResult {
 }
 
 /**
- * Proyecta al cerebro lo que Chismoso ya sabe (DEC-064): la empresa, sus planes, el
+ * Proyecta al cerebro lo que VigIA ya sabe (DEC-064): la empresa, sus planes, el
  * mercado, las conversaciones y las decisiones. Idempotente: se puede repetir y no duplica. Lo reutiliza el
  * extractor de eventos.
  */

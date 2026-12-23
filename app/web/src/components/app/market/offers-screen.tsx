@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import type { DataTableColumn } from "@/components/ui/data-table"
 import { useApiQuery } from "@/hooks/use-api-query"
+import { oneOf, useUrlList } from "@/hooks/use-url-list"
 import { useUrlState } from "@/hooks/use-url-state"
 import { unwrapAction } from "@/lib/api/api-errors"
 import type { Channel, Offer, OffersQuery } from "@/lib/api/market-types"
@@ -94,12 +95,18 @@ function offerColumns(linkCompetitor: boolean, competitor: boolean): DataTableCo
   return columns
 }
 
-function OfferList({ competitor, canAdd = true, openId, onOpen }: { competitor?: ProductOption; /** A una competencia archivada no se le anotan ofertas. */ canAdd?: boolean; openId: string | null; onOpen: (id: string | null) => void }) {
+/** Cambió el precio, no solo se volvió a ver: lo mismo que cuenta el Resumen. */
+const CHANGED_OPTIONS = [
+  { value: "7", label: "En los últimos 7 días" },
+  { value: "30", label: "En los últimos 30 días" },
+]
+type OfferListState = { query: ListQuery; onQueryChange: (next: ListQuery) => void }
+
+function OfferList({ list, values, competitor, canAdd = true, openId, onOpen }: { list: OfferListState; /** Los filtros que van en la dirección. */ values?: Record<string, string>; competitor?: ProductOption; /** A una competencia archivada no se le anotan ofertas. */ canAdd?: boolean; openId: string | null; onOpen: (id: string | null) => void }) {
   const { can } = usePermissions()
   const [seeChannels, seeCatalog, seeCompetitors] = [can("canales.ver"), can("catalogo.ver"), can("competidores.ver")]
-  const [list, setList] = useState<ListQuery>({ filters: { q: "" }, page: 1, pageSize: DEFAULT_PAGE_SIZE })
   const [range, setRange] = useState(NO_RANGE)
-  const { page, pageSize, filters } = list
+  const { page, pageSize, filters } = list.query
   const dates = isValidRange(range) ? range : NO_RANGE
 
   const channels = useApiQuery(async () => (seeChannels ? unwrapAction(await listChannels()) : NO_CHANNELS), [seeChannels])
@@ -114,6 +121,8 @@ function OfferList({ competitor, canAdd = true, openId, onOpen }: { competitor?:
     ...(filters.market && { market: filters.market }),
     ...(filters.available && { available: filters.available }),
     ...(filters.kind && { kind: filters.kind }),
+    ...(filters.changed && { changedDays: Number(filters.changed) }),
+    ...(filters.archived && { archived: filters.archived }),
     ...(dates.from && { from: dates.from }),
     ...(dates.to && { to: dates.to }),
   } as OffersQuery
@@ -122,10 +131,10 @@ function OfferList({ competitor, canAdd = true, openId, onOpen }: { competitor?:
 
   function changeRange(next: typeof range) {
     setRange(next)
-    setList((l) => ({ ...l, page: 1 }))
+    list.onQueryChange({ ...list.query, page: 1 })
   }
   const refresh = async () => void (await Promise.all([offers.reload(), channels.reload()]))
-  const filtered = Boolean(filters.q.trim() || filters.confidence || filters.channel || filters.market || filters.available || filters.kind || dates.from || dates.to)
+  const filtered = Boolean(filters.q.trim() || filters.confidence || filters.channel || filters.market || filters.available || filters.kind || filters.changed || filters.archived || dates.from || dates.to)
   const canEdit = canAdd && can("ofertas.editar")
 
   return (
@@ -171,6 +180,8 @@ function OfferList({ competitor, canAdd = true, openId, onOpen }: { competitor?:
             ...(seeCatalog ? [{ id: "market", label: "Tipo", options: (markets.data ?? []).map((m) => ({ value: m.key, label: m.name })) }] : []),
             { id: "available", label: "Disponibles", allLabel: "Todas", options: [{ value: "true", label: "Sí" }, { value: "false", label: "No" }] },
             { id: "kind", label: "Qué es", allLabel: "Todo", options: [{ value: "OFERTA", label: "Ofertas" }, { value: "SOLICITUD", label: "Solicitudes de compra" }] },
+            { id: "changed", label: "Cambió de precio", allLabel: "Da igual", options: CHANGED_OPTIONS },
+            { id: "archived", label: "Ver", allLabel: "En uso", options: [{ value: "true", label: "Archivadas" }] },
           ],
           more: <DateRange label="Visto entre" value={range} onChange={changeRange} />,
           moreCount: range.from || range.to ? 1 : 0,
@@ -178,7 +189,8 @@ function OfferList({ competitor, canAdd = true, openId, onOpen }: { competitor?:
         }}
         query={offers}
         page={page}
-        onQueryChange={setList}
+        values={values}
+        onQueryChange={list.onQueryChange}
         aside={channels.error ? <ErrorState title="No se pudieron cargar los canales" description={channels.error} onRetry={() => void channels.reload()} retrying={channels.loading} /> : undefined}
       />
       <OfferSheet offerId={openId} onClose={() => onOpen(null)} onChanged={refresh} />
@@ -186,17 +198,31 @@ function OfferList({ competitor, canAdd = true, openId, onOpen }: { competitor?:
   )
 }
 
-const URL_FIELDS = { offer: { default: "", parse: (raw: string) => raw || undefined } }
+const text = { default: "", parse: (raw: string) => raw || undefined }
+const uuid = { default: "", parse: (raw: string) => (/^[0-9a-f-]{36}$/i.test(raw) ? raw : undefined) }
+const URL_FIELDS = {
+  offer: text,
+  confidence: oneOf(...CONFIDENCE_OPTIONS.map((o) => o.value)),
+  channel: uuid,
+  market: text,
+  available: oneOf("true", "false"),
+  kind: oneOf("OFERTA", "SOLICITUD"),
+  changed: oneOf(...CHANGED_OPTIONS.map((o) => o.value)),
+  archived: oneOf("true"),
+}
+type UrlFields = { [K in keyof typeof URL_FIELDS]: string }
 
-/** /offers. La oferta abierta va en la dirección (`?offer=<id>`): se puede enlazar desde otras pantallas. */
+/** /offers. Los filtros y la oferta abierta van en la dirección (`?changed=7`, `?offer=<id>`): se pueden enlazar. */
 export function OffersScreen() {
-  const [{ offer }, setUrl] = useUrlState<{ offer: string }>(URL_FIELDS)
-  return <OfferList openId={offer || null} onOpen={(id) => setUrl({ offer: id ?? "" })} />
+  const [{ offer, ...values }, setUrl] = useUrlState<UrlFields>(URL_FIELDS)
+  const list = useUrlList(values, setUrl)
+  return <OfferList list={list} values={values} openId={offer || null} onOpen={(id) => setUrl({ offer: id ?? "" })} />
 }
 
 /** Las ofertas de una competencia, dentro de su ficha. */
 export function CompetitorOffers({ id, name, archived }: { id: string; name: string; archived: boolean }) {
   const [openId, setOpenId] = useState<string | null>(null)
+  const [query, onQueryChange] = useState<ListQuery>({ filters: { q: "" }, page: 1, pageSize: DEFAULT_PAGE_SIZE })
   const competitor = useMemo(() => ({ id, name }), [id, name])
-  return <OfferList competitor={competitor} canAdd={!archived} openId={openId} onOpen={setOpenId} />
+  return <OfferList list={{ query, onQueryChange }} competitor={competitor} canAdd={!archived} openId={openId} onOpen={setOpenId} />
 }

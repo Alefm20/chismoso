@@ -31,8 +31,10 @@ describe('contrato de ámbitos con el plan', () => {
     }
   });
 
-  it('solo `all` tiene web', () => {
-    expect(loadChats().filter((c) => c.web).map((c) => c.key)).toEqual(['all']);
+  it('solo buscan en Internet el asistente general, Estudio, Competencias y Recogida', () => {
+    const searching = Object.keys(PLAN_TABLE).filter((key) => PLAN_TABLE[key].web);
+    expect(searching).toEqual(['all', 'study', 'competitors', 'collection']);
+    expect(loadChats().filter((c) => c.web).map((c) => c.key)).toEqual(searching);
   });
 
   it('ninguna pantalla tiene skills fuera de su fila', () => {

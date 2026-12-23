@@ -127,7 +127,7 @@ export const UpdateContactSchema = z.object(ContactFields).strict().refine(...so
 export const SellerSchema = z.object({ offerId: z.string(), sellerName: z.string().nullable(), phone: z.string().nullable() });
 
 // ---------- Canales ----------
-export const ChannelSchema = SourceSchema.omit({ lastReadAt: true }).extend({ competitorId: z.string().nullable(), offerCount: z.number().int() });
+export const ChannelSchema = SourceSchema.omit({ lastReadAt: true }).extend({ competitorId: z.string().nullable(), offerCount: z.number().int(), archivedAt: z.string().nullable() });
 export const CreateChannelSchema = z
   .object({ name: Text(120), baseUrl: WebUrl(500).optional(), type: z.enum(['MANUAL', 'IMPORTACION']).default('MANUAL'), competitorId: z.uuid().nullable().optional() })
   .strict();
@@ -169,6 +169,7 @@ export const OfferSchema = z.object({
   available: z.boolean(),
   firstSeenAt: z.string(),
   lastSeenAt: z.string(),
+  archivedAt: z.string().nullable(),
   match: MatchRef.nullable(),
 });
 export const OffersPageSchema = z.object({ items: z.array(OfferSchema), ...Page });
@@ -195,6 +196,10 @@ export const OffersQuerySchema = z.object({
   /** Días, en hora de Cuba, en que se vio por última vez. */
   from: Day.optional(),
   to: Day.optional(),
+  /** Solo las que cambiaron de precio en estos últimos días, como en el Resumen. */
+  changedDays: z.coerce.number().int().min(1).max(90).optional(),
+  /** Solo las archivadas; sin él, solo las que están en uso. */
+  archived: boolQuery.optional(),
   ...PageQuery,
 });
 export const CreateOfferSchema = z
@@ -231,6 +236,8 @@ export const UpdateOfferSchema = z
     confidence: Confidence.optional(),
     note: Note.nullable().optional(),
     available: z.boolean().optional(),
+    /** Solo para recuperar una oferta archivada; se archiva con DELETE. */
+    archived: z.literal(false).optional(),
   })
   .strict()
   .refine(...someField)
@@ -240,7 +247,7 @@ export const UpdateOfferSchema = z
 export const ProductMarketSchema = z.object({
   /** Son precios ofrecidos, no ventas. */
   basis: z.literal('OFERTADO'),
-  product: z.object({ id: z.string(), brand: z.string(), model: z.string(), market: z.string(), comparableQty: Decimal.nullable(), comparableUnit: z.string() }),
+  product: z.object({ id: z.string(), brand: z.string(), model: z.string(), market: z.string(), comparableQty: Decimal.nullable().describe('Cuántas unidades de `comparableUnit` trae; null: no se sabe y no hay precio por medida'), comparableUnit: z.string().describe('La medida con la que se compara: una batería va por USD/kWh y un panel por USD/W') }),
   current: z.object({
     offers: z.number().int().describe('Ofertas que cuentan: disponibles, con precio en USD y no dudosas'),
     sellers: z.number().int().describe('Vendedores con precio: cada uno cuenta una vez'),

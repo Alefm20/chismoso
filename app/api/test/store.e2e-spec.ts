@@ -89,11 +89,13 @@ describe('Tienda (integración)', () => {
   const stop = (tenantId: string, killSwitch: boolean) =>
     owner.systemSettings.upsert({ where: { tenantId }, create: { tenantId, autonomyPolicies: {}, budgets: {}, killSwitch }, update: { killSwitch } });
   const wipe = async () => {
+    // La principal también lee en algún test: solo se borra lo que salió de ahí.
+    const created = await owner.tenantProduct.findMany({ where: { storeProducts: { some: {} } }, select: { id: true } });
     for (const table of ['store_product_snapshot', 'store_product', 'store_sync_run', 'store_connection']) await owner.$executeRawUnsafe(`DELETE FROM ${table}`);
     await owner.backgroundTask.deleteMany({ where: { type: 'store_sync' } });
     await owner.notification.deleteMany({ where: { entityType: 'store_sync_run' } });
     await owner.tenantRateUsage.deleteMany({ where: { tenantId: { in: [a, b] } } });
-    await owner.tenantProduct.deleteMany({ where: { tenantId: { in: [a, b] } } });
+    await owner.tenantProduct.deleteMany({ where: { OR: [{ tenantId: { in: [a, b] } }, { id: { in: created.map((p) => p.id) } }] } });
   };
 
   beforeAll(async () => {
@@ -441,21 +443,23 @@ describe('Tienda (integración)', () => {
     const ours = (sku: string, name = `Nuestro ${sku}`, tenantId = a) => owner.tenantProduct.create({ data: { tenantId, sku, name } });
     const linkOf = async (externalId: string) => (await product(externalId)).tenantProductId;
 
-    it('por sku exacto, aunque cambien las mayúsculas; sin crear productos ni mirar los de otra empresa', async () => {
+    it('por sku exacto, aunque cambien las mayúsculas; sin mirar los de otra empresa', async () => {
       await connect(a);
       const mine = await ours('p-1');
       await ours('P-2', 'De otra empresa', b);
-      await readOn('2026-12-10', [item(1), item(2)]);
+      // Un combo no se crea en Productos (ver store-own-products), pero sí se une.
+      const combo = item(2, { externalId: 'combo:2', kind: 'combo' });
+      await readOn('2026-12-10', [item(1), combo]);
       expect(await linkOf('product:1')).toBe(mine.id);
-      expect(await linkOf('product:2')).toBeNull();
+      expect(await linkOf('combo:2')).toBeNull();
       expect(await owner.tenantProduct.count({ where: { tenantId: a } })).toBe(1);
       // Si nuestro producto se crea después, la siguiente lectura lo une.
       const late = await ours('P-2');
-      await readOn('2026-12-11', [item(1), item(2)]);
-      expect(await linkOf('product:2')).toBe(late.id);
+      await readOn('2026-12-11', [item(1), combo]);
+      expect(await linkOf('combo:2')).toBe(late.id);
       const last = (await runs()).at(-1)!;
       const [event] = await owner.auditEvent.findMany({ where: { entityId: last.id } });
-      expect((event.after as Json).linked).toEqual([{ storeProductId: (await product('product:2')).id, productId: late.id }]);
+      expect((event.after as Json).linked).toEqual([{ storeProductId: (await product('combo:2')).id, productId: late.id }]);
     });
 
     it('un sku repetido en la tienda o un producto archivado no se unen solos', async () => {
@@ -475,7 +479,7 @@ describe('Tienda (integración)', () => {
       const panel = await ours('PAN-550', 'Panel solar Jinko 550 W');
       await ours('CAB-1', 'Cable de cobre');
       await readOn('2026-12-10', [item(1, { name: 'Panel solar Jinko 550W' }), item(2, { name: 'Zapatos' })]);
-      const { items } = await get('/store/products?linked=false');
+      const { items } = await get('/store/products');
       expect(items[0]).toMatchObject({ product: null, suggestion: { id: panel.id, sku: 'PAN-550', reason: 'NOMBRE' } });
       expect(items[1].suggestion).toBeNull();
       expect(await linkOf('product:1')).toBeNull();
@@ -483,7 +487,8 @@ describe('Tienda (integración)', () => {
       const linked = await call('put', `/store/products/${items[0].id}/link`).send({ productId: panel.id }).expect(200);
       expect(linked.body).toMatchObject({ id: items[0].id, product: { id: panel.id, sku: 'PAN-550' }, suggestion: null });
       expect((await get(`/store/products?productId=${panel.id}`)).items).toMatchObject([{ externalId: 'product:1' }]);
-      expect((await get('/store/products?linked=true')).total).toBe(1);
+      // «Zapatos» no se parece a nada: se creó.
+      expect((await get('/store/products?linked=true')).total).toBe(2);
     });
 
     it('la lectura no cambia una unión hecha a mano ni deshace una separación', async () => {
@@ -563,7 +568,8 @@ describe('Tienda (integración)', () => {
     it('lo de otra empresa no existe', async () => {
       await connect(a);
       await readOn('2026-12-10', [item(1)]);
-      const { id } = await product('product:1');
+      const before = await product('product:1');
+      const { id } = before;
       const theirs = await owner.tenantProduct.create({ data: { tenantId: b, sku: 'P-B', name: 'De B' } });
       const mine = await owner.tenantProduct.create({ data: { tenantId: a, sku: 'X-A', name: 'De A' } });
       await call('get', `/store/products/${id}/history`, cookieB).expect(404);
@@ -572,7 +578,7 @@ describe('Tienda (integración)', () => {
       // Nuestro producto de la tienda con el producto de otra empresa.
       await call('put', `/store/products/${id}/link`).send({ productId: theirs.id }).expect(404);
       await call('put', `/store/products/no-es-uuid/link`).send({ productId: mine.id }).expect(404);
-      expect((await product('product:1')).tenantProductId).toBeNull();
+      expect((await product('product:1')).tenantProductId).toBe(before.tenantProductId);
       expect(await get('/store/products', cookieB)).toMatchObject({ items: [], total: 0 });
       // Y para ella la tienda no está configurada.
       expect(await get('/store/status', cookieB)).toMatchObject({ state: 'SIN_CONFIGURAR', lastRun: null });
@@ -587,6 +593,42 @@ describe('Tienda (integración)', () => {
       expect((await get('/store/products?q=P-3')).total).toBe(1);
       expect(await get('/store/products?page=2&pageSize=2')).toMatchObject({ total: 3, page: 2, pageSize: 2, items: [{ name: 'Panel solar' }] });
       await call('get', '/store/products?pageSize=1000').expect(422);
+    });
+  });
+
+  describe('filtro de existencias', () => {
+    it('cada producto está en un solo grupo, por su última foto; lo dudoso o desconocido nunca es 0', async () => {
+      await connect(a);
+      await readOn('2026-12-09', [item(1, { stock: '0' }), item(2, { stock: '5' })]);
+      await readOn('2026-12-10', [
+        item(1, { stock: '3' }),
+        item(2, { stock: '0', available: false }),
+        item(3, { stock: '-1' }),
+        item(4, { stock: '0', available: false, warnings: ['STOCK_ZERO_UNCERTAIN'] }),
+        item(5, { stock: null, available: null, warnings: ['VARIANT_STOCK_UNKNOWN'] }),
+        item(6, { stock: null, available: false }),
+        item(7, { stock: null, available: true }),
+      ]);
+      const names = async (stock: string, more = '') => ((await get(`/store/products?stock=${stock}${more}`)).items as Json[]).map((p) => p.externalId.slice('product:'.length));
+      expect(await names('CON_EXISTENCIAS')).toEqual(['1', '7']);
+      expect(await names('SIN_EXISTENCIAS')).toEqual(['2', '3']);
+      expect(await names('SIN_CONFIRMAR')).toEqual(['4', '5', '6']);
+      expect(await names('SIN_CONFIRMAR', '&q=P-5')).toEqual(['5']);
+      expect(await get('/store/products?stock=SIN_CONFIRMAR&pageSize=2')).toMatchObject({ total: 3 });
+      expect((await get('/store/products')).total).toBe(7);
+      expect((await get('/store/products?stock=SIN_EXISTENCIAS', cookieB)).total).toBe(0);
+      await call('get', '/store/products?stock=0').expect(422);
+    });
+
+    it('unas existencias de una lectura anterior del mismo día quedan sin confirmar', async () => {
+      await connect(a);
+      await readOn('2026-12-10', [item(1)]);
+      read = async () => reading([item(1, { stock: '0', available: false, warnings: ['STOCK_ZERO_UNCERTAIN'] })]);
+      await call('post', '/store/sync').expect(201);
+      await worker.tick(at('2026-12-10', '18'));
+      expect((await photos('product:1'))[0].warnings).toContain('STOCK_FROM_EARLIER_READ');
+      expect((await get('/store/products?stock=SIN_CONFIRMAR')).total).toBe(1);
+      expect((await get('/store/products?stock=CON_EXISTENCIAS')).total).toBe(0);
     });
   });
 

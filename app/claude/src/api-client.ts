@@ -1,4 +1,4 @@
-// Único acceso del plugin al sistema: la API de Chismoso (DEC-016).
+// Único acceso del plugin al sistema: la API de VigIA (DEC-016).
 // Sin acceso a la BD ni a otras credenciales. Cada petición lleva la clave del
 // plugin (de dónde viene) y el token de la persona (quién la hace): los permisos
 // los decide la API, aquí solo se transmite la identidad.

@@ -164,9 +164,11 @@ describe('El asistente propone productos (integración)', () => {
       const { scopes } = (await as(p).get('/assistant/scopes').expect(200)).body as { scopes: { key: string; tools: string[] }[] };
       return scopes.find((x) => x.key === 'products')!.tools.filter((t) => t.includes('product'));
     };
-    const read = ['search_products', 'get_product', 'list_product_categories'];
-    expect(await tools(ventas)).toEqual(read);
-    expect(await tools(compras)).toEqual([...read, 'propose_product', 'propose_product_update']);
+    const read = ['search_products', 'list_archived_products', 'get_product', 'list_product_categories'];
+    // Mercado y tienda también son consultas: cada una con su propio permiso.
+    const market = ['search_store_products', 'compare_product_market'];
+    expect(await tools(ventas)).toEqual([...read, ...market]);
+    expect(await tools(compras)).toEqual([...read, 'propose_product', 'propose_product_update', 'propose_archive_product', ...market]);
   });
 
   it('un nombre con órdenes no consigue nada: ni la Dueña presta al asistente permiso para escribir', async () => {

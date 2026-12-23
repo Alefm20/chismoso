@@ -13,6 +13,7 @@ const Text = (min: number, max: number) => z.string().trim().min(min).max(max).r
 /** Texto de un filtro de la consulta. */
 const Filter = (max: number) => z.string().trim().max(max).regex(...NO_CONTROL).optional();
 
+const boolQuery = z.enum(['true', 'false']).transform((v) => v === 'true');
 const Page = { total: z.number().int(), page: z.number().int(), pageSize: z.number().int() };
 const PageQuery = {
   page: z.coerce.number().int().min(1).default(1),
@@ -111,6 +112,14 @@ export const TenantProductSchema = z.object({
   name: z.string(),
   stockOnHand: Decimal,
   master: MasterRef.extend({ marketKey: z.string(), categoryPath: z.string() }).nullable(),
+  /** Lo que dice TioDomin; null = no está unido a la tienda. Con él, `stockOnHand` es solo lo escrito a mano. */
+  store: z
+    .object({
+      presence: z.enum(['VISIBLE', 'OCULTO', 'SIN_CONFIRMAR', 'RETIRADO']),
+      day: z.string().nullable().describe('Día de la última lectura, YYYY-MM-DD'),
+      stock: z.object({ state: z.enum(['HAY', 'NO_HAY', 'SIN_CONFIRMAR']), quantity: Decimal.nullable() }),
+    })
+    .nullable(),
   archivedAt: z.string().nullable(),
 });
 export const TenantProductsPageSchema = z.object({ items: z.array(TenantProductSchema), ...Page });
@@ -118,6 +127,8 @@ export const ProductsQuerySchema = z.object({
   q: Filter(100),
   market: Filter(40),
   category: z.uuid().optional(),
+  /** Solo los archivados; sin él, solo los que están en uso. */
+  archived: boolQuery.optional(),
   ...PageQuery,
 });
 /** Un SKU sin caracteres invisibles (espacio de ancho cero…) ni espacios de más: con ellos parecería el mismo y sería otro. */

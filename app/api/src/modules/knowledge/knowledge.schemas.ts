@@ -40,7 +40,7 @@ export type CurateNodeInput = z.infer<typeof curateNodeSchema>;
 
 // S6 · Lo que el agente puede proponer desde el chat (RULE-016: queda
 // PENDING hasta que la persona lo confirme). Nunca actividad:
-// eso lo registra Chismoso con lo que realmente pasó.
+// eso lo registra VigIA con lo que realmente pasó.
 export const PROPOSABLE_TYPES = ['Preference', 'Exclusion', 'Goal', 'Technology', 'Skill', 'Language', 'Learning'] as const;
 
 export const proposeKnowledgeSchema = z.object({

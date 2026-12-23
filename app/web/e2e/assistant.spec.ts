@@ -106,7 +106,7 @@ test("lo que escribe el modelo es texto, y los enlaces enseñan a dónde van", a
   const vera = await newPerson(browser, page, "Ventas")
   const errors = consoleErrors(vera.page)
   await vera.page.goto("/assistant")
-  await expect(vera.page.getByText(/En «Todo el sistema» puedo/)).toBeVisible()
+  await expect(vera.page.getByText("Tú confirmas cada cambio.")).toBeVisible()
   await vera.page.screenshot({ path: "test-results/s5c-chat-vacio.png" })
   await box(vera.page).fill("hola")
   await vera.page.keyboard.press("Enter")
@@ -170,7 +170,7 @@ test("si caduca la sesión y entra otra persona, no queda nada de la anterior, t
   // La otra pestaña se recarga sola y ya es de Luis.
   await expect(second.getByText("Secreto de quien pregunta")).toHaveCount(0)
   await third.goBack()
-  await expect(account(third, luis.name).or(third.getByRole("heading", { name: "Entrar en Chismoso" })).or(box(third)).first()).toBeVisible()
+  await expect(account(third, luis.name).or(third.getByRole("heading", { name: "Entrar en VigIA" })).or(box(third)).first()).toBeVisible()
   await expect(third.getByText("Secreto de quien pregunta")).toHaveCount(0)
   for (const tab of [vera.page, second, third]) {
     await tab.goto("/assistant")
@@ -205,7 +205,7 @@ test("en el móvil: la bandeja y la tarjeta caben, y se puede decidir", async ({
   await vera.page.setViewportSize({ width: 390, height: 844 })
   await vera.page.goto("/")
   await vera.page.getByRole("button", { name: /Abrir asistente/ }).click()
-  await expect(vera.page.getByText(/En «Resumen» puedo/)).toBeVisible()
+  await expect(vera.page.getByText("Tú confirmas cada cambio.")).toBeVisible()
   expect(await fits(vera.page)).toBe(true)
   await vera.page.screenshot({ path: "test-results/s5c-movil-chat.png" })
   await card(page, p.summary).getByRole("button", { name: "Confirmar" }).click()

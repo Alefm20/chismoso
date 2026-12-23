@@ -16,10 +16,11 @@ import { ProductStore } from "@/components/app/store/product-store"
 import { useApiQuery } from "@/hooks/use-api-query"
 import { errorMessage, unwrapAction } from "@/lib/api/api-errors"
 import type { Market, Product, ProductModel } from "@/lib/api/catalog-types"
+import { formatDay } from "@/lib/fx/rates"
 import { archiveProduct, getProduct, updateProduct } from "@/server-actions/products"
 import { ProductDialog } from "./product-forms"
 import { ProductMarket } from "./product-market"
-import { attributeFields, attributeText, CATALOG_PERMISSION, formatQty, measure } from "./products-utils"
+import { attributeFields, attributeText, CATALOG_PERMISSION, formatQty, measure, stockLabel, storeMark } from "./products-utils"
 
 const BACK = { href: "/products", label: "Productos" }
 
@@ -88,13 +89,17 @@ function Actions({ product, onChange }: { product: Product; onChange: () => Prom
 
 function Data({ product, model, market }: { product: Product; model: ProductModel | null; market: Market | null }) {
   const fields = attributeFields(market?.attributeSchema)
+  const { store } = product
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <InfoCard
         title="Producto"
         items={[
           { label: "SKU", value: product.sku },
-          { label: "Existencias", value: formatQty(product.stockOnHand) },
+          { label: "Existencias", value: `${stockLabel(product)}${store?.day ? `, según TioDomin el ${formatDay(store.day)}` : ""}` },
+          // Aparte: es lo que escribió una persona, y la tienda no lo cambia.
+          ...(store && Number(product.stockOnHand) !== 0 ? [{ label: "Existencias escritas a mano", value: formatQty(product.stockOnHand) }] : []),
+          ...(store ? [{ label: "Origen", value: <Badge variant="secondary">{storeMark(store)}</Badge> }] : []),
           { label: "Estado", value: <Badge variant={product.archivedAt ? "outline" : "secondary"}>{product.archivedAt ? "Archivado" : "En la lista"}</Badge> },
         ]}
       />

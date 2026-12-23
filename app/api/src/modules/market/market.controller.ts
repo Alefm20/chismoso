@@ -218,6 +218,15 @@ export class OffersController {
   update(@Ctx() ctx: RequestCtx, @Param('id') id: string, @Body(new AppZodPipe(UpdateOfferSchema)) body: z.infer<typeof UpdateOfferSchema>) {
     return this.offers.update(ctx, id, body);
   }
+
+  @Delete(':id')
+  @RequirePermission('ofertas.editar')
+  @WebOnly()
+  @Audit('ofertas.archivar', 'offer')
+  @ApiOkResponse({ schema: zodBodySchema(OkSchema) })
+  archive(@Ctx() ctx: RequestCtx, @Param('id') id: string) {
+    return this.offers.archive(ctx, id);
+  }
 }
 
 @ApiTags('market')

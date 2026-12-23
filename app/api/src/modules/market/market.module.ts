@@ -16,6 +16,6 @@ import { OffersService } from './offers.service.js';
   imports: [CatalogModule, FxModule],
   controllers: [CompetitorsController, ChannelsController, OffersController, OfferImportController, OfferMatchController, MatchesController, ProductMarketController],
   providers: [ContactCipher, CompetitorsService, OffersService, OfferPriceService, MatchesService, MarketImportService, { provide: MarketPreviewStore, useFactory: () => new MarketPreviewStore() }],
-  exports: [CompetitorsService, OffersService, OfferPriceService, ContactCipher, MatchesService],
+  exports: [CompetitorsService, OffersService, OfferPriceService, ContactCipher, MatchesService, MarketImportService],
 })
 export class MarketModule {}

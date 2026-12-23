@@ -58,6 +58,9 @@ function redact(value: unknown): unknown {
 }
 const json = (v: Json | undefined) => (v === null || v === undefined ? undefined : (redact(v) as Prisma.InputJsonValue));
 
+/** Eventos de una misma escritura que comparten milisegundo: bastante menos que un lote del cerebro. */
+const SAME_INSTANT = 50;
+
 // RULE-009/DEC-011: registro append-only. No se exponen métodos update/delete
 // a propósito — una vez escrito, un AuditEvent no se modifica ni se borra
 // (además lo impide un trigger en la base).
@@ -67,10 +70,28 @@ export class AuditService {
 
   /** Con `tx`, en la misma transacción que la escritura auditada. */
   async record(input: RecordAuditEventInput, tx?: TenantTx) {
+    const data = this.dataOf(input);
+    if (tx) return tx.auditEvent.create({ data });
+    return this.db.run(data.tenantId, (t) => t.auditEvent.create({ data }));
+  }
+
+  /**
+   * Muchos de una vez. Sus horas se reparten en los milisegundos anteriores: el cerebro
+   * lee la auditoría por lotes desde la última hora vista, y más de un lote con la misma
+   * hora lo dejaría parado ahí.
+   */
+  async recordMany(inputs: RecordAuditEventInput[], tx: TenantTx): Promise<void> {
+    if (inputs.length === 0) return;
+    const now = Date.now();
+    const data = inputs.map((input, i) => ({ ...this.dataOf(input), occurredAt: new Date(now - Math.floor((inputs.length - 1 - i) / SAME_INSTANT)) }));
+    await tx.auditEvent.createMany({ data });
+  }
+
+  private dataOf(input: RecordAuditEventInput) {
     const ctx = requestScope.getStore();
     const tenantId = input.tenantId ?? ctx?.tenantId;
     if (!tenantId) throw new Error(`Auditoría sin empresa: ${input.action}`);
-    const data = {
+    return {
       tenantId,
       // Lo que llega con el token del asistente lo hizo él, lo declare o no el servicio.
       actorType: ctx?.agent && input.actorType === 'PERSON' ? 'AGENT' : input.actorType,
@@ -86,8 +107,6 @@ export class AuditService {
       proposalId: input.proposalId ?? ctx?.proposal?.id,
       ip: input.ip !== undefined ? input.ip : (ctx?.ip ?? null),
     };
-    if (tx) return tx.auditEvent.create({ data });
-    return this.db.run(tenantId, (t) => t.auditEvent.create({ data }));
   }
 
   private originOf(actorType: AuditActorType, client: 'web' | 'plugin' | undefined): AuditOrigin | null {

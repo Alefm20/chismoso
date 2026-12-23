@@ -7,7 +7,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FAKE_TOKEN, fakeIdentity } from '../assistant/runtime/fake-identity.js';
+import { FAKE_SEARCH_TOKEN, FAKE_TOKEN, fakeIdentity } from '../assistant/runtime/fake-identity.js';
 import { TOOL_CATALOG } from '../assistant/tools/tool-catalog.js';
 import { WHO } from '../../core/prisma/fake-tenant-db.js';
 import { ClaudeRunner, NO_ACTOR, type ClaudeRunInput } from './claude-runner.js';
@@ -116,9 +116,21 @@ describe('ClaudeRunner · por quién actúa', () => {
     expect(args.join(' ')).not.toContain(FAKE_TOKEN);
   });
 
-  it('si no le queda ninguna, va sin plugin y sin token', async () => {
+  it('con web y sin tools (investigador-web): sin plugin y con el token que solo cuenta búsquedas', async () => {
     const { child, spawn, runner } = setup(['ia.usar']);
-    const p = runner.run(input({ tooling: { tools: pick('list_users'), web: true, skills: [] } }));
+    const p = runner.run(input({ tooling: { tools: [], web: true, skills: [] } }));
+    await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
+    child.emit('close', 0);
+    await p;
+    const [, args, { env }] = spawn.mock.calls[0];
+    expect(args).not.toContain('--mcp-config');
+    expect(env.CHISMOSO_AGENT_TOKEN).toBe(FAKE_SEARCH_TOKEN);
+    expect(args.join(' ')).not.toContain(FAKE_SEARCH_TOKEN);
+  });
+
+  it('si no le queda ninguna y no tiene web, va sin plugin y sin token', async () => {
+    const { child, spawn, runner } = setup(['ia.usar']);
+    const p = runner.run(input({ tooling: { tools: pick('list_users'), web: false, skills: [] } }));
     await vi.waitFor(() => expect(spawn).toHaveBeenCalled());
     child.emit('close', 0);
     await p;

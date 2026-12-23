@@ -9,8 +9,10 @@ export const productsHelp: ScreenHelp = {
       title: "Productos",
       actions: [
         { label: "Nuevo producto", detail: "Escribe su SKU (el código con el que lo identificas), su nombre y sus existencias. La marca y modelo se puede elegir después." },
-        { label: "Abrir la ficha", detail: "Pulsa una fila para ver el producto, editarlo o archivarlo." },
-        { label: "Archivar", detail: "Lo quita de la lista sin borrarlo. Para recuperarlo, crea un producto con el mismo SKU: Chismoso te llevará a su ficha." },
+        { label: "Abrir la ficha", detail: "Pulsa una fila para ver el producto, editarlo o archivarlo. En «Mercado» se compara con lo que piden los demás y en «En TioDomin» está su evolución en la tienda, si tu rol lo permite." },
+        { label: "De TioDomin", detail: "Los artículos de tu tienda se registran solos con cada lectura. Su nombre sigue al de la tienda hasta que lo cambies tú. Si dejan de verse allí no se archivan: se marcan." },
+        { label: "Existencias de los de TioDomin", detail: "Son las de la última lectura: una cantidad, «Hay», «No hay» o «Sin confirmar». Lo que escribas a mano se guarda aparte y sale en la ficha." },
+        { label: "Archivar", detail: "Lo quita de la lista sin borrarlo, y la lectura de TioDomin no lo vuelve a crear. Para recuperarlo, crea un producto con el mismo SKU: VigIA te ofrecerá abrir el archivado, y en su ficha está el botón." },
         { label: "Filtrar por tipo o categoría", detail: "Salen de la marca y modelo: los productos que no la tienen no aparecen al filtrar." },
       ],
     },
@@ -19,7 +21,7 @@ export const productsHelp: ScreenHelp = {
       description: "Son comunes a todas las empresas: cualquiera que edite productos puede crearlas, pero solo las cambia o archiva quien administra el catálogo.",
       actions: [
         { label: "Nuevo modelo", detail: "Elige el tipo de producto y la categoría, y rellena sus datos: la potencia de un panel, las páginas de un tóner…" },
-        { label: "Medida para comparar", detail: "El dato con el que se comparan precios de productos distintos: los vatios, los metros o las páginas." },
+        { label: "Medida para comparar", detail: "El dato con el que se comparan precios de productos distintos: los vatios de un panel, los kWh de una batería, los metros o las páginas. Si falta, lo dice y no hay precio por medida." },
         { label: "Categorías", detail: "Ordenan las marcas y modelos. Una categoría puede tener otras dentro." },
       ],
     },
@@ -28,6 +30,7 @@ export const productsHelp: ScreenHelp = {
       actions: [
         { label: "Ver antes de guardar", detail: "Sube un .xlsx con las columnas Nombre y SKU o Stock. Verás qué pasará con cada fila y por qué." },
         { label: "Productos que ya están", detail: "Se omiten: su nombre y sus existencias no cambian. Puedes subir el mismo archivo dos veces sin repetir productos." },
+        { label: "Unir a la marca y modelo reconocidos", detail: "Si el nombre coincide con una marca y modelo del catálogo, se unen al importar. La casilla viene marcada: quítala si no quieres." },
       ],
     },
   ],

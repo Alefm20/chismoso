@@ -84,7 +84,7 @@ export function absencesText({ counted, reason, absent, retired }: NonNullable<R
 
 /** Qué significa o qué se puede hacer con cada fallo; el texto del fallo lo pone la API. */
 const ERROR_HINT: Record<string, string> = {
-  UNAVAILABLE: "Es un fallo nuestro, no de la web. Avisa a quien administra Chismoso.",
+  UNAVAILABLE: "Es un fallo nuestro, no de la web. Avisa a quien administra VigIA.",
   ROBOTS: "La web pide que no la lean programas, y se respeta. Sus precios se pueden anotar a mano.",
   BLOCKED: "No se insiste: se vuelve a probar mañana.",
   READ_FAILED: "Puede ser algo pasajero. Si se repite, comprueba que la web se abre en tu navegador.",
@@ -98,10 +98,10 @@ const ERROR_HINT: Record<string, string> = {
   TOO_MANY_SKIPPED: "La web puede haber cambiado: hay que revisar cómo se lee.",
   MIN_ITEMS: "La web puede haber cambiado: hay que revisar cómo se lee.",
   TIMEOUT: "Puede ser que la web vaya lenta. Prueba otra vez más tarde.",
-  CRASHED: "Si se repite, avisa a quien administra Chismoso.",
-  TOO_BIG: "Si se repite, avisa a quien administra Chismoso.",
-  BAD_OUTPUT: "Si se repite, avisa a quien administra Chismoso.",
-  INTERNAL: "Es un fallo nuestro, no de la web. Si se repite, avisa a quien administra Chismoso.",
+  CRASHED: "Si se repite, avisa a quien administra VigIA.",
+  TOO_BIG: "Si se repite, avisa a quien administra VigIA.",
+  BAD_OUTPUT: "Si se repite, avisa a quien administra VigIA.",
+  INTERNAL: "Es un fallo nuestro, no de la web. Si se repite, avisa a quien administra VigIA.",
   INTERRUPTED: "No hace falta hacer nada: puedes volver a leer ahora o esperar a la próxima.",
   RECIPE_INVALID: "Hay que preparar y aprobar otra forma de leerla.",
   WRONG_SITE: "Hay que preparar y aprobar otra forma de leerla.",

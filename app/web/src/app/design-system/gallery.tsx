@@ -154,7 +154,7 @@ export function DesignSystemGallery() {
       <div className="min-h-screen bg-background p-8 text-foreground">
         <div className="mx-auto max-w-4xl space-y-10">
           <div className="flex items-center justify-between">
-            <h1 className="text-2xl font-bold">Design System — Chismoso</h1>
+            <h1 className="text-2xl font-bold">Design System — VigIA</h1>
             <div className="flex items-center gap-2">
               <Label htmlFor="dark-mode">Modo oscuro</Label>
               <Switch id="dark-mode" checked={dark} onCheckedChange={setDark} />

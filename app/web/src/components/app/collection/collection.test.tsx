@@ -2,17 +2,18 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { pickOption } from "@/components/ds/forms/pick-option.test-data"
 import { PermissionsProvider } from "@/components/ds/permissions/permissions"
+import { replaceUrl, testUrl, useTestSearchParams } from "@/hooks/url.test-data"
 import { absencesText, groupErrors } from "./collection-labels"
 import { readRecipe } from "./recipe-reader"
 
-const actions = vi.hoisted(() => Object.fromEntries(["listCollectionChannels", "getCollectionChannel", "updateCollectionChannel", "listRuns", "requestRun", "cancelRun"].map((n) => [n, vi.fn()])))
+const actions = vi.hoisted(() => Object.fromEntries(["listCollectionChannels", "getCollectionChannel", "updateCollectionChannel", "archiveCollectionChannel", "listRuns", "requestRun", "cancelRun"].map((n) => [n, vi.fn()])))
 vi.mock("@/server-actions/collection", () => actions)
 const recipes = vi.hoisted(() => ({ getReading: vi.fn(async () => ({ data: null, error: "Sin datos", status: 500 })) }))
 vi.mock("@/server-actions/recipes", () => recipes)
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock("sonner", () => ({ toast }))
-const router = vi.hoisted(() => ({ push: vi.fn() }))
-vi.mock("next/navigation", () => ({ useRouter: () => router, useParams: () => ({ channelId: "c1" }), useSearchParams: () => new URLSearchParams() }))
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
+vi.mock("next/navigation", () => ({ useRouter: () => router, useParams: () => ({ channelId: "c1" }), useSearchParams: useTestSearchParams, usePathname: () => "/collection" }))
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} })
 Element.prototype.scrollIntoView ??= () => {}
 
@@ -37,7 +38,7 @@ const RECIPE = {
 const LAST = { id: "r1", status: "COMPLETADA", queued: false, startedAt: "2026-12-23T11:00:00.000Z", endedAt: "2026-12-23T11:05:00.000Z", itemsExtracted: 48, itemsWithoutPrice: 2 }
 const CHANNEL = {
   id: "c1", name: "Tienda Demo", type: "COMPETIDOR", baseUrl: "https://demo.example", status: "ACTIVO", health: "DEGRADADO", competitorId: "k1", offerCount: 48,
-  dailyHour: 6, method: "HTML", recipeVersion: 2, nextRunAt: "2099-12-24T11:00:00.000Z", lastRun: LAST, lastSuccessAt: LAST.endedAt,
+  dailyHour: 6, method: "HTML", recipeVersion: 2, recipePending: false, nextRunAt: "2099-12-24T11:00:00.000Z", lastRun: LAST, lastSuccessAt: LAST.endedAt, archivedAt: null as string | null,
   recipe: { version: 2, json: RECIPE, approvedBy: "3f0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22", approvedAt: "2026-12-20T15:00:00.000Z" },
 }
 const MANUAL = { ...CHANNEL, id: "c2", name: "WhatsApp", type: "MANUAL", baseUrl: null, health: null, dailyHour: null, recipeVersion: null, nextRunAt: null, lastRun: null, competitorId: null, recipe: null }
@@ -52,6 +53,8 @@ const show = (ui: React.ReactNode, permissions = ALL) => render(<PermissionsProv
 const press = (el: HTMLElement) => act(async () => void fireEvent.click(el))
 
 beforeEach(() => {
+  testUrl.search = ""
+  router.replace.mockImplementation(replaceUrl)
   actions.listCollectionChannels.mockResolvedValue(ok([CHANNEL, MANUAL]))
   actions.getCollectionChannel.mockResolvedValue(ok(CHANNEL))
   actions.listRuns.mockResolvedValue(ok({ items: [FAILED], total: 1, page: 1, pageSize: 25 }))
@@ -79,6 +82,19 @@ describe("lista de canales", () => {
     await pickOption(/^Canales/, "Anotados a mano")
     expect(await screen.findByText("WhatsApp")).toBeTruthy()
     expect(screen.queryByText("Tienda Demo")).toBeNull()
+  })
+
+  it("un enlace abre solo las rotas en marcha, o las que esperan aprobación, que llevan a su muestra", async () => {
+    const broken = { ...CHANNEL, id: "c3", name: "Rota", health: "ROTO" }
+    actions.listCollectionChannels.mockResolvedValue(ok([CHANNEL, broken, { ...broken, id: "c4", name: "Rota en pausa", status: "PAUSADO" }, { ...CHANNEL, id: "c5", name: "Por aprobar", recipePending: true }]))
+    testUrl.search = "health=ROTO&state=active"
+    show(<ChannelsScreen />)
+    expect(await screen.findByText("Rota")).toBeTruthy()
+    for (const name of ["Rota en pausa", "Tienda Demo", "Por aprobar"]) expect(screen.queryByText(name)).toBeNull()
+    act(() => void (testUrl.search = "state=pending"))
+    fireEvent.click((await screen.findByText("Por aprobar")).closest("tr")!)
+    expect(screen.queryByText("Rota")).toBeNull()
+    expect(router.push).toHaveBeenCalledWith("/collection/c5?tab=recipe")
   })
 
   it("sin canales, sin permiso y con un fallo lo dice", async () => {
@@ -123,6 +139,29 @@ describe("ficha de un canal", () => {
     expect(screen.queryByRole("button", { name: "Leer ahora" })).toBeNull()
     await press(await screen.findByRole("button", { name: "Reanudar" }))
     expect(actions.updateCollectionChannel).toHaveBeenLastCalledWith("c1", { status: "ACTIVO" })
+  })
+
+  it("archivar se confirma; uno archivado solo se puede recuperar", async () => {
+    actions.archiveCollectionChannel.mockResolvedValue(ok({ ok: true }))
+    show(<ChannelDetail />)
+    await press(await screen.findByRole("button", { name: "Archivar" }))
+    const dialog = await screen.findByRole("dialog", { name: /¿Archivar Tienda Demo\?/ })
+    expect(within(dialog).getByText(/la lectura se cancela/)).toBeTruthy()
+    expect(actions.archiveCollectionChannel).not.toHaveBeenCalled()
+    actions.getCollectionChannel.mockResolvedValue(ok({ ...CHANNEL, nextRunAt: null, archivedAt: "2026-12-23T10:00:00.000Z" }))
+    await press(within(dialog).getByRole("button", { name: "Archivar" }))
+    expect(actions.archiveCollectionChannel).toHaveBeenCalledWith("c1")
+    const recover = await screen.findByRole("button", { name: "Recuperar" })
+    for (const name of ["Archivar", "Pausar", "Leer ahora", "Cambiar la hora"]) expect(screen.queryByRole("button", { name })).toBeNull()
+    await press(recover)
+    expect(actions.updateCollectionChannel).toHaveBeenCalledWith("c1", { archived: false })
+  })
+
+  it("los archivados se piden con su filtro", async () => {
+    testUrl.search = "archived=true"
+    show(<ChannelsScreen />)
+    await screen.findByText("Tienda Demo")
+    expect(actions.listCollectionChannels).toHaveBeenLastCalledWith(true)
   })
 
   it("con canales.ver solo se mira", async () => {

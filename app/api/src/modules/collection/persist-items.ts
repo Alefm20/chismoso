@@ -9,6 +9,7 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
+import { isBaitPrice, isPrivateSeller } from '../market/bait-price.js';
 import { ContactCipher } from '../market/contact-cipher.js';
 import { checkObservation, OfferPriceService, seenAt, type Observation } from '../market/offer-price.service.js';
 import { OffersService } from '../market/offers.service.js';
@@ -42,11 +43,13 @@ type Prepared = {
   /** Null: la página lo dice de forma que no se entiende. */
   available: boolean | null;
   price: { amount: string; currency: string } | null;
+  /** Pone un precio de reclamo: se ve, pero no cambia el que tenía. */
+  bait: boolean;
   raw: Prisma.InputJsonObject;
 };
 const STORED = {
   id: true, externalId: true, seenUrls: true, title: true, brand: true, sku: true, url: true, condition: true, categoryId: true,
-  competitorId: true, available: true, absentDays: true, sellerNameEnc: true,
+  competitorId: true, available: true, absentDays: true, sellerNameEnc: true, archivedAt: true,
 } satisfies Prisma.OfferSelect;
 type Stored = Prisma.OfferGetPayload<{ select: typeof STORED }>;
 
@@ -90,8 +93,11 @@ export class PersistItems {
 
   /** `going` lanza un error si la lectura debe parar: se mira antes de cada lote. */
   async save(run: ActiveRun, recipe: Recipe, reading: RecipeReading, going: () => void): Promise<SavedItems> {
-    const items = reading.items.map((item) => this.prepare(item, recipe, run));
-    const saved: SavedItems = { seenIds: [], withoutPrice: items.filter((i) => !i.price).length, skipped: { externalIds: [], identities: [] }, unknown: false };
+    const channel = await withRetry(() => this.db.run(run.tenantId, (tx) => tx.sourceChannel.findUniqueOrThrow({ where: { id: run.channelId }, select: { type: true, baseUrl: true } })));
+    const privateSeller = isPrivateSeller({ channelType: channel.type, channelUrl: channel.baseUrl });
+    const items = reading.items.map((item) => this.prepare(item, recipe, run, privateSeller));
+    // Un precio de reclamo se leyó bien: no cuenta como fallo de la lectura.
+    const saved: SavedItems = { seenIds: [], withoutPrice: items.filter((i) => !i.price && !i.bait).length, skipped: { externalIds: [], identities: [] }, unknown: false };
     for (const skip of reading.skipped) {
       const externalId = skip.externalId && this.publicId(skip.externalId);
       if (externalId) saved.skipped.externalIds.push(externalId);
@@ -137,7 +143,7 @@ export class PersistItems {
     }
   }
 
-  private prepare(item: ReadItem, recipe: Recipe, run: ActiveRun): Prepared {
+  private prepare(item: ReadItem, recipe: Recipe, run: ActiveRun, privateSeller: boolean): Prepared {
     const failed = (field: string) => item.errors.some((e) => e.field === field);
     const identity = identityUrl(new URL(item.url));
     // Sin enlace propio el motor pone la dirección del listado, que es la de todos.
@@ -145,6 +151,7 @@ export class PersistItems {
     const url = own ? siteLink(item.url, recipe.entryUrls[0]) : null;
     const currency = item.currency ?? (failed('currency') ? null : run.currency);
     const price = item.price && currency ? { amount: item.price, currency } : null;
+    const bait = price !== null && isBaitPrice(price, privateSeller);
     const externalId = this.publicId(item.externalId);
     const fields = {
       title: clean(item.title, 300),
@@ -164,10 +171,11 @@ export class PersistItems {
       categoryKey: item.categoryKey,
       // Está en la web: solo deja de estar disponible si la página lo dice.
       available: item.availability === null && failed('availability') ? null : item.availability !== 'OUT_OF_STOCK',
-      price: price && this.isValid(price, run) ? price : null,
+      price: price && !bait && this.isValid(price, run) ? price : null,
+      bait,
       raw: {
         ...fields, externalId, price: item.price, currency: item.currency, availability: item.availability, categoryKey: clean(item.categoryKey, 120),
-        texts: Object.fromEntries(texts), errors: item.errors.map(({ field, code }) => ({ field, code })),
+        texts: Object.fromEntries(texts), ...(bait ? { bait } : {}), errors: item.errors.map(({ field, code }) => ({ field, code })),
       },
     };
   }
@@ -223,6 +231,12 @@ export class PersistItems {
     // En orden, como los bloqueos de observeMany: dos transacciones no se esperan entre sí.
     updates.sort((x, y) => (x.offer.id < y.offer.id ? -1 : 1));
     for (const { offer, item } of updates) {
+      if (offer.archivedAt) {
+        // Una persona la archivó: se reconoce para no crear otra, pero ni vuelve ni cambia.
+        const ids = this.identity(offer, item);
+        if (Object.keys(ids).length > 0) await tx.offer.update({ where: { id: offer.id }, data: ids });
+        continue;
+      }
       const data = this.changes(offer, item, run, whole.categories);
       const fields = Object.keys(data);
       if (fields.length > 0) await tx.offer.update({ where: { id: offer.id }, data });
@@ -287,9 +301,17 @@ export class PersistItems {
     return { created, updates };
   }
 
+  /** Con qué se la reconocerá la próxima vez. */
+  private identity(offer: Stored, item: Prepared): Pick<Prisma.OfferUncheckedUpdateInput, 'externalId' | 'seenUrls'> {
+    return {
+      ...(item.externalId !== offer.externalId ? { externalId: item.externalId! } : {}),
+      ...(item.identity && !offer.seenUrls.includes(item.identity) ? { seenUrls: [...offer.seenUrls, item.identity].slice(-MAX_SEEN_URLS) } : {}),
+    };
+  }
+
   /** Solo lo que cambia. Un dato que hoy no se leyó no borra el que había. */
   private changes(offer: Stored, item: Prepared, run: ActiveRun, categories: Map<string, string>): Prisma.OfferUncheckedUpdateInput {
-    const data: Prisma.OfferUncheckedUpdateInput = {};
+    const data: Prisma.OfferUncheckedUpdateInput = this.identity(offer, item);
     for (const field of ['title', 'brand', 'sku', 'url', 'condition'] as const) {
       const value = item[field];
       if (value !== null && value !== offer[field]) data[field] = value;
@@ -297,8 +319,6 @@ export class PersistItems {
     const categoryId = item.categoryKey && categories.get(item.categoryKey);
     if (categoryId && !offer.categoryId) data.categoryId = categoryId;
     if (run.competitorId && !offer.competitorId) data.competitorId = run.competitorId;
-    if (item.externalId !== offer.externalId) data.externalId = item.externalId!;
-    if (item.identity && !offer.seenUrls.includes(item.identity)) data.seenUrls = [...offer.seenUrls, item.identity].slice(-MAX_SEEN_URLS);
     // Estaba retirada por no verla y ha vuelto, aunque no se entienda si queda.
     const back = !offer.available && offer.absentDays >= ABSENT_DAYS_LIMIT;
     const available = item.available ?? (back || offer.available);

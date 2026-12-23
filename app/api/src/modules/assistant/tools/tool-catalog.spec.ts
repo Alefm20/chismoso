@@ -29,8 +29,12 @@ describe('tool catalog', () => {
   });
 
   it('toda tool que escribe datos exige aceptación, salvo las que solo crean una tarjeta que decide la persona)', () => {
+    // Crean una tarjeta con una acción de otro nombre.
+    const cards = ['update_competitor', 'trigger_collection', 'trigger_store_sync', 'save_market_report'];
+    // Un borrador de receta y su prueba no cambian lo que se lee: activarla sí es una tarjeta (recipe-authoring.e2e-spec.ts).
+    const drafts = ['save_recipe_draft', 'test_recipe'];
     for (const t of TOOL_CATALOG.filter((x) => x.risk !== 'read')) {
-      expect(t.acceptance || t.id.startsWith('propose_') || Object.hasOwn(PROPOSAL_ACTIONS, t.id), t.id).toBe(true);
+      expect(t.acceptance || t.id.startsWith('propose_') || Object.hasOwn(PROPOSAL_ACTIONS, t.id) || cards.includes(t.id) || drafts.includes(t.id), t.id).toBe(true);
     }
   });
 
@@ -70,7 +74,7 @@ describe('tool catalog', () => {
 
   it('los ámbitos de solo lectura no incluyen tools que modifican datos de negocio', () => {
     for (const key of ['summary', 'settings'] as const) {
-      const writes = toolsForScope(key).filter((t) => t.risk !== 'read' && t.id !== 'propose_knowledge' && t.id !== 'propose_plan' && t.id !== 'propose_cancel_plan');
+      const writes = toolsForScope(key).filter((t) => t.risk !== 'read' && t.id !== 'propose_knowledge' && t.id !== 'propose_knowledge_update' && t.id !== 'propose_plan' && t.id !== 'propose_cancel_plan');
       expect(writes.map((t) => t.id), key).toEqual([]);
     }
   });

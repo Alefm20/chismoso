@@ -12,7 +12,7 @@ const robotsParser = createRequire(import.meta.url)('robots-parser') as (url: st
 // por sitio, User-Agent identificado (el de la app, sin datos personales), sin
 // zonas con login ni formularios, y nunca en dominios cuyos términos prohíben
 // la lectura automática.
-export const READER_USER_AGENT = 'Chismoso/0.1 (public page reader)';
+export const READER_USER_AGENT = 'VigIA/0.1 (public page reader)';
 const DEFAULT_MIN_INTERVAL_MS = 1500;
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_PAGE_BYTES = 5_000_000;
@@ -26,8 +26,10 @@ const ROBOTS_CACHE_TTL_MS = 60 * 60 * 1000;
 // Lista de denegación (configurable aquí): dominios cuyos términos prohíben
 // la lectura automática. `labels` deniega cualquier host con esa etiqueta (google.es,
 // maps.google.com, es.indeed.com…); `suffixes` deniega el dominio y sus subdominios.
+// Revolico: la persona decidió no leerlo por Internet hasta tener permiso; sus anuncios
+// solo entran por Excel, que no pasa por aquí.
 export const READER_DENYLIST = {
-  labels: ['google', 'glassdoor', 'indeed'],
+  labels: ['google', 'glassdoor', 'indeed', 'revolico'],
   suffixes: [
     'linkedin.com',
     'facebook.com',

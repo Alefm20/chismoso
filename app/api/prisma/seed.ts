@@ -170,53 +170,90 @@ const RATE_SERIES = [
   { key: 'MANUAL', name: 'Manual (introducida por el tenant)' },
 ];
 
-async function seedCategories(marketId: string, nodes: CatNode[], parent: { id: string; path: string } | null, marketKey: string) {
+// Tasas a CUP de elTOQUE. La de 925 es de mediados de noviembre, según el Excel de ofertas
+// de tóner; se fecha el 2026-09-29, su anuncio más antiguo, para que cubra todos los suyos.
+const RATES = [
+  { from: 'USD', rate: '925', date: '2026-09-29' },
+  { from: 'USD', rate: '970', date: '2026-12-23' },
+  { from: 'EUR', rate: '1015', date: '2026-12-23' },
+  { from: 'CAD', rate: '627.47', date: '2026-12-23' },
+  { from: 'MXN', rate: '52.83', date: '2026-12-23' },
+];
+
+/** elTOQUE como tasa de mercado y sus tasas. Lo que ya exista, también archivado, no se toca. */
+async function seedCurrency(tenantId: string) {
+  const series = await prisma.exchangeRateSeries.findUniqueOrThrow({ where: { key: 'ELTOQUE' } });
+  const audit = (action: string, entityType: string, entityId: string, after: object) => ({
+    data: { tenantId, actorType: 'SYSTEM' as const, actorId: 'db:seed', origin: 'SISTEMA' as const, action, entityType, entityId, after },
+  });
+  for (const { from, rate, date } of RATES) {
+    const key = { seriesId: series.id, from, to: 'CUP', date: new Date(`${date}T00:00:00.000Z`) };
+    if (await prisma.exchangeRate.findUnique({ where: { seriesId_from_to_date: key } })) continue;
+    await prisma.$transaction(async (tx) => {
+      const { id } = await tx.exchangeRate.create({ data: { ...key, rate } });
+      await tx.auditEvent.create(audit('tasas.crear', 'exchange_rate', id, { seriesKey: series.key, from, to: 'CUP', rate, date }));
+    });
+  }
+  const usage = { tenantId, usage: 'MERCADO' as const };
+  if (await prisma.tenantRateUsage.findUnique({ where: { tenantId_usage: usage } })) return;
+  await prisma.$transaction(async (tx) => {
+    const { id } = await tx.tenantRateUsage.create({ data: { ...usage, seriesId: series.id } });
+    await tx.auditEvent.create(audit('tasas.uso', 'tenant_rate_usage', id, { usage: usage.usage, seriesKey: series.key }));
+  });
+}
+
+/** Mercados y categorías que una persona ha cambiado en Catálogo: la semilla corre en cada arranque y no los pisa. */
+async function changedByPeople(): Promise<Set<string>> {
+  const events = await prisma.auditEvent.findMany({ where: { entityType: { in: ['market', 'category'] }, actorType: { not: 'SYSTEM' } }, select: { entityId: true }, distinct: ['entityId'] });
+  return new Set(events.map((e) => e.entityId));
+}
+
+async function seedCategories(marketId: string, nodes: CatNode[], parent: { id: string; path: string } | null, marketKey: string, changed: Set<string>) {
   for (const [name, slug, children] of nodes) {
     const path = `${parent ? parent.path : marketKey}/${slug}`;
-    const cat = await prisma.category.upsert({
-      where: { path },
-      update: { name, marketId, parentId: parent?.id ?? null },
-      create: { name, path, marketId, parentId: parent?.id ?? null },
-    });
-    if (children) await seedCategories(marketId, children, { id: cat.id, path }, marketKey);
+    const data = { name, marketId, parentId: parent?.id ?? null };
+    const existing = await prisma.category.findUnique({ where: { path }, select: { id: true } });
+    const cat = existing && changed.has(existing.id) ? existing : await prisma.category.upsert({ where: { path }, update: data, create: { ...data, path } });
+    if (children) await seedCategories(marketId, children, { id: cat.id, path }, marketKey, changed);
   }
 }
 
-/** Con un dueño ya creado, otro correo crearía un segundo dueño: se para antes de escribir. */
-async function assertSameOwner(email: string) {
-  const owners = await prisma.membership.findMany({
-    where: { tenant: { isPrincipal: true }, role: { tenantId: null, key: 'dueno' }, archivedAt: null },
-    select: { user: { select: { email: true } } },
-  });
-  if (owners.length > 0 && !owners.some((o) => o.user.email.toLowerCase() === email)) {
-    throw new Error('La empresa principal ya tiene dueño con otro correo: usa el suyo en SEED_OWNER_EMAIL o invita a la persona nueva desde la aplicación');
-  }
-}
-
-/** Correo y contraseña del dueño, o null si no se ha puesto ninguno de los dos. */
-async function readOwner() {
+/**
+ * Correo y contraseña del dueño que hay que crear, o null. La semilla corre en cada arranque: con
+ * dueño ya creado, lo que quede en SEED_OWNER_* se ignora. Ni crea otro ni para la aplicación.
+ */
+async function readOwner(hasOwner: boolean) {
   const email = process.env.SEED_OWNER_EMAIL?.toLowerCase();
   const password = process.env.SEED_OWNER_PASSWORD;
   if (!email && !password) return null;
+  if (hasOwner) {
+    console.warn('Aviso: la empresa ya tiene dueño y SEED_OWNER_EMAIL y SEED_OWNER_PASSWORD no se usan: puedes borrarlos');
+    return null;
+  }
   if (!email || !password) throw new Error('SEED_OWNER_EMAIL y SEED_OWNER_PASSWORD van juntos: pon los dos o ninguno');
   // Los mismos límites que pone la API al elegir contraseña.
   if (password.length < 8 || password.length > 200) {
     throw new Error('SEED_OWNER_PASSWORD debe tener entre 8 y 200 caracteres');
   }
-  await assertSameOwner(email);
   return { email, password };
 }
 
 async function main() {
-  const ownerData = await readOwner();
+  const hasOwner = (await prisma.membership.count({ where: { tenant: { isPrincipal: true }, role: { tenantId: null, key: 'dueno' }, archivedAt: null } })) > 0;
+  const ownerData = await readOwner(hasOwner);
 
+  const changed = await changedByPeople();
   for (const m of MARKETS) {
-    const market = await prisma.market.upsert({
-      where: { key: m.key },
-      update: { name: m.name, comparableUnit: m.comparableUnit, attributeSchema: m.attributeSchema },
-      create: { ...m },
-    });
-    await seedCategories(market.id, CATEGORIES[m.key], null, m.key);
+    const existing = await prisma.market.findUnique({ where: { key: m.key }, select: { id: true } });
+    const market =
+      existing && changed.has(existing.id)
+        ? existing
+        : await prisma.market.upsert({
+            where: { key: m.key },
+            update: { name: m.name, comparableUnit: m.comparableUnit, attributeSchema: m.attributeSchema },
+            create: { ...m },
+          });
+    await seedCategories(market.id, CATEGORIES[m.key], null, m.key, changed);
   }
 
   const permissionIds = new Map<string, string>();
@@ -250,10 +287,11 @@ async function main() {
   // La crea la migración; se busca por is_principal porque su slug puede cambiar.
   const principal =
     (await prisma.tenant.findFirst({ where: { isPrincipal: true } })) ??
-    (await prisma.tenant.create({ data: { name: 'Ingenius', slug: 'ingenius', isPrincipal: true } }));
+    (await prisma.tenant.create({ data: { name: 'Ingenius', slug: 'ingenius', isPrincipal: true, baseCurrency: 'USD' } }));
+  await seedCurrency(principal.id);
 
   if (!ownerData) {
-    console.log(`Semilla aplicada: empresa ${principal.slug}, sin dueño. Para crearlo, repítela con SEED_OWNER_EMAIL y SEED_OWNER_PASSWORD`);
+    console.log(`Semilla aplicada: empresa ${principal.slug}${hasOwner ? '' : ', sin dueño. Para crearlo, repítela con SEED_OWNER_EMAIL y SEED_OWNER_PASSWORD'}`);
     return;
   }
 

@@ -7,19 +7,13 @@ import { CatalogService } from '../../../catalog/catalog.service.js';
 import { ProductsService } from '../../../catalog/products.service.js';
 import type { ProposalApi } from '../proposal-api.js';
 import { decimalText, plainDecimal, summaryOf } from '../proposal-text.js';
-import { needApi, type ProposalAction, type ProposalActions } from './proposal-action.js';
-
-// Lo que se confirma es el resumen. Por eso cada acción hace la escritura y saca el
-// resumen de lo que quedó: al proponer se ensaya y se deshace; al confirmar, si el
-// resumen ya no es el que se enseñó, tampoco se guarda.
+import type { ProposalActions } from './proposal-action.js';
+import { archiving, type Done, quote, sameAsShown, visible, VISIBLE } from './same-as-shown.js';
 
 type Product = Awaited<ReturnType<ProductsService['get']>>;
 type Model = Awaited<ReturnType<CatalogService['getMasterProduct']>>;
 
 const { sku, name } = CreateProductSchema.shape;
-/** Un carácter invisible puede hacer que la tarjeta no enseñe lo que se guarda. */
-const visible = (v: unknown) => !/\p{Cf}/u.test(JSON.stringify(v));
-const VISIBLE = 'quita los caracteres invisibles del texto';
 
 const createProductSchema = z
   .object({ sku, name, stockOnHand: decimalText.default('0'), modelId: z.uuid().optional(), newModel: CreateMasterProductSchema.optional() })
@@ -35,24 +29,22 @@ const updateProductSchema = z
   .refine(visible, VISIBLE);
 type UpdateProductParams = z.infer<typeof updateProductSchema>;
 
-const quote = (s: string) => `«${s.replace(/[«»]/g, '"')}»`;
 const modelName = (m: { brand: string; model: string } | null) => (m ? quote(`${m.brand} ${m.model}`) : 'sin elegir');
 
 /** Los datos de una marca y modelo nueva, con los títulos que usa la pantalla. */
 async function newModelText(api: ProposalApi, m: Model): Promise<string> {
   const { properties } = parseAttributeSchema((await api.service(CatalogService).getMarket(api.request(), m.market.key)).attributeSchema);
   const show = (v: unknown): string => (Array.isArray(v) ? v.map(show).join(', ') : typeof v === 'string' ? quote(v) : typeof v === 'boolean' ? (v ? 'sí' : 'no') : String(v));
+  const unit = m.comparableUnit.split('/').pop();
   return summaryOf(
     `Crear también la marca y modelo ${modelName(m)}, común a todas las empresas`,
     `Tipo de producto: ${m.market.name}`,
     `Categoría: ${m.category.name}`,
     ...Object.entries(m.attributes).map(([key, value]) => `${properties[key]?.title ?? key}: ${show(value)}`),
     m.aliases.length > 0 && `Otros nombres: ${m.aliases.map(quote).join(', ')}`,
-    m.comparableQty !== null && `Medida para comparar: ${plainDecimal(m.comparableQty)} ${m.comparableUnit.split('/').pop()}`,
+    `Medida para comparar: ${m.comparableQty !== null ? `${plainDecimal(m.comparableQty)} ${unit}` : unit === 'kWh' ? 'falta la capacidad (kWh)' : `falta el dato (${unit})`}`,
   );
 }
-
-type Done = { summary: string; productId: string };
 
 const createProductNow = (api: ProposalApi, params: CreateProductParams): Promise<Done> =>
   api.write('catalogo.sku.crear', 'tenant_product', async () => {
@@ -62,7 +54,7 @@ const createProductNow = (api: ProposalApi, params: CreateProductParams): Promis
     const p = await api.service(ProductsService).create(ctx, { ...product, masterProductId: created?.id ?? modelId ?? null });
     const model = modelId ? await catalog.getMasterProduct(ctx, modelId) : null;
     return {
-      productId: p.id,
+      result: { productId: p.id },
       summary: summaryOf(
         `Crear el producto ${quote(p.name)}`,
         `SKU: ${p.sku}`,
@@ -87,36 +79,45 @@ const updateProductNow = (api: ProposalApi, { productId, modelId, ...rest }: Upd
       change('Marca y modelo', (p) => modelName(p.master)),
     ].filter((c) => c !== false);
     if (changes.length === 0) throw conflict('PRODUCT_SAME', 'El producto ya está así: no hay nada que cambiar');
-    return { productId, summary: summaryOf(`Cambiar el producto ${quote(before.name)}`, `SKU: ${before.sku}`, ...changes) };
+    return { result: { productId }, summary: summaryOf(`Cambiar el producto ${quote(before.name)}`, `SKU: ${before.sku}`, ...changes) };
   });
 
-/** Ensaya `run` al proponer y, al confirmar, solo lo guarda si hace lo que se enseñó. */
-function sameAsShown<P>(schema: z.ZodType<P>, run: (api: ProposalApi, params: P) => Promise<Done>): ProposalAction<P> {
-  return {
-    permission: 'catalogo.editar',
-    schema,
-    async prepare(params, ctx) {
-      const api = needApi(ctx);
-      const { summary } = await api.rehearse(() => run(api, params));
-      return { summary, risk: 'write', prepared: { summary } };
-    },
-    async execute(params, ctx, prepared) {
-      const api = needApi(ctx);
-      // Todo en una transacción: si el resumen no coincide, se deshace.
-      return api.together(async () => {
-        const { summary, productId } = await run(api, params);
-        if (summary !== prepared.summary) throw conflict('PROPOSAL_STALE', 'Los datos cambiaron desde que se propuso: no se guardó nada. Pídela otra vez');
-        return { productId };
-      });
-    },
-  };
-}
+const archiveProductSchema = z.object({ productId: z.uuid(), action: archiving }).strict();
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+const archiveProductNow = async (api: ProposalApi, { productId, action }: z.infer<typeof archiveProductSchema>): Promise<Done> => {
+  const archive = action === 'archivar';
+  return api.write(archive ? 'catalogo.sku.archivar' : 'catalogo.sku.editar', 'tenant_product', async (tx) => {
+    const [ctx, products] = [api.request(), api.service(ProductsService)];
+    await tx.$queryRaw`SELECT id FROM tenant_product WHERE id = ${productId}::uuid FOR UPDATE`;
+    const p = await products.get(ctx, productId);
+    if (archive === (p.archivedAt !== null)) throw conflict('PRODUCT_SAME', archive ? 'El producto ya está archivado' : 'El producto no está archivado: no hay nada que recuperar');
+    if (archive) await products.archive(ctx, productId);
+    else await products.update(ctx, productId, { archived: false });
+    const linked = await tx.storeProduct.count({ where: { tenantProductId: productId } });
+    const offers = p.master ? await tx.offer.count({ where: { archivedAt: null, matches: { some: { status: 'CONFIRMADO', masterProductId: p.master.id } } } }) : 0;
+    const about = [
+      `SKU: ${p.sku}`,
+      `Existencias: ${plainDecimal(p.stockOnHand)}`,
+      `Marca y modelo: ${modelName(p.master)}`,
+      p.master && `Tiene ${count(offers, 'oferta unida', 'ofertas unidas')} a su marca y modelo`,
+      linked > 0 && `Unido a ${count(linked, 'producto', 'productos')} de TioDomin`,
+    ];
+    return {
+      result: { productId },
+      summary: archive
+        ? summaryOf(`Archivar el producto ${quote(p.name)}`, ...about, 'Lo que está unido no se cambia', 'No se borra: se puede recuperar')
+        : summaryOf(`Recuperar el producto ${quote(p.name)}`, ...about, 'Vuelve a la lista de productos'),
+    };
+  });
+};
 
 // Acciones de productos que confirma la persona. Cambiar o archivar lo común (marcas y
 // modelos, categorías) no se propone: se hace en la pantalla con catalogo.maestro.
 export const CATALOG_ACTIONS = {
   // Crea un producto y, si hace falta, su marca y modelo (propose_product).
-  create_product: sameAsShown(createProductSchema, createProductNow),
+  create_product: sameAsShown({ permission: 'catalogo.editar', schema: createProductSchema }, createProductNow),
   // Cambia SKU, nombre, existencias o marca y modelo de un producto (propose_product_update).
-  update_product: sameAsShown(updateProductSchema, updateProductNow),
+  update_product: sameAsShown({ permission: 'catalogo.editar', schema: updateProductSchema }, updateProductNow),
+  propose_archive_product: sameAsShown({ permission: 'catalogo.editar', schema: archiveProductSchema }, archiveProductNow),
 } satisfies ProposalActions;

@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { sessionCookie, TEST_SECRET } from "@/lib/session/session.test-data"
+import { cookiesOf, sessionCookie, TEST_SECRET } from "@/lib/session/session.test-data"
 
 const cookie = await sessionCookie()
-vi.mock("next/headers", () => ({ headers: async () => new Headers({ cookie }) }))
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ cookie }), cookies: async () => cookiesOf(new Headers({ cookie })) }))
 const actions = await import("./products")
 
 const ID = "3f0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22"

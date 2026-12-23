@@ -10,7 +10,8 @@ import { AppZodPipe } from '../../core/common/zod-validation.pipe.js';
 import { Ctx, tenantOf, type RequestCtx } from '../../core/context/request-context.js';
 import { HistoryQuerySchema, HistorySchema, LinkSchema, ProductsPageSchema, ProductsQuerySchema, RunSchema, StatusSchema, StoreProductSchema } from './store.schemas.js';
 import { StoreProductsService } from './store-products.service.js';
-import { LINK_ACTION, StoreSyncService, UNLINK_ACTION } from './store-sync.service.js';
+import { CREATE_ACTION, UNLINK_ACTION } from './own-products.service.js';
+import { LINK_ACTION, StoreSyncService } from './store-sync.service.js';
 
 @ApiTags('store')
 @Controller('store')
@@ -58,6 +59,14 @@ export class StoreController {
   @ApiOkResponse({ schema: zodBodySchema(StoreProductSchema) })
   link(@Ctx() ctx: RequestCtx, @Param('id') id: string, @Body(new AppZodPipe(LinkSchema)) body: z.infer<typeof LinkSchema>) {
     return this.products.link(tenantOf(ctx), id, body.productId);
+  }
+
+  @Post('products/:id/product')
+  @RequirePermission('tienda.configurar')
+  @Audit(CREATE_ACTION, 'tenant_product')
+  @ApiCreatedResponse({ schema: zodBodySchema(StoreProductSchema) })
+  createProduct(@Ctx() ctx: RequestCtx, @Param('id') id: string) {
+    return this.products.createProduct(tenantOf(ctx), id);
   }
 
   @Delete('products/:id/link')

@@ -1,11 +1,11 @@
 ---
 name: crear-receta
-description: Prepara o repara la receta con la que Chismoso lee cada día los precios de una web de la competencia (explora el sitio, guarda un borrador, lo prueba y enseña la muestra) y propone activarla. Úsala para «lee esta tienda cada día» o «se rompió la lectura»; no para ver precios.
+description: Prepara o repara la receta con la que VigIA lee cada día los precios de una web de la competencia (explora el sitio, guarda un borrador, lo prueba y enseña la muestra) y propone activarla. Úsala para «lee esta tienda cada día» o «se rompió la lectura»; no para ver precios.
 ---
 
 # Crear o reparar una receta
 
-Una receta es un JSON con el esquema de Chismoso que dice de dónde sale cada dato. Nunca es código. No corre hasta que una persona la aprueba viendo la muestra.
+Una receta es un JSON con el esquema de VigIA que dice de dónde sale cada dato. Nunca es código. No corre hasta que una persona la aprueba viendo la muestra.
 
 ## Cuándo usarla
 - «Quiero seguir los precios de esta web», «este canal está roto, arréglalo».

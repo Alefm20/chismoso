@@ -27,6 +27,21 @@ export function changePct(before: { amount: string; currency: string; usd: strin
   return Math.round(((Number(to) - Number(from)) / Number(from)) * 1000) / 10;
 }
 
+/** Ofertas cuyo precio cambió desde ese día: las mismas que cuenta `priceChanges`. */
+export async function changedOfferIds(tx: TenantTx, since: string): Promise<string[]> {
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT DISTINCT h.offer_id::text AS id
+      FROM offer_price_history h
+      JOIN offer o ON o.id = h.offer_id AND o.archived_at IS NULL AND o.kind = 'OFERTA'
+      JOIN LATERAL (
+        SELECT x.amount, x.currency FROM offer_price_history x
+         WHERE x.offer_id = h.offer_id AND (x.date, x.created_at) < (h.date, h.created_at)
+         ORDER BY x.date DESC, x.created_at DESC LIMIT 1
+      ) b ON b.amount <> h.amount OR b.currency <> h.currency
+     WHERE h.date >= ${since}::date`;
+  return rows.map((r) => r.id);
+}
+
 /** Los nuestros primero; dentro, los más recientes. `total` y `ours` cuentan todos. */
 export async function priceChanges(tx: TenantTx, filter: { runId: string } | { since: string }, opts: { limit: number; onlyOurs?: boolean }) {
   const rows = await tx.$queryRaw<Row[]>`

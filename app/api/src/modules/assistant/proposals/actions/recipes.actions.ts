@@ -26,7 +26,8 @@ const activateRecipe: ProposalAction<ActivateParams> = {
       assertApprovable(s);
       const [test] = s.tests;
       const metrics = test.metrics as unknown as StoredMetrics;
-      const sample = test.sample as unknown as { title: string | null; price: string | null; currency: string | null }[];
+      const sample = test.sample as unknown as { title: string | null; price: string | null; currency: string | null; url: string | null }[];
+      const failing = sample.filter((i) => !i.price || !i.currency || !i.url).length;
       const active = await tx.strategy.findFirst({ where: { channelId: s.channelId, ...APPROVED }, select: { version: true } });
       const channel = await tx.sourceChannel.findUniqueOrThrow({ where: { id: s.channelId }, select: { dailyHour: true } });
       return {
@@ -36,6 +37,8 @@ const activateRecipe: ProposalAction<ActivateParams> = {
           active ? `Sustituye a la versión ${active.version}` : 'Es su primera receta',
           `Prueba: ${metrics.found} productos, ${metrics.withPrice} con precio`,
           `Ejemplos leídos en la web: ${sample.filter((i) => i.title && i.price).slice(0, 3).map((i) => `${quote(i.title!, 60)} ${i.price} ${i.currency ?? ''}`.trim()).join(', ')}`,
+          `En la muestra fallan ${failing} de ${sample.length} (sin precio, moneda o enlace)`,
+          'Muestra completa: en Recogida de precios, ficha del canal',
           hourText(dailyHour ?? channel.dailyHour),
           s.channel.status === 'PAUSADO' && 'El canal está pausado y seguirá pausado',
         ),

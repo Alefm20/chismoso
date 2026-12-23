@@ -15,6 +15,9 @@ export interface CreateBackgroundTaskInput {
   maxAttempts?: number;
 }
 
+/** Filas que solo llevan la cuenta diaria de búsquedas en Internet (WebSearchService). */
+export const WEB_SEARCH_COUNT = 'web-search';
+
 // ENT-022: seguimiento a nivel de dominio de las tareas encoladas en
 // pg-boss (JobsService), para que "Centro del agente" tenga algo que leer.
 @Injectable()
@@ -59,7 +62,7 @@ export class TasksService {
    */
   async list(viewer: Viewer, status?: BackgroundTaskStatus) {
     const rows = await this.db.run(viewer.tenantId, (tx) =>
-      tx.backgroundTask.findMany({ where: status ? { status } : undefined, orderBy: { createdAt: 'desc' } }),
+      tx.backgroundTask.findMany({ where: { type: { not: WEB_SEARCH_COUNT }, ...(status ? { status } : {}) }, orderBy: { createdAt: 'desc' } }),
     );
     const readable = (userId: string | null) => userId === null || userId === viewer.userId || viewer.permissions.has('ia.configurar');
     return rows.map((t) => (readable(t.userId) ? t : { ...t, error: null }));

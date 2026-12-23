@@ -12,6 +12,7 @@ export const notificationsHelp: ScreenHelp = {
         { label: "Pulsar un aviso", detail: "Lo marca como leído y te lleva a donde actuar: las sugerencias del agente, a Aprobaciones pendientes." },
         { label: "«3 veces, la última…»", detail: "Lo mismo volvió a pasar antes de que nadie lo leyera: se junta en un solo aviso, con lo último que pasó." },
         { label: "Cambio de precio", detail: "Una oferta emparejada con un producto tuyo cambió de precio. Lleva a la ficha del producto." },
+        { label: "Tasa antigua", detail: "Una tasa que se usa tiene más de 3 días. Lleva a Tasas y se quita sola al registrar una reciente." },
         { label: "Marcar todas como leídas", detail: "Deja el contador de la campana a cero." },
       ],
     },

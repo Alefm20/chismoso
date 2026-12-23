@@ -11,8 +11,9 @@ const invalid = { data: null, error: INVALID_PARAMS, status: 400 } as const
 const NOT_A_CHANNEL = "Este canal no existe. Comprueba la dirección."
 const CHANNEL_GONE = "Este canal ya no existe. Recarga la página."
 
-export async function listCollectionChannels() {
-  return attempt(async () => unwrap(await (await getApi()).GET("/channels")))
+/** Los que están en uso o, con `archived`, solo los archivados. */
+export async function listCollectionChannels(archived = false) {
+  return attempt(async () => unwrap(await (await getApi()).GET("/channels", { params: { query: archived ? { archived: "true" } : {} } })))
 }
 
 export async function getCollectionChannel(id: string) {
@@ -20,10 +21,16 @@ export async function getCollectionChannel(id: string) {
   return attempt(() => orNotFound(NOT_A_CHANNEL, async () => unwrap(await (await getApi()).GET("/channels/{id}", { params: { path: { id } } }))))
 }
 
-/** Pausar, reanudar o cambiar la hora. */
+/** Pausar, reanudar, cambiar la hora o recuperar uno archivado (`archived: false`). */
 export async function updateCollectionChannel(id: string, body: ChannelChanges) {
   if (!isUuid(id)) return invalid
   return attempt(() => orNotFound(CHANNEL_GONE, async () => unwrap(await (await getApi()).PATCH("/channels/{id}", { params: { path: { id } }, body }))))
+}
+
+/** Deja de leerse; si se está leyendo, la lectura se cancela. */
+export async function archiveCollectionChannel(id: string) {
+  if (!isUuid(id)) return invalid
+  return attempt(() => orNotFound(CHANNEL_GONE, async () => unwrap(await (await getApi()).DELETE("/channels/{id}", { params: { path: { id } } }))))
 }
 
 /** El lector con navegador (Maxun): conectado, sin configurar o caído. */

@@ -4,7 +4,7 @@ label: "Auditoría"
 paths: ["/audit"]
 web: false
 skills: []
-tools: ["list_users","search_audit","knowledge_context","knowledge_neighbors","propose_knowledge","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
+tools: ["list_users","search_audit","knowledge_context","knowledge_neighbors","propose_knowledge","propose_knowledge_update","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
 hooks: []
 suggestions: ["¿Qué ha cambiado hoy?","¿Qué ha hecho el asistente esta semana?","¿Cómo van mis planes en segundo plano?"]
 ---

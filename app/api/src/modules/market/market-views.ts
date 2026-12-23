@@ -60,6 +60,7 @@ export function offerView(o: OfferRow) {
     available: o.available,
     firstSeenAt: o.firstSeenAt.toISOString(),
     lastSeenAt: o.lastSeenAt.toISOString(),
+    archivedAt: o.archivedAt?.toISOString() ?? null,
     match: o.matches[0] ? matchView(o.matches[0]) : null,
   };
 }
@@ -83,6 +84,7 @@ export const channelView = (c: Prisma.SourceChannelGetPayload<{ include: typeof 
   ...sourceView(c),
   competitorId: c.competitorId,
   offerCount: c._count.offers,
+  archivedAt: c.archivedAt?.toISOString() ?? null,
 });
 
 export const competitorInclude = {

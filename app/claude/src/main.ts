@@ -11,7 +11,7 @@ function createApi(): ApiClient {
     });
   } catch (err) {
     // Por stderr: stdout es el canal MCP. Los mensajes de ApiClient no llevan valores.
-    console.error(`El plugin de Chismoso no arranca: ${(err as Error).message}.`);
+    console.error(`El plugin de VigIA no arranca: ${(err as Error).message}.`);
     process.exit(1);
   }
 }

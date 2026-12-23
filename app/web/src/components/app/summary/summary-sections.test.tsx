@@ -20,7 +20,7 @@ const change = (over: Partial<SummaryPriceChange> = {}): SummaryPriceChange => (
 })
 const channel = (id: string, over: Partial<CollectionChannel> = {}): CollectionChannel => ({
   id, name: `Web ${id}`, type: "COMPETIDOR", baseUrl: "https://demo.example", status: "ACTIVO", health: "OK", competitorId: null, offerCount: 1, dailyHour: 6,
-  method: "HTML", recipeVersion: 1, nextRunAt: "2099-01-02T11:00:00Z", lastRun: null, lastSuccessAt: null, ...over,
+  method: "HTML", recipeVersion: 1, recipePending: false, nextRunAt: "2099-01-02T11:00:00Z", lastRun: null, lastSuccessAt: null, archivedAt: null, ...over,
 })
 
 afterEach(() => {
@@ -33,7 +33,7 @@ describe("Resumen", () => {
     await show(<AttentionPanel attention={[{ key: "broken_channels", count: 1, severity: "error" }, { key: "pending_matches", count: 12, severity: "info" }]} />, "ofertas.editar", "canales.ver")
     expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["Espera tu decisión", "Conviene que lo sepas"])
     expect(link(/12 ofertas esperan/)).toBe("/matching")
-    expect(link(/1 web no se puede leer/)).toBe("/collection")
+    expect(link(/1 web no se puede leer/)).toBe("/collection?health=ROTO&state=active")
   })
 
   it("un cambio de precio lleva a su oferta y a su producto, con el antes y el después", async () => {
@@ -42,7 +42,7 @@ describe("Resumen", () => {
     expect(link("Panel 590 W")).toBe("/products/p1")
     expect(screen.getByText(/130\.00/)).toBeTruthy()
     expect(screen.getByText(/−3\.8/)).toBeTruthy()
-    expect(link(/Hay 13 cambios más/)).toBe("/offers")
+    expect(link(/14 cambios/)).toBe("/offers?changed=7")
   })
 
   it("sin permiso para ver ofertas no se pinta; sin el de productos, el nombre va sin enlace", async () => {
@@ -68,7 +68,8 @@ describe("Resumen", () => {
 describe("estado de la recogida", () => {
   it("cuenta por salud, sin los anotados a mano, y las pausadas aparte", () => {
     const state = collectionState([channel("a"), channel("b", { health: "ROTO" }), channel("c", { health: "ROTO", status: "PAUSADO" }), channel("d", { type: "MANUAL" })])
-    expect(state.text).toBe("1 web no se puede leer · 1 web se lee bien · 1 web en pausa")
+    expect(state.counts.map((c) => c.text)).toEqual(["1 web no se puede leer", "1 web se lee bien", "1 web en pausa"])
+    expect(state.counts[2].href).toBe("/collection?state=paused")
     expect(state.problems.map((c) => c.id)).toEqual(["b"])
   })
 

@@ -8,7 +8,7 @@ import { TEST_SECRET } from "@/lib/session/session.test-data"
 // Las server actions son endpoints públicos: cualquiera puede llamarlas. Aquí se busca todo
 // «use server» de src y se comprueba que cada acción, con parámetros válidos y sin sesión,
 // lleva a /login sin llamar a la API.
-vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
+vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 
 /** Las únicas que funcionan sin sesión: entrar, salir y recuperar el acceso. */
@@ -58,6 +58,7 @@ const ARGS: Record<string, unknown[]> = {
   getOffer: [ID],
   createOffer: [{ channelId: ID, title: "Prueba" }],
   updateOffer: [ID, { price: "10", currency: "USD" }],
+  archiveOffer: [ID],
   readSeller: [ID],
   getProductMarket: [ID],
   checkWeb: ["https://demo.example/"],
@@ -74,12 +75,14 @@ const ARGS: Record<string, unknown[]> = {
   commitMarketImport: [ID, false],
   getCollectionChannel: [ID],
   updateCollectionChannel: [ID, { status: "PAUSADO" }],
+  archiveCollectionChannel: [ID],
   listRuns: [{ page: 1, pageSize: 25 }],
   requestRun: [ID],
   cancelRun: [ID],
   listStoreProducts: [{ page: 1, pageSize: 25 }],
   getStoreHistory: [ID, 30],
   linkStoreProduct: [ID, ID],
+  createFromStore: [ID],
   unlinkStoreProduct: [ID],
   getStudyOverview: [{}],
   getMostOffered: [{}],

@@ -11,7 +11,9 @@ import { AppError, conflict, notFound, unprocessable } from '../../core/errors/a
 import { assertUuid } from '../../core/iam/iam.service.js';
 import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
-import { CatalogService, decimal, likeWords, lockCatalog } from './catalog.service.js';
+import { type StoreSide, storeSides } from '../store/store-side.js';
+import { comparableOf } from '../study/comparable-unit.js';
+import { CatalogService, likeWords, lockCatalog } from './catalog.service.js';
 import type { CreateProductSchema, ImportCommitSchema, ProductsQuerySchema, UpdateProductSchema } from './catalog.schemas.js';
 import { createMatcher, ImportFileError, parseProductsXlsx, type ParsedImportRow, type SuggestedMatch } from './excel-import.js';
 
@@ -96,7 +98,7 @@ export class ProductsService {
     private readonly audit: AuditService,
   ) {}
 
-  productView(p: ProductRow) {
+  productView(p: ProductRow, store: StoreSide | null = null) {
     const m = p.masterProduct;
     return {
       id: p.id,
@@ -108,12 +110,12 @@ export class ProductsService {
             id: m.id,
             brand: m.brand,
             model: m.model,
-            comparableQty: decimal(m.comparableQty),
-            comparableUnit: m.category.market.comparableUnit,
+            ...comparableOf(m),
             marketKey: m.category.market.key,
             categoryPath: m.category.path,
           }
         : null,
+      store,
       archivedAt: p.archivedAt?.toISOString() ?? null,
     };
   }
@@ -131,7 +133,7 @@ export class ProductsService {
           ? { category: { ...(q.market ? { market: { key: q.market } } : {}), ...(q.category ? await this.catalog.categorySubtree(tx, q.category) : {}) } }
           : {};
       const where: Prisma.TenantProductWhereInput = {
-        archivedAt: null,
+        archivedAt: q.archived ? { not: null } : null,
         ...(Object.keys(masterWhere).length ? { masterProduct: masterWhere } : {}),
         AND: likeWords(q.q).map((like) => {
           const contains = { contains: like.slice(1, -1), mode: 'insensitive' as const };
@@ -142,15 +144,18 @@ export class ProductsService {
         tx.tenantProduct.findMany({ where, include: productInclude, orderBy: { sku: 'asc' }, skip: (page - 1) * pageSize, take: pageSize }),
         tx.tenantProduct.count({ where }),
       ]);
-      return { items: items.map((p) => this.productView(p)), total, page, pageSize };
+      const sides = await storeSides(tx, items.map((p) => p.id));
+      return { items: items.map((p) => this.productView(p, sides.get(p.id))), total, page, pageSize };
     });
   }
 
   async get(ctx: RequestCtx, id: string) {
     assertUuid(id);
-    const p = await this.db.run(tenantOf(ctx), (tx) => tx.tenantProduct.findFirst({ where: { id }, include: productInclude }));
-    if (!p) throw notFound('Producto no encontrado');
-    return this.productView(p);
+    return this.db.run(tenantOf(ctx), async (tx) => {
+      const p = await tx.tenantProduct.findFirst({ where: { id }, include: productInclude });
+      if (!p) throw notFound('Producto no encontrado');
+      return this.productView(p, (await storeSides(tx, [id])).get(id));
+    });
   }
 
   private async assertMaster(tx: TenantTx, masterProductId: string | null | undefined) {
@@ -200,7 +205,7 @@ export class ProductsService {
       const after = await tx.tenantProduct.update({ where: { id }, data: { ...data, ...(archived === false ? { archivedAt: null } : {}) }, include: productInclude });
       const view = this.productView(after);
       this.db.describe({ entityType: 'tenant_product', entityId: id, before: this.productView(before) as Prisma.InputJsonValue, after: view as Prisma.InputJsonValue });
-      return view;
+      return { ...view, store: (await storeSides(tx, [id])).get(id) ?? null };
     });
   }
 

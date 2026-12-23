@@ -14,11 +14,11 @@ description: Averigua en fuentes públicas quién es una competencia (web, provi
 - Antes de preguntar nada más, mira lo que ya hay con `search_competitors` y `get_competitor`.
 
 ## Pasos
-1. Busca con `search_competitors` por nombre y por dominio. Si hay una parecida, enséñala y pregunta si es la misma: no propongas una repetida.
+1. Busca con `search_competitors` por nombre y por dominio. Mira también con `archived`: si está archivada, ofrece recuperarla con `propose_archive_competitor` en vez de añadirla otra vez. Si hay una parecida, enséñala y pregunta si es la misma: no propongas una repetida.
 2. Si ya está, lee su ficha con `get_competitor` y anota qué falta. Investiga solo eso.
 3. Investiga:
-   - Con WebSearch y WebFetch en este chat y una sola competencia: hazlo aquí, con 10 consultas como mucho. Primero su web oficial; después, anuncios y directorios públicos.
-   - Sin web en este chat, o con varias competencias: propón un plan con `propose_plan` y el plan.md de esta skill.
+   - Una sola competencia: hazlo aquí con WebSearch y WebFetch. Si te dieron su web, ábrela antes de buscar. Haz 5 búsquedas como mucho: el límite diario es de toda la empresa. Primero su web oficial; después, anuncios y directorios públicos.
+   - Varias competencias: propón un plan con `propose_plan` y el plan.md de esta skill.
 4. Comprueba que es ella: deben coincidir el nombre y otro dato, como la provincia o la web. Si hay dos posibles, pregunta.
 5. Separa lo que leíste, con su dirección, de lo que supones. Lo que supones no va en la propuesta.
 6. Propón: `propose_competitor` si es nueva, o `update_competitor` si ya está, solo con lo que cambia. Las dos crean una tarjeta: nada se guarda hasta que una persona la confirma. Si `waitsFor` es «approver», di que le llega a quien puede aprobar.
@@ -28,6 +28,7 @@ En las búsquedas y direcciones escribe solo datos públicos de la competencia: 
 
 ## Si algo falla
 - No encuentras nada fiable: dilo y pregunta por la web o la provincia. No rellenes con suposiciones.
+- No quedan búsquedas hoy: dilo, sigue con lo que ya tienes y ofrece leer su web si la persona te la da.
 - Su web no abre, bloquea, pide captcha o no permite la lectura: para, dilo y no busques copias, cachés ni otra vía.
 - Solo está en redes u otro sitio que no se puede leer: anota que se anuncia ahí si lo dice otra fuente o la persona, sin abrirlo.
 - No tienes la tool para proponer: su rol no lo permite. Da lo encontrado y di que lo pida a quien edita competencias.

@@ -18,7 +18,6 @@ import { listCollectionChannels } from "@/server-actions/collection"
 import { LINK, MoreLink } from "./summary-sections"
 
 const MAX_ROWS = 5
-const webs = (n: number, one: string, many: string) => (n === 1 ? `1 web ${one}` : `${n} webs ${many}`)
 
 /** Qué hay que mirar y cuándo toca la próxima lectura. Los pausados no cuentan como fallo. */
 export function collectionState(channels: readonly CollectionChannel[]) {
@@ -28,25 +27,33 @@ export function collectionState(channels: readonly CollectionChannel[]) {
   const degraded = active.filter((c) => c.health === "DEGRADADO")
   const next = active.filter((c) => c.nextRunAt).sort((a, b) => a.nextRunAt!.localeCompare(b.nextRunAt!))[0] ?? null
   const parts = [
-    [broken.length, "no se puede leer", "no se pueden leer"],
-    [degraded.length, "se lee con fallos", "se leen con fallos"],
-    [active.filter((c) => c.health === "OK").length, "se lee bien", "se leen bien"],
-    [active.filter((c) => !c.health).length, "sin comprobar todavía", "sin comprobar todavía"],
-    [read.length - active.length, "en pausa", "en pausa"],
+    [broken.length, "no se puede leer", "no se pueden leer", "health=ROTO&state=active"],
+    [degraded.length, "se lee con fallos", "se leen con fallos", "health=DEGRADADO&state=active"],
+    [active.filter((c) => c.health === "OK").length, "se lee bien", "se leen bien", "health=OK&state=active"],
+    [active.filter((c) => !c.health).length, "sin comprobar todavía", "sin comprobar todavía", "health=NONE&state=active"],
+    [read.length - active.length, "en pausa", "en pausa", "state=paused"],
   ] as const
-  return { total: read.length, problems: [...broken, ...degraded], next, text: parts.filter(([n]) => n > 0).map(([n, one, many]) => webs(n, one, many)).join(" · ") }
+  return { total: read.length, problems: [...broken, ...degraded], next, counts: parts.filter(([n]) => n > 0).map(([n, one, many, query]) => ({ text: n === 1 ? `1 web ${one}` : `${n} webs ${many}`, href: `/collection?${query}` })) }
 }
 
 function Block({ reasons }: { reasons: ReadonlyMap<string, string> }) {
   const query = useApiQuery(async () => unwrapAction(await listCollectionChannels()))
   if (query.error) return <ErrorState title="No se pudo cargar la recogida" description={query.error} onRetry={() => void query.reload()} retrying={query.loading} />
   if (!query.data) return <LoadingState rows={2} label="Cargando el estado de la recogida" />
-  const { total, problems, next, text } = collectionState(query.data)
+  const { total, problems, next, counts } = collectionState(query.data)
   if (total === 0) return <EmptyState icon={<RadarIcon />} title="Todavía no se lee ninguna web" description="Los precios que hay son los que se anotan a mano o se importan." />
   return (
     <>
       <div className="space-y-1 text-sm">
-        <p className="font-medium">{text}</p>
+        <ul aria-label="Cómo se leen" className="flex flex-wrap gap-x-4 gap-y-1 font-medium">
+          {counts.map((c) => (
+            <li key={c.href}>
+              <Link href={c.href} className="underline underline-offset-4">
+                {c.text}
+              </Link>
+            </li>
+          ))}
+        </ul>
         {next && (
           <p className="text-muted-foreground">
             Próxima lectura:{" "}

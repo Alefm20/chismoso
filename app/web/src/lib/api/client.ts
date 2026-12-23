@@ -1,8 +1,8 @@
-import { headers } from "next/headers"
+import { cookies, headers } from "next/headers"
 import { redirect } from "next/navigation"
 import createClient from "openapi-fetch"
 import { PATH_HEADER, safeInternalPath } from "@/lib/session/safe-path"
-import { readSession } from "@/lib/session/token"
+import { readSession, sessionCookieName } from "@/lib/session/token"
 import { ApiError, toApiError } from "./api-errors"
 import { apiBaseUrl, clientKeyHeader } from "./base"
 import type { paths } from "./schema"
@@ -21,7 +21,11 @@ function toLogin(request: Headers): never {
 
 async function withSessionHeaders() {
   const request = await headers()
-  const session = await readSession(request.get("cookie"))
+  // No de las cabeceras: si una acción acaba de cambiar la sesión (contraseña nueva), Next
+  // repinta la pantalla en la misma petición y ahí sigue la cookie anterior, ya cerrada.
+  const name = sessionCookieName()
+  const value = (await cookies()).get(name)?.value
+  const session = await readSession(value && `${name}=${value}`)
   if (!session) toLogin(request)
   return { request, sent: { ...clientKeyHeader(), Cookie: session.cookie } }
 }

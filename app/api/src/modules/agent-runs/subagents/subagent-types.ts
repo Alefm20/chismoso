@@ -2,7 +2,7 @@ import type { ToolingOverride } from '../../assistant/runtime/claude-args.js';
 import type { SkillName } from '../../assistant/scopes/scope-skills.js';
 import { toolDef, type ToolDef } from '../../assistant/tools/tool-catalog.js';
 
-// Tipos de subagente: cada uno es un `claude -p` aislado con SOLO tools MCP de Chismoso,
+// Tipos de subagente: cada uno es un `claude -p` aislado con SOLO tools MCP de VigIA,
 // web (WebSearch/WebFetch) y skills. Nunca Bash ni archivos, nunca tools `external`
 // ni de envío.
 export interface SubagentType {
@@ -20,7 +20,7 @@ export const SUBAGENT_TYPES: readonly SubagentType[] = [
   {
     id: 'investigador-web',
     role: 'Investiga un tema en fuentes públicas y devuelve datos con su fuente.',
-    description: 'Solo web pública: sin tools de Chismoso; devuelve un informe JSON que valida el backend.',
+    description: 'Solo web pública: sin tools de VigIA; devuelve un informe JSON que valida el backend.',
     tools: [],
     web: true,
     skills: [],
