@@ -82,10 +82,10 @@ describe('Auditoría automática (integración)', () => {
     const audit = app.get(AuditService);
     const e = await audit.record({
       tenantId, actorType: 'SYSTEM', action: 'prueba.secretos', entityType: 'prueba', entityId: 'x',
-      after: { email: 'a@example.com', password: 'p1', nested: [{ tokenHash: 'h1', link: 'http://web.test/?token=t1', dailyTokens: 5 }] },
+      after: { email: 'a@example.com', password: 'p1', nested: [{ tokenHash: 'h1', link: 'http://web.test/?token=t1', dailyTokens: 5, 'API-Key': 'k', access_token: 'a', refreshToken: 'r', newPassword: 'n', clientSecret: 's', credentials: { user: 'u' } }] },
     });
     const stored = await owner.auditEvent.findUniqueOrThrow({ where: { id: e.id } });
-    expect(stored.after).toEqual({ email: 'a@example.com', password: '[oculto]', nested: [{ tokenHash: '[oculto]', link: '[oculto]', dailyTokens: 5 }] });
+    expect(stored.after).toEqual({ email: 'a@example.com', password: '[oculto]', nested: [{ tokenHash: '[oculto]', link: '[oculto]', dailyTokens: 5, 'API-Key': '[oculto]', access_token: '[oculto]', refreshToken: '[oculto]', newPassword: '[oculto]', clientSecret: '[oculto]', credentials: '[oculto]' }] });
     expect(stored).toMatchObject({ origin: 'SISTEMA', userId: null });
   });
 });

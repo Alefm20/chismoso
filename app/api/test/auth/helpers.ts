@@ -44,14 +44,15 @@ export function seedTestDb(): void {
   });
 }
 
-export async function sessionCookie(userId: string, opts: { secret?: string; maxAge?: number; v?: number; sv?: number } = {}) {
+export async function sessionCookie(userId: string, opts: { secret?: string; maxAge?: number; v?: number; sv?: number; name?: string } = {}) {
+  const name = opts.name ?? SESSION_COOKIE;
   const token = await encode({
     token: { userId, v: opts.v ?? 1, sv: opts.sv ?? 1 },
     secret: opts.secret ?? (process.env.AUTH_SECRET as string),
-    salt: SESSION_COOKIE,
+    salt: name,
     ...(opts.maxAge !== undefined ? { maxAge: opts.maxAge } : {}),
   });
-  return `${SESSION_COOKIE}=${token}`;
+  return `${name}=${token}`;
 }
 
 export async function templateRoleId(owner: PrismaClient, key: 'dueno' | 'compras' | 'ventas' | 'solo-lectura') {
