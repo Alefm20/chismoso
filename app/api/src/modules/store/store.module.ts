@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { SystemSettingsModule } from '../../core/system-settings/system-settings.module.js';
 import { FxModule } from '../fx/fx.module.js';
 import { STORE_GATEWAY, STORE_SETTINGS, readStoreSetup } from './store.settings.js';
+import { StoreController } from './store.controller.js';
+import { StoreProductsService } from './store-products.service.js';
 import { StoreSyncService } from './store-sync.service.js';
 import { StoreSyncWorker } from './store-sync.worker.js';
 import { createTioDominClient } from './tiodomin.client.js';
@@ -19,8 +21,9 @@ const settings: Provider = {
 // API: estado, petición de lecturas, productos y uniones. No llama a la tienda.
 @Module({
   imports: [SystemSettingsModule, FxModule],
-  providers: [settings, StoreSyncService],
-  exports: [StoreSyncService],
+  controllers: [StoreController],
+  providers: [settings, StoreSyncService, StoreProductsService],
+  exports: [StoreSyncService, StoreProductsService],
 })
 export class StoreModule {}
 
