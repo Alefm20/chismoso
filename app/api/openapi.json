@@ -3309,6 +3309,58 @@
         "x-permission": "ejecuciones.lanzar"
       }
     },
+    "/collection/browser-status": {
+      "get": {
+        "operationId": "BrowserStatusController_get",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "CONECTADO",
+                        "SIN_CONFIGURAR",
+                        "CAIDO"
+                      ],
+                      "description": "SIN_CONFIGURAR: falta la dirección o la clave, o no valen. CAIDO: no contesta bien o rechaza la clave"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collection"
+        ],
+        "x-permission": "canales.ver"
+      }
+    },
     "/competitors": {
       "get": {
         "operationId": "CompetitorsController_list",

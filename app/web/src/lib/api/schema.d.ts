@@ -564,6 +564,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/collection/browser-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BrowserStatusController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/competitors": {
         parameters: {
             query?: never;
@@ -3110,6 +3126,34 @@ export interface operations {
                             url: string | null;
                             status?: number;
                         }[];
+                    };
+                };
+            };
+        };
+    };
+    BrowserStatusController_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description SIN_CONFIGURAR: falta la dirección o la clave, o no valen. CAIDO: no contesta bien o rechaza la clave
+                         * @enum {string}
+                         */
+                        status: "CONECTADO" | "SIN_CONFIGURAR" | "CAIDO";
                     };
                 };
             };

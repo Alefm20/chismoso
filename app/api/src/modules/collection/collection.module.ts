@@ -3,6 +3,7 @@ import { SystemSettingsModule } from '../../core/system-settings/system-settings
 import { MarketModule } from '../market/market.module.js';
 import { ChannelsService } from './channels.service.js';
 import { CollectionChannelsController, RunsController } from './collection.controller.js';
+import { BrowserStatusController } from './engine/browser/browser-status.controller.js';
 import { PersistItems } from './persist-items.js';
 import { RecipeProcess, RecipeReader } from './recipe-process.js';
 import { RunWorker } from './run.worker.js';
@@ -13,7 +14,7 @@ import { StrategiesService } from './strategies.service.js';
 // API: canales y ejecuciones. No lee ninguna web: solo deja pedida la lectura.
 @Module({
   imports: [MarketModule, SystemSettingsModule],
-  controllers: [CollectionChannelsController, RunsController],
+  controllers: [CollectionChannelsController, RunsController, BrowserStatusController],
   providers: [ChannelsService, RunsService, StrategiesService, PersistItems],
   exports: [ChannelsService, RunsService, StrategiesService],
 })
