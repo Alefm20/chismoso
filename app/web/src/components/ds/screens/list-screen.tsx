@@ -40,6 +40,7 @@ export function ListScreen<T>({
   query,
   onQueryChange,
   page,
+  values,
   aside,
 }: {
   /** Sin él no se pinta la cabecera: la lista va dentro de una pantalla que ya tiene la suya. */
@@ -61,6 +62,8 @@ export function ListScreen<T>({
   onQueryChange?: (q: ListQuery) => void
   /** Página actual, si la pantalla la cambia por su cuenta (p. ej. al tocar un filtro de `more`). */
   page?: number
+  /** Filtros que lleva la pantalla (p. ej. en la dirección, con useUrlList); los demás los lleva la lista. */
+  values?: Readonly<Record<string, string>>
   /** Contenido entre los filtros y la tabla (resúmenes, avisos). */
   aside?: ReactNode
 }) {
@@ -69,11 +72,12 @@ export function ListScreen<T>({
     page: 1,
     pageSize: DEFAULT_PAGE_SIZE,
   }))
+  const shown: FilterValues = { ...state.filters, ...values }
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
   function change(next: Partial<ListQuery>, delay = 0) {
-    const q = { ...state, page: page ?? state.page, ...next }
+    const q = { ...state, filters: shown, page: page ?? state.page, ...next }
     setState(q)
     window.clearTimeout(timer.current)
     if (delay) timer.current = window.setTimeout(() => onQueryChange?.(q), delay)
@@ -85,13 +89,13 @@ export function ListScreen<T>({
       {title ? <PageHeader title={title} description={description} actions={actions} /> : actions && <div className="flex flex-wrap justify-end gap-2">{actions}</div>}
       {filters && (
         <FilterBar
-          values={state.filters}
+          values={shown}
           searchLabel={filters.searchLabel}
           selects={filters.selects}
           more={filters.more}
           moreCount={filters.moreCount}
           onClear={filters.onClear}
-          onChange={(v) => change({ filters: v, page: 1 }, v.q !== state.filters.q && v.q ? SEARCH_DELAY_MS : 0)}
+          onChange={(v) => change({ filters: v, page: 1 }, v.q !== shown.q && v.q ? SEARCH_DELAY_MS : 0)}
         />
       )}
       {aside}

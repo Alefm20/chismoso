@@ -195,6 +195,8 @@ export const OffersQuerySchema = z.object({
   /** Días, en hora de Cuba, en que se vio por última vez. */
   from: Day.optional(),
   to: Day.optional(),
+  /** Solo las que cambiaron de precio en estos últimos días, como en el Resumen. */
+  changedDays: z.coerce.number().int().min(1).max(90).optional(),
   ...PageQuery,
 });
 export const CreateOfferSchema = z

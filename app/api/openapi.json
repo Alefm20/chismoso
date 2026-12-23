@@ -2575,6 +2575,11 @@
                         "minimum": -9007199254740991,
                         "maximum": 9007199254740991
                       },
+                      "recipePending": {
+                        "nullable": true,
+                        "description": "Hay una receta probada que espera aprobación; null: sin estrategias.ver",
+                        "type": "boolean"
+                      },
                       "nextRunAt": {
                         "nullable": true,
                         "type": "string"
@@ -2646,6 +2651,7 @@
                       "dailyHour",
                       "method",
                       "recipeVersion",
+                      "recipePending",
                       "nextRunAt",
                       "lastRun",
                       "lastSuccessAt"
@@ -2798,6 +2804,11 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "recipePending": {
+                      "nullable": true,
+                      "description": "Hay una receta probada que espera aprobación; null: sin estrategias.ver",
+                      "type": "boolean"
+                    },
                     "nextRunAt": {
                       "nullable": true,
                       "type": "string"
@@ -2897,6 +2908,7 @@
                     "dailyHour",
                     "method",
                     "recipeVersion",
+                    "recipePending",
                     "nextRunAt",
                     "lastRun",
                     "lastSuccessAt",
@@ -3002,6 +3014,11 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "recipePending": {
+                      "nullable": true,
+                      "description": "Hay una receta probada que espera aprobación; null: sin estrategias.ver",
+                      "type": "boolean"
+                    },
                     "nextRunAt": {
                       "nullable": true,
                       "type": "string"
@@ -3101,6 +3118,7 @@
                     "dailyHour",
                     "method",
                     "recipeVersion",
+                    "recipePending",
                     "nextRunAt",
                     "lastRun",
                     "lastSuccessAt",
@@ -3230,6 +3248,11 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "recipePending": {
+                      "nullable": true,
+                      "description": "Hay una receta probada que espera aprobación; null: sin estrategias.ver",
+                      "type": "boolean"
+                    },
                     "nextRunAt": {
                       "nullable": true,
                       "type": "string"
@@ -3329,6 +3352,7 @@
                     "dailyHour",
                     "method",
                     "recipeVersion",
+                    "recipePending",
                     "nextRunAt",
                     "lastRun",
                     "lastSuccessAt",
@@ -9835,6 +9859,16 @@
             "schema": {
               "type": "string",
               "description": "Día YYYY-MM-DD, en hora de Cuba"
+            }
+          },
+          {
+            "name": "changedDays",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 90
             }
           },
           {

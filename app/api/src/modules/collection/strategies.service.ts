@@ -15,6 +15,8 @@ export const APPROVED = {
 } satisfies Prisma.StrategyWhereInput;
 
 /** Canal que se lee solo (los manuales y de importación no tienen web que leer) y no está parado. */
+/** Probada y sin decidir: la ve quien aprueba. */
+export const PENDING_RECIPE = { status: 'PROPUESTA', archivedAt: null } satisfies Prisma.StrategyWhereInput;
 export const READABLE = {
   archivedAt: null, type: { in: ['COMPETIDOR', 'COMPRAVENTA'] }, status: { in: ['ACTIVO', 'CON_ERROR'] },
 } satisfies Prisma.SourceChannelWhereInput;

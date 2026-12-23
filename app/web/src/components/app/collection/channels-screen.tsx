@@ -1,14 +1,17 @@
 "use client"
 // Recogida de precios: las webs que se leen solas, cuándo toca la próxima y cómo fue la última.
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { RadarIcon } from "lucide-react"
 import { CUBA } from "@/components/app/market/market-utils"
-import { DEFAULT_PAGE_SIZE, ListScreen, type ListQuery } from "@/components/ds/screens/list-screen"
+import { usePermissions } from "@/components/ds/permissions/permissions"
+import { ListScreen } from "@/components/ds/screens/list-screen"
 import { Button } from "@/components/ui/button"
 import type { DataTableColumn } from "@/components/ui/data-table"
 import { useApiQuery } from "@/hooks/use-api-query"
 import { useReloadWhile } from "@/hooks/use-reload-while"
+import { oneOf, useUrlList } from "@/hooks/use-url-list"
+import { useUrlState } from "@/hooks/use-url-state"
 import { unwrapAction } from "@/lib/api/api-errors"
 import type { CollectionChannel } from "@/lib/api/collection-types"
 import { formatZonedDateTime } from "@/lib/date"
@@ -57,19 +60,32 @@ const COLUMNS: DataTableColumn<CollectionChannel>[] = [
 
 const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
 
+const STATE: Record<string, (c: CollectionChannel) => boolean> = {
+  active: (c) => c.status !== "PAUSADO",
+  paused: (c) => c.status === "PAUSADO",
+  // Null: sin permiso para ver recetas.
+  pending: (c) => c.recipePending === true,
+}
+
+/** Filtros que van en la dirección: `/collection?health=ROTO&state=active`. */
+const URL_FIELDS = { health: oneOf("OK", "DEGRADADO", "ROTO", "NONE"), state: oneOf("active", "paused", "pending"), kind: oneOf("manual", "all") }
+
 /** Son pocos y la API los da todos: se filtran y se paginan aquí. */
-export function filterChannels(channels: readonly CollectionChannel[], { q, health, kind }: Record<string, string>): CollectionChannel[] {
+export function filterChannels(channels: readonly CollectionChannel[], { q, health, state, kind }: Record<string, string>): CollectionChannel[] {
   return channels.filter(
     (c) =>
       (!q?.trim() || plain(`${c.name} ${c.baseUrl ?? ""}`).includes(plain(q.trim()))) &&
       (!health || (isReadable(c) && (c.health ?? "NONE") === health)) &&
+      (!state || (isReadable(c) && STATE[state](c))) &&
       (kind === "all" || (kind === "manual" ? !isReadable(c) : isReadable(c))),
   )
 }
 
 export function ChannelsScreen() {
   const router = useRouter()
-  const [list, setList] = useState<ListQuery>({ filters: { q: "" }, page: 1, pageSize: DEFAULT_PAGE_SIZE })
+  const seesRecipes = usePermissions().can("estrategias.ver")
+  const [url, setUrl] = useUrlState<{ health: string; state: string; kind: string }>(URL_FIELDS)
+  const { query: list, onQueryChange } = useUrlList(url, setUrl)
   const channels = useApiQuery(async () => unwrapAction(await listCollectionChannels()))
   useReloadWhile(!channels.error && Boolean(channels.data?.some((c) => c.lastRun?.status === "EN_CURSO")), channels.reload, 15_000)
 
@@ -77,8 +93,10 @@ export function ChannelsScreen() {
     if (!channels.data) return undefined
     const found = filterChannels(channels.data, list.filters)
     return { items: found.slice((list.page - 1) * list.pageSize, list.page * list.pageSize), total: found.length }
-  }, [channels.data, list])
-  const filtered = Boolean(list.filters.q.trim() || list.filters.health || list.filters.kind)
+    // `list` es nuevo en cada render: se compara por su contenido.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channels.data, JSON.stringify(list)])
+  const filtered = Boolean(list.filters.q.trim() || url.health || url.state || url.kind)
 
   return (
     <ListScreen<CollectionChannel>
@@ -99,18 +117,21 @@ export function ChannelsScreen() {
       tableId="recogida-canales"
       getRowId={(c) => c.id}
       rowLabel={(c) => c.name}
-      onRowClick={(c) => router.push(`/collection/${c.id}`)}
+      onRowClick={(c) => router.push(`/collection/${c.id}${url.state === "pending" ? `?tab=${RECIPE_TAB}` : ""}`)}
       emptyMessage={filtered ? "No hay canales con esos filtros." : "Todavía no hay ninguna web que se lea sola. Los precios que se anotan a mano están en Ofertas."}
       itemLabel="canales"
       filters={{
         searchLabel: "Buscar canal",
         selects: [
           { id: "health", label: "Salud", allLabel: "Todas", options: [{ value: "OK", label: "Se lee bien" }, { value: "DEGRADADO", label: "Se lee con fallos" }, { value: "ROTO", label: "No se puede leer" }, { value: "NONE", label: "Sin comprobar" }] },
+          { id: "state", label: "Estado", options: [{ value: "active", label: "En marcha" }, { value: "paused", label: "En pausa" }, ...(seesRecipes ? [{ value: "pending", label: "Con muestra por aprobar" }] : [])] },
           { id: "kind", label: "Canales", allLabel: "Los que se leen solos", options: [{ value: "manual", label: "Anotados a mano" }, { value: "all", label: "Todos" }] },
         ],
       }}
       query={{ ...channels, data }}
-      onQueryChange={setList}
+      values={url}
+      page={list.page}
+      onQueryChange={onQueryChange}
     />
   )
 }

@@ -134,7 +134,7 @@ export class RecipeTestWorker implements OnModuleDestroy {
         await tx.notification.createMany({
           data: [{
             tenantId, kind: 'RECIPE_PENDING', title: `Hay una receta por aprobar para «${strategy.channel.name}»`, body: `La prueba leyó ${metrics.found} productos. Revisa la muestra antes de activarla.`,
-            link: `/collection/${strategy.channelId}`, entityType: 'strategy', entityId: strategy.id, dedupeKey: `recipe-pending:${strategy.id}`,
+            link: `/collection/${strategy.channelId}?tab=recipe`, entityType: 'strategy', entityId: strategy.id, dedupeKey: `recipe-pending:${strategy.id}`,
           }],
           skipDuplicates: true,
         });
