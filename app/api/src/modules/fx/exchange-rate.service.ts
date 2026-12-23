@@ -1,6 +1,7 @@
 // Contrato público de las tasas de cambio: conversión exacta entre monedas según
 // una serie. Es el único que consulta las tablas de tasas; los demás módulos lo usan.
 // - Serie: `seriesKey` si viene; si no, la de la empresa para `usage`; si no, FX_NO_SERIES (422).
+//   Una serie archivada cuenta como si no existiera.
 // - Tasa vigente: la última con fecha ≤ date; si no hay, FX_NO_RATE (422). No se extrapola.
 // - Inversa: solo si la serie no tiene ninguna tasa directa vigente se usa 1/tasa
 //   de B→A, con `inverse: true`.
@@ -18,6 +19,9 @@ import { TenantDb } from '../../core/prisma/tenant-db.js';
 // necesita 40: se recortaría antes del redondeo final.
 const D = Prisma.Decimal.clone({ precision: 60 });
 type Dec = InstanceType<typeof Prisma.Decimal>;
+
+/** Hasta 14 enteros y 8 decimales; con más, el cálculo dejaría de ser exacto. La ruta usa la misma. */
+export const AMOUNT_RE = /^-?\d{1,14}(\.\d{1,8})?$/;
 
 export type ConvertInput = {
   amount: string;
@@ -90,7 +94,7 @@ export class ExchangeRateService {
     assertDay(date);
     return this.read(tx, async (t) => {
       const series = await t.exchangeRateSeries.findUnique({ where: { key: seriesKey } });
-      if (!series) return null;
+      if (!series || series.archivedAt) return null;
       const hit = await this.latest(t, series.id, from.toUpperCase(), to.toUpperCase(), date);
       return hit ? { rate: new D(hit.rate).toFixed(4), date: fromDay(hit.date) } : null;
     });
@@ -101,8 +105,8 @@ export class ExchangeRateService {
     const from = input.from.toUpperCase();
     const to = input.to.toUpperCase();
     assertDay(input.date);
-    if (!/^-?\d+(\.\d+)?$/.test(input.amount)) {
-      throw unprocessable('FX_INVALID_AMOUNT', 'El importe no es válido: se espera un decimal como 1234.56', { amount: input.amount });
+    if (!AMOUNT_RE.test(input.amount)) {
+      throw unprocessable('FX_INVALID_AMOUNT', 'El importe no es válido: se espera un decimal como 1234.56, con hasta 14 enteros y 8 decimales', { amount: input.amount.slice(0, 40) });
     }
     const amount = new D(input.amount);
     if (from === to) {
@@ -115,7 +119,7 @@ export class ExchangeRateService {
         seriesKey = usage?.series.key;
       }
       const series = seriesKey ? await t.exchangeRateSeries.findUnique({ where: { key: seriesKey } }) : null;
-      if (!series) throw unprocessable('FX_NO_SERIES', 'No hay serie de tasas para esta conversión', { usage: input.usage ?? null, seriesKey: seriesKey ?? null });
+      if (!series || series.archivedAt) throw unprocessable('FX_NO_SERIES', 'No hay serie de tasas para esta conversión', { usage: input.usage ?? null, seriesKey: seriesKey ?? null });
 
       const direct = await this.latest(t, series.id, from, to, input.date);
       if (direct) {

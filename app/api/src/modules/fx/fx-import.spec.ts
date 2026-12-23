@@ -53,6 +53,9 @@ describe('parseRatesCsv', () => {
       expect(row).toMatchObject({ ok, errorCode: ok ? null : 'FX_DATE_RANGE' });
     }
   });
+  it.each(['fecha,desde,hasta,tasa,rate', 'fecha,desde,hasta,Tasa,tasa', 'fecha,date,desde,hasta,tasa'])('la cabecera %s repite una columna: no se elige una sin avisar', (header) => {
+    expect(() => parseRatesCsv(`${header}\n2026-12-01,USD,CUP,300,400`)).toThrow(expect.objectContaining({ code: 'FX_IMPORT_COLUMNS', message: expect.stringContaining('repetida') }));
+  });
   it('los separadores vacíos al final y las columnas con cabecera propia no molestan', () => {
     expect(parseRatesCsv('fecha,desde,hasta,tasa\n2026-12-01,USD,CUP,300,,')[0]).toMatchObject({ ok: true, rate: '300' });
     expect(parseRatesCsv('fecha,desde,hasta,tasa,nota\n2026-12-01,USD,CUP,300.5,cierre')[0]).toMatchObject({ ok: true, rate: '300.5' });
@@ -97,6 +100,18 @@ describe('parseRatesFile .xlsx', () => {
     const good = [1.234, { formula: 'A1', result: 1.234 }, '1.2340', '1234', '0.125'];
     const rows = await parseRatesFile('xlsx', await xlsx([['fecha', 'desde', 'hasta', 'tasa'], ...good.map((t, i) => [day(i), 'USD', 'CUP', t])]));
     expect(rows.map((r) => [r.ok, r.rate])).toEqual([[true, '1.234'], [true, '1.234'], [true, '1.2340'], [true, '1234'], [true, '0.125']]);
+  });
+
+  it.each(['hidden', 'veryHidden'] as const)('una hoja oculta (%s) no se lee: manda la primera visible', async (state) => {
+    const ExcelJS = (await import('exceljs')).default;
+    const book = async (withVisible: boolean) => {
+      const wb = new ExcelJS.Workbook();
+      const sheets = [wb.addWorksheet('Vieja', { state }), ...(withVisible ? [wb.addWorksheet('Tasas')] : [])];
+      sheets.forEach((ws, i) => ws.addRows([['fecha', 'desde', 'hasta', 'tasa'], ['2026-12-01', 'USD', 'CUP', i === 0 ? 24 : 420]]));
+      return Buffer.from(await wb.xlsx.writeBuffer()).toString('base64');
+    };
+    expect((await parseRatesFile('xlsx', await book(true))).map((r) => r.rate)).toEqual(['420']);
+    await expect(parseRatesFile('xlsx', await book(false))).rejects.toMatchObject({ code: 'FX_IMPORT_EMPTY' });
   });
 
   it('una fecha de Excel fuera de rango es un error de su fila, no tumba la importación', async () => {

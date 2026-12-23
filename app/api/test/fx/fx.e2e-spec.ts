@@ -71,6 +71,27 @@ describe('Tasas de cambio /fx (integración)', () => {
     return found.map((r) => `${r.from}→${r.to}`);
   };
 
+  /**
+   * Fuerza la carrera: con la tabla cerrada a inserciones, espera a que todas las
+   * escrituras estén detenidas (ya han leído lo que van a leer) y las suelta a la vez.
+   */
+  async function race<T>(...writes: (() => Promise<T>)[]): Promise<T[]> {
+    const pg = await createPg('owner');
+    try {
+      await pg.query('BEGIN');
+      await pg.query('LOCK TABLE exchange_rate IN SHARE MODE');
+      const all = Promise.all(writes.map((w) => w()));
+      await vi.waitFor(async () => {
+        const { rows } = await pg.query("SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())");
+        expect(rows[0].n).toBe(writes.length);
+      }, { timeout: 3000, interval: 20 });
+      await pg.query('COMMIT');
+      return await all;
+    } finally {
+      await pg.end();
+    }
+  }
+
   it('el principal carga tasas (con AuditEvent) y convert usa la vigente', async () => {
     const r1 = await postRate(pCookie, principal, { seriesKey: S1, from: 'usd', to: 'CUP', date: '2026-12-01', rate: '300' });
     expect(r1.status).toBe(201);
@@ -137,6 +158,9 @@ describe('Tasas de cambio /fx (integración)', () => {
     expect(res.body.error.code).toBe('FX_PRINCIPAL_ONLY');
     const imp = await api().post('/fx/rates/import').set('Cookie', aCookie).set('X-Tenant-Id', clientA).send({ seriesKey: S1, content: 'fecha,desde,hasta,tasa\n2026-12-05,USD,CUP,1', dryRun: false });
     expect(imp.status).toBe(403);
+    // Sin permiso para escribir, el archivo ni se abre: un .xlsx roto también da 403, no IMPORT_INVALID_FILE.
+    const broken = await api().post('/fx/rates/import').set('Cookie', aCookie).set('X-Tenant-Id', clientA).send({ seriesKey: S1, format: 'xlsx', content: 'UEsDBA==' });
+    expect([broken.status, broken.body.error.code]).toEqual([403, 'FX_PRINCIPAL_ONLY']);
 
     const ventas = await api().put('/fx/usage/VENTAS').set('Cookie', aCookie).set('X-Tenant-Id', clientA).send({ seriesKey: S1 });
     expect(ventas.status).toBe(200);
@@ -183,6 +207,8 @@ describe('Tasas de cambio /fx (integración)', () => {
     expect(preview.status).toBe(201);
     expect(preview.body.rows.map((r: { status: string }) => r.status)).toEqual(['EXISTE', 'NUEVA', 'ERROR', 'ERROR']);
     expect(preview.body).toMatchObject({ dryRun: true, created: 0, skipped: 1, errors: 2 });
+    expect(preview.body.rows.map((r: { storedRate: string | null }) => r.storedRate)).toEqual(['320.0000', null, null, null]);
+    expect(preview.body.rows[0].rate).toBe('999');
     expect(await owner.exchangeRate.count({ where: { series: { key: S1 } } })).toBe(2);
     expect(await owner.auditEvent.count({ where: { tenantId: principal, userId: principalUsers[0], action: 'tasas.importar' } })).toBe(0); // la vista previa no audita
     const done = await send(false);
@@ -321,13 +347,13 @@ describe('Tasas de cambio /fx (integración)', () => {
   });
 
   it('sentidos contrarios a la vez, por alta o por importación: solo entra uno', async () => {
-    const altas = await Promise.all([
-      postRate(pCookie, principal, { seriesKey: S3, from: 'CHF', to: 'USD', date: '2026-12-01', rate: '1.12' }),
-      postRate(pCookie, principal, { seriesKey: S3, from: 'USD', to: 'CHF', date: '2026-12-02', rate: '0.89' }),
-    ]);
+    const altas = await race(
+      async () => postRate(pCookie, principal, { seriesKey: S3, from: 'CHF', to: 'USD', date: '2026-12-01', rate: '1.12' }),
+      async () => postRate(pCookie, principal, { seriesKey: S3, from: 'USD', to: 'CHF', date: '2026-12-02', rate: '0.89' }),
+    );
     expect(altas.map((r) => r.status).sort((a, b) => a - b)).toEqual([201, 409]);
     expect(await storedPairs('CHF', 'USD')).toHaveLength(1);
-    const cargas = await Promise.all([postImport(S3, ['2026-12-01,JPY,USD,0.0066'], false), postImport(S3, ['2026-12-02,USD,JPY,150'], false)]);
+    const cargas = await race(async () => postImport(S3, ['2026-12-01,JPY,USD,0.0066'], false), async () => postImport(S3, ['2026-12-02,USD,JPY,150'], false));
     expect(cargas.map((r) => r.body.created as number).sort((a, b) => a - b)).toEqual([0, 1]);
     expect(await storedPairs('JPY', 'USD')).toHaveLength(1);
   });
@@ -344,6 +370,38 @@ describe('Tasas de cambio /fx (integración)', () => {
     }
     await postRate(pCookie, principal, rate('2000-01-01')).expect(201);
     await postRate(pCookie, principal, rate(inDays(1))).expect(201);
+  });
+
+  it('dos importaciones a la vez: rows, skipped y auditoría dicen lo que insertó cada una', async () => {
+    type Result = { created: number; skipped: number; rows: { date: string; rate: string; status: string; storedRate: string | null }[] };
+    const line = (rate: number) => (d: number) => `2026-11-${10 + d},AUD,CUP,${rate}`;
+    const [a, b] = (await race(async () => postImport(S3, [1, 2, 3].map(line(200)), false), async () => postImport(S3, [4, 3, 2].map(line(201)), false))).map((r) => r.body as Result);
+    expect(a.created + b.created).toBe(4);
+    expect(a.skipped + b.skipped).toBe(2);
+    const inserted = (r: Result) => r.rows.filter((x) => x.status === 'NUEVA').map((x) => `${x.date} ${x.rate}`).sort();
+    const events = await owner.auditEvent.findMany({ where: { tenantId: principal, userId: principalUsers[0], action: 'tasas.importar' }, orderBy: { occurredAt: 'desc' }, take: 2 });
+    const audited = events.map((e) => (e.after as { rates: { date: string; rate: string }[] }).rates.map((x) => `${x.date} ${x.rate}`).sort().join());
+    expect(audited.sort()).toEqual([inserted(a).join(), inserted(b).join()].sort());
+    const stored = await owner.exchangeRate.findMany({ where: { series: { key: S3 }, from: 'AUD' } });
+    expect([...inserted(a), ...inserted(b)].sort()).toEqual(stored.map((r) => `${r.date.toISOString().slice(0, 10)} ${r.rate.toString()}`).sort());
+    for (const r of [a, b]) {
+      expect(inserted(r)).toHaveLength(r.created);
+      for (const x of r.rows.filter((y) => y.status === 'EXISTE')) expect(x.storedRate).toBe(x.rate === '200' ? '201.0000' : '200.0000');
+    }
+  });
+
+  it('una serie archivada no convierte ni acepta altas, importaciones o correcciones', async () => {
+    const { body } = await postRate(pCookie, principal, { seriesKey: S3, from: 'MXN', to: 'CUP', date: '2026-12-01', rate: '20' }).expect(201);
+    await owner.exchangeRateSeries.update({ where: { key: S3 }, data: { archivedAt: new Date() } });
+    const get = (path: string, query: object) => api().get(path).query(query).set('Cookie', pCookie).set('X-Tenant-Id', principal);
+    const answers = [
+      await get('/fx/convert', { amount: '1', from: 'MXN', to: 'CUP', date: '2026-12-02', series: S3 }),
+      await postRate(pCookie, principal, { seriesKey: S3, from: 'MXN', to: 'CUP', date: '2026-12-02', rate: '21' }),
+      await postImport(S3, ['2026-12-02,MXN,CUP,21'], false),
+      await api().patch(`/fx/rates/${body.id as string}`).set('Cookie', pCookie).set('X-Tenant-Id', principal).send({ rate: '22' }),
+    ];
+    expect(answers.map((r) => [r.status, r.body.error?.code])).toEqual(answers.map(() => [422, 'FX_NO_SERIES']));
+    expect((await get('/fx/rates/at', { series: S3, from: 'MXN', to: 'CUP', date: '2026-12-02' })).body.error.code).toBe('FX_NO_RATE');
   });
 
   it('GET /fx/today usa la zona del tenant', async () => {

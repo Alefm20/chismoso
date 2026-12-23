@@ -31,7 +31,7 @@ export class FxService {
 
   private async seriesOr422(tx: TenantTx, key: string) {
     const s = await tx.exchangeRateSeries.findUnique({ where: { key } });
-    if (!s || s.archivedAt) throw unprocessable('FX_NO_SERIES', `La serie ${key} no existe`);
+    if (!s || s.archivedAt) throw unprocessable('FX_NO_SERIES', `La serie ${key} no existe o está archivada`);
     return s;
   }
 
@@ -132,8 +132,9 @@ export class FxService {
     if (!UUID_RE.test(id)) throw notFound();
     return this.db.run(tenantId, async (tx) => {
       await this.assertPrincipal(tx, tenantId);
-      const before = await tx.exchangeRate.findUnique({ where: { id }, include: { series: { select: { key: true } } } });
+      const before = await tx.exchangeRate.findUnique({ where: { id }, include: { series: { select: { key: true, archivedAt: true } } } });
       if (!before || before.archivedAt) throw notFound('Tasa no encontrada');
+      if (before.series.archivedAt) throw unprocessable('FX_NO_SERIES', `La serie ${before.series.key} está archivada`);
       const row = await asGlobalAdmin(tx, (t) => t.exchangeRate.update({ where: { id }, data: { rate }, include: { series: { select: { key: true } } } }));
       const v = view(row);
       this.db.describe({ entityType: 'exchange_rate', entityId: id, before: view(before), after: v });
@@ -142,15 +143,15 @@ export class FxService {
   }
 
   /** Tasas que ya tiene la serie en el intervalo del archivo, en una sola consulta. */
-  private async existingKeys(tx: TenantTx, seriesId: string, parsed: ParsedRow[]): Promise<Set<string>> {
+  private async existingRates(tx: TenantTx, seriesId: string, parsed: ParsedRow[]): Promise<Map<string, string>> {
     const ok = parsed.filter((p) => p.ok);
-    if (ok.length === 0) return new Set();
+    if (ok.length === 0) return new Map();
     const days = ok.map((p) => p.date!).sort();
     const found = await tx.exchangeRate.findMany({
       where: { seriesId, date: { gte: toDay(days[0]), lte: toDay(days[days.length - 1]) } },
-      select: { from: true, to: true, date: true },
+      select: { from: true, to: true, date: true, rate: true },
     });
-    return new Set(found.map((r) => `${r.from}|${r.to}|${fromDay(r.date)}`));
+    return new Map(found.map((r) => [`${r.from}|${r.to}|${fromDay(r.date)}`, r.rate.toFixed(4)]));
   }
 
   /** Sentidos («EUR|USD») en los que la serie ya tiene tasas. */
@@ -160,18 +161,20 @@ export class FxService {
   }
 
   async importRates(tenantId: string, input: z.infer<typeof ImportRatesSchema>) {
-    const parsed = await parseRatesFile(input.format, input.content);
     return this.db.run(tenantId, async (tx) => {
+      // Antes de abrir el archivo: quien no puede escribir no hace trabajar al lector.
       await this.assertPrincipal(tx, tenantId);
       const series = await this.seriesOr422(tx, input.seriesKey);
+      const parsed = await parseRatesFile(input.format, input.content);
       if (!input.dryRun) await this.lockSeries(tx, series.id);
-      const existing = await this.existingKeys(tx, series.id, parsed);
+      const existing = await this.existingRates(tx, series.id, parsed);
       const stored = await this.storedDirections(tx, series.id);
       const inFile = new Set(parsed.filter((p) => p.ok).map((p) => `${p.from}|${p.to}`));
       const seen = new Set<string>();
       const rows: ImportRow[] = [];
       for (const p of parsed) {
-        const { ok, ...rest } = p;
+        const { ok, ...cells } = p;
+        const rest = { ...cells, storedRate: null };
         if (!ok) {
           rows.push({ ...rest, status: 'ERROR' });
           continue;
@@ -193,16 +196,16 @@ export class FxService {
           continue;
         }
         seen.add(k);
-        rows.push({ ...rest, status: existing.has(k) ? 'EXISTE' : 'NUEVA' });
+        const storedRate = existing.get(k) ?? null;
+        rows.push({ ...rest, storedRate, status: storedRate === null ? 'NUEVA' : 'EXISTE' });
       }
       const fresh = rows.filter((r) => r.status === 'NUEVA');
       let created = 0;
       if (!input.dryRun && fresh.length > 0) {
-        // skipDuplicates: si otra carga insertó la misma fecha entre la vista y la confirmación, no falla.
+        // Sin skipDuplicates: con la serie bloqueada no hay repetidas, y callarlas falsearía rows y la auditoría.
         const res = await asGlobalAdmin(tx, (t) =>
           t.exchangeRate.createMany({
             data: fresh.map((r) => ({ seriesId: series.id, from: r.from!, to: r.to!, date: toDay(r.date!), rate: r.rate! })),
-            skipDuplicates: true,
           }),
         );
         created = res.count;

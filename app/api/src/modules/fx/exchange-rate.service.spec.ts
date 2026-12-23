@@ -8,8 +8,8 @@ import { ExchangeRateService, todayIn } from './exchange-rate.service.js';
 
 type Row = { seriesKey: string; from: string; to: string; date: string; rate: string };
 
-function fakeTx(rows: Row[], usages: Record<string, string> = {}): TenantTx {
-  const series = [...new Set(rows.map((r) => r.seriesKey).concat(Object.values(usages)))].map((key) => ({ id: `id-${key}`, key }));
+function fakeTx(rows: Row[], usages: Record<string, string> = {}, archived: string[] = []): TenantTx {
+  const series = [...new Set(rows.map((r) => r.seriesKey).concat(Object.values(usages)))].map((key) => ({ id: `id-${key}`, key, archivedAt: archived.includes(key) ? new Date() : null }));
   const fx = {
     exchangeRateSeries: {
       findUnique: async ({ where }: { where: { key: string } }) => series.find((s) => s.key === where.key) ?? null,
@@ -154,6 +154,23 @@ describe('ExchangeRateService.convert: entradas no válidas y casos límite', ()
 
   it.each(['abc', '', '1e5', 'NaN', 'Infinity', '1,5', '0x10'])('importe %j: FX_INVALID_AMOUNT', async (amount) => {
     await expect(svc.convert({ amount, from: 'USD', to: 'CUP', date: '2026-12-20', seriesKey: 'BCC' }, both)).rejects.toMatchObject({ code: 'FX_INVALID_AMOUNT', status: 422 });
+  });
+});
+
+describe('ExchangeRateService: series archivadas y tamaño del importe', () => {
+  it('una serie archivada no convierte, ni pedida por su clave ni por el uso', async () => {
+    const tx = fakeTx(ROWS, { VENTAS: 'ELTOQUE' }, ['ELTOQUE']);
+    const input = { amount: '1', from: 'USD', to: 'CUP', date: '2026-12-20' };
+    await expect(svc.convert({ ...input, seriesKey: 'ELTOQUE' }, tx)).rejects.toMatchObject({ code: 'FX_NO_SERIES', status: 422 });
+    await expect(svc.convert({ ...input, usage: 'VENTAS' }, tx)).rejects.toMatchObject({ code: 'FX_NO_SERIES' });
+    expect(await svc.rateAt('ELTOQUE', 'USD', 'CUP', '2026-12-20', tx)).toBeNull();
+    expect((await svc.convert({ ...input, seriesKey: 'BCC' }, tx)).amount).toBe('120.0000');
+  });
+
+  it.each(['123456789012345', '1.123456789', '9'.repeat(80)])('importe %s: más cifras de las que admite la ruta, FX_INVALID_AMOUNT', async (amount) => {
+    for (const to of ['CUP', 'USD']) {
+      await expect(svc.convert({ amount, from: 'USD', to, date: '2026-12-20', seriesKey: 'BCC' }, fakeTx(ROWS))).rejects.toMatchObject({ code: 'FX_INVALID_AMOUNT' });
+    }
   });
 });
 

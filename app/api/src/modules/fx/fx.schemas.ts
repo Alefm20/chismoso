@@ -1,7 +1,7 @@
 // Esquemas zod de /fx (validan la petición y describen OpenAPI).
 // Tasas e importes siempre como string decimal, nunca float.
 import { z } from 'zod';
-import { isDay } from './exchange-rate.service.js';
+import { AMOUNT_RE, isDay } from './exchange-rate.service.js';
 
 export const USAGES = ['IMPORTACION', 'VENTAS', 'MERCADO'] as const;
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha YYYY-MM-DD').refine(isDay, 'Fecha no válida');
@@ -29,7 +29,7 @@ export const RateAtQuerySchema = z.object({ series: seriesKey, from: currency, t
 export const RateAtSchema = z.object({ rate: z.string(), date: z.string() });
 
 export const ConvertQuerySchema = z.object({
-  amount: z.string().regex(/^-?\d{1,14}(\.\d{1,8})?$/, 'Importe decimal'),
+  amount: z.string().regex(AMOUNT_RE, 'Importe decimal'),
   from: currency,
   to: currency,
   date: day,
@@ -58,6 +58,8 @@ export const ImportRowSchema = z.object({
   to: z.string().nullable(),
   rate: z.string().nullable(),
   status: z.enum(['NUEVA', 'EXISTE', 'ERROR']),
+  /** Con status EXISTE, la tasa que ya guarda la serie: no cambia aunque `rate` sea otra. */
+  storedRate: z.string().nullable(),
   /** Código estable del motivo; solo con status ERROR. */
   errorCode: z.string().nullable(),
   error: z.string().nullable(),

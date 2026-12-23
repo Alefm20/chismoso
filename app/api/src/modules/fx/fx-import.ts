@@ -1,6 +1,6 @@
 // Lectura de la importación de tasas: CSV (fecha,desde,hasta,tasa) o .xlsx en
 // base64 (exceljs con la protección contra bombas zip de core/files/xlsx; primera
-// hoja, cabecera en la primera fila no vacía). El archivo es un dato: de una
+// hoja visible, cabecera en la primera fila no vacía). El archivo es un dato: de una
 // fórmula solo se toma el resultado guardado.
 import { unprocessable } from '../../core/errors/app-error.js';
 import { cellValue, ImportFileError, loadXlsx, type Scalar } from '../../core/files/xlsx.js';
@@ -14,7 +14,7 @@ export const MAX_ROWS = 5000;
 // pueden ser miles o decimales.
 const AMBIGUOUS_RATE = /^[1-9]\d{0,2}[.,]\d{3}$/;
 
-export type ParsedRow = Omit<ImportRow, 'status'> & { ok: boolean };
+export type ParsedRow = Omit<ImportRow, 'status' | 'storedRate'> & { ok: boolean };
 
 const filled = (cells: string[]) => cells.filter((c) => c.trim() !== '').length;
 
@@ -48,16 +48,21 @@ function splitLine(line: string, sep: string): string[] {
 type BodyRow = { line: number; cells: string[]; numeric?: Set<number> };
 
 /** Valida las filas ya separadas en celdas (texto). */
-function parseRateCells(headerCells: string[], body: BodyRow[], { csv, decimalComma }: { csv: boolean; decimalComma: boolean }, now: Date): ParsedRow[] {
+function parseRateCells(headerCells: string[], body: Iterable<BodyRow>, { csv, decimalComma }: { csv: boolean; decimalComma: boolean }, now: Date): ParsedRow[] {
   const header = headerCells.map((h) => HEADERS[h.trim().toLowerCase()]);
   for (const col of REQUIRED) {
     if (!header.includes(col)) throw unprocessable('FX_IMPORT_COLUMNS', 'Faltan columnas: se esperan fecha, desde, hasta y tasa');
+    if (header.indexOf(col) !== header.lastIndexOf(col)) {
+      throw unprocessable('FX_IMPORT_COLUMNS', 'Hay una columna repetida: deja una sola de fecha, desde, hasta y tasa');
+    }
   }
+  const at = Object.fromEntries(REQUIRED.map((col) => [col, header.indexOf(col)])) as Record<Column, number>;
+  const headerFilled = filled(headerCells);
   const rows: ParsedRow[] = [];
   for (const { line, cells, numeric } of body) {
     if (cells.every((c) => c.trim() === '')) continue;
     if (rows.length >= MAX_ROWS) throw unprocessable('FX_IMPORT_TOO_LARGE', `Máximo ${MAX_ROWS} filas por importación`);
-    const get = (col: Column) => (cells[header.indexOf(col)] ?? '').trim();
+    const get = (col: Column) => (cells[at[col]] ?? '').trim();
     const date = get('date');
     const from = get('from').toUpperCase();
     const to = get('to').toUpperCase();
@@ -65,7 +70,7 @@ function parseRateCells(headerCells: string[], body: BodyRow[], { csv, decimalCo
     const error = ((): RuleError | null => {
       // Una coma decimal en un CSV separado por comas parte la tasa en dos celdas: 300,5 se leería 300.
       // La segunda condición cubre «300,5,» cuando la cabecera tiene una columna más, como nota.
-      if (filled(cells) > filled(headerCells) || (csv && cells.length > headerCells.length && filled(cells) > REQUIRED.length)) {
+      if (filled(cells) > headerFilled || (csv && cells.length > headerCells.length && filled(cells) > REQUIRED.length)) {
         return ['FX_ROW_CELLS', 'La fila tiene más celdas que la cabecera. Escribe los decimales con punto (300.5) o separa las columnas con punto y coma para usar coma (300,5)'];
       }
       if (!isDay(date)) return ['FX_INVALID_DATE', 'Fecha no válida (YYYY-MM-DD)'];
@@ -76,7 +81,7 @@ function parseRateCells(headerCells: string[], body: BodyRow[], { csv, decimalCo
       const cup = cupOriginError(from, to);
       if (cup) return cup;
       if (decimalComma && AMBIGUOUS_RATE.test(get('rate'))) return ['FX_AMBIGUOUS_RATE', 'Tasa ambigua: escribe 1234 o 1,2340 para distinguir miles de decimales'];
-      if (!csv && !numeric?.has(header.indexOf('rate')) && AMBIGUOUS_RATE.test(rate)) {
+      if (!csv && !numeric?.has(at.rate) && AMBIGUOUS_RATE.test(rate)) {
         return ['FX_AMBIGUOUS_RATE', 'Tasa ambigua: la celda es texto. Conviértela en número o escribe 1234 o 1.2340 para distinguir miles de decimales'];
       }
       if (!/^\d{1,14}(\.\d{1,4})?$/.test(rate) || !/[1-9]/.test(rate)) return ['FX_INVALID_RATE', 'Tasa no válida (> 0, hasta 4 decimales)'];
@@ -107,7 +112,7 @@ function cellText(v: Scalar): string {
 
 export const MAX_XLSX_BYTES = 1_500_000;
 
-/** .xlsx en base64: primera hoja, cabecera en la primera fila no vacía. */
+/** .xlsx en base64: primera hoja visible, cabecera en la primera fila no vacía. */
 export async function parseRatesXlsx(base64: string, now = new Date()): Promise<ParsedRow[]> {
   const buffer = Buffer.from(base64, 'base64');
   if (buffer.length === 0) throw unprocessable('FX_IMPORT_EMPTY', 'El archivo está vacío');
@@ -119,8 +124,8 @@ export async function parseRatesXlsx(base64: string, now = new Date()): Promise<
     if (err instanceof ImportFileError) throw unprocessable(err.code, err.message);
     throw err;
   }
-  const ws = wb.worksheets[0];
-  if (!ws) throw unprocessable('FX_IMPORT_EMPTY', 'El archivo no tiene hojas');
+  const ws = wb.worksheets.find((w) => w.state !== 'hidden' && w.state !== 'veryHidden');
+  if (!ws) throw unprocessable('FX_IMPORT_EMPTY', 'El archivo no tiene hojas visibles');
   if (ws.rowCount > MAX_ROWS + 50) throw unprocessable('FX_IMPORT_TOO_LARGE', `Máximo ${MAX_ROWS} filas por importación`);
   const rows: BodyRow[] = [];
   for (let r = 1; r <= ws.rowCount; r++) {
