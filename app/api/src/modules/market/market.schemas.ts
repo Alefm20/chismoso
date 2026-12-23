@@ -171,6 +171,15 @@ export const OfferSchema = z.object({
 });
 export const OffersPageSchema = z.object({ items: z.array(OfferSchema), ...Page });
 export const OfferDetailSchema = OfferSchema.extend({ history: z.array(PricePointSchema), matches: z.array(MatchRef) });
+export const OfferUpdatedSchema = OfferDetailSchema.extend({
+  /** Qué pasó con el precio enviado; null si no se envió ninguno. */
+  priceUpdate: z
+    .object({
+      late: z.boolean().describe('Su fecha es anterior a la última vez que se vio la oferta: entra en el historial y el precio vigente no cambia'),
+      currentChanged: z.boolean().describe('Cambió el precio vigente'),
+    })
+    .nullable(),
+});
 export const OffersQuerySchema = z.object({
   q: Filter(100),
   channel: z.uuid().optional(),

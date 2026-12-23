@@ -314,6 +314,35 @@ describe('Mercado (integración)', () => {
     expect((await historyOf(o.id)).map((h) => h.split(' ')[1])).toEqual(['100', '1200', '100', '100', '100']);
   });
 
+  it('PATCH dice qué pasó con el precio: con fecha atrasada, el vigente no cambió', async () => {
+    const o = await createOffer({ price: '100', currency: 'USD', date: '2026-12-10' });
+    const patch = async (body: object) => (await as(http().patch(`/offers/${o.id}`), comprasA).send(body).expect(200)).body as Body;
+    expect(await patch({ price: '90', date: '2026-12-05' })).toMatchObject({ price: '100.0000', priceUpdate: { late: true, currentChanged: false } });
+    expect(await patch({ price: '95', date: '2026-12-11' })).toMatchObject({ price: '95.0000', priceUpdate: { late: false, currentChanged: true } });
+    expect(await patch({ price: '95', date: '2026-12-11' })).toMatchObject({ priceUpdate: { late: false, currentChanged: false } });
+    expect(await patch({ note: 'sin precio' })).toMatchObject({ priceUpdate: null });
+  });
+
+  it('PATCH con precio y sin moneda usa la que haya al tocarle el turno, no la que leyó antes de esperar', async () => {
+    const o = await createOffer({ price: '100', currency: 'USD', date: '2026-12-10' });
+    const pg = await createPg('owner');
+    try {
+      await pg.query('BEGIN');
+      await pg.query("UPDATE offer SET currency = 'CUP', current_price = 90000 WHERE id = $1", [o.id]);
+      const waiting = as(http().patch(`/offers/${o.id}`), comprasA).send({ price: '95000', date: '2026-12-11' }).then((r) => r);
+      const blocked = async () => Number((await owner.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)[0].n);
+      for (let i = 0; i < 200 && (await blocked()) === 0; i++) await new Promise((r) => setTimeout(r, 20));
+      expect(await blocked()).toBe(1);
+      await pg.query('COMMIT');
+      const res = await waiting;
+      expect(res.body).toMatchObject({ price: '95000.0000', currency: 'CUP' });
+      const event = await owner.auditEvent.findFirstOrThrow({ where: { entityId: o.id, action: 'ofertas.editar' } });
+      expect(event.before).toMatchObject({ price: '90000.0000', currency: 'CUP' });
+    } finally {
+      await pg.end();
+    }
+  });
+
   it('rechaza precios que no son texto decimal, cero, sin moneda o con fecha futura', async () => {
     const post = (body: object) => as(http().post('/offers'), comprasA).send({ channelId: channelA, title: 'x', ...body });
     const before = await owner.offer.count({ where: { tenantId: A } });

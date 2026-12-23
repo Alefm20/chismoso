@@ -27,6 +27,7 @@ import {
   CreateOfferSchema,
   MarketRulesSchema,
   OfferDetailSchema,
+  OfferUpdatedSchema,
   OffersPageSchema,
   OffersQuerySchema,
   OkSchema,
@@ -215,7 +216,7 @@ export class OffersController {
   @WebOnly()
   @Audit('ofertas.editar', 'offer')
   @ApiBody({ schema: zodBodySchema(UpdateOfferSchema) })
-  @ApiOkResponse({ schema: zodBodySchema(OfferDetailSchema) })
+  @ApiOkResponse({ schema: zodBodySchema(OfferUpdatedSchema) })
   update(@Ctx() ctx: RequestCtx, @Param('id') id: string, @Body(new AppZodPipe(UpdateOfferSchema)) body: z.infer<typeof UpdateOfferSchema>) {
     return this.offers.update(ctx, id, body);
   }

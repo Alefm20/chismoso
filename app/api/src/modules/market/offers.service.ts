@@ -241,12 +241,18 @@ export class OffersService {
   }
 
   async update(ctx: RequestCtx, id: string, input: z.infer<typeof UpdateOfferSchema>) {
+    assertUuid(id);
     return this.db.run(tenantOf(ctx), async (tx) => {
+      // Antes de leer: la moneda por defecto y el «antes» de la auditoría son los que
+      // haya al tocar el turno, no los que hubiera al llegar la petición.
+      await tx.$queryRaw`SELECT id FROM offer WHERE id = ${id}::uuid FOR UPDATE`;
       const before = await this.find(tx, id);
+      let priceUpdate: { late: boolean; currentChanged: boolean } | null = null;
       if (input.price !== undefined) {
         const currency = input.currency ?? before.currency?.trim();
         if (!currency) throw unprocessable('VALIDATION_ERROR', 'Datos no válidos', { formErrors: [], fieldErrors: { currency: ['Indica la moneda del precio'] } });
-        await this.prices.observe(tx, before, { amount: input.price, currency, date: input.date ?? todayIn(DEFAULT_TZ), correction: true });
+        const r = await this.prices.observe(tx, before, { amount: input.price, currency, date: input.date ?? todayIn(DEFAULT_TZ), correction: true });
+        priceUpdate = { late: r.late, currentChanged: r.changed };
       }
       await tx.offer.update({
         where: { id: before.id },
@@ -258,7 +264,7 @@ export class OffersService {
       });
       const after = await this.detail(tx, id);
       this.db.describe({ entityId: id, before: offerView(before), after: after.offer });
-      return after.view;
+      return { ...after.view, priceUpdate };
     });
   }
 
