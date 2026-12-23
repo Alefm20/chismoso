@@ -106,9 +106,13 @@ export class KnowledgeService {
       return node;
     }
 
+    // Obsoleto sin que la persona lo decidiera (su fuente desapareció): se puede
+    // volver a proponer, y pasa a ser una propuesta del agente.
+    const retired = existing.status === 'OBSOLETE' && existing.curatedAt === null;
+
     // El agente no reabre ni pisa lo que la persona decidió, ni reescribe un
     // nodo que no propuso él (los datos del sistema conservan su procedencia).
-    if (actor.kind === 'AGENT' && (PERSON_DECIDED.includes(existing.status) || existing.origin !== 'AGENT')) {
+    if (actor.kind === 'AGENT' && !retired && (PERSON_DECIDED.includes(existing.status) || existing.origin !== 'AGENT')) {
       return existing;
     }
 
@@ -125,9 +129,9 @@ export class KnowledgeService {
     const updated = await this.prisma.knowledgeNode.update({
       where: { id: existing.id },
       data: {
-        ...(actor.kind === 'AGENT' ? { label: base.label, value: base.value } : base),
+        ...(actor.kind === 'AGENT' && !retired ? { label: base.label, value: base.value } : base),
         status: keepStatus ? existing.status : input.status,
-        ...(actor.kind === 'AGENT' ? {} : { origin: input.origin }),
+        ...(actor.kind === 'AGENT' && !retired ? {} : { origin: input.origin }),
         validTo: input.status === 'OBSOLETE' ? (existing.validTo ?? new Date()) : null,
       },
     });
@@ -172,7 +176,12 @@ export class KnowledgeService {
     this.assertAllowed(actor, input.status);
     const where = { fromId_relation_toId: { fromId: input.fromId, relation: input.relation, toId: input.toId } };
     const existing = await this.prisma.knowledgeEdge.findUnique({ where });
-    if (existing && actor.kind === 'AGENT' && PERSON_DECIDED.includes(existing.status)) return existing;
+    if (existing && actor.kind === 'AGENT' && PERSON_DECIDED.includes(existing.status)) {
+      // Si el nodo se acaba de volver a proponer, su relación también queda por confirmar.
+      const target = await this.prisma.knowledgeNode.findUnique({ where: { id: input.toId }, select: { status: true, curatedAt: true } });
+      const reproposed = existing.status !== 'REJECTED' && target?.status === 'PENDING' && target.curatedAt === null;
+      if (!reproposed) return existing;
+    }
     // La relación persona→nodo de un nodo curado sigue a la decisión de la
     // persona, no a la fuente proyectada.
     if (existing && actor.kind === 'SYSTEM') {
@@ -267,7 +276,7 @@ export class KnowledgeService {
         type: node.type,
         label: node.label,
         status: node.status,
-        known: before !== null && before.status !== 'PENDING' && before.status !== 'INFERRED',
+        known: before !== null && node.status !== 'PENDING' && node.status !== 'INFERRED',
       });
     }
     return results;
