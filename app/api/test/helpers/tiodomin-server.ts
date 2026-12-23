@@ -41,7 +41,7 @@ export async function fakeStore(routes: Record<string, Handler> = {}) {
         body,
       };
       requests.push(seen);
-      // La tienda siempre manda cookies de sesión.
+      // La tienda solo abre sesión a su propia web; aquí se manda siempre, por si acaso.
       res.setHeader('set-cookie', 'laravel_session=abc; path=/');
       const handler = all[url.pathname];
       if (handler) handler(seen, res);

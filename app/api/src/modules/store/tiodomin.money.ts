@@ -28,9 +28,19 @@ export function readAmount(raw: unknown): Amount {
   return value === '0' ? { warning: 'PRICE_ZERO' } : { value };
 }
 
-/** Existencias o vendidos: 0 y negativos valen; lo que no consta es null. */
+const QUANTITY = /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i;
+const QUANTITY_DECIMALS = 4;
+
+/**
+ * Existencias o vendidos: 0 y negativos valen; lo que no consta es null. La
+ * tienda los calcula en coma flotante (10,1 − 3,2 = 6.8999999999999995): se
+ * redondean a los cuatro decimales que se guardan.
+ */
 export function readQuantity(raw: unknown): string | null {
-  return decimalText(raw) ?? null;
+  if (typeof raw !== 'number' && typeof raw !== 'string') return null;
+  const text = String(raw).trim();
+  if (!QUANTITY.test(text)) return null;
+  return decimalText(Number(text).toFixed(QUANTITY_DECIMALS)) ?? null;
 }
 
 /** Los dos decimales con los que la tienda escribe un importe en texto. */

@@ -64,13 +64,18 @@ describe('esquemas de TioDomin: solo pasan los campos previstos', () => {
       oldPriceText: '$150.00',
       stock: { in_stock: true },
     });
-    const combo = sample.detail(12);
-    combo.data.product = {
-      ...sample.combo(12),
-      brand: { id: 1, name: 'x' },
-    } as never;
-    const comboRead = detailSchema.parse(combo);
-    expect(comboRead).toMatchObject({ kind: 'combo', id: '12', brand: null });
+    const comboRead = detailSchema.parse(sample.comboDetail(12));
+    expect(comboRead).toEqual({
+      kind: 'combo',
+      id: '12',
+      name: 'Combo 12',
+      sku: 'C-12',
+      brand: null,
+      categories: [],
+      priceText: '$250.25',
+      oldPriceText: '$300.00',
+      stock: { in_stock: true },
+    });
     expect(JSON.stringify(comboRead)).not.toMatch(CLIENT_DATA);
   });
 

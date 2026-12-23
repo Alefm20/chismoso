@@ -233,14 +233,72 @@ describe('catálogo de la tienda: precios', () => {
     for (const i of reading.items) expect([i.salePrice, i.regularPrice, i.priceRange]).toEqual([null, null, null]);
   });
 
-  it('combo sin precio de oferta: se paga el normal', async () => {
-    const raw = sample.combo(1, { sale_price: null, sale_price_formatted: '$0.00' });
-    expect(await only(raw)).toMatchObject({ salePrice: '300', regularPrice: '300', warnings: [] });
+  it('combo sin precio de venta: no se supone que valga el normal', async () => {
+    const raw = sample.combo(1, { sale_price: 0, sale_price_formatted: '$0.00' });
+    expect(await only(raw)).toMatchObject({ salePrice: null, regularPrice: '300', warnings: ['PRICE_ZERO'] });
+  });
+
+  it('variantes al mismo precio: el que sale es el del padre, y se marca', async () => {
+    const raw = sample.variable(1, '$99.00');
+    expect(await only(raw)).toMatchObject({ hasVariants: true, salePrice: '99', priceRange: null, warnings: ['VARIANT_PRICE_UNVERIFIED'] });
+  });
+
+  it.each(['120.50 CAD', 'CAD120.50', 'RD$120.50', '£120.50'])('«%s» no es de la moneda base: null', async (price) => {
+    const read = await only(sample.product(1, { price_range: { price } }), []);
+    expect(read).toMatchObject({ salePrice: null, regularPrice: null, warnings: ['CURRENCY_MISMATCH'] });
+  });
+
+  it.each([
+    ['CAD', '120.50 CAD'],
+    ['GBP', '£120.50'],
+    ['CUP', '120.50 cup'],
+    ['EUR', '120.50 €'],
+  ])('con %s de moneda base, «%s» vale', async (currency, price) => {
+    const raw = sample.product(1, { price_range: { price } });
+    expect((await read({ pages: [[raw]], options: { currency } })).items[0]).toMatchObject({ salePrice: '120.5', currency });
   });
 
   it('el precio normal desconocido se marca', async () => {
     expect(await only(sample.product(1, { regular_price_formatted: '$0.00' }))).toMatchObject({
       salePrice: '120.5', regularPrice: null, warnings: ['REGULAR_PRICE_UNKNOWN'],
+    });
+  });
+});
+
+describe('catálogo de la tienda: productos leídos solo por ficha', () => {
+  const zero = { disponibility_real_time: [0, 0, 0], sold_product: 0 };
+  const byDetail = async (detail: unknown, account?: sample.Json) =>
+    item(
+      await read({
+        slugs: ['producto-1', 'producto-2'],
+        account: account && [[sample.accountProduct(1), sample.accountProduct(2, account)]],
+        routes: { '/api/public/products/producto-2': (_, res) => reply(res, 200, detail) },
+      }),
+      'product:2',
+    );
+
+  it('una variante sin atributos no pasa por producto simple', async () => {
+    expect(await byDetail(sample.variantDetail(2), zero)).toMatchObject({
+      hasVariants: null, stock: null, sold: null, salePrice: '55', regularPrice: null,
+      warnings: ['REGULAR_PRICE_UNKNOWN', 'VARIANT_PRICE_UNVERIFIED', 'VARIANT_STOCK_UNKNOWN'],
+    });
+  });
+
+  it('el precio normal es el de la ficha, no el de la cuenta', async () => {
+    expect(await byDetail(sample.variantDetail(2, { old_price: '$70.00' }), zero)).toMatchObject({ salePrice: '55', regularPrice: '70' });
+  });
+
+  it('con existencias o ventas propias, se conservan', async () => {
+    expect(await byDetail(sample.detail(2), {})).toMatchObject({ stock: '7', sold: '40', hasVariants: null });
+    expect(await byDetail(sample.detail(2), { ...zero, sold_product: 3 })).toMatchObject({
+      stock: '0', sold: '3', warnings: ['VARIANT_PRICE_UNVERIFIED', 'STOCK_ZERO_UNCERTAIN'],
+    });
+  });
+
+  it('ficha con rango: variantes, sin precio ni disponibilidad inventados', async () => {
+    expect(await byDetail(sample.variableDetail(2), zero)).toMatchObject({
+      hasVariants: true, available: null, salePrice: null, regularPrice: null, priceRange: { min: '10', max: '1020.5' },
+      stock: null, sold: null, warnings: ['VARIANT_STOCK_UNKNOWN'],
     });
   });
 });
@@ -269,6 +327,24 @@ describe('catálogo de la tienda: parte con cuenta', () => {
     expect(item(reading, 'product:3')).toMatchObject({ stock: null, sold: null });
     // El combo no hereda las existencias del producto con su mismo id.
     expect(item(reading, 'combo:1')).toMatchObject({ stock: null, sold: null });
+  });
+
+  it('existencias con decimales de coma flotante: redondeadas; lo ilegible, null y marcado', async () => {
+    const reading = await read({
+      pages: [[1, 2, 3, 4].map((id) => sample.product(id))],
+      account: [[
+        sample.accountProduct(1, { disponibility_real_time: [10.1 - 3.2, 3.2, 0], sold_product: 0.1 + 0.2 }),
+        sample.accountProduct(2, { disponibility_real_time: ['x', 0, 0] }),
+        sample.accountProduct(3, { sold_product: 1e21 }),
+        sample.accountProduct(4, { disponibility_real_time: [0, null, 0] }),
+      ]],
+    });
+    expect(item(reading, 'product:1')).toMatchObject({ stock: '6.9', sold: '0.3', warnings: [] });
+    expect(item(reading, 'product:2')).toMatchObject({ stock: null, sold: '40', warnings: ['STOCK_INVALID'] });
+    expect(item(reading, 'product:3')).toMatchObject({ stock: '7', sold: null, warnings: ['SOLD_INVALID'] });
+    expect(item(reading, 'product:4')).toMatchObject({ stock: '0', warnings: ['STOCK_ZERO_UNCERTAIN'] });
+    expect(reading).toMatchObject({ catalog: 'COMPLETE', inventory: 'PARTIAL' });
+    expect(codes(reading)).toEqual(['inventory:INVALID_ITEM']);
   });
 
   it('los ocultos que ya dice la cuenta no gastan una petición', async () => {

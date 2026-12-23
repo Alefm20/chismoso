@@ -61,7 +61,9 @@ export interface StoreItem extends StoreProductDetail {
   salePrice: string | null;
   /** Variantes con precios distintos: la tienda solo da el mínimo y el máximo. */
   priceRange: { min: string; max: string } | null;
-  hasVariants: boolean;
+  /** null si no se sabe: la ficha suelta de un producto no lo dice. */
+  hasVariants: boolean | null;
+  /** Se sabe también sin cuenta; null si la tienda no lo dice, como con variantes. */
   available: boolean | null;
   /** Disponible, ya sin carritos ni pedidos. Puede ser negativo. */
   stock: string | null;
@@ -80,10 +82,21 @@ export type StoreWarning =
   | 'CURRENCY_UNVERIFIED'
   /** El importe parece estar en otra moneda que la configurada: queda en null. */
   | 'CURRENCY_MISMATCH'
+  /**
+   * El producto tiene, o puede tener, variantes: el precio que enseña la tienda
+   * puede ser el del padre o el de una sola de ellas.
+   */
+  | 'VARIANT_PRICE_UNVERIFIED'
   /** Un 0 que la tienda también devuelve cuando no puede consultarlo. */
   | 'STOCK_ZERO_UNCERTAIN'
-  /** La tienda no suma las variantes: su 0 no significa nada. */
-  | 'VARIANT_STOCK_UNKNOWN';
+  /**
+   * Tiene, o puede tener, variantes, y la tienda no las suma: existencias y
+   * vendidos quedan en null.
+   */
+  | 'VARIANT_STOCK_UNKNOWN'
+  /** Faltan o no se pueden leer: quedan en null. */
+  | 'STOCK_INVALID'
+  | 'SOLD_INVALID';
 
 export type StoreIssueCode =
   | 'CANCELLED'

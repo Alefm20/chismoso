@@ -111,8 +111,23 @@ export class PriceReader {
     return { values };
   }
 
+  /** «$» y la falta de símbolo no dicen nada; lo demás debe ser de la moneda. */
   private isForeign(symbol: string): boolean {
-    const codes = currenciesIn(symbol);
-    return codes.length > 0 && !codes.includes(this.currency);
+    if (symbol === '' || symbol === '$') return false;
+    return !(
+      currenciesIn(symbol).includes(this.currency) ||
+      symbol.toUpperCase() === this.currency ||
+      symbol === ownSymbol(this.currency)
+    );
   }
 }
+
+/** El signo habitual de una moneda: «£» para GBP. */
+const ownSymbol = (currency: string) =>
+  new Intl.NumberFormat('en', {
+    style: 'currency',
+    currency,
+    currencyDisplay: 'narrowSymbol',
+  })
+    .formatToParts(0)
+    .find((part) => part.type === 'currency')?.value;

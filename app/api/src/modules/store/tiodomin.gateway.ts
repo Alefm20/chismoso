@@ -103,6 +103,15 @@ class CatalogRead {
     await this.readMissing(slugs);
 
     const items = this.items();
+    const unreadable = items.filter((item) =>
+      item.warnings.some((w) => w === 'STOCK_INVALID' || w === 'SOLD_INVALID'),
+    );
+    if (unreadable.length > 0)
+      this.addIssue(
+        'inventory',
+        'INVALID_ITEM',
+        `${unreadable.length} productos con existencias o vendidos ilegibles`,
+      );
     const failed = (inventory: boolean) =>
       this.issues.some((i) => (i.stage === 'inventory') === inventory);
     if (!failed(false) && (items.length === 0 || slugs.length === 0))
@@ -337,17 +346,19 @@ class CatalogRead {
         prices.read(this.listPrice(item)),
         // Un combo solo sale en la lista si hay de todos sus productos.
         item.kind === 'combo' ? { in_stock: true } : item.stock,
+        'list',
       ),
     );
     const found = this.details.map((card) =>
       this.item(
         describeDetail(card),
         prices.read({
+          // Todo de la ficha: puede ser de una variante, y la cuenta da el del padre.
           text: card.detail.priceText,
-          regularAmount: this.accountOf(card.detail)?.regularPrice,
           regularText: card.detail.oldPriceText,
         }),
         card.detail.stock,
+        'detail',
       ),
     );
     // La ficha es más nueva que la lista: si se repite un id, vale la ficha.
@@ -375,25 +386,33 @@ class CatalogRead {
     base: StoreProductDetail,
     prices: ReturnType<PriceReader['read']>,
     shownStock: { in_stock: boolean } | null | undefined,
+    source: 'list' | 'detail',
   ): StoreItem {
     const { warnings: priceWarnings, ...amounts } = prices;
     const warnings: StoreWarning[] = [...priceWarnings];
-    // La tienda responde null, y no 0, cuando el producto tiene variantes.
-    const hasVariants = base.kind === 'product' && shownStock === null;
+    const hasVariants =
+      base.kind === 'product' &&
+      variantsOf(shownStock, amounts.priceRange !== null, source);
+    if (hasVariants !== false && amounts.salePrice !== null)
+      warnings.push('VARIANT_PRICE_UNVERIFIED');
     const id = base.externalId.slice(base.kind.length + 1);
     const account = this.accountOf({ kind: base.kind, id });
     let stock: string | null = null;
     let sold: string | null = null;
-    if (account && hasVariants) {
-      warnings.push('VARIANT_STOCK_UNKNOWN');
-    } else if (account) {
-      const [free, inCarts, inOrders] = account.disponibility ?? [];
-      stock = readQuantity(free);
+    if (account) {
+      const [free, ...held] = (account.disponibility ?? []).map(readQuantity);
+      const isZero = (quantity: string | null) => (quantity ?? '0') === '0';
+      const allZero = free === '0' && held.every(isZero);
+      stock = free ?? null;
       sold = readQuantity(account.sold);
-      const allZero = [free, inCarts, inOrders].every(
-        (quantity) => readQuantity(quantity) === '0',
-      );
-      if (allZero) warnings.push('STOCK_ZERO_UNCERTAIN');
+      if (hasVariants || (hasVariants === null && allZero && isZero(sold))) {
+        stock = sold = null;
+        warnings.push('VARIANT_STOCK_UNKNOWN');
+      } else {
+        if (stock === null) warnings.push('STOCK_INVALID');
+        if (sold === null) warnings.push('SOLD_INVALID');
+        if (allZero) warnings.push('STOCK_ZERO_UNCERTAIN');
+      }
     }
     return {
       ...base,
@@ -409,15 +428,26 @@ class CatalogRead {
   }
 }
 
-function comboPrice(combo: ComboCard): RawPrice {
-  const onSale = combo.salePrice !== null && combo.salePrice !== undefined;
-  return {
-    amount: (onSale ? combo.salePrice : combo.regularPrice) ?? null,
-    text: onSale ? combo.salePriceText : combo.regularPriceText,
-    regularAmount: combo.regularPrice,
-    regularText: combo.regularPriceText,
-  };
+/**
+ * ¿Tiene variantes? La tienda responde null, y no 0, en las existencias de un
+ * producto variable, y solo da un rango si hay variantes. Una ficha con
+ * existencias no aclara nada: pueden ser las de una variante sin atributos.
+ */
+function variantsOf(
+  shownStock: { in_stock: boolean } | null | undefined,
+  hasRange: boolean,
+  source: 'list' | 'detail',
+): boolean | null {
+  if (shownStock === null || hasRange) return true;
+  return source === 'detail' || shownStock === undefined ? null : false;
 }
+
+const comboPrice = (combo: ComboCard): RawPrice => ({
+  amount: combo.salePrice ?? null,
+  text: combo.salePriceText,
+  regularAmount: combo.regularPrice,
+  regularText: combo.regularPriceText,
+});
 
 function describeDetail({ slug, detail }: DetailCard): StoreProductDetail {
   return {

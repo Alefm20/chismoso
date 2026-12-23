@@ -48,4 +48,19 @@ describe('importes de TioDomin como decimal exacto', () => {
     expect(readQuantity(null)).toBeNull();
     expect(readQuantity('x')).toBeNull();
   });
+
+  it.each([
+    [10.1 - 3.2, '6.9'],
+    ['6.8999999999999995', '6.9'],
+    [0.3 - 0.2 - 0.1, '0'],
+    [3.2 - 10.1, '-6.9'],
+    [2.12345, '2.1235'],
+    [1200, '1200'],
+  ])('cantidad con cola de coma flotante: %j → %s', (raw, value) => {
+    expect(readQuantity(raw)).toBe(value);
+  });
+
+  it.each([[1e21], [Number.NaN], ['1,5'], ['0x10'], [''], [true]])('cantidad ilegible: %j → null', (raw) => {
+    expect(readQuantity(raw)).toBeNull();
+  });
 });

@@ -32,7 +32,10 @@ export function product(id: number, extra: Json = {}): Json {
   };
 }
 
-/** Producto con variantes: `stock` null y un rango en texto. */
+/**
+ * Producto con variantes: `stock` null y un rango en texto. Si todas valen lo
+ * mismo, en lugar del rango la tienda enseña el precio del padre.
+ */
 export function variable(id: number, range = '$10.00 - $1,020.50'): Json {
   return product(id, {
     price: 99,
@@ -94,6 +97,58 @@ export function detail(id: number, mask: Json = {}) {
         disponibility: { in_stock: true, min_stock: null },
         old_price: '$150.00',
         ...mask,
+      },
+    },
+  };
+}
+
+/** Ficha de un producto con variantes de precios distintos. */
+export const variableDetail = (id: number, range = '$10.00 - $1,020.50') =>
+  detail(id, { price: range, old_price: null, disponibility: null });
+
+/**
+ * Ficha de un producto con una variante sin atributos: la tienda enseña el
+ * precio y la disponibilidad de esa variante, como si fuera un producto simple.
+ */
+export const variantDetail = (id: number, mask: Json = {}) =>
+  detail(id, { price: '$55.00', old_price: null, ...mask });
+
+/** Ficha de un combo: el modelo entero de la tienda, sin marca ni categorías. */
+export function comboDetail(id: number) {
+  const { product: _, show_mask } = detail(id).data;
+  return {
+    data: {
+      product: {
+        id,
+        sku: `C-${id}`,
+        name: `Combo ${id}`,
+        regular_price: 300,
+        sale_price: 250.25,
+        visible: true,
+        description: 'x',
+        slug: `combo-${id}`,
+        interest: false,
+        priority: null,
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+        deleted_at: null,
+        images: [],
+        crud_permissions: {},
+        sale_price_formatted: '$250.25',
+        regular_price_formatted: '$300.00',
+        rating_approved: 0,
+        reviews_approved: 0,
+        attribute_terms: [],
+        inventory: null,
+        products: [
+          { id: 3, name: 'Producto 3', sku: 'P-3', pivot: { combo_id: id, product_id: 3, final_price: 8 } },
+        ],
+      } as Json,
+      show_mask: {
+        ...show_mask,
+        name: `Combo ${id}`,
+        price: '$250.25',
+        old_price: '$300.00',
       },
     },
   };
