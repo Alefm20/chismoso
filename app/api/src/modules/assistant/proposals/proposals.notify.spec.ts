@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ProposalsService } from './proposals.service.js';
+import { fakeTenantDb, viewer, WHO } from '../../../core/prisma/fake-tenant-db.js';
+
+const ME = viewer('ia.usar');
 
 // Slice 4 (REQ-060): crear una propuesta avisa en el centro de notificaciones.
 function setup(withNotifications = true) {
   const prisma = {
-    agentPlan: { findUnique: vi.fn().mockResolvedValue({ id: 'pl1', title: 'Estudiar neveras', status: 'RUNNING', steps: [] }) },
+    agentPlan: { findFirst: vi.fn().mockResolvedValue({ id: 'pl1', title: 'Estudiar neveras', status: 'RUNNING', steps: [] }) },
     actionProposal: {
       updateMany: vi.fn(),
       create: vi.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'p1', status: 'PENDING', createdAt: new Date(), ...data })),
@@ -13,7 +16,7 @@ function setup(withNotifications = true) {
   const audit = { record: vi.fn().mockResolvedValue({}) };
   const notifications = { notify: vi.fn().mockResolvedValue(null) };
   const service = new ProposalsService(
-    prisma as never,
+    fakeTenantDb(prisma),
     audit as never,
     { assertEffectsAllowed: vi.fn() } as never,
     (withNotifications ? notifications : undefined) as never,
@@ -26,14 +29,15 @@ const input = { tool: 'cancel_plan', params: { planId: '00000000-0000-4000-8000-
 describe('ProposalsService · notificación', () => {
   it('al crear una propuesta emite PROPOSAL_PENDING con dedupeKey', async () => {
     const { service, notifications } = setup();
-    await service.create(input as never, 'plugin');
+    await service.create(ME, input as never, 'plugin');
     expect(notifications.notify).toHaveBeenCalledWith(
+      WHO,
       expect.objectContaining({ kind: 'PROPOSAL_PENDING', entityId: 'p1', dedupeKey: 'proposal:p1', link: '/assistant' }),
     );
   });
 
   it('sin servicio de notificaciones la propuesta se crea igual', async () => {
     const { service } = setup(false);
-    await expect(service.create(input as never, 'plugin')).resolves.toBeTruthy();
+    await expect(service.create(ME, input as never, 'plugin')).resolves.toBeTruthy();
   });
 });

@@ -7,6 +7,9 @@ import { PlanSignals } from './plan-signals.service.js';
 // se reenvían por NOTIFY al otro proceso: lo que hace el worker llega a la API al
 // momento, sin esperar al sondeo de la BD (que sigue de respaldo).
 export interface PlanEvent {
+  /** De quién es el plan: decide a quién se le enseña y no sale al navegador. */
+  tenantId: string;
+  userId: string | null;
   planId: string;
   stepOrder?: number;
   type: 'plan.status' | 'step.status' | 'step.action' | 'wave.coordinated';
@@ -31,7 +34,7 @@ export class PlanEventsService implements OnModuleInit {
       } catch {
         return;
       }
-      if (msg.origin === this.origin || !msg.event?.planId) return;
+      if (msg.origin === this.origin || !msg.event?.planId || !msg.event.tenantId) return;
       this.subject.next(msg.event);
     });
   }

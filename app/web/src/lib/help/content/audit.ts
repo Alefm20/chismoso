@@ -1,20 +1,19 @@
 import type { ScreenHelp } from "../help-types"
 
-// app/(app)/audit/page.tsx · en preparación
+// app/(app)/audit/page.tsx · components/app/access/audit-screen.tsx
 export const auditHelp: ScreenHelp = {
   title: "Auditoría",
-  summary: "El registro de quién hizo qué y cuándo: personas, agente y sistema.",
+  summary: "El registro de quién hizo qué y cuándo: personas, agente y sistema. No se puede cambiar ni borrar.",
   sections: [
     {
-      title: "Qué podrás hacer",
-      description: "Esta pantalla está en preparación: todavía no muestra datos.",
+      title: "Qué puedes hacer",
       actions: [
-        { label: "Buscar en el registro", detail: "Por persona, acción o fecha." },
-        { label: "Ver qué cambió en cada acción", detail: "El dato de antes y el de después." },
+        { label: "Filtrar", detail: "Por lo que se hizo, la persona, desde dónde y, en «Más filtros», las fechas." },
+        { label: "Ver qué cambió", detail: "Abre una línea: verás el dato de antes y el de después." },
       ],
     },
   ],
-  tips: ["Mientras tanto, los últimos eventos están en Centro del agente › Auditoría."],
+  tips: ["Si alguien olvidó su contraseña, busca «Alguien pidió recuperar su contraseña» y dale un enlace desde Usuarios."],
   related: [
     { label: "Usuarios", href: "/settings/users" },
     { label: "Centro del agente", href: "/agent" },

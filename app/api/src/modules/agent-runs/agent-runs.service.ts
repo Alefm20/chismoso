@@ -1,5 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
-import { PrismaService } from '../../core/prisma/prisma.service.js';
+import { visibleGoals, type Viewer, type Who } from '../../core/context/identity.js';
+import type { TenantTx } from '../../core/prisma/prisma.service.js';
+import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { AuditService } from '../../core/audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { SystemSettingsService, type SystemSettingsView } from '../../core/system-settings/system-settings.service.js';
@@ -37,13 +39,17 @@ const PROPOSAL_TO_SUGGESTION: Record<string, NonNullable<Suggestion['status']>> 
 };
 
 type StepOutput = Record<string, unknown>;
+// El objetivo dice por quién se trabaja: su persona responde por cada ejecución.
+type GoalRun = AgentRun & { goal: { userId: string | null } };
+const whoOf = (run: GoalRun): Who => ({ tenantId: run.tenantId, userId: run.goal.userId });
+const withOwner = { goal: { select: { userId: true } } } as const;
 
 @Injectable()
 export class AgentRunsService {
   private readonly logger = new Logger(AgentRunsService.name);
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: TenantDb,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly settings: SystemSettingsService,
@@ -52,31 +58,37 @@ export class AgentRunsService {
 
   // ---------- Lectura (API) ----------
 
-  async list(goalId?: string) {
-    return this.prisma.agentRun.findMany({
-      where: goalId ? { goalId } : undefined,
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-      include: { goal: { select: { id: true, title: true, kind: true } } },
-    });
+  async list(viewer: Viewer, goalId?: string) {
+    return this.db.run(viewer.tenantId, (tx) =>
+      tx.agentRun.findMany({
+        where: { goal: visibleGoals(viewer), ...(goalId ? { goalId } : {}) },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        include: { goal: { select: { id: true, title: true, kind: true } } },
+      }),
+    );
   }
 
-  async get(id: string) {
-    const run = await this.prisma.agentRun.findUnique({
-      where: { id },
-      include: { steps: { orderBy: { order: 'asc' } }, goal: true },
+  async get(viewer: Viewer, id: string) {
+    return this.db.run(viewer.tenantId, async (tx) => {
+      const run = await tx.agentRun.findFirst({
+        where: { id, goal: visibleGoals(viewer) },
+        include: { steps: { orderBy: { order: 'asc' } }, goal: true },
+      });
+      if (!run) throw new NotFoundException('ejecución no encontrada');
+      const steps = [];
+      for (const step of run.steps) steps.push(await this.withProposalStatus(tx, step));
+      return { ...run, steps };
     });
-    if (!run) throw new NotFoundException('agent run not found');
-    return { ...run, steps: await Promise.all(run.steps.map((step) => this.withProposalStatus(step))) };
   }
 
   // Una sola fuente de verdad: el estado de una sugerencia con propuesta es el de su ActionProposal
   // (PENDING→PENDING, CONFIRMED→ACCEPTED, REJECTED→DISMISSED, EXPIRED/FAILED tal cual).
-  private async withProposalStatus<T extends { kind: string; output: unknown }>(step: T): Promise<T> {
+  private async withProposalStatus<T extends { kind: string; output: unknown }>(tx: TenantTx, step: T): Promise<T> {
     const output = step.output as { suggestions?: Suggestion[] } | null;
     const linked = (output?.suggestions ?? []).map((s) => s.proposalId).filter((id): id is string => Boolean(id));
     if (step.kind !== 'claude' || !output?.suggestions || linked.length === 0) return step;
-    const rows = await this.prisma.actionProposal.findMany({ where: { id: { in: linked } }, select: { id: true, status: true } });
+    const rows = await tx.actionProposal.findMany({ where: { id: { in: linked } }, select: { id: true, status: true } });
     const byId = new Map(rows.map((r) => [r.id, r.status]));
     const suggestions = output.suggestions.map((s) => {
       const status = s.proposalId ? PROPOSAL_TO_SUGGESTION[byId.get(s.proposalId) ?? ''] : undefined;
@@ -88,54 +100,46 @@ export class AgentRunsService {
   // DEC-090: la persona acepta o descarta una sugerencia; aceptarla no
   // ejecuta nada aquí (la web llama al endpoint real con su clave).
   async decideSuggestion(
+    viewer: Viewer,
     runId: string,
     index: number,
     status: 'ACCEPTED' | 'DISMISSED',
     client: ClientName,
     // Solo en la API: ProposalsService decide las sugerencias que tienen propuesta.
-    proposals?: { confirm(id: string, client: ClientName): Promise<unknown>; reject(id: string, client: ClientName): Promise<unknown> },
+    proposals?: { confirm(viewer: Viewer, id: string, client: ClientName): Promise<unknown>; reject(viewer: Viewer, id: string, client: ClientName): Promise<unknown> },
   ) {
+    const event = { tenantId: viewer.tenantId, userId: viewer.userId, entityType: 'AgentRun', entityId: runId };
     if (client !== 'web') {
-      await this.audit.record({ actorType: 'AGENT', actorId: client, action: 'agent_run.suggestion_denied', entityType: 'AgentRun', entityId: runId });
-      throw new ForbiddenException('only the person decides suggestions');
+      await this.audit.record({ ...event, actorType: 'AGENT', actorId: client, action: 'agent_run.suggestion_denied' });
+      throw new ForbiddenException('solo la persona, desde la web, decide las sugerencias');
     }
-    const step = await this.prisma.agentRunStep.findFirst({ where: { runId, kind: 'claude' } });
+    const step = await this.db.run(viewer.tenantId, (tx) =>
+      tx.agentRunStep.findFirst({ where: { runId, kind: 'claude', run: { goal: visibleGoals(viewer) } } }),
+    );
     const output = (step?.output ?? null) as { suggestions?: Suggestion[] } | null;
     const suggestion = output?.suggestions?.[index];
-    if (!step || !suggestion) throw new NotFoundException('suggestion not found');
+    if (!step || !suggestion) throw new NotFoundException('sugerencia no encontrada');
+    const decided = { actorType: 'PERSON' as const, actorId: viewer.userId ?? client, action: `agent_run.suggestion_${status.toLowerCase()}` };
     if (suggestion.proposalId) {
       // Aceptar = confirmar su propuesta y descartar = rechazarla, con todas sus reglas (solo web, parada,
       // caducidad, hash, un uso). Si la propuesta lo impide, el error sube y nada cambia. No se guarda un
       // estado propio: al leer el run se deriva de la propuesta.
-      if (!proposals) throw new BadRequestException('this suggestion is decided from its proposal');
-      const [current] = (await this.withProposalStatus({ kind: 'claude', output: { suggestions: [suggestion] } })).output.suggestions;
-      if (current.status && current.status !== 'PENDING') throw new BadRequestException('suggestion already decided');
-      if (status === 'ACCEPTED') await proposals.confirm(suggestion.proposalId, client);
-      else await proposals.reject(suggestion.proposalId, client);
-      await this.audit.record({
-        actorType: 'PERSON',
-        actorId: client,
-        action: `agent_run.suggestion_${status.toLowerCase()}`,
-        entityType: 'AgentRun',
-        entityId: runId,
-        after: { index, type: suggestion.type, title: suggestion.title, proposalId: suggestion.proposalId },
-      });
-      const after = await this.prisma.actionProposal.findMany({ where: { id: { in: [suggestion.proposalId] } }, select: { id: true, status: true } });
-      return { ...suggestion, status: PROPOSAL_TO_SUGGESTION[after[0]?.status ?? ''] ?? status };
+      if (!proposals) throw new BadRequestException('esta sugerencia se decide desde su propuesta');
+      const live = () =>
+        this.db.run(viewer.tenantId, (tx) => this.withProposalStatus(tx, { kind: 'claude', output: { suggestions: [suggestion] } }));
+      const [current] = (await live()).output.suggestions;
+      if (current.status && current.status !== 'PENDING') throw new BadRequestException('la sugerencia ya está decidida');
+      if (status === 'ACCEPTED') await proposals.confirm(viewer, suggestion.proposalId, client);
+      else await proposals.reject(viewer, suggestion.proposalId, client);
+      await this.audit.record({ ...event, ...decided, after: { index, type: suggestion.type, proposalId: suggestion.proposalId } });
+      const [after] = (await live()).output.suggestions;
+      return { ...suggestion, status: after.status ?? status };
     }
-    if (suggestion.status && suggestion.status !== 'PENDING') throw new BadRequestException('suggestion already decided');
+    if (suggestion.status && suggestion.status !== 'PENDING') throw new BadRequestException('la sugerencia ya está decidida');
     const suggestions = output!.suggestions!.map((s, i) => (i === index ? { ...s, status } : s));
-    await this.prisma.agentRunStep.update({
-      where: { id: step.id },
-      data: { output: { ...output, suggestions } as Prisma.InputJsonValue },
-    });
-    await this.audit.record({
-      actorType: 'PERSON',
-      actorId: client,
-      action: `agent_run.suggestion_${status.toLowerCase()}`,
-      entityType: 'AgentRun',
-      entityId: runId,
-      after: { index, type: suggestion.type, title: suggestion.title },
+    await this.db.run(viewer.tenantId, async (tx) => {
+      await tx.agentRunStep.update({ where: { id: step.id }, data: { output: { ...output, suggestions } as Prisma.InputJsonValue } });
+      await this.audit.record({ ...event, ...decided, after: { index, type: suggestion.type } }, tx);
     });
     return { ...suggestion, status };
   }
@@ -147,40 +151,66 @@ export class AgentRunsService {
    * QUEUED para que el siguiente tick las reanude; las viejas → FAILED.
    */
   async recover(now = new Date()) {
-    const open = await this.prisma.agentRun.findMany({ where: { status: { in: ['QUEUED', 'RUNNING'] } } });
+    await this.eachTenant((tenantId) => this.recoverTenant(tenantId, now));
+  }
+
+  private async recoverTenant(tenantId: string, now: Date) {
+    const open = await this.db.run(tenantId, (tx) =>
+      tx.agentRun.findMany({ where: { status: { in: ['QUEUED', 'RUNNING'] } }, include: withOwner }),
+    );
     const current = windowKey(now);
     for (const run of open) {
       if (run.window === current) {
-        await this.prisma.agentRun.update({ where: { id: run.id }, data: { status: 'QUEUED' } });
+        await this.db.run(tenantId, (tx) => tx.agentRun.update({ where: { id: run.id }, data: { status: 'QUEUED' } }));
       } else {
         await this.fail(run, 'interrumpida por un reinicio del worker');
       }
     }
   }
 
-  /** Un tick: una ejecución por objetivo activo y ventana. */
+  /** Un tick: por cada empresa, una ejecución por objetivo activo y ventana. */
   async tick(now = new Date()) {
-    const settings = await this.settings.get();
-    if (settings.killSwitch) return { started: 0, reason: 'kill_switch' as const };
+    let started = 0;
+    await this.eachTenant(async (tenantId) => void (started += await this.tickTenant(tenantId, now)));
+    return { started };
+  }
+
+  /** El fallo de una empresa no detiene a las demás. */
+  private async eachTenant(fn: (tenantId: string) => Promise<void>) {
+    for (const tenantId of await this.db.activeTenantIds()) {
+      try {
+        await fn(tenantId);
+      } catch (err) {
+        this.logger.error(`objetivos de la empresa ${tenantId}: ${(err as Error).message}`);
+      }
+    }
+  }
+
+  private async tickTenant(tenantId: string, now: Date): Promise<number> {
+    const settings = await this.settings.get(tenantId);
+    if (settings.killSwitch) return 0;
     const window = windowKey(now);
     let started = 0;
     // Primero las reencoladas por recover() (REQ-055: retoman sin repetir).
-    const queued = await this.prisma.agentRun.findMany({ where: { status: { in: ['QUEUED'] }, window } });
-    for (const run of queued) await this.safely(run.id, () => this.execute(run.id));
-    const goals = await this.prisma.agentGoal.findMany({ where: { status: 'ACTIVE' } });
+    const queued = await this.db.run(tenantId, (tx) => tx.agentRun.findMany({ where: { status: { in: ['QUEUED'] }, window } }));
+    for (const run of queued) await this.safely(run.id, () => this.execute(tenantId, run.id));
+    const goals = await this.db.run(tenantId, (tx) => tx.agentGoal.findMany({ where: { status: 'ACTIVE' } }));
     for (const goal of goals) {
       const run = await this.claim(goal, window);
       if (!run) continue;
       started++;
       // Un objetivo que falla no impide procesar los demás en este tick.
-      await this.safely(run.id, () => this.execute(run.id));
+      await this.safely(run.id, () => this.execute(tenantId, run.id));
     }
     // Ejecuciones colgadas (proceso vivo pero bloqueado) → FAILED.
-    const stale = await this.prisma.agentRun.findMany({
-      where: { status: 'RUNNING', startedAt: { lt: new Date(now.getTime() - STALE_RUN_MS) } },
-    });
+    const stale = await this.db.run(tenantId, (tx) =>
+      tx.agentRun.findMany({
+        where: { status: 'RUNNING', startedAt: { lt: new Date(now.getTime() - STALE_RUN_MS) } },
+        include: withOwner,
+      }),
+    );
     for (const run of stale) await this.fail(run, 'sin terminar tras 30 minutos');
-    return { started };
+    return started;
   }
 
   private async safely(runId: string, fn: () => Promise<void>) {
@@ -194,9 +224,9 @@ export class AgentRunsService {
   // Idempotencia: @@unique([goalId, window]) + BackgroundTask.idempotencyKey.
   private async claim(goal: AgentGoal, window: string): Promise<AgentRun | null> {
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      return await this.db.run(goal.tenantId, async (tx) => {
         const task = await tx.backgroundTask.create({
-          data: { type: 'agent_run', idempotencyKey: `goal:${goal.id}:${window}`, executor: 'CLAUDE_CODE' },
+          data: { userId: goal.userId, type: 'agent_run', idempotencyKey: `goal:${goal.id}:${window}`, executor: 'CLAUDE_CODE' },
         });
         return tx.agentRun.create({ data: { goalId: goal.id, window, backgroundTaskId: task.id } });
       });
@@ -206,17 +236,19 @@ export class AgentRunsService {
     }
   }
 
-  async execute(runId: string) {
+  private async execute(tenantId: string, runId: string) {
     const now = new Date();
-    const run = await this.prisma.agentRun.findUnique({ where: { id: runId }, include: { goal: true, steps: true } });
+    const run = await this.db.run(tenantId, (tx) => tx.agentRun.findUnique({ where: { id: runId }, include: { goal: true, steps: true } }));
     if (!run || !['QUEUED', 'RUNNING'].includes(run.status)) return;
-    await this.prisma.agentRun.update({ where: { id: run.id }, data: { status: 'RUNNING', startedAt: run.startedAt ?? now } });
-    if (run.backgroundTaskId) {
-      await this.prisma.backgroundTask.update({
-        where: { id: run.backgroundTaskId },
-        data: { status: 'RUNNING', startedAt: now, attempts: { increment: 1 } },
-      });
-    }
+    await this.db.run(tenantId, async (tx) => {
+      await tx.agentRun.update({ where: { id: run.id }, data: { status: 'RUNNING', startedAt: run.startedAt ?? now } });
+      if (run.backgroundTaskId) {
+        await tx.backgroundTask.update({
+          where: { id: run.backgroundTaskId },
+          data: { status: 'RUNNING', startedAt: now, attempts: { increment: 1 } },
+        });
+      }
+    });
     const done = new Map(run.steps.filter((s) => s.status === 'DONE' || s.status === 'SKIPPED').map((s) => [s.order, s]));
     const outputs: Partial<Record<StepKind, StepOutput>> = {};
     for (const s of done.values()) outputs[STEPS[s.order]] = (s.output ?? {}) as StepOutput;
@@ -224,25 +256,31 @@ export class AgentRunsService {
     try {
       for (const [order, kind] of STEPS.entries()) {
         if (done.has(order)) continue; // REQ-055: no repetir lo completado
-        const settings = await this.settings.get();
+        const settings = await this.settings.get(tenantId);
         if (settings.killSwitch) throw new Cancelled('parada de emergencia');
-        const stepRow = await this.prisma.agentRunStep.upsert({
-          where: { runId_order: { runId: run.id, order } },
-          create: { runId: run.id, order, kind, status: 'RUNNING', startedAt: new Date() },
-          update: { status: 'RUNNING', startedAt: new Date(), error: null },
-        });
+        const stepRow = await this.db.run(tenantId, (tx) =>
+          tx.agentRunStep.upsert({
+            where: { runId_order: { runId: run.id, order } },
+            create: { runId: run.id, order, kind, status: 'RUNNING', startedAt: new Date() },
+            update: { status: 'RUNNING', startedAt: new Date(), error: null },
+          }),
+        );
         try {
           const { status, output } = await this.runStep(kind, run.goal, run, settings, outputs, new Date());
           outputs[kind] = output;
-          await this.prisma.agentRunStep.update({
-            where: { id: stepRow.id },
-            data: { status, output: output as Prisma.InputJsonValue, finishedAt: new Date() },
-          });
+          await this.db.run(tenantId, (tx) =>
+            tx.agentRunStep.update({
+              where: { id: stepRow.id },
+              data: { status, output: output as Prisma.InputJsonValue, finishedAt: new Date() },
+            }),
+          );
         } catch (err) {
-          await this.prisma.agentRunStep.update({
-            where: { id: stepRow.id },
-            data: { status: 'FAILED', error: (err as Error).message, finishedAt: new Date() },
-          });
+          await this.db.run(tenantId, (tx) =>
+            tx.agentRunStep.update({
+              where: { id: stepRow.id },
+              data: { status: 'FAILED', error: (err as Error).message, finishedAt: new Date() },
+            }),
+          );
           throw err;
         }
       }
@@ -268,7 +306,7 @@ export class AgentRunsService {
   ): Promise<{ status: 'DONE' | 'SKIPPED'; output: StepOutput }> {
     switch (kind) {
       case 'check':
-        return { status: 'DONE', output: await this.checkBudgets(settings, now) };
+        return { status: 'DONE', output: await this.checkBudgets(goal.tenantId, settings, now) };
       case 'claude':
         return this.runClaude(goal, run, settings, outputs);
       case 'progress':
@@ -276,18 +314,18 @@ export class AgentRunsService {
     }
   }
 
-  private async checkBudgets(settings: SystemSettingsView, now: Date) {
+  private async checkBudgets(tenantId: string, settings: SystemSettingsView, now: Date) {
     const since = startOfDayUtc(now);
-    const agg = await this.prisma.agentRun.aggregate({
-      where: { createdAt: { gte: since } },
-      _sum: { claudeCalls: true, tokensUsed: true },
-    });
+    const agg = await this.db.run(tenantId, (tx) =>
+      tx.agentRun.aggregate({ where: { createdAt: { gte: since } }, _sum: { claudeCalls: true, tokensUsed: true } }),
+    );
     const claudeCalls = agg._sum.claudeCalls ?? 0;
     const tokens = agg._sum.tokensUsed ?? 0;
     const claudeAllowed =
       claudeCalls < settings.budgets.claudeRunsPerDay && tokens < settings.budgets.tokensPerDay && Boolean(this.claude?.enabled);
     if (!claudeAllowed && this.claude?.enabled) {
-      await this.notifications.notify({
+      // El presupuesto es de la empresa: el aviso también.
+      await this.notifications.notify({ tenantId, userId: null }, {
         kind: 'BUDGET_EXHAUSTED',
         severity: 'WARNING',
         title: 'Presupuesto diario del agente agotado',
@@ -306,7 +344,7 @@ export class AgentRunsService {
     outputs: Partial<Record<StepKind, StepOutput>>,
   ) {
     // En un reintento la salida de `check` puede ser vieja: se vuelve a contar.
-    const fresh = await this.checkBudgets(settings, new Date());
+    const fresh = await this.checkBudgets(goal.tenantId, settings, new Date());
     if (!outputs.check?.claudeAllowed || !fresh.claudeAllowed || !this.claude) {
       return { status: 'SKIPPED' as const, output: { note: 'sin presupuesto de IA o IA desactivada' } };
     }
@@ -316,21 +354,21 @@ export class AgentRunsService {
       tooling: autonomyTooling(goal.kind, settings.autonomyPolicies),
     });
     const tokens = (result.usage?.inputTokens ?? 0) + (result.usage?.outputTokens ?? 0);
-    await this.prisma.agentRun.update({
-      where: { id: run.id },
-      data: { claudeCalls: { increment: 1 }, tokensUsed: { increment: tokens } },
-    });
+    const who = { tenantId: goal.tenantId, userId: goal.userId };
+    await this.db.run(who.tenantId, (tx) =>
+      tx.agentRun.update({ where: { id: run.id }, data: { claudeCalls: { increment: 1 }, tokensUsed: { increment: tokens } } }),
+    );
     if (result.error && !result.text) throw new Error(`Claude: ${result.error}`);
     const parsed = parseRunOutput(result.text);
     const suggestions: Suggestion[] = parsed.suggestions.map((s) => ({ ...s, status: 'PENDING' }));
     // AC11 · DEC-103: nada de lo sugerido se ejecuta; lo que tiene acción interna pasa a ser una
     // ActionProposal PENDING (24 h, un uso, hash) que la persona decide en Aprobaciones pendientes.
     // La sugerencia sigue visible (derivada) y guarda el enlace a su propuesta.
-    const proposals = await createAgentProposals({ prisma: this.prisma, audit: this.audit }, run.id, suggestions);
+    const proposals = await createAgentProposals({ db: this.db, audit: this.audit }, who, run.id, suggestions);
     const proposalCount = new Set(proposals.map((p) => p.proposalId)).size;
     for (const p of proposals) suggestions[p.index] = { ...suggestions[p.index], proposalId: p.proposalId };
     if (suggestions.length) {
-      await this.notifications.notify({
+      await this.notifications.notify(who, {
         kind: 'APPROVAL_PENDING',
         title: `El agente preparó ${suggestions.length} sugerencia${suggestions.length === 1 ? '' : 's'}`,
         body: `${goal.title}: ${suggestions.map((s) => s.title).slice(0, 3).join(' · ')}${proposalCount ? ` · ${proposalCount} propuesta${proposalCount === 1 ? '' : 's'} esperan tu confirmación en Aprobaciones pendientes` : ''}`,
@@ -352,12 +390,14 @@ export class AgentRunsService {
     const progressCount = goal.progressCount + delta;
     const completed = goal.targetCount !== null && progressCount >= goal.targetCount;
     // Solo si sigue ACTIVE: no reabre un objetivo que la persona pausó o detuvo.
-    await this.prisma.agentGoal.updateMany({
-      where: { id: goal.id, status: 'ACTIVE' },
-      data: { progressCount, ...(completed ? { status: 'COMPLETED' } : {}) },
-    });
+    await this.db.run(goal.tenantId, (tx) =>
+      tx.agentGoal.updateMany({
+        where: { id: goal.id, status: 'ACTIVE' },
+        data: { progressCount, ...(completed ? { status: 'COMPLETED' } : {}) },
+      }),
+    );
     if (completed) {
-      await this.notifications.notify({
+      await this.notifications.notify({ tenantId: goal.tenantId, userId: goal.userId }, {
         kind: 'GOAL_COMPLETED',
         title: `Objetivo cumplido: ${goal.title}`,
         body: `Llegó a ${progressCount}/${goal.targetCount}.`,
@@ -370,42 +410,45 @@ export class AgentRunsService {
     return { delta, progressCount, completed };
   }
 
-  private async finish(run: AgentRun, status: 'COMPLETED' | 'CANCELLED', data: { summary?: string; error?: string }) {
-    await this.prisma.agentRun.update({ where: { id: run.id }, data: { status, finishedAt: new Date(), ...data } });
-    if (run.backgroundTaskId) {
-      await this.prisma.backgroundTask.update({
-        where: { id: run.backgroundTaskId },
-        data: { status, finishedAt: new Date(), progress: 100, error: data.error ?? null },
-      });
-    }
-    await this.audit.record({
-      actorType: 'AGENT',
-      actorId: 'agent-runner',
-      action: `agent_run.${status.toLowerCase()}`,
-      entityType: 'AgentRun',
-      entityId: run.id,
-      after: { goalId: run.goalId, window: run.window, ...data },
+  private async finish(run: GoalRun, status: 'COMPLETED' | 'CANCELLED', data: { summary?: string; error?: string }) {
+    await this.db.run(run.tenantId, async (tx) => {
+      await tx.agentRun.update({ where: { id: run.id }, data: { status, finishedAt: new Date(), ...data } });
+      if (run.backgroundTaskId) {
+        await tx.backgroundTask.update({
+          where: { id: run.backgroundTaskId },
+          data: { status, finishedAt: new Date(), progress: 100, error: data.error ?? null },
+        });
+      }
+      await this.audit.record({
+        ...whoOf(run),
+        actorType: 'AGENT',
+        actorId: 'agent-runner',
+        action: `agent_run.${status.toLowerCase()}`,
+        entityType: 'AgentRun',
+        entityId: run.id,
+        after: { goalId: run.goalId, window: run.window },
+      }, tx);
     });
   }
 
-  private async fail(run: AgentRun, error: string) {
+  private async fail(run: GoalRun, error: string) {
     this.logger.error(`agent run ${run.id}: ${error}`);
-    await this.prisma.agentRun.update({ where: { id: run.id }, data: { status: 'FAILED', finishedAt: new Date(), error } });
-    if (run.backgroundTaskId) {
-      await this.prisma.backgroundTask.update({
-        where: { id: run.backgroundTaskId },
-        data: { status: 'FAILED', finishedAt: new Date(), error },
-      });
-    }
-    await this.audit.record({
-      actorType: 'SYSTEM',
-      actorId: 'agent-runner',
-      action: 'agent_run.failed',
-      entityType: 'AgentRun',
-      entityId: run.id,
-      after: { goalId: run.goalId, error },
+    await this.db.run(run.tenantId, async (tx) => {
+      await tx.agentRun.update({ where: { id: run.id }, data: { status: 'FAILED', finishedAt: new Date(), error } });
+      if (run.backgroundTaskId) {
+        await tx.backgroundTask.update({ where: { id: run.backgroundTaskId }, data: { status: 'FAILED', finishedAt: new Date(), error } });
+      }
+      await this.audit.record({
+        ...whoOf(run),
+        actorType: 'SYSTEM',
+        actorId: 'agent-runner',
+        action: 'agent_run.failed',
+        entityType: 'AgentRun',
+        entityId: run.id,
+        after: { goalId: run.goalId, window: run.window },
+      }, tx);
     });
-    await this.notifications.notify({
+    await this.notifications.notify(whoOf(run), {
       kind: 'RUN_FAILED',
       severity: 'WARNING',
       title: 'Falló una ejecución del agente',

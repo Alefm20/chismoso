@@ -57,6 +57,7 @@ export type DataTableColumn<TData> = ColumnDef<TData, unknown> & { id: string; h
 
 export type DataTableProps<TData> = {
   tableId: string
+  /** Si cambian, se repintan las filas: con muchas, créalas con useMemo. */
   columns: DataTableColumn<TData>[]
   data: TData[]
   getRowId: (row: TData) => string
@@ -312,6 +313,7 @@ export function DataTable<TData>({
           </TableHeader>
           <MemoizedBody
             table={table}
+            columns={tanstackColumns}
             rows={table.getRowModel().rows}
             sortableIds={sortableIds}
             visibleCount={visibleCount}
@@ -329,6 +331,8 @@ export function DataTable<TData>({
 
 type BodyProps<TData> = {
   table: TanstackTable<TData>
+  /** No se usa al pintar: está para que las filas se repinten si cambian las columnas. */
+  columns: ColumnDef<TData, unknown>[]
   rows: Row<TData>[]
   sortableIds: string[]
   visibleCount: number

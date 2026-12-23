@@ -3,21 +3,22 @@ import { Test } from '@nestjs/testing';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { KnowledgeService } from '../src/modules/knowledge/knowledge.service.js';
-import { PrismaService } from '../src/core/prisma/prisma.service.js';
-import { letPluginIntoProvisionalRoutes, ownerSession } from './helpers/owner-session.js';
+import type { PrismaClient } from '../src/generated/prisma/client.js';
+import { createOwnerPrisma, testDbUrl } from './db/helpers.js';
+import { ownerSession, principalTenantId } from './helpers/owner-session.js';
 import { purgeAudit } from './helpers/purge-audit.js';
 
 // S4 · API del cerebro: resumen, listado, ficha, vecindario con layout,
 // curación (solo web) y exportación graph.json.
 describe('Knowledge API (e2e)', () => {
   let app: INestApplication<App>;
-  let prisma: PrismaService;
+  let prisma: PrismaClient; // rol dueño: solo prepara y comprueba datos
   let session: Awaited<ReturnType<typeof ownerSession>>;
   let knowledge: KnowledgeService;
   const webKey = () => process.env.WEB_CLIENT_KEY as string;
   const pluginKey = () => process.env.PLUGIN_CLIENT_KEY as string;
   const http = () => session.http(app);
-  const system = { kind: 'SYSTEM' as const };
+  const system = { kind: 'SYSTEM' as const, tenantId: '', userId: null };
   const ids: Record<string, string> = {};
 
   async function cleanup() {
@@ -28,13 +29,14 @@ describe('Knowledge API (e2e)', () => {
   }
 
   beforeAll(async () => {
-    process.env.DATABASE_URL = process.env.DATABASE_URL_TEST;
+    process.env.DATABASE_URL = testDbUrl(); // chismoso_api: con RLS, como en producción
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
     session = await ownerSession();
-    letPluginIntoProvisionalRoutes();
-    prisma = app.get(PrismaService);
+    prisma = await createOwnerPrisma();
+    const tenantId = await principalTenantId(prisma);
+    for (const actor of [system]) actor.tenantId = tenantId;
     knowledge = app.get(KnowledgeService);
     await cleanup();
 
@@ -57,6 +59,7 @@ describe('Knowledge API (e2e)', () => {
   afterAll(async () => {
     await cleanup();
     await app.close();
+    await prisma.$disconnect();
     await session.cleanup();
   });
 

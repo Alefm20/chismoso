@@ -198,7 +198,7 @@ export class PageVisitor {
   }
 
   // Ni una espera ni un lector colgado retrasan la cancelación o el tope de minutos.
-  private untilStopped<T>(work: Promise<T>): Promise<T> {
+  untilStopped<T>(work: Promise<T>): Promise<T> {
     const { signal } = this.deps;
     return new Promise<T>((resolve, reject) => {
       const abort = () => reject(new StopRun('ABORTED'));

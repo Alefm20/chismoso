@@ -9,7 +9,8 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
-import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import type { PrismaClient } from '../src/generated/prisma/client.js';
+import { createOwnerPrisma, testDbUrl } from './db/helpers.js';
 import { AssistantService } from '../src/modules/assistant/assistant.service.js';
 import { buildSkillPlugins } from '../src/modules/assistant/chat-loader.js';
 import { RETIRED_TOOLS } from '../src/modules/assistant/scopes/test-plan-table.js';
@@ -85,7 +86,7 @@ function parseSse(text: string) {
 
 describe('Assistant (e2e)', () => {
   let app: INestApplication<App>;
-  let prisma: PrismaService;
+  let prisma: PrismaClient; // rol dueño: solo prepara y comprueba datos
   let session: Awaited<ReturnType<typeof ownerSession>>;
   const webKey = () => process.env.WEB_CLIENT_KEY as string;
   const http = () => session.http(app);
@@ -114,7 +115,7 @@ describe('Assistant (e2e)', () => {
   }
 
   beforeAll(async () => {
-    process.env.DATABASE_URL = process.env.DATABASE_URL_TEST;
+    process.env.DATABASE_URL = testDbUrl(); // chismoso_api: con RLS, como en producción
     process.env.ASSISTANT_TIMEOUT_MS = '400';
     // S5: el ámbito por defecto (all) usa el límite de investigación.
     process.env.ASSISTANT_TIMEOUT_RESEARCH_MS = '400';
@@ -127,13 +128,14 @@ describe('Assistant (e2e)', () => {
     app = moduleRef.createNestApplication();
     await app.init();
     session = await ownerSession();
-    prisma = app.get(PrismaService);
+    prisma = await createOwnerPrisma();
     await cleanup();
   });
 
   afterAll(async () => {
     await cleanup();
     await app.close();
+    await prisma.$disconnect();
     await session.cleanup();
     delete process.env.ASSISTANT_TIMEOUT_MS;
     delete process.env.ASSISTANT_TIMEOUT_RESEARCH_MS;
@@ -380,7 +382,7 @@ describe('Assistant (e2e)', () => {
   });
 
   it('una sesión guardada con un ámbito retirado solo lee: ni web, ni propuestas, ni skills', async () => {
-    const old = await prisma.assistantSession.create({ data: { title: 'Antigua', scope: 'profile', context: {} } });
+    const old = await prisma.assistantSession.create({ data: { userId: session.user.id, title: 'Antigua', scope: 'profile', context: {} } });
     await http().post(`/assistant/sessions/${old.id}/messages`).set('x-client-key', webKey()).send({ content: 'hola' }).expect(200);
     const at = (f: string) => calls[0].args[calls[0].args.indexOf(f) + 1];
     expect(at('--tools')).toBe('');

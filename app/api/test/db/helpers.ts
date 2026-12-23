@@ -125,11 +125,19 @@ export async function cleanupTenants(tenantIds: string[], userEmails: string[] =
   }
 }
 
+const PERSON_TABLES = [
+  'assistant_session', 'action_proposal', 'agent_plan', 'agent_goal', 'background_task',
+  'notification_read', 'notification', 'knowledge_node', 'knowledge_event',
+];
+
 /** Borra personas de prueba de una empresa que se conserva (y su auditoría). */
 export async function cleanupUsers(userIds: string[]): Promise<void> {
   const pg = await createPg('owner');
   try {
     await pg.query('BEGIN');
+    // Antes de apagar los triggers, para que lo que cuelga caiga en cascada.
+    await pg.query('DELETE FROM agent_run WHERE "goalId" IN (SELECT id FROM agent_goal WHERE user_id = ANY($1::uuid[]))', [userIds]);
+    for (const t of PERSON_TABLES) await pg.query(`DELETE FROM ${t} WHERE user_id = ANY($1::uuid[])`, [userIds]);
     await pg.query('SET LOCAL session_replication_role = replica');
     await pg.query('DELETE FROM audit_event WHERE user_id = ANY($1::uuid[])', [userIds]);
     await pg.query('DELETE FROM password_reset_token WHERE user_id = ANY($1::uuid[])', [userIds]);
