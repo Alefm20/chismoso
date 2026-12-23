@@ -2,7 +2,8 @@
 // Uso: npm run db:ensure-role, después de las migraciones, con el dueño de las
 // tablas en DATABASE_URL_MIGRATE o, si falta, en DATABASE_URL.
 //   1. Si está DB_API_PASSWORD, la pone como contraseña del rol (no puede ir en
-//      una migración). Sin ella, no toca la contraseña.
+//      una migración; solo ASCII visible). A Postgres le llega el verificador
+//      SCRAM, no la contraseña. Sin ella, no toca la contraseña.
 //   2. Repite el permiso CONNECT, que no viaja en las copias.
 //   3. pg-boss: el esquema y todo su contenido pasan a chismoso_api y, si faltan
 //      sus tablas, las instala. chismoso_api no puede crear esquemas, y pg-boss lo
@@ -11,6 +12,7 @@
 import 'dotenv/config';
 import pg from 'pg';
 import { getConstructionPlans } from 'pg-boss';
+import { setRolePassword } from './api-role-password.ts';
 
 const ROLE = 'chismoso_api';
 
@@ -60,7 +62,7 @@ try {
   if (!rowCount) throw new Error(`No existe el rol ${ROLE}: aplica antes las migraciones`);
 
   const password = process.env.DB_API_PASSWORD;
-  if (password) await db.query(`ALTER ROLE ${ROLE} PASSWORD ${db.escapeLiteral(password)}`);
+  if (password) await setRolePassword(db, ROLE, password);
   const { rows: [{ name }] } = await db.query('SELECT current_database() AS name');
   await db.query(`GRANT CONNECT ON DATABASE ${db.escapeIdentifier(name)} TO ${ROLE}`);
 
