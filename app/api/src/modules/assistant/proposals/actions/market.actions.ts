@@ -1,14 +1,15 @@
 import { z } from 'zod';
-import { conflict, unprocessable } from '../../../../core/errors/app-error.js';
+import { conflict, notFound, unprocessable } from '../../../../core/errors/app-error.js';
 import type { TenantTx } from '../../../../core/prisma/prisma.service.js';
 import { CompetitorsService } from '../../../market/competitors.service.js';
-import { CreateCompetitorSchema, CreateOfferSchema } from '../../../market/market.schemas.js';
+import { CreateCompetitorSchema, CreateOfferSchema, UpdateOfferSchema } from '../../../market/market.schemas.js';
+import { DEFAULT_TZ, todayIn } from '../../../fx/exchange-rate.service.js';
 import { MatchesService } from '../../../market/matches.service.js';
 import { OffersService } from '../../../market/offers.service.js';
 import type { ProposalApi } from '../proposal-api.js';
 import { decimalText, plainDecimal, summaryOf } from '../proposal-text.js';
 import type { ProposalActions } from './proposal-action.js';
-import { type Done, quote, sameAsShown, visible, VISIBLE } from './same-as-shown.js';
+import { archiving, type Done, quote, sameAsShown, visible, VISIBLE } from './same-as-shown.js';
 
 // Ninguna acepta teléfonos, correos ni nombres de vendedores: los contactos los guarda
 // una persona en la ficha. Los precios entran por OffersService (OfferPriceService).
@@ -67,6 +68,28 @@ const updateCompetitorNow = (api: ProposalApi, { competitorId, ...changes }: z.i
     if (changes.name !== undefined || changes.website) await assertNotRepeated(tx, after);
     return { result: { competitorId }, summary: summaryOf(`Cambiar la competencia ${quote(before.name)}`, ...lines) };
   });
+
+const archiveCompetitorSchema = z.object({ competitorId: z.uuid(), action: archiving }).strict();
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+const archiveCompetitorNow = async (api: ProposalApi, { competitorId, action }: z.infer<typeof archiveCompetitorSchema>): Promise<Done> => {
+  const archive = action === 'archivar';
+  return api.write(archive ? 'competidores.archivar' : 'competidores.editar', 'competitor', async (tx) => {
+    const [ctx, competitors] = [api.request(), api.service(CompetitorsService)];
+    await tx.$queryRaw`SELECT id FROM competitor WHERE id = ${competitorId}::uuid FOR UPDATE`;
+    const c = await competitors.get(ctx, competitorId);
+    if (archive === (c.archivedAt !== null)) throw conflict('COMPETITOR_SAME', archive ? 'La competencia ya está archivada' : 'La competencia no está archivada: no hay nada que recuperar');
+    if (archive) await competitors.archive(ctx, competitorId);
+    else await competitors.update(ctx, competitorId, { archived: false });
+    const has = `Tiene ${count(c.offerCount, 'oferta', 'ofertas')} y ${count(c.sources.length, 'canal', 'canales')}`;
+    return {
+      result: { competitorId },
+      summary: archive
+        ? summaryOf(`Archivar la competencia ${quote(c.name)}`, `${has}: no se archivan, y los canales se siguen leyendo`, 'No se borra: se puede recuperar')
+        : summaryOf(`Recuperar la competencia ${quote(c.name)}`, has, 'Vuelve a la lista de competencias'),
+    };
+  });
+};
 
 // ---------- Ofertas ----------
 const offer = CreateOfferSchema.shape;
@@ -143,6 +166,66 @@ const createOfferNow = (api: ProposalApi, { channelId, ...input }: z.infer<typeo
     };
   });
 
+type Offer = Awaited<ReturnType<OffersService['get']>>;
+type Priced = { amount: string; currency: string; amountUsd: string | null };
+const priceText = ({ amount, currency, amountUsd }: Priced) => `${plainDecimal(amount)} ${currency}${currency === 'USD' ? '' : amountUsd ? ` (${plainDecimal(amountUsd)} USD)` : ' (sin tasa para pasarlo a USD)'}`;
+const current = (o: Offer) => (o.price !== null && o.currency ? priceText({ amount: o.price, currency: o.currency, amountUsd: o.priceUsd }) : 'sin precio');
+const whose = (o: Offer) => `Competencia: ${o.competitor ? quote(o.competitor.name) : 'sin indicar'}`;
+
+const archiveOfferSchema = z.object({ offerId: z.uuid(), action: archiving }).strict();
+
+const archiveOfferNow = async (api: ProposalApi, { offerId, action }: z.infer<typeof archiveOfferSchema>): Promise<Done> => {
+  const archive = action === 'archivar';
+  return api.write(archive ? 'ofertas.archivar' : 'ofertas.editar', 'offer', async (tx) => {
+    const [ctx, offers] = [api.request(), api.service(OffersService)];
+    await tx.$queryRaw`SELECT id FROM offer WHERE id = ${offerId}::uuid FOR UPDATE`;
+    const o = await offers.get(ctx, offerId);
+    if (archive === (o.archivedAt !== null)) throw conflict('OFFER_SAME', archive ? 'La oferta ya está archivada' : 'La oferta no está archivada: no hay nada que recuperar');
+    if (archive) await offers.archive(ctx, offerId);
+    else await offers.update(ctx, offerId, { archived: false });
+    const about = [`Precio: ${current(o)}`, whose(o), `Canal: ${quote(o.channel.name)}`, o.match && `Unida a ${quote(`${o.match.brand} ${o.match.model}`)}`];
+    const kept = `Su historial (${count(o.history.length, 'precio', 'precios')}) se conserva`;
+    return {
+      result: { offerId },
+      summary: archive
+        ? summaryOf(`Archivar la oferta ${quote(o.title)}`, ...about, 'Deja de contar en listas, medianas y avisos, aunque se vuelva a leer', `${kept} y se puede recuperar`)
+        : summaryOf(`Recuperar la oferta ${quote(o.title)}`, ...about, 'Vuelve a contar en listas, medianas y avisos', kept),
+    };
+  });
+};
+
+const { currency, date, confidence, note, available } = UpdateOfferSchema.shape;
+const updateOfferSchema = z
+  .object({ offerId: z.uuid(), price: createOfferSchema.shape.price.optional(), currency, date, confidence, note, available })
+  .strict()
+  .refine((v) => Object.keys(v).length > 1, 'indica al menos un cambio')
+  .refine((v) => v.price !== undefined || (v.currency === undefined && v.date === undefined), 'la moneda y la fecha van con un precio')
+  .refine(visible, VISIBLE);
+
+const updateOfferNow = (api: ProposalApi, { offerId, ...changes }: z.infer<typeof updateOfferSchema>): Promise<Done> =>
+  api.write('ofertas.editar', 'offer', async (tx) => {
+    const [ctx, offers] = [api.request(), api.service(OffersService)];
+    await tx.$queryRaw`SELECT id FROM offer WHERE id = ${offerId}::uuid FOR UPDATE`;
+    const before = await offers.get(ctx, offerId);
+    const after = await offers.update(ctx, offerId, changes);
+    const change = (label: string, show: (o: Offer) => string) => show(before) !== show(after) && `${label}: ${show(before)} → ${show(after)}`;
+    const seen = changes.date ?? todayIn(DEFAULT_TZ);
+    const known = new Set(before.history.map((h) => `${h.date} ${h.amount} ${h.currency}`));
+    const added = after.history.find((h) => h.date === seen && !known.has(`${h.date} ${h.amount} ${h.currency}`));
+    let price: string | false = false;
+    if (after.priceUpdate?.currentChanged) price = `Precio: ${current(before)} → ${current(after)}, visto el ${seen}`;
+    else if (added && after.priceUpdate?.late) price = `Precio anterior: ${priceText(added)} el ${seen} (el precio vigente no cambia: ${current(before)})`;
+    else if (after.lastSeenAt !== before.lastSeenAt && todayIn(DEFAULT_TZ, new Date(before.lastSeenAt)) < seen) price = `Mismo precio, visto otra vez el ${seen}: ${current(after)}`;
+    const lines = [
+      price,
+      change('Confianza', (o) => CONFIDENCE[o.confidence]),
+      change('Disponible', (o) => (o.available ? 'sí' : 'no')),
+      change('Nota', (o) => text(o.note)),
+    ].filter((l) => typeof l === 'string');
+    if (lines.length === 0) throw conflict('OFFER_SAME', 'La oferta ya está así: no hay nada que cambiar');
+    return { result: { offerId }, summary: summaryOf(`Cambiar la oferta ${quote(before.title)}`, ...lines) };
+  });
+
 // ---------- Emparejar ----------
 const matchOfferSchema = z
   .object({
@@ -182,8 +265,24 @@ async function matchOfferNow(api: ProposalApi, { offerId, modelId, replace }: z.
   });
 }
 
-// Acciones de competencias, ofertas y emparejamiento que confirma la persona. Archivar,
-// guardar contactos, corregir ofertas y rechazar uniones se hace en la pantalla.
+const rejectMatchSchema = matchOfferSchema.pick({ offerId: true, modelId: true }).strict();
+
+const rejectMatchNow = (api: ProposalApi, { offerId, modelId }: z.infer<typeof rejectMatchSchema>): Promise<Done> =>
+  api.write('ofertas.emparejar.rechazar', 'offer_product_match', async () => {
+    const ctx = api.request();
+    const o = await api.service(OffersService).get(ctx, offerId);
+    const m = o.matches.find((x) => x.masterProductId === modelId);
+    if (!m) throw notFound('Esa unión no está sugerida para esta oferta');
+    // Solo una sugerencia: una unión ya hecha se cambia por otra con propose_match.
+    await api.service(MatchesService).reject(ctx, m.id);
+    return {
+      result: { matchId: m.id },
+      summary: summaryOf(`Rechazar que la oferta ${quote(o.title)} sea ${quote(`${m.brand} ${m.model}`)}`, whose(o), `Canal: ${quote(o.channel.name)}`, 'Esa sugerencia deja de salir en Emparejar; se puede unir a mano más adelante'),
+    };
+  });
+
+// Acciones de competencias, ofertas y emparejamiento que confirma la persona. Las que
+// llegaron después se llaman como su tool. Los contactos se guardan en la pantalla.
 export const MARKET_ACTIONS = {
   // Añade una competencia (propose_competitor).
   create_competitor: sameAsShown({ permission: 'competidores.editar', schema: createCompetitorSchema }, createCompetitorNow),
@@ -193,4 +292,8 @@ export const MARKET_ACTIONS = {
   create_offer: sameAsShown({ permission: 'ofertas.editar', schema: createOfferSchema }, createOfferNow),
   // Une una oferta con una marca y modelo (propose_match).
   match_offer: sameAsShown({ permission: 'ofertas.editar', schema: matchOfferSchema }, matchOfferNow),
+  propose_archive_competitor: sameAsShown({ permission: 'competidores.editar', schema: archiveCompetitorSchema }, archiveCompetitorNow),
+  propose_archive_offer: sameAsShown({ permission: 'ofertas.editar', schema: archiveOfferSchema }, archiveOfferNow),
+  propose_offer_update: sameAsShown({ permission: 'ofertas.editar', schema: updateOfferSchema }, updateOfferNow),
+  propose_match_rejection: sameAsShown({ permission: 'ofertas.editar', schema: rejectMatchSchema }, rejectMatchNow),
 } satisfies ProposalActions;

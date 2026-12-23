@@ -96,7 +96,7 @@ export function createServer(api: ApiClient, options: ServerOptions = {}) {
   });
 
   // Cerebro: leer la memoria y proponer.
-  registerKnowledgeTools(server, api, { ok, fail });
+  registerKnowledgeTools(server, api, { ok, fail }, { sessionId: options.sessionId });
   // Planes con subagentes: propone un plan que la persona aprueba en la tarjeta del chat.
   registerPlanTools(server, api, { ok, fail }, { sessionId: options.sessionId });
   for (const register of DOMAIN_TOOLS) register(server, api, { ok, fail }, { sessionId: options.sessionId });

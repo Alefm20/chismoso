@@ -4,6 +4,7 @@ import { requirePerson, visibleGoals, visiblePlans, visibleProposals, type Viewe
 import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { summaryFor } from '../assistant/proposals/proposal-actions.js';
 import { DEFAULT_TZ, todayIn } from '../fx/exchange-rate.service.js';
 import { staleRates } from '../fx/stale-rates.js';
 import { unread } from '../notifications/notifications.service.js';
@@ -170,12 +171,12 @@ export class SummaryService {
       ? await tx.agentRun.findMany({ where: { id: { in: ids('AgentRun') }, goal: visibleGoals(viewer) }, select: { id: true, goal: { select: { title: true } } } })
       : [];
     const proposals = ids('ActionProposal').length
-      ? await tx.actionProposal.findMany({ where: { id: { in: ids('ActionProposal') }, ...visibleProposals(viewer) }, select: { id: true, summary: true } })
+      ? await tx.actionProposal.findMany({ where: { id: { in: ids('ActionProposal') }, ...visibleProposals(viewer) }, select: { id: true, tool: true, summary: true, userId: true } })
       : [];
     for (const p of plans) out.set(`AgentPlan:${p.id}`, p.title);
     for (const g of goals) out.set(`AgentGoal:${g.id}`, g.title);
     for (const r of runs) out.set(`AgentRun:${r.id}`, r.goal.title);
-    for (const p of proposals) out.set(`ActionProposal:${p.id}`, p.summary);
+    for (const p of proposals) out.set(`ActionProposal:${p.id}`, summaryFor(viewer, p));
     return out;
   }
 }

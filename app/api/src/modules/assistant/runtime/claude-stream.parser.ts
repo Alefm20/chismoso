@@ -130,6 +130,15 @@ const BLOCK_TOOLS: Record<string, string> = {
   trigger_store_sync: 'proposal',
   // Estudio: guardar un informe.
   save_market_report: 'proposal',
+  // Corregir, archivar y recuperar.
+  propose_offer_update: 'proposal',
+  propose_channel_update: 'proposal',
+  propose_match_rejection: 'proposal',
+  propose_knowledge_update: 'proposal',
+  propose_archive_competitor: 'proposal',
+  propose_archive_product: 'proposal',
+  propose_archive_offer: 'proposal',
+  propose_archive_channel: 'proposal',
   // Agentes programados: crear uno.
   propose_scheduled_agent: 'proposal',
   // Fichas que se consultan: tarjetas de datos, sin nada que confirmar.

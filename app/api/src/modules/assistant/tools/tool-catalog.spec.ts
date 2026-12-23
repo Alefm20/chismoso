@@ -74,7 +74,7 @@ describe('tool catalog', () => {
 
   it('los ámbitos de solo lectura no incluyen tools que modifican datos de negocio', () => {
     for (const key of ['summary', 'settings'] as const) {
-      const writes = toolsForScope(key).filter((t) => t.risk !== 'read' && t.id !== 'propose_knowledge' && t.id !== 'propose_plan' && t.id !== 'propose_cancel_plan');
+      const writes = toolsForScope(key).filter((t) => t.risk !== 'read' && t.id !== 'propose_knowledge' && t.id !== 'propose_knowledge_update' && t.id !== 'propose_plan' && t.id !== 'propose_cancel_plan');
       expect(writes.map((t) => t.id), key).toEqual([]);
     }
   });

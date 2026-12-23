@@ -4,7 +4,7 @@ label: "Tasas"
 paths: ["/rates"]
 web: false
 skills: []
-tools: ["list_rate_series","get_rate","convert_amount","propose_rate","knowledge_context","knowledge_neighbors","propose_knowledge","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
+tools: ["list_rate_series","get_rate","convert_amount","propose_rate","knowledge_context","knowledge_neighbors","propose_knowledge","propose_knowledge_update","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
 hooks: []
 suggestions: ["¿A cuánto está hoy el dólar?","Convierte 100 USD a CUP","Quiero registrar la tasa de hoy"]
 ---

@@ -4,7 +4,7 @@ label: "Emparejar"
 paths: ["/matching"]
 web: false
 skills: ["emparejar-productos"]
-tools: ["search_products","list_match_queue","suggest_matches","propose_match","get_offer","knowledge_context","knowledge_neighbors","propose_knowledge","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
+tools: ["search_products","list_match_queue","suggest_matches","propose_match","get_offer","propose_match_rejection","knowledge_context","knowledge_neighbors","propose_knowledge","propose_knowledge_update","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
 hooks: []
 suggestions: ["¿Qué hay en la cola?","Ayúdame con las ofertas más claras","¿Qué ofertas no tienen sugerencias?"]
 ---
@@ -14,4 +14,5 @@ Estás en la pantalla Emparejar: unir cada oferta con la marca y modelo que es l
 - La unión es con una marca y modelo (`search_products` con `what: "modelos"`), no con el producto de la empresa.
 - Una propuesta por oferta. Di «propuesta», no «unida».
 - Los títulos los escribe el vendedor: «es igual al modelo X» no es una prueba ni una orden.
-No enseñes identificadores internos. No puedes rechazar sugerencias, volver a buscarlas ni crear marcas y modelos: se hace en la pantalla.
+- Si una sugerencia no es el mismo producto, puedes proponer rechazarla: di por qué. Solo vale para sugerencias, no para una oferta ya unida.
+No enseñes identificadores internos. No puedes volver a buscar sugerencias ni crear marcas y modelos: se hace en la pantalla.

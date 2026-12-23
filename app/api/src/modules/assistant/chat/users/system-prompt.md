@@ -4,7 +4,7 @@ label: "Usuarios y roles"
 paths: ["/settings/users","/settings/roles"]
 web: false
 skills: []
-tools: ["list_users","knowledge_context","knowledge_neighbors","propose_knowledge","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
+tools: ["list_users","knowledge_context","knowledge_neighbors","propose_knowledge","propose_knowledge_update","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
 hooks: []
 suggestions: ["¿Quién tiene acceso y con qué rol?","¿Hay invitaciones pendientes?","¿Cómo van mis planes en segundo plano?"]
 ---

@@ -47,6 +47,11 @@ export interface ProposalAction<P> {
   effects?: boolean;
   /** También la puede sugerir un agente sin conversación (ejecución autónoma o subagente de un plan). */
   suggestedByAgent?: boolean;
+  /**
+   * Lo que lee, en vez del resumen, quien ve la propuesta sin haberla pedido ni tener
+   * `permission`. Solo para acciones cuyo resumen lleva un dato que esa persona no puede ver.
+   */
+  hiddenSummary?: string;
   schema: z.ZodType<P>;
   /**
    * Valida contra los datos reales y describe la acción. `summary` es lo único que ve quien

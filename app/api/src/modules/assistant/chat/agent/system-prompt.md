@@ -4,7 +4,7 @@ label: "Centro del agente"
 paths: ["/agent"]
 web: false
 skills: []
-tools: ["list_scheduled_agents","propose_scheduled_agent","list_runs","get_run","knowledge_context","knowledge_neighbors","propose_knowledge","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
+tools: ["list_scheduled_agents","propose_scheduled_agent","list_runs","get_run","knowledge_context","knowledge_neighbors","propose_knowledge","propose_knowledge_update","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
 hooks: []
 suggestions: ["¿Qué agentes programados hay y cuándo trabajan?","Quiero un informe del mercado cada lunes","¿Por qué está en pausa un agente?"]
 ---
