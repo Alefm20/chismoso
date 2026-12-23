@@ -20,6 +20,11 @@ seguir() { # seguir <pregunta>
   case "$r" in s | S | si | SI | sí | Sí) ;; *) return 1 ;; esac
 }
 
+leer() { # leer <variable> <pregunta> [-s]: sin nadie que conteste, se para
+  read -r ${3:-} -p "$2" "$1" || { echo; error "hace falta contestar: ejecútalo en una terminal"; }
+  [ -z "${3:-}" ] || echo
+}
+
 orden=${1:-instalar}
 case "$orden" in instalar | probar | actualizar | estado) ;; *) sed -n '2,8p' "$0"; exit 2 ;; esac
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
@@ -40,6 +45,7 @@ poner() { # poner <variable> <valor>
 }
 # Compose interpreta estos signos dentro de .env.
 simple() { case "$1" in '' | *[\$\"\'\\\#\`[:space:]]*) return 1 ;; esac; }
+es_correo() { simple "$1" && [[ "$1" == *@*.* ]]; }
 
 paso "Compruebo el servidor"
 [ "$(uname -s)" = Linux ] || error "esto es para un servidor Linux; en tu equipo usa: bash infra/arrancar.sh"
@@ -78,7 +84,7 @@ if [ "$orden" = actualizar ]; then
   [ "$instalado" = 1 ] || error "todavía no está instalado: bash deploy-vps.sh"
   [ -z "$(git status --porcelain --untracked-files=no)" ] || error "hay archivos del proyecto cambiados en el servidor: git status"
   paso "Copia de seguridad"
-  docker compose exec -T copias bash /opt/backup/backup.sh || error "la copia ha fallado: no actualizo"
+  docker compose exec -T copias bash /opt/backup/backup.sh </dev/null || error "la copia ha fallado: no actualizo"
   paso "Traigo la versión nueva"
   echo "Versión actual, por si hay que volver: $(git rev-parse --short HEAD)"
   etiqueta=$(valor ETIQUETA)
@@ -90,10 +96,9 @@ fi
 
 if [ ! -f .env ]; then
   paso "Configuración"
-  until read -r -p "Dominio, sin https:// (ejemplo: chismoso.example.com): " dominio && [[ "$dominio" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]]; do echo "No parece un dominio."; done
-  until read -r -p "Correo para los avisos del certificado: " correo && simple "$correo" && [[ "$correo" == *@*.* ]]; do echo "No parece un correo."; done
-  read -r -s -p "Clave de la API de Claude (no se ve al pegarla; vacía, sin asistente): " claude
-  echo
+  until leer dominio "Dominio, sin https:// (ejemplo: chismoso.example.com): "; [[ "$dominio" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]]; do echo "No parece un dominio."; done
+  until leer correo "Correo para los avisos del certificado: "; es_correo "$correo"; do echo "No parece un correo."; done
+  leer claude "Clave de la API de Claude (no se ve al pegarla; vacía, sin asistente): " -s
   [ -z "$claude" ] || simple "$claude" || error "esa clave tiene signos que no valen"
   # Se rellena aparte: si se corta a medias, no queda un .env incompleto.
   (umask 077; cp infra/.env.example .env.nuevo && chmod 600 .env.nuevo && mv .env.nuevo .env)
@@ -153,14 +158,15 @@ paso "Construyo las imágenes (la primera vez, varios minutos)"
 
 paso "Arranco: migraciones, permisos, tasas y aplicación"
 "${DC[@]}" up -d --wait --wait-timeout 180 postgres
-sql() { "${DC[@]}" exec -T postgres psql -U "$(valor POSTGRES_USER)" -d "$(valor POSTGRES_DB)" -At -v ON_ERROR_STOP=1 -c "$1"; }
+# Sin /dev/null, «exec -T» se queda con lo que se teclea para las preguntas siguientes.
+sql() { "${DC[@]}" exec -T postgres psql -U "$(valor POSTGRES_USER)" -d "$(valor POSTGRES_DB)" -At -v ON_ERROR_STOP=1 -c "$1" </dev/null; }
 if [ "$(sql "SELECT to_regclass('public.membership') IS NOT NULL")" = f ] || [ "$(sql 'SELECT count(*) FROM membership')" = 0 ]; then
   # No se guardan en .env: solo hacen falta esta vez.
   if [ -z "$(valor SEED_OWNER_EMAIL)" ]; then
-    until read -r -p "Correo de la persona dueña: " SEED_OWNER_EMAIL && simple "$SEED_OWNER_EMAIL" && [[ "$SEED_OWNER_EMAIL" == *@*.* ]]; do echo "No parece un correo."; done
+    until leer SEED_OWNER_EMAIL "Correo de la persona dueña: "; es_correo "$SEED_OWNER_EMAIL"; do echo "No parece un correo."; done
     while :; do
-      read -r -s -p "Contraseña (de 8 a 200 caracteres): " SEED_OWNER_PASSWORD; echo
-      read -r -s -p "Repítela: " repetida; echo
+      leer SEED_OWNER_PASSWORD "Contraseña (de 8 a 200 caracteres): " -s
+      leer repetida "Repítela: " -s
       if [ "$SEED_OWNER_PASSWORD" != "$repetida" ]; then echo "No coinciden."
       elif [ "${#SEED_OWNER_PASSWORD}" -lt 8 ] || [ "${#SEED_OWNER_PASSWORD}" -gt 200 ]; then echo "Debe tener de 8 a 200 caracteres."
       else break; fi
