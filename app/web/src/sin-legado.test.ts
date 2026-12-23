@@ -62,7 +62,7 @@ const RETIRED_IMPORTS =
 
 // Tools, avisos y campos de la API retirada, y sus etiquetas de menú.
 const RETIRED_IDENTIFIERS =
-  /SEND_QUEUE|\bINTERVIEW\b|sendLimits|draftsPerDay|DoNotContact|scoringConfig|ScoringConfig|\w*_compan(?:y|ies)\b|\w+_osm_\w+|\w+_(?:resumes?|opportunit(?:y|ies)|offers?)\b|\w+_resume_\w+|\w+_email_draft\b|prepare_application|application_email|(?:get|read)_profile|trigger_search|\b(?:JobOpportunity|Opportunity|Application|SearchRun)\b|(?:list|update|suggest)_skills|(?:label: |>\s*)["']?(?:Mapa|Oportunidades|Comunicaciones|Centro de búsqueda)\b/
+  /SEND_QUEUE|\bINTERVIEW\b|sendLimits|draftsPerDay|DoNotContact|scoringConfig|ScoringConfig|\w*_compan(?:y|ies)\b|\w+_osm_\w+|\w+_(?:resumes?|opportunit(?:y|ies))\b|(?:research_offer|get_offer_research|list_saved_offers|add_manual_offer)\b|\w+_resume_\w+|\w+_email_draft\b|prepare_application|application_email|(?:get|read)_profile|trigger_search|\b(?:JobOpportunity|Opportunity|Application|SearchRun)\b|(?:list|update|suggest)_skills|(?:label: |>\s*)["']?(?:Mapa|Oportunidades|Comunicaciones|Centro de búsqueda)\b/
 
 // Frases y nombres propios de lo retirado. «correo» o «email» a secas no entran:
 // el acceso y los usuarios los van a necesitar.
