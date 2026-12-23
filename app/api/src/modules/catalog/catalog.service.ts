@@ -208,6 +208,9 @@ export class CatalogService {
         // Al renombrar no cambia la ruta: el nombre está libre, pero la ruta que le toca no.
         throw conflict('CATEGORY_EXISTS', `La ruta ${path} ya es de la categoría «${existing.name}»: usa otro nombre u otro identificador (slug)`);
       }
+      if (existing && !ctx.permissions.has('catalogo.maestro')) {
+        throw conflict('CATEGORY_ARCHIVED', `«${existing.name}» está archivada: solo puede recuperarla quien administra el catálogo común. Usa otro nombre o pídeselo`);
+      }
       // Una categoría archivada con la misma ruta se recupera en lugar de duplicarse.
       const created = existing
         ? await tx.category.update({ where: { id: existing.id }, data: { name: input.name, archivedAt: null } })

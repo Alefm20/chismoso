@@ -45,6 +45,24 @@ export const CODE_TEXT: Record<string, string> = {
   FX_IMPORT_COLUMNS: "El archivo tiene que tener las columnas fecha, desde, hasta y tasa, una vez cada una.",
   FX_IMPORT_EMPTY: "El archivo no tiene ninguna fila con datos.",
   FX_IMPORT_TOO_LARGE: "El archivo tiene más de 5000 filas. Divídelo en varios.",
+  PRINCIPAL_ONLY: "Las categorías, las marcas y los modelos son comunes a todas las empresas: solo los cambia la empresa principal.",
+  SKU_EXISTS: "Ya tienes un producto con ese SKU.",
+  MASTER_EXISTS: "Esa marca y modelo ya existe.",
+  MASTER_INVALID: "Esa marca y modelo ya no está disponible. Elige otra.",
+  ATTRIBUTES_INVALID: "Revisa los datos del modelo: hay alguno que no vale.",
+  CATEGORY_ARCHIVED: "Ya hubo una categoría con ese nombre y está archivada. Pide a quien administra el catálogo que la recupere, o usa otro nombre.",
+  CATEGORY_EXISTS: "Ese nombre ya es de otra categoría en este mismo nivel, o lo fue antes de cambiarle el nombre. Elige otro.",
+  CATEGORY_HAS_PRODUCTS: "Esta categoría, o una de las que tiene dentro, todavía tiene modelos. Pásalos a otra categoría o archívalos antes.",
+  CATEGORY_INVALID: "Esa categoría ya no existe. Recarga la página y elige otra.",
+  CATEGORY_PARENT_INVALID: "La categoría en la que querías crearla ya no existe. Recarga la página.",
+  MARKET_INVALID: "Ese tipo de producto ya no existe. Recarga la página.",
+  MARKET_SCHEMA_INVALID: "Los datos que se piden de este tipo de producto están mal configurados. Avisa a quien administra Chismoso.",
+  PAYLOAD_TOO_LARGE: "El archivo pasa del tamaño máximo. Divídelo en varios.",
+  IMPORT_FILE_REQUIRED: "No llegó el archivo. Vuelve a elegirlo.",
+  IMPORT_NO_HEADER: "No encontramos la fila de títulos. Tiene que haber una columna Nombre y otra SKU o Stock.",
+  IMPORT_TOO_MANY_ROWS: "El archivo tiene más de 5000 filas. Divídelo en varios.",
+  IMPORT_EMPTY: "No hay ningún producto nuevo que importar.",
+  IMPORT_CONFLICT: "El catálogo ha cambiado desde la vista previa, así que no se importó nada. Vuelve a subir el archivo.",
   IMPORT_TOO_LARGE: "El archivo es demasiado grande. Divídelo en varios.",
   IMPORT_INVALID_FILE: "No se pudo abrir el archivo. Comprueba que es un Excel (.xlsx) sin contraseña.",
   IMPORT_UNREADABLE: "No se pudo leer el Excel. Copia solo los datos en un libro nuevo y vuelve a subirlo.",
@@ -86,6 +104,11 @@ export function errorCode(error: unknown): string | null {
   return typeof code === "string" ? code : null
 }
 
+/** Lo que la API añade al error (p. ej. qué producto tiene ya ese SKU). */
+export function errorDetails(error: unknown): Record<string, unknown> {
+  return asRecord(inner(error)?.details) ?? {}
+}
+
 /** Primer mensaje de cada campo que la API no aceptó. */
 export function errorFields(error: unknown): Record<string, string> {
   const fields = asRecord(asRecord(inner(error)?.details)?.fieldErrors) ?? {}
@@ -100,6 +123,7 @@ export class ApiError extends Error {
     public reason: string | null = null,
     public code: string | null = null,
     public fieldErrors: Record<string, string> = {},
+    public details: Record<string, unknown> = {},
   ) {
     super(message)
     this.name = "ApiError"
@@ -107,7 +131,7 @@ export class ApiError extends Error {
 }
 
 export function toApiError(status: number, body: unknown, fallback: string): ApiError {
-  return new ApiError(status, errorBodyMessage(body) ?? fallback, errorReason(body), errorCode(body), errorFields(body))
+  return new ApiError(status, errorBodyMessage(body) ?? fallback, errorReason(body), errorCode(body), errorFields(body), errorDetails(body))
 }
 
 /** Texto para la persona. Lo que no viene de la API no se enseña: no lo entendería. */
@@ -118,10 +142,10 @@ export function errorMessage(err: unknown): string {
 /** Lo que devuelve una server action al navegador (los errores lanzados no cruzan en producción). */
 export type ActionResult<T> =
   | { data: T; error: null }
-  | { data: null; error: string; status?: number; code?: string | null; fieldErrors?: Record<string, string> }
+  | { data: null; error: string; status?: number; code?: string | null; fieldErrors?: Record<string, string>; details?: Record<string, unknown> }
 
 /** En el navegador: el dato de una server action, o ApiError para useApiQuery y FormDialog. */
 export function unwrapAction<T>(result: ActionResult<T>): T {
-  if (result.error !== null) throw new ApiError(result.status ?? 0, result.error, null, result.code, result.fieldErrors)
+  if (result.error !== null) throw new ApiError(result.status ?? 0, result.error, null, result.code, result.fieldErrors, result.details)
   return result.data
 }

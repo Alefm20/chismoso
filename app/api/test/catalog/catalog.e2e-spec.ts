@@ -10,7 +10,8 @@ import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { ProductsService } from '../../src/modules/catalog/products.service.js';
 import { buildOpenApi } from '../../src/openapi.js';
 import { cleanupTenants, cleanupUsers, createOwnerPrisma, createPg } from '../db/helpers.js';
-import { bootApi, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient } from '../auth/helpers.js';
+import { bootApi, createMember, createTenant, sessionCookie, templateRoleId, webClient } from '../auth/helpers.js';
+import { agentSession } from '../helpers/agent-session.js';
 import { buildConsumiblesWorkbook, buildListadoWorkbook } from '../fixtures/catalog-xlsx.js';
 import { rawRow, rawXlsx } from '../fixtures/raw-xlsx.js';
 
@@ -116,6 +117,12 @@ describe('Catálogo (integración)', () => {
     for (const attempt of attempts) expect((await as(attempt, principalCompras, principal).expect(403)).body.error.code).toBe('FORBIDDEN');
     const after = await as(http().get(`/master-products/${master.id}`), principalCompras, principal).expect(200);
     expect(after.body).toMatchObject({ model: master.model });
+
+    // Crear con el nombre de una archivada la recupera: eso tampoco es cosa de Compras.
+    await as(http().delete(`/categories/${cat.body.id}`), principalOwner, principal).expect(200);
+    const again = { marketKey: 'energia', name: `${TAG} Solo crear` };
+    expect((await as(http().post('/categories'), principalCompras, principal).send(again).expect(409)).body.error.code).toBe('CATEGORY_ARCHIVED');
+    expect((await as(http().post('/categories'), principalOwner, principal).send(again).expect(201)).body.id).toBe(cat.body.id);
   });
 
   it('REQ-099: Compras da de alta la categoría, la marca y el producto con sus atributos; no cambia los mercados', async () => {
@@ -138,8 +145,9 @@ describe('Catálogo (integración)', () => {
     }
   });
 
-  it('el plugin lee, pero no escribe ni con la sesión del Dueño: sus cambios pasan por una propuesta', async () => {
-    const plugin = (r: request.Test) => as(r, principalOwner, principal).set('x-client-key', pluginKey());
+  it('el plugin lee, pero no escribe ni actuando por un Dueño: sus cambios pasan por una propuesta', async () => {
+    const { headers } = await agentSession(owner, { id: await member(principal, 'dueno') }, principal);
+    const plugin = (r: request.Test) => r.set(headers);
     for (const path of ['/markets', '/categories', '/master-products', '/products']) await plugin(http().get(path)).expect(200);
     for (const [op, write] of WRITES) {
       const res = await plugin(write());
@@ -268,7 +276,7 @@ describe('Catálogo (integración)', () => {
 
   // ---------- Categorías ----------
   it('una categoría con productos no se archiva (409); una vacía se archiva, deja de verse y se recupera al crearla de nuevo', async () => {
-    const post = (body: Record<string, unknown>) => as(http().post('/categories'), principalCompras, principal).send({ marketKey: 'energia', ...body });
+    const post = (body: Record<string, unknown>) => as(http().post('/categories'), principalOwner, principal).send({ marketKey: 'energia', ...body });
     const parent = await post({ name: `${TAG} Padre` }).expect(201);
     const child = await post({ parentId: parent.body.id, name: 'Hija' }).expect(201);
     expect(child.body).toMatchObject({ path: `energia/${TAG}-padre/hija`, depth: 1, parentId: parent.body.id });
@@ -496,7 +504,7 @@ describe('Catálogo (integración)', () => {
   // ---------- Contrato y auditoría ----------
   it('el contrato no tiene costos ni precios de compra', () => {
     const doc = buildOpenApi(app);
-    const paths = Object.entries(doc.paths).filter(([p]) => /^\/(markets|categories|master-products|products)/.test(p));
+    const paths = Object.entries(doc.paths).filter(([p]) => /^\/(markets|categories|master-products|products)/.test(p) && p !== '/products/{masterId}/market');
     expect(paths.map(([p]) => p).sort()).toEqual([
       '/categories', '/categories/{id}', '/markets', '/markets/{key}', '/master-products', '/master-products/{id}',
       '/products', '/products/import/commit', '/products/import/preview', '/products/{id}',

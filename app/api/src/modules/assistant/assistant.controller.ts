@@ -15,6 +15,7 @@ import {
 import { AttachmentsService, MAX_ATTACHMENT_BYTES } from './attachments/attachments.service.js';
 import { AssistantService, type AssistantStreamEvent } from './assistant.service.js';
 import { Audit, SkipAuditTx } from '../../core/audit/audit.interceptor.js';
+import { AccessService } from '../../core/auth/access.service.js';
 import { RequirePermission } from '../../core/auth/decorators.js';
 import { viewerOf } from '../../core/context/identity.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
@@ -33,6 +34,7 @@ export class AssistantController {
     private readonly assistant: AssistantService,
     private readonly attachments: AttachmentsService,
     private readonly db: TenantDb,
+    private readonly access: AccessService,
   ) {}
 
   // Archivo que la persona adjunta antes de enviar el mensaje. Solo la web.
@@ -54,12 +56,12 @@ export class AssistantController {
     return this.assistant.status(viewerOf(ctx));
   }
 
-  // Ámbitos y modelos disponibles (la web resuelve página → ámbito con esto).
+  // Ámbitos (con las tools que tiene esta persona) y modelos disponibles (la web resuelve página → ámbito con esto).
   @Get('scopes')
   @RequirePermission('ia.usar')
-  scopes(@Req() req: Request) {
+  scopes(@Ctx() ctx: RequestCtx, @Req() req: Request) {
     this.assistant.assertWeb(req.client);
-    return this.assistant.scopes();
+    return this.assistant.scopes(viewerOf(ctx));
   }
 
   // Tarjetas del chat vacío: según la actividad en `all` y `summary`; en el
@@ -156,13 +158,17 @@ export class AssistantController {
       if (!res.writableEnded) res.write(': ping\n\n');
     }, SSE_HEARTBEAT_MS);
     heartbeat.unref();
+    // Si la persona cierra su sesión o cambian sus permisos, su asistente se detiene.
+    const unwatch = this.access.watch(ctx, () => run.cancel('access_lost'));
     // Cierre del cliente -> se mata el subproceso.
     res.on('close', () => {
       clearInterval(heartbeat);
+      unwatch();
       if (!finished) run.cancel();
     });
     await run.done;
     clearInterval(heartbeat);
+    unwatch();
     finished = true;
     res.end();
   }

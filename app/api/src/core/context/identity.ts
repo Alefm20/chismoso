@@ -21,6 +21,13 @@ export const viewerOf = (ctx: RequestCtx): Viewer & { userId: string } => ({
  */
 export const visiblePlans = (v: Viewer) => (v.permissions.has('ia.aprobar') ? {} : { userId: v.userId });
 
+/**
+ * Propuestas del asistente que ve cada persona: las suyas; quien puede aprobar, además
+ * las pendientes de toda su empresa y las que decidió ella.
+ */
+export const visibleProposals = (v: Viewer) =>
+  v.permissions.has('ia.aprobar') ? { OR: [{ userId: v.userId }, { status: 'PENDING' as const }, { decidedBy: v.userId }] } : { userId: v.userId };
+
 /** Filtro de objetivos: los propios; quien configura la IA, los de toda su empresa. */
 export const visibleGoals = (v: Viewer) => (v.permissions.has('ia.configurar') ? {} : { userId: v.userId });
 

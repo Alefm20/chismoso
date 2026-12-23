@@ -1,3 +1,5 @@
+import type { AutonomyPolicies } from '../../../core/system-settings/system-settings.schemas.js';
+import { allowedTools } from '../tools/allowed-tools.js';
 import { toolDef, type ToolDef } from '../tools/tool-catalog.js';
 import { SCOPE_KEYS, type ScopeKey } from './scope-keys.js';
 import { skillView, type SkillName, type SkillView } from './scope-skills.js';
@@ -80,13 +82,14 @@ export interface ScopeView extends Omit<ScopeDef, 'skills'> {
 
 /**
  * Vista pública (GET /assistant/scopes): el ámbito con los ids de sus tools y
- * sus skills. Sin `pluginDir` no se carga ninguna, así que no se ofrecen.
+ * sus skills. Sin `pluginDir` no se carga ninguna, así que no se ofrecen. `tools`
+ * dice cuáles tiene la persona en cada ámbito; por defecto, todas las suyas.
  */
-export function scopeViews(pluginDir?: string): ScopeView[] {
+export function scopeViews(pluginDir?: string, tools: (key: SessionScope) => readonly ToolDef[] = toolsForScope): ScopeView[] {
   return SCOPES.map((s) => ({
     ...s,
     skills: pluginDir ? scopeSkills(s.key, true).map((name) => skillView(pluginDir, name)) : [],
-    tools: toolsForScope(s.key).map((t) => t.id),
+    tools: tools(s.key).map((t) => t.id),
   }));
 }
 
@@ -95,7 +98,12 @@ const TOOLS_BY_SCOPE = new Map<SessionScope, ToolDef[]>([
   [RETIRED_SCOPE, RETIRED_TOOL_IDS.map((id) => toolDef(id) as ToolDef)],
 ]);
 
-/** Tools de un ámbito (las que declara su chat), en el orden del catálogo. */
+/** Todas las tools de un ámbito (las que declara su chat), en el orden del catálogo, las pueda usar la persona o no. */
 export function toolsForScope(key: SessionScope): readonly ToolDef[] {
   return TOOLS_BY_SCOPE.get(key) as ToolDef[];
+}
+
+/** Las que tiene de verdad una persona en un ámbito: pantalla ∩ sus permisos ∩ política de autonomía. */
+export function toolsFor(key: SessionScope, permissions: ReadonlySet<string>, policies?: AutonomyPolicies): ToolDef[] {
+  return allowedTools(toolsForScope(key), permissions, policies);
 }

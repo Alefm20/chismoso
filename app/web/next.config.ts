@@ -4,7 +4,8 @@ import type { NextConfig } from "next";
 const TOKEN_PAGES = ["/invitacion", "/recuperar/:path*"];
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Para app/web/Dockerfile: .next/standalone lleva solo lo que se usa.
+  output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
   // En desarrollo Next escribe las peticiones y los argumentos de las acciones: ahí irían

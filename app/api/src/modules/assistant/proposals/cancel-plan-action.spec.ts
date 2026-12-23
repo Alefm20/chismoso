@@ -46,7 +46,7 @@ describe('ProposalsService · ctx.plans', () => {
     const { AgentPlansService } = await import('../../agent-runs/plans/agent-plans.service.js');
     const cancel = vi.fn(async () => ({}));
     const moduleRef = { get: vi.fn(() => ({ cancel })) };
-    const deps = Array.from({ length: 4 }, () => undefined);
+    const deps = Array.from({ length: 5 }, () => undefined);
     const svc = new (ProposalsService as unknown as new (...a: unknown[]) => { ctx(v: typeof ME): ProposalContext })(...deps, moduleRef);
     await svc.ctx(ME).plans!.cancel(PLAN);
     expect(moduleRef.get).toHaveBeenCalledWith(AgentPlansService, { strict: false });

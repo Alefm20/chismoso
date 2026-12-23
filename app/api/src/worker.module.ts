@@ -3,9 +3,11 @@ import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AuditModule } from './core/audit/audit.module.js';
 import { KnowledgeModule, KnowledgeWorkerModule } from './modules/knowledge/knowledge.module.js';
+import { HealthWorkerModule } from './core/health/health.module.js';
 import { JobsService } from './core/jobs/jobs.service.js';
 import { PrismaModule } from './core/prisma/prisma.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { StoreWorkerModule } from './modules/store/store.module.js';
 import { AgentRunsWorkerModule } from './modules/agent-runs/agent-runs.module.js';
 
 @Module({
@@ -18,6 +20,8 @@ import { AgentRunsWorkerModule } from './modules/agent-runs/agent-runs.module.js
     KnowledgeWorkerModule,
     NotificationsModule,
     AgentRunsWorkerModule,
+    HealthWorkerModule,
+    StoreWorkerModule,
   ],
   providers: [JobsService],
 })

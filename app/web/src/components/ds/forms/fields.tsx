@@ -97,10 +97,25 @@ export function SwitchField({ id, label, name, hint, defaultChecked }: { id: str
   )
 }
 
-export function CheckboxField({ id, label, name, defaultChecked }: { id: string; label: string; name: string; defaultChecked?: boolean }) {
+/** Casilla. Con `name` viaja en FormData; con `checked` y `onCheckedChange` la lleva la pantalla. */
+export function CheckboxField({
+  id,
+  label,
+  name,
+  defaultChecked,
+  checked,
+  onCheckedChange,
+}: {
+  id: string
+  label: string
+  name?: string
+  defaultChecked?: boolean
+  checked?: boolean
+  onCheckedChange?: (checked: boolean) => void
+}) {
   return (
     <div className="flex items-center gap-2">
-      <Checkbox id={id} name={name} defaultChecked={defaultChecked} />
+      <Checkbox id={id} name={name} {...(checked === undefined ? { defaultChecked } : { checked })} onCheckedChange={(next) => onCheckedChange?.(next === true)} />
       <Label htmlFor={id}>{label}</Label>
     </div>
   )

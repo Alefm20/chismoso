@@ -3,6 +3,7 @@ import { PassThrough } from 'node:stream';
 import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { fakeIdentity } from '../../assistant/runtime/fake-identity.js';
 import { ClaudeRunner } from '../claude-runner.js';
 import { AgentPlansService } from '../plans/agent-plans.service.js';
 import { PlanEventsService, type PlanEvent } from '../plans/plan-events.service.js';
@@ -54,7 +55,7 @@ function setup(handler: (i: Info) => Promise<Reply> | Reply, opts: { killSwitch?
     return child;
   };
   const config = { get: (k: string) => (k === 'ASSISTANT_PLUGIN_DIR' ? '' : k === 'AGENT_TIMEOUT_MS' ? '5000' : undefined) };
-  const claude = new ClaudeRunner(config as never, spawner as never);
+  const claude = new ClaudeRunner(config as never, spawner as never, fakeIdentity());
   const settings = {
     get: vi.fn(async () => ({ killSwitch: opts.killSwitch ?? false, budgets: { claudeRunsPerDay: 100, tokensPerDay: 1_000_000, ...opts.budgets } })),
   };
@@ -107,13 +108,13 @@ describe('PlanOrchestrator', () => {
     const id = await t.approvedPlan();
     await t.run();
     // Ola 1: los pasos 1 y 2; el 3 espera. Después, el coordinador de la ola.
-    expect(t.spawned.filter((s) => s.kind === 'step').map((s) => s.order)).toEqual([1, 2]);
+    expect(t.spawned.filter((s) => s.kind === 'step').map((s) => s.order).sort((a, b) => a! - b!)).toEqual([1, 2]);
     expect(t.spawned.at(-1)!.kind).toBe('coordinator');
     expect(t.spawned.at(-1)!.args[t.spawned.at(-1)!.args.indexOf('--allowedTools') + 1] ?? '').not.toMatch(/mcp__|WebSearch|Skill/);
     expect(stepStatuses(t)).toEqual(['DONE', 'DONE', 'PENDING']);
     expect(planOf(t).status).toBe('RUNNING');
     await t.run();
-    expect(t.spawned.filter((s) => s.kind === 'step').map((s) => s.order)).toEqual([1, 2, 3]);
+    expect(t.spawned.filter((s) => s.kind === 'step').map((s) => s.order).sort((a, b) => a! - b!)).toEqual([1, 2, 3]);
     expect(stepStatuses(t)[0]).toBe('DONE'); // la ola 1 (un tick) termina pese al fallo
     expect(planOf(t)).toMatchObject({ id, status: 'DONE', summary: 'Resumen final', claudeCalls: 5 });
     expect(planOf(t).tokensUsed).toBe(75);
@@ -299,16 +300,16 @@ describe('PlanOrchestrator', () => {
   });
 
   it('un paso cancelado desde otro proceso aborta el claude en curso', async () => {
-    let release!: () => void;
-    t = setup((i) => (i.kind === 'coordinator' ? { text: decision('CONTINUE') } : new Promise<Reply>((r) => (release = () => r({ text: rep() })))));
+    const releases: (() => void)[] = [];
+    t = setup((i) => (i.kind === 'coordinator' ? { text: decision('CONTINUE') } : new Promise<Reply>((r) => void releases.push(() => r({ text: rep() })))));
     await t.approvedPlan();
     await t.orch.tick();
-    expect(t.spawned).toHaveLength(2);
+    await vi.waitFor(() => expect(t.spawned).toHaveLength(2));
     t.steps[0].status = 'CANCELLED';
     await t.orch.tick();
     expect(t.killed.map((k) => k.order)).toEqual([1]);
     expect(t.steps[0].status).toBe('CANCELLED');
-    release();
+    releases.forEach((r) => r());
     await t.orch.idle();
   });
 

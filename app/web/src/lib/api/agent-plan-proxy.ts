@@ -9,11 +9,12 @@ import { apiBaseUrl, clientKeyHeader } from "./base"
 
 type Ctx = { params: Promise<{ id: string }> }
 
-export function sameOriginJson(req: Request): boolean {
+export const sameOriginJson = (req: Request): boolean => sameOrigin(req) && /^application\/json\b/i.test(req.headers.get("content-type") ?? "")
+
+export function sameOrigin(req: Request): boolean {
   const origin = req.headers.get("origin")
   const host = req.headers.get("host")
-  const type = req.headers.get("content-type") ?? ""
-  if (!origin || !host || !/^application\/json\b/i.test(type)) return false
+  if (!origin || !host) return false
   try {
     return new URL(origin).host === host
   } catch {

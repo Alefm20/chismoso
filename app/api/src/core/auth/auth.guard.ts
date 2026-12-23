@@ -1,18 +1,21 @@
 // Segundo guard (tras ClientKeyGuard): quién hace la petición.
 // 1. @Public() -> pasa.
-// 2. Sesión: cookie de Auth.js (la que toca según WEB_ORIGIN) descifrada con
+// 2. Con la clave del plugin: token del asistente (Authorization: Bearer), que ya
+//    dice persona y empresa. La cookie no le sirve, ni el token a la web.
+// 3. Con la de la web, sesión: cookie de Auth.js (la que toca según WEB_ORIGIN) descifrada con
 //    AUTH_SECRET; la persona debe existir, estar activa y tener la misma versión
 //    de sesión que el JWT (sube al cerrar sesión, al cambiar la contraseña y al
 //    desactivarla). Si no, 401.
-// 3. Empresa activa: X-Tenant-Id, siempre comprobada contra sus empresas; sin la
+// 4. Empresa activa: X-Tenant-Id, siempre comprobada contra sus empresas; sin la
 //    cabecera, la única que tenga. Si no pertenece a ella, 403.
-// 4. Fija req.ctx. Los permisos se leen de la base en cada petición.
+// 5. Fija req.ctx. Los permisos se leen de la base en cada petición.
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import type { CtxRequest, RequestCtx } from '../context/request-context.js';
 import { forbidden, unauthenticated } from '../errors/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AccessService } from './access.service.js';
 import { REQUIRED_PERMISSION, TENANT_HEADER } from './decorators.js';
 import { IS_PUBLIC } from './public.decorator.js';
 import { loadRole } from './role-permissions.js';
@@ -26,6 +29,7 @@ export class AuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    private readonly access: AccessService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -34,6 +38,10 @@ export class AuthGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<CtxRequest>();
     const client = req.client;
     if (!client) throw unauthenticated();
+    if (client === 'plugin') {
+      req.ctx = await this.agentCtx(req);
+      return true;
+    }
 
     const cookie = readSessionCookie(req.headers.cookie, isSecureOrigin(this.config.get<string>('WEB_ORIGIN')));
     if (!cookie) throw unauthenticated('Inicia sesión para continuar');
@@ -61,6 +69,18 @@ export class AuthGuard implements CanActivate {
     }
     req.ctx = ctx;
     return true;
+  }
+
+  private async agentCtx(req: CtxRequest): Promise<RequestCtx> {
+    const token = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? '')?.[1];
+    if (!token) throw unauthenticated('Falta la identidad de la persona que usa el asistente');
+    const agent = await this.access.fromAgentToken(token);
+    const asked = req.headers[TENANT_HEADER];
+    if (!agent || (asked !== undefined && asked !== agent.access.tenantId)) {
+      throw unauthenticated('La sesión del asistente no es válida o ha terminado');
+    }
+    const { access, claims } = agent;
+    return { ...access, client: 'plugin', ip: req.ip ?? null, agent: { sessionId: claims.sessionId, scope: claims.scope } };
   }
 
   private async loadRole(ctx: RequestCtx, tenantId: string, roleId: string): Promise<void> {

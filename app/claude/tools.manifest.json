@@ -5,9 +5,11 @@
     "knowledge_context",
     "knowledge_neighbors",
     "list_active_plans",
+    "list_users",
     "propose_cancel_plan",
     "propose_knowledge",
     "propose_plan",
+    "search_audit",
     "system_health"
   ]
 }

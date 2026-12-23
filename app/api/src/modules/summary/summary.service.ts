@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { requirePerson, visibleGoals, visiblePlans, type Viewer } from '../../core/context/identity.js';
+import { requirePerson, visibleGoals, visiblePlans, visibleProposals, type Viewer } from '../../core/context/identity.js';
 import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -32,7 +32,7 @@ export class SummaryService {
     const userId = requirePerson(viewer);
     const plans = visiblePlans(viewer);
 
-    const pendingProposals = await tx.actionProposal.count({ where: { userId, status: 'PENDING', expiresAt: { gt: now } } });
+    const pendingProposals = await tx.actionProposal.count({ where: { AND: [visibleProposals(viewer), { status: 'PENDING', expiresAt: { gt: now } }] } });
     const pendingPlans = await tx.agentPlan.count({ where: { ...plans, status: 'PROPOSED', expiresAt: { gt: now } } });
     const plansAttention = await tx.agentPlan.count({ where: { ...plans, status: 'NEEDS_ATTENTION', updatedAt: { gte: failedSince } } });
     const plansRunning = await tx.agentPlan.count({ where: { ...plans, status: { in: ['APPROVED', 'RUNNING'] } } });
@@ -105,6 +105,9 @@ export class SummaryService {
       const runs = await tx.agentRun.findMany({ where: { goalId: { in: goalIds }, createdAt: { gte: since } }, select: { id: true } });
       or.push({ entityType: 'AgentGoal', entityId: { in: goalIds } }, { entityType: 'AgentRun', entityId: { in: runs.map((r) => r.id) } });
     } else or.push({ entityType: { in: ['AgentGoal', 'AgentRun'] } });
+    // Lo que otra persona decidió sobre las suyas.
+    const proposals = await tx.actionProposal.findMany({ where: { userId: viewer.userId, createdAt: { gte: since } }, select: { id: true } });
+    or.push({ entityType: 'ActionProposal', entityId: { in: proposals.map((p) => p.id) } });
     return { OR: or };
   }
 
@@ -118,7 +121,7 @@ export class SummaryService {
       ? await tx.agentRun.findMany({ where: { id: { in: ids('AgentRun') }, goal: visibleGoals(viewer) }, select: { id: true, goal: { select: { title: true } } } })
       : [];
     const proposals = ids('ActionProposal').length
-      ? await tx.actionProposal.findMany({ where: { id: { in: ids('ActionProposal') }, userId: requirePerson(viewer) }, select: { id: true, summary: true } })
+      ? await tx.actionProposal.findMany({ where: { id: { in: ids('ActionProposal') }, ...visibleProposals(viewer) }, select: { id: true, summary: true } })
       : [];
     for (const p of plans) out.set(`AgentPlan:${p.id}`, p.title);
     for (const g of goals) out.set(`AgentGoal:${g.id}`, g.title);

@@ -15,8 +15,9 @@ import {
 import { AgentPlansService } from './plans/agent-plans.service.js';
 import { PlanStreamService } from './plans/plan-stream.service.js';
 import { SkipAuditTx } from '../../core/audit/audit.interceptor.js';
+import { AccessService } from '../../core/auth/access.service.js';
 import { RequirePermission } from '../../core/auth/decorators.js';
-import { viewerOf, type Viewer } from '../../core/context/identity.js';
+import { viewerOf } from '../../core/context/identity.js';
 import { Ctx, type RequestCtx } from '../../core/context/request-context.js';
 
 const SSE_HEARTBEAT_MS = 15_000;
@@ -33,6 +34,7 @@ export class AgentPlansController {
     private readonly plans: AgentPlansService,
     private readonly read: AgentPlansReadService,
     private readonly stream: PlanStreamService,
+    private readonly access: AccessService,
   ) {}
 
   private assertWeb(req: Request) {
@@ -45,7 +47,7 @@ export class AgentPlansController {
   @ApiBody({ schema: zodBodySchema(createAgentPlanSchema) })
   async create(@Ctx() ctx: RequestCtx, @Body(new ZodValidationPipe(createAgentPlanSchema)) body: CreateAgentPlanBody, @Req() req: Request) {
     const viewer = viewerOf(ctx);
-    const { scope, sessionId } = await this.read.scopeFor(viewer, body.sessionId);
+    const { scope, sessionId } = await this.read.scopeFor(ctx, body.sessionId);
     return planView(await this.plans.createProposed(viewer, { ...body, scope, sessionId }, req.client === 'web' ? 'PERSON' : 'AGENT'));
   }
 
@@ -68,7 +70,7 @@ export class AgentPlansController {
   @ApiProduces('text/event-stream')
   allEvents(@Ctx() ctx: RequestCtx, @Req() req: Request, @Res() res: Response) {
     this.assertWeb(req);
-    this.sse(viewerOf(ctx), undefined, res);
+    this.sse(ctx, undefined, res);
   }
 
   @Get(':id')
@@ -83,7 +85,7 @@ export class AgentPlansController {
   async planEvents(@Ctx() ctx: RequestCtx, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request, @Res() res: Response) {
     this.assertWeb(req);
     await this.read.get(viewerOf(ctx), id); // 404 antes de abrir el SSE
-    this.sse(viewerOf(ctx), id, res);
+    this.sse(ctx, id, res);
   }
 
   @Post(':id/approve')
@@ -114,7 +116,9 @@ export class AgentPlansController {
     return planView(await this.plans.cancel(viewerOf(ctx), id));
   }
 
-  private sse(viewer: Viewer, planId: string | undefined, res: Response) {
+  // Lo que se ve se decide al abrir: si la sesión o los permisos cambian, el canal se
+  // cierra y la web vuelve a abrirlo con los de ahora (o recibe 401 o 403).
+  private sse(ctx: RequestCtx, planId: string | undefined, res: Response) {
     if (openStreams >= MAX_SSE_CONNECTIONS) throw new ServiceUnavailableException('demasiadas conexiones de streaming abiertas');
     openStreams++;
     let released = false;
@@ -134,18 +138,21 @@ export class AgentPlansController {
       if (!res.writableEnded) res.write(': ping\n\n');
     }, SSE_HEARTBEAT_MS);
     heartbeat.unref();
-    const sub = this.stream.stream(viewer, planId).subscribe({
+    const unwatch = this.access.watch(ctx, () => res.end());
+    const sub = this.stream.stream(viewerOf(ctx), planId).subscribe({
       next: (e) => {
         if (!res.writableEnded) res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
       },
       complete: () => {
         clearInterval(heartbeat);
+        unwatch();
         release();
         if (!res.writableEnded) res.end();
       },
     });
     res.on('close', () => {
       clearInterval(heartbeat);
+      unwatch();
       release();
       sub.unsubscribe();
     });

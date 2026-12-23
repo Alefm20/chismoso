@@ -5,12 +5,14 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
+import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { CLAUDE_SPAWNER, type ClaudeChild, type ClaudeSpawner } from '../src/modules/assistant/runtime/claude-spawner.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { createOwnerPrisma, testDbUrl } from './db/helpers.js';
 import { pdfWithText } from './helpers/minimal-pdf.js';
+import { agentSession } from './helpers/agent-session.js';
 import { ownerSession } from './helpers/owner-session.js';
 import { purgeAudit } from './helpers/purge-audit.js';
 
@@ -33,7 +35,6 @@ describe('Adjuntos del chat (e2e)', () => {
   let session: Awaited<ReturnType<typeof ownerSession>>;
   let dir: string;
   const web = () => process.env.WEB_CLIENT_KEY as string;
-  const plugin = () => process.env.PLUGIN_CLIENT_KEY as string;
   const http = () => session.http(app);
   const calls: { args: string[]; input: string }[] = [];
   const spawner: ClaudeSpawner = (_c, args, options) => {
@@ -46,8 +47,8 @@ describe('Adjuntos del chat (e2e)', () => {
     return child as unknown as ClaudeChild;
   };
   const newSession = async () => (await http().post('/assistant/sessions').set('x-client-key', web()).send({ scope: 'agent' }).expect(201)).body.id as string;
-  const attach = (id: string, data: Buffer, filename: string, key = web()) =>
-    http().post(`/assistant/sessions/${id}/attachments`).set('x-client-key', key).attach('file', data, { filename });
+  const attach = (id: string, data: Buffer, filename: string) =>
+    http().post(`/assistant/sessions/${id}/attachments`).set('x-client-key', web()).attach('file', data, { filename });
 
   beforeAll(async () => {
     process.env.DATABASE_URL = testDbUrl(); // chismoso_api: con RLS, como en producción
@@ -72,7 +73,8 @@ describe('Adjuntos del chat (e2e)', () => {
 
   it('solo la persona adjunta, y solo tipos admitidos', async () => {
     const id = await newSession();
-    await attach(id, pdfWithText('Lista'), 'lista.pdf', plugin()).expect(403);
+    const { headers } = await agentSession(prisma, session.user, session.tenantId);
+    await request(app.getHttpServer()).post(`/assistant/sessions/${id}/attachments`).set(headers).attach('file', pdfWithText('Lista'), { filename: 'lista.pdf' }).expect(403);
     await attach(id, Buffer.from('<html>'), 'x.html').expect(400);
   });
 

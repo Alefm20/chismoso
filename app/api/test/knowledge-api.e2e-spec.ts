@@ -1,10 +1,12 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { KnowledgeService } from '../src/modules/knowledge/knowledge.service.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { createOwnerPrisma, testDbUrl } from './db/helpers.js';
+import { agentSession } from './helpers/agent-session.js';
 import { ownerSession, principalTenantId } from './helpers/owner-session.js';
 import { purgeAudit } from './helpers/purge-audit.js';
 
@@ -16,7 +18,8 @@ describe('Knowledge API (e2e)', () => {
   let session: Awaited<ReturnType<typeof ownerSession>>;
   let knowledge: KnowledgeService;
   const webKey = () => process.env.WEB_CLIENT_KEY as string;
-  const pluginKey = () => process.env.PLUGIN_CLIENT_KEY as string;
+  let agent: Awaited<ReturnType<typeof agentSession>>;
+  const plugin = () => request.agent(app.getHttpServer()).set(agent.headers);
   const http = () => session.http(app);
   const system = { kind: 'SYSTEM' as const, tenantId: '', userId: null };
   const ids: Record<string, string> = {};
@@ -39,6 +42,7 @@ describe('Knowledge API (e2e)', () => {
     for (const actor of [system]) actor.tenantId = tenantId;
     knowledge = app.get(KnowledgeService);
     await cleanup();
+    agent = await agentSession(prisma, session.user, tenantId);
 
     const node = (type: 'Person' | 'Technology' | 'Skill' | 'Preference', key: string, label: string, status: 'CONFIRMED' | 'INFERRED' | 'REJECTED') =>
       knowledge.upsertNode({ type, key, label, status, origin: 'SYSTEM' }, system);
@@ -113,9 +117,8 @@ describe('Knowledge API (e2e)', () => {
   });
 
   it('PATCH /knowledge/nodes/:id cura y deja historial en la ficha; el plugin no puede', async () => {
-    await http()
+    await plugin()
       .patch(`/knowledge/nodes/${ids.remote}`)
-      .set('x-client-key', pluginKey())
       .send({ decision: 'CONFIRM' })
       .expect(403);
     const res = await http()
@@ -131,7 +134,7 @@ describe('Knowledge API (e2e)', () => {
   });
 
   it('POST /knowledge/project solo desde la web', async () => {
-    await http().post('/knowledge/project').set('x-client-key', pluginKey()).expect(403);
+    await plugin().post('/knowledge/project').expect(403);
   });
 
   it('GET /knowledge/export devuelve el graph.json', async () => {
@@ -148,9 +151,8 @@ describe('Knowledge API (e2e)', () => {
       .set('x-client-key', webKey())
       .send({ items: [{ type: 'Exclusion', label: 'WordPress' }] })
       .expect(403);
-    const res = await http()
+    const res = await plugin()
       .post('/knowledge/proposals')
-      .set('x-client-key', pluginKey())
       .send({ items: [{ type: 'Exclusion', label: 'WordPress', reason: 'lo dijo en el chat' }, { type: 'Technology', label: 'TypeScript' }] })
       .expect(201);
     expect(res.body.items[0]).toMatchObject({ type: 'Exclusion', label: 'WordPress', status: 'PENDING', known: false });
@@ -158,15 +160,14 @@ describe('Knowledge API (e2e)', () => {
     const edge = await prisma.knowledgeEdge.findFirstOrThrow({ where: { fromId: ids.me, toId: res.body.items[0].id } });
     expect(edge).toMatchObject({ relation: 'EXCLUDES', status: 'PENDING', origin: 'AGENT' });
     expect(await prisma.knowledgeEvent.count({ where: { type: 'KNOWLEDGE_PROPOSED', payload: { path: ['entityId'], equals: res.body.items[0].id } } })).toBe(1);
-    await http()
+    await plugin()
       .post('/knowledge/proposals')
-      .set('x-client-key', pluginKey())
       .send({ items: [{ type: 'Plan', label: 'Acme' }] })
       .expect(400);
   });
 
   it('GET /knowledge/context devuelve la memoria compacta con foco', async () => {
-    const res = await http().get('/knowledge/context?focus=acme').set('x-client-key', pluginKey()).expect(200);
+    const res = await plugin().get('/knowledge/context?focus=acme').expect(200);
     expect(res.body.text).toContain('Tecnologías: TypeScript');
     expect(res.body.text).toContain('Relacionado con «acme»');
     expect(res.body.empty).toBe(false);

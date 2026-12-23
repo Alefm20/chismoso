@@ -7,6 +7,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { SystemSettingsService, type SystemSettingsView } from '../../core/system-settings/system-settings.service.js';
 import type { ClientName } from '../../core/auth/client-key.guard.js';
 import type { AgentGoal, AgentRun, Prisma } from '../../generated/prisma/client.js';
+import { AGENT_SESSION_PREFIX } from '../assistant/proposals/agent-session.js';
 import { createAgentProposals } from '../assistant/proposals/agent-proposals.js';
 import { autonomyTooling } from './autonomy-tooling.js';
 import { buildSystemPrompt, buildUserPrompt, parseRunOutput, type Suggestion } from './agent-prompt.js';
@@ -349,6 +350,7 @@ export class AgentRunsService {
       return { status: 'SKIPPED' as const, output: { note: 'sin presupuesto de IA o IA desactivada' } };
     }
     const result = await this.claude.run({
+      actor: { tenantId: goal.tenantId, userId: goal.userId, sessionId: `${AGENT_SESSION_PREFIX}${run.id}`, scope: 'agent', runId: run.id },
       systemPrompt: buildSystemPrompt(goal),
       prompt: buildUserPrompt(goal),
       tooling: autonomyTooling(goal.kind, settings.autonomyPolicies),
@@ -423,6 +425,7 @@ export class AgentRunsService {
         ...whoOf(run),
         actorType: 'AGENT',
         actorId: 'agent-runner',
+        sessionId: `${AGENT_SESSION_PREFIX}${run.id}`,
         action: `agent_run.${status.toLowerCase()}`,
         entityType: 'AgentRun',
         entityId: run.id,
@@ -442,6 +445,7 @@ export class AgentRunsService {
         ...whoOf(run),
         actorType: 'SYSTEM',
         actorId: 'agent-runner',
+        sessionId: `${AGENT_SESSION_PREFIX}${run.id}`,
         action: 'agent_run.failed',
         entityType: 'AgentRun',
         entityId: run.id,

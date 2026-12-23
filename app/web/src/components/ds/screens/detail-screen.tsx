@@ -10,6 +10,16 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 export type DetailTab = { id: string; label: string; content: ReactNode }
 
+/** Enlace para volver a la pantalla de la que cuelga esta. */
+export function BackLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link href={href} className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+      <ArrowLeftIcon aria-hidden className="size-4" />
+      {label}
+    </Link>
+  )
+}
+
 export function DetailScreen({
   backHref,
   backLabel,
@@ -27,10 +37,7 @@ export function DetailScreen({
 }) {
   return (
     <div className="flex flex-col gap-4">
-      <Link href={backHref} className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-        <ArrowLeftIcon aria-hidden className="size-4" />
-        {backLabel}
-      </Link>
+      <BackLink href={backHref} label={backLabel} />
       <PageHeader title={title} description={description} actions={actions} />
       <Tabs defaultValue={tabs[0]?.id}>
         <TabsList aria-label={`Secciones de ${title}`}>

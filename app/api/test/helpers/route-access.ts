@@ -2,13 +2,15 @@ import { type INestApplication, RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants.js';
 import { MetadataScanner, ModulesContainer } from '@nestjs/core';
 import { AUDIT_META, SKIP_AUDIT_TX } from '../../src/core/audit/audit.interceptor.js';
-import { REQUIRED_PERMISSION, SESSION_ONLY } from '../../src/core/auth/decorators.js';
+import { REQUIRED_PERMISSION, SESSION_ONLY, WEB_ONLY } from '../../src/core/auth/decorators.js';
 import { IS_PUBLIC } from '../../src/core/auth/public.decorator.js';
 
 export type RouteAccess = {
   route: string;
   /** Clave del permiso, 'público', 'sesión' o null si la ruta no declara nada. */
   access: string | null;
+  /** Solo desde la web: nunca con el token del asistente. */
+  webOnly: boolean;
   write: boolean;
   /** Cómo queda en la auditoría: por el interceptor o por su propio servicio. */
   audit: 'interceptor' | 'servicio';
@@ -34,6 +36,7 @@ export function routeAccess(app: INestApplication): RouteAccess[] {
         out.push({
           route: `${verb} /${path.replace(/:(\w+)/g, '{$1}')}`,
           access: Reflect.getMetadata(IS_PUBLIC, handler) ? 'público' : (permission ?? (Reflect.getMetadata(SESSION_ONLY, handler) ? 'sesión' : null)),
+          webOnly: Reflect.getMetadata(WEB_ONLY, handler) === true,
           write: verb !== 'GET',
           audit: Reflect.getMetadata(SKIP_AUDIT_TX, handler) ? 'servicio' : 'interceptor',
           auditAction: (Reflect.getMetadata(AUDIT_META, handler) as { action: string } | undefined)?.action,

@@ -516,6 +516,86 @@ export interface paths {
         patch: operations["CategoriesController_update"];
         trace?: never;
     };
+    "/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ChannelsController_list"];
+        put?: never;
+        post: operations["ChannelsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/competitors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CompetitorsController_list"];
+        put?: never;
+        post: operations["CompetitorsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/competitors/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CompetitorsController_get"];
+        put?: never;
+        post?: never;
+        delete: operations["CompetitorsController_archive"];
+        options?: never;
+        head?: never;
+        patch: operations["CompetitorsController_update"];
+        trace?: never;
+    };
+    "/competitors/{id}/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CompetitorsController_contacts"];
+        put?: never;
+        post: operations["CompetitorsController_createContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/competitors/{id}/contacts/{contactId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["CompetitorsController_archiveContact"];
+        options?: never;
+        head?: never;
+        patch: operations["CompetitorsController_updateContact"];
+        trace?: never;
+    };
     "/fx/convert": {
         parameters: {
             query?: never;
@@ -748,6 +828,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["HealthController_check"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["HealthDetailsController_details"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1044,6 +1140,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OffersController_list"];
+        put?: never;
+        post: operations["OffersController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offers/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OffersController_rules"];
+        put: operations["OffersController_updateRules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OffersController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["OffersController_update"];
+        trace?: never;
+    };
+    "/offers/{id}/seller": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OffersController_seller"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/permissions": {
         parameters: {
             query?: never;
@@ -1124,6 +1284,22 @@ export interface paths {
         patch: operations["ProductsController_update"];
         trace?: never;
     };
+    "/products/{masterId}/market": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductMarketController_market"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/roles": {
         parameters: {
             query?: never;
@@ -1154,6 +1330,86 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["RolesController_update"];
+        trace?: never;
+    };
+    "/store/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StoreController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store/products/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StoreController_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store/products/{id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["StoreController_link"];
+        post?: never;
+        delete: operations["StoreController_unlink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StoreController_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StoreController_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/summary": {
@@ -2362,6 +2618,536 @@ export interface operations {
             };
         };
     };
+    ChannelsController_list: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        name: string;
+                        type: string;
+                        baseUrl: string | null;
+                        status: string;
+                        /**
+                         * @description null: todavía no se ha leído
+                         * @enum {string|null}
+                         */
+                        health: "OK" | "DEGRADADO" | "ROTO" | null;
+                        competitorId: string | null;
+                        offerCount: number;
+                    }[];
+                };
+            };
+        };
+    };
+    ChannelsController_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** @description Dirección http o https */
+                    baseUrl?: string;
+                    /**
+                     * @default MANUAL
+                     * @enum {string}
+                     */
+                    type: "MANUAL" | "IMPORTACION";
+                    /** Format: uuid */
+                    competitorId?: string | null;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        name: string;
+                        type: string;
+                        baseUrl: string | null;
+                        status: string;
+                        /**
+                         * @description null: todavía no se ha leído
+                         * @enum {string|null}
+                         */
+                        health: "OK" | "DEGRADADO" | "ROTO" | null;
+                        competitorId: string | null;
+                        offerCount: number;
+                    };
+                };
+            };
+        };
+    };
+    CompetitorsController_list: {
+        parameters: {
+            query?: {
+                q?: string;
+                province?: string;
+                channel?: string;
+                category?: string;
+                brand?: string;
+                archived?: unknown;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            name: string;
+                            website: string | null;
+                            province: string | null;
+                            /** @description Dónde vende, en texto libre. Las webs que se leen están en `sources` */
+                            channels: string[];
+                            categories: string[];
+                            brands: string[];
+                            payment: string | null;
+                            delivery: string | null;
+                            warranty: string | null;
+                            /**
+                             * @description null: todavía no se ha leído
+                             * @enum {string|null}
+                             */
+                            health: "OK" | "DEGRADADO" | "ROTO" | null;
+                            sources: {
+                                id: string;
+                                name: string;
+                                type: string;
+                                baseUrl: string | null;
+                                status: string;
+                                /**
+                                 * @description null: todavía no se ha leído
+                                 * @enum {string|null}
+                                 */
+                                health: "OK" | "DEGRADADO" | "ROTO" | null;
+                                lastReadAt: string | null;
+                            }[];
+                            lastReadAt: string | null;
+                            offerCount: number;
+                            contactCount: number;
+                            archivedAt: string | null;
+                        }[];
+                        total: number;
+                        page: number;
+                        pageSize: number;
+                    };
+                };
+            };
+        };
+    };
+    CompetitorsController_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** @description Dirección http o https */
+                    website?: string | null;
+                    province?: string | null;
+                    channels?: string[];
+                    categories?: string[];
+                    brands?: string[];
+                    payment?: string | null;
+                    delivery?: string | null;
+                    warranty?: string | null;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        name: string;
+                        website: string | null;
+                        province: string | null;
+                        /** @description Dónde vende, en texto libre. Las webs que se leen están en `sources` */
+                        channels: string[];
+                        categories: string[];
+                        brands: string[];
+                        payment: string | null;
+                        delivery: string | null;
+                        warranty: string | null;
+                        /**
+                         * @description null: todavía no se ha leído
+                         * @enum {string|null}
+                         */
+                        health: "OK" | "DEGRADADO" | "ROTO" | null;
+                        sources: {
+                            id: string;
+                            name: string;
+                            type: string;
+                            baseUrl: string | null;
+                            status: string;
+                            /**
+                             * @description null: todavía no se ha leído
+                             * @enum {string|null}
+                             */
+                            health: "OK" | "DEGRADADO" | "ROTO" | null;
+                            lastReadAt: string | null;
+                        }[];
+                        lastReadAt: string | null;
+                        offerCount: number;
+                        contactCount: number;
+                        archivedAt: string | null;
+                    };
+                };
+            };
+        };
+    };
+    CompetitorsController_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        name: string;
+                        website: string | null;
+                        province: string | null;
+                        /** @description Dónde vende, en texto libre. Las webs que se leen están en `sources` */
+                        channels: string[];
+                        categories: string[];
+                        brands: string[];
+                        payment: string | null;
+                        delivery: string | null;
+                        warranty: string | null;
+                        /**
+                         * @description null: todavía no se ha leído
+                         * @enum {string|null}
+                         */
+                        health: "OK" | "DEGRADADO" | "ROTO" | null;
+                        sources: {
+                            id: string;
+                            name: string;
+                            type: string;
+                            baseUrl: string | null;
+                            status: string;
+                            /**
+                             * @description null: todavía no se ha leído
+                             * @enum {string|null}
+                             */
+                            health: "OK" | "DEGRADADO" | "ROTO" | null;
+                            lastReadAt: string | null;
+                        }[];
+                        lastReadAt: string | null;
+                        offerCount: number;
+                        contactCount: number;
+                        archivedAt: string | null;
+                        history: {
+                            at: string;
+                            action: string;
+                            actorId: string | null;
+                            before: unknown;
+                            after: unknown;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    CompetitorsController_archive: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+        };
+    };
+    CompetitorsController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    /** @description Dirección http o https */
+                    website?: string | null;
+                    province?: string | null;
+                    channels?: string[];
+                    categories?: string[];
+                    brands?: string[];
+                    payment?: string | null;
+                    delivery?: string | null;
+                    warranty?: string | null;
+                    /** @enum {boolean} */
+                    archived?: false;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        name: string;
+                        website: string | null;
+                        province: string | null;
+                        /** @description Dónde vende, en texto libre. Las webs que se leen están en `sources` */
+                        channels: string[];
+                        categories: string[];
+                        brands: string[];
+                        payment: string | null;
+                        delivery: string | null;
+                        warranty: string | null;
+                        /**
+                         * @description null: todavía no se ha leído
+                         * @enum {string|null}
+                         */
+                        health: "OK" | "DEGRADADO" | "ROTO" | null;
+                        sources: {
+                            id: string;
+                            name: string;
+                            type: string;
+                            baseUrl: string | null;
+                            status: string;
+                            /**
+                             * @description null: todavía no se ha leído
+                             * @enum {string|null}
+                             */
+                            health: "OK" | "DEGRADADO" | "ROTO" | null;
+                            lastReadAt: string | null;
+                        }[];
+                        lastReadAt: string | null;
+                        offerCount: number;
+                        contactCount: number;
+                        archivedAt: string | null;
+                    };
+                };
+            };
+        };
+    };
+    CompetitorsController_contacts: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        name: string | null;
+                        phone: string | null;
+                        email: string | null;
+                        createdAt: string;
+                    }[];
+                };
+            };
+        };
+    };
+    CompetitorsController_createContact: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string | null;
+                    phone?: string | null;
+                    /** Format: email */
+                    email?: string | null;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        hasName: boolean;
+                        hasPhone: boolean;
+                        hasEmail: boolean;
+                        createdAt: string;
+                    };
+                };
+            };
+        };
+    };
+    CompetitorsController_archiveContact: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+                contactId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+        };
+    };
+    CompetitorsController_updateContact: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+                contactId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string | null;
+                    phone?: string | null;
+                    /** Format: email */
+                    email?: string | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        hasName: boolean;
+                        hasPhone: boolean;
+                        hasEmail: boolean;
+                        createdAt: string;
+                    };
+                };
+            };
+        };
+    };
     FxController_convert: {
         parameters: {
             query?: {
@@ -2870,6 +3656,55 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    HealthDetailsController_details: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "ok" | "degraded";
+                        /** @enum {string} */
+                        db: "up";
+                        worker: {
+                            /** @enum {string} */
+                            status: "up" | "down" | "unknown";
+                            /** Format: date-time */
+                            lastSeenAt: string | null;
+                        };
+                        collection: {
+                            /** @enum {string} */
+                            status: "not_scheduled" | "waiting" | "ok" | "late";
+                            dailyChannels: number;
+                            staleAfterHours: number;
+                            /** Format: date-time */
+                            lastSuccessAt: string | null;
+                            lastRun: {
+                                /** @enum {string} */
+                                status: "EN_CURSO" | "COMPLETADA" | "FALLIDA" | "CANCELADA";
+                                /** Format: date-time */
+                                startedAt: string;
+                                /** Format: date-time */
+                                endedAt: string | null;
+                            } | null;
+                        };
+                    };
+                };
             };
         };
     };
@@ -3593,6 +4428,603 @@ export interface operations {
             };
         };
     };
+    OffersController_list: {
+        parameters: {
+            query?: {
+                q?: string;
+                channel?: string;
+                competitor?: string;
+                market?: string;
+                category?: string;
+                confidence?: "CONFIRMADO" | "RUMOR" | "DUDOSO";
+                kind?: "OFERTA" | "SOLICITUD";
+                available?: unknown;
+                from?: string;
+                to?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            title: string;
+                            externalId: string;
+                            /**
+                             * @description SOLICITUD: alguien pide comprar; no cuenta como precio ofrecido
+                             * @enum {string}
+                             */
+                            kind: "OFERTA" | "SOLICITUD";
+                            /** @enum {string} */
+                            itemType: "PRODUCTO" | "SERVICIO";
+                            categoryId: string | null;
+                            brand: string | null;
+                            sku: string | null;
+                            channel: {
+                                id: string;
+                                name: string;
+                                type: string;
+                            };
+                            competitor: {
+                                id: string;
+                                name: string;
+                            } | null;
+                            hasSellerName: boolean;
+                            hasSellerPhone: boolean;
+                            province: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            price: string | null;
+                            currency: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceUsd: string | null;
+                            /** @description Hay precio, pero no había serie o tasa para pasarlo a USD */
+                            usdMissing: boolean;
+                            /** @enum {string} */
+                            confidence: "CONFIRMADO" | "RUMOR" | "DUDOSO";
+                            note: string | null;
+                            condition: string | null;
+                            url: string | null;
+                            available: boolean;
+                            firstSeenAt: string;
+                            lastSeenAt: string;
+                            match: {
+                                id: string;
+                                masterProductId: string;
+                                brand: string;
+                                model: string;
+                                status: string;
+                                method: string;
+                                /** @description Decimal(18,4) como texto */
+                                confidence: string;
+                            } | null;
+                        }[];
+                        total: number;
+                        page: number;
+                        pageSize: number;
+                    };
+                };
+            };
+        };
+    };
+    OffersController_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    channelId: string;
+                    /** Format: uuid */
+                    competitorId?: string | null;
+                    /** Format: uuid */
+                    categoryId?: string | null;
+                    title: string;
+                    externalId?: string;
+                    /**
+                     * @description SOLICITUD: alguien pide comprar; no cuenta como precio ofrecido
+                     * @default OFERTA
+                     * @enum {string}
+                     */
+                    kind: "OFERTA" | "SOLICITUD";
+                    /**
+                     * @default PRODUCTO
+                     * @enum {string}
+                     */
+                    itemType: "PRODUCTO" | "SERVICIO";
+                    brand?: string | null;
+                    sku?: string | null;
+                    sellerName?: string | null;
+                    sellerPhone?: string | null;
+                    province?: string | null;
+                    /** @description Decimal como texto, mayor que cero */
+                    price?: string | null;
+                    currency?: string;
+                    /** @description Día YYYY-MM-DD, en hora de Cuba */
+                    date?: string;
+                    note?: string | null;
+                    condition?: string | null;
+                    /** @description Dirección http o https */
+                    url?: string | null;
+                    /** @enum {string} */
+                    confidence?: "CONFIRMADO" | "RUMOR" | "DUDOSO";
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        title: string;
+                        externalId: string;
+                        /**
+                         * @description SOLICITUD: alguien pide comprar; no cuenta como precio ofrecido
+                         * @enum {string}
+                         */
+                        kind: "OFERTA" | "SOLICITUD";
+                        /** @enum {string} */
+                        itemType: "PRODUCTO" | "SERVICIO";
+                        categoryId: string | null;
+                        brand: string | null;
+                        sku: string | null;
+                        channel: {
+                            id: string;
+                            name: string;
+                            type: string;
+                        };
+                        competitor: {
+                            id: string;
+                            name: string;
+                        } | null;
+                        hasSellerName: boolean;
+                        hasSellerPhone: boolean;
+                        province: string | null;
+                        /** @description Decimal(18,4) como texto */
+                        price: string | null;
+                        currency: string | null;
+                        /** @description Decimal(18,4) como texto */
+                        priceUsd: string | null;
+                        /** @description Hay precio, pero no había serie o tasa para pasarlo a USD */
+                        usdMissing: boolean;
+                        /** @enum {string} */
+                        confidence: "CONFIRMADO" | "RUMOR" | "DUDOSO";
+                        note: string | null;
+                        condition: string | null;
+                        url: string | null;
+                        available: boolean;
+                        firstSeenAt: string;
+                        lastSeenAt: string;
+                        match: {
+                            id: string;
+                            masterProductId: string;
+                            brand: string;
+                            model: string;
+                            status: string;
+                            method: string;
+                            /** @description Decimal(18,4) como texto */
+                            confidence: string;
+                        } | null;
+                        history: {
+                            date: string;
+                            /** @description Decimal(18,4) como texto */
+                            amount: string;
+                            currency: string;
+                            /** @description Decimal(18,4) como texto */
+                            amountUsd: string | null;
+                            /** @description Decimal(28,10) como texto: USD por 1 unidad de la moneda */
+                            rate: string | null;
+                            rateDate: string | null;
+                            rateSeries: string | null;
+                            usdMissing: boolean;
+                        }[];
+                        matches: {
+                            id: string;
+                            masterProductId: string;
+                            brand: string;
+                            model: string;
+                            status: string;
+                            method: string;
+                            /** @description Decimal(18,4) como texto */
+                            confidence: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    OffersController_rules: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        confidence: {
+                            /** @default true */
+                            noPriceDubious: boolean;
+                            /** @default 40 */
+                            outlierPct: number | null;
+                            /** @default 3 */
+                            minPeers: number;
+                            /**
+                             * @default [
+                             *       "COMPETIDOR"
+                             *     ]
+                             */
+                            officialChannelTypes: ("COMPETIDOR" | "COMPRAVENTA" | "MANUAL" | "IMPORTACION")[];
+                            /** @default [] */
+                            officialDomains: string[];
+                            /**
+                             * @default RUMOR
+                             * @enum {string}
+                             */
+                            defaultConfidence: "CONFIRMADO" | "RUMOR" | "DUDOSO";
+                        };
+                        matching: {
+                            /** @default 0.95 */
+                            autoConfirmMin: number | null;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    OffersController_updateRules: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    confidence?: {
+                        /** @default true */
+                        noPriceDubious: boolean;
+                        /** @default 40 */
+                        outlierPct: number | null;
+                        /** @default 3 */
+                        minPeers: number;
+                        /**
+                         * @default [
+                         *       "COMPETIDOR"
+                         *     ]
+                         */
+                        officialChannelTypes: ("COMPETIDOR" | "COMPRAVENTA" | "MANUAL" | "IMPORTACION")[];
+                        /** @default [] */
+                        officialDomains: string[];
+                        /**
+                         * @default RUMOR
+                         * @enum {string}
+                         */
+                        defaultConfidence: "CONFIRMADO" | "RUMOR" | "DUDOSO";
+                    };
+                    matching?: {
+                        /** @default 0.95 */
+                        autoConfirmMin: number | null;
+                    };
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        confidence: {
+                            /** @default true */
+                            noPriceDubious: boolean;
+                            /** @default 40 */
+                            outlierPct: number | null;
+                            /** @default 3 */
+                            minPeers: number;
+                            /**
+                             * @default [
+                             *       "COMPETIDOR"
+                             *     ]
+                             */
+                            officialChannelTypes: ("COMPETIDOR" | "COMPRAVENTA" | "MANUAL" | "IMPORTACION")[];
+                            /** @default [] */
+                            officialDomains: string[];
+                            /**
+                             * @default RUMOR
+                             * @enum {string}
+                             */
+                            defaultConfidence: "CONFIRMADO" | "RUMOR" | "DUDOSO";
+                        };
+                        matching: {
+                            /** @default 0.95 */
+                            autoConfirmMin: number | null;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    OffersController_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        title: string;
+                        externalId: string;
+                        /**
+                         * @description SOLICITUD: alguien pide comprar; no cuenta como precio ofrecido
+                         * @enum {string}
+                         */
+                        kind: "OFERTA" | "SOLICITUD";
+                        /** @enum {string} */
+                        itemType: "PRODUCTO" | "SERVICIO";
+                        categoryId: string | null;
+                        brand: string | null;
+                        sku: string | null;
+                        channel: {
+                            id: string;
+                            name: string;
+                            type: string;
+                        };
+                        competitor: {
+                            id: string;
+                            name: string;
+                        } | null;
+                        hasSellerName: boolean;
+                        hasSellerPhone: boolean;
+                        province: string | null;
+                        /** @description Decimal(18,4) como texto */
+                        price: string | null;
+                        currency: string | null;
+                        /** @description Decimal(18,4) como texto */
+                        priceUsd: string | null;
+                        /** @description Hay precio, pero no había serie o tasa para pasarlo a USD */
+                        usdMissing: boolean;
+                        /** @enum {string} */
+                        confidence: "CONFIRMADO" | "RUMOR" | "DUDOSO";
+                        note: string | null;
+                        condition: string | null;
+                        url: string | null;
+                        available: boolean;
+                        firstSeenAt: string;
+                        lastSeenAt: string;
+                        match: {
+                            id: string;
+                            masterProductId: string;
+                            brand: string;
+                            model: string;
+                            status: string;
+                            method: string;
+                            /** @description Decimal(18,4) como texto */
+                            confidence: string;
+                        } | null;
+                        history: {
+                            date: string;
+                            /** @description Decimal(18,4) como texto */
+                            amount: string;
+                            currency: string;
+                            /** @description Decimal(18,4) como texto */
+                            amountUsd: string | null;
+                            /** @description Decimal(28,10) como texto: USD por 1 unidad de la moneda */
+                            rate: string | null;
+                            rateDate: string | null;
+                            rateSeries: string | null;
+                            usdMissing: boolean;
+                        }[];
+                        matches: {
+                            id: string;
+                            masterProductId: string;
+                            brand: string;
+                            model: string;
+                            status: string;
+                            method: string;
+                            /** @description Decimal(18,4) como texto */
+                            confidence: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    OffersController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Decimal como texto, mayor que cero */
+                    price?: string;
+                    currency?: string;
+                    /** @description Día YYYY-MM-DD, en hora de Cuba */
+                    date?: string;
+                    /** @enum {string} */
+                    confidence?: "CONFIRMADO" | "RUMOR" | "DUDOSO";
+                    note?: string | null;
+                    available?: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        title: string;
+                        externalId: string;
+                        /**
+                         * @description SOLICITUD: alguien pide comprar; no cuenta como precio ofrecido
+                         * @enum {string}
+                         */
+                        kind: "OFERTA" | "SOLICITUD";
+                        /** @enum {string} */
+                        itemType: "PRODUCTO" | "SERVICIO";
+                        categoryId: string | null;
+                        brand: string | null;
+                        sku: string | null;
+                        channel: {
+                            id: string;
+                            name: string;
+                            type: string;
+                        };
+                        competitor: {
+                            id: string;
+                            name: string;
+                        } | null;
+                        hasSellerName: boolean;
+                        hasSellerPhone: boolean;
+                        province: string | null;
+                        /** @description Decimal(18,4) como texto */
+                        price: string | null;
+                        currency: string | null;
+                        /** @description Decimal(18,4) como texto */
+                        priceUsd: string | null;
+                        /** @description Hay precio, pero no había serie o tasa para pasarlo a USD */
+                        usdMissing: boolean;
+                        /** @enum {string} */
+                        confidence: "CONFIRMADO" | "RUMOR" | "DUDOSO";
+                        note: string | null;
+                        condition: string | null;
+                        url: string | null;
+                        available: boolean;
+                        firstSeenAt: string;
+                        lastSeenAt: string;
+                        match: {
+                            id: string;
+                            masterProductId: string;
+                            brand: string;
+                            model: string;
+                            status: string;
+                            method: string;
+                            /** @description Decimal(18,4) como texto */
+                            confidence: string;
+                        } | null;
+                        history: {
+                            date: string;
+                            /** @description Decimal(18,4) como texto */
+                            amount: string;
+                            currency: string;
+                            /** @description Decimal(18,4) como texto */
+                            amountUsd: string | null;
+                            /** @description Decimal(28,10) como texto: USD por 1 unidad de la moneda */
+                            rate: string | null;
+                            rateDate: string | null;
+                            rateSeries: string | null;
+                            usdMissing: boolean;
+                        }[];
+                        matches: {
+                            id: string;
+                            masterProductId: string;
+                            brand: string;
+                            model: string;
+                            status: string;
+                            method: string;
+                            /** @description Decimal(18,4) como texto */
+                            confidence: string;
+                        }[];
+                        priceUpdate: {
+                            /** @description Su fecha es anterior a la última vez que se vio la oferta: entra en el historial y el precio vigente no cambia */
+                            late: boolean;
+                            /** @description Cambió el precio vigente */
+                            currentChanged: boolean;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    OffersController_seller: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        offerId: string;
+                        sellerName: string | null;
+                        phone: string | null;
+                    };
+                };
+            };
+        };
+    };
     PermissionsController_list: {
         parameters: {
             query?: never;
@@ -3938,6 +5370,116 @@ export interface operations {
             };
         };
     };
+    ProductMarketController_market: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                masterId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        basis: "OFERTADO";
+                        product: {
+                            id: string;
+                            brand: string;
+                            model: string;
+                            market: string;
+                            /** @description Decimal(18,4) como texto */
+                            comparableQty: string | null;
+                            comparableUnit: string;
+                        };
+                        current: {
+                            /** @description Ofertas que cuentan: disponibles, con precio en USD y no dudosas */
+                            offers: number;
+                            /** @description Vendedores con precio: cada uno cuenta una vez */
+                            sellers: number;
+                            excluded: {
+                                /** @description Solicitudes de compra: no son ofertas y no salen en la lista */
+                                requests: number;
+                                /** @description Agotadas o retiradas */
+                                unavailable: number;
+                                withoutPrice: number;
+                                /** @description Con precio, pero sin serie o tasa para pasarlo a USD */
+                                withoutUsd: number;
+                                /** @description Con confianza DUDOSO */
+                                dubious: number;
+                            };
+                            /** @description Día de la observación más antigua que cuenta */
+                            from: string | null;
+                            to: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            last: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            min: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            median: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            max: string | null;
+                            /** @description USD por unidad de medida, 6 decimales, como texto */
+                            minUnit: string | null;
+                            /** @description USD por unidad de medida, 6 decimales, como texto */
+                            medianUnit: string | null;
+                            /** @description USD por unidad de medida, 6 decimales, como texto */
+                            maxUnit: string | null;
+                        };
+                        sellers: {
+                            key: string;
+                            competitorId: string | null;
+                            /** @description null: vendedor sin competencia asignada */
+                            name: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            last: string | null;
+                            /** @description USD por unidad de medida, 6 decimales, como texto */
+                            lastUnit: string | null;
+                            lastDate: string | null;
+                            offers: {
+                                id: string;
+                                title: string;
+                                channel: string;
+                                condition: string | null;
+                                /** @enum {string} */
+                                confidence: "CONFIRMADO" | "RUMOR" | "DUDOSO";
+                                available: boolean;
+                                /** @description Decimal(18,4) como texto */
+                                priceUsd: string | null;
+                                /** @description USD por unidad de medida, 6 decimales, como texto */
+                                unitUsd: string | null;
+                                lastSeenAt: string;
+                                /** @description Día en Cuba en que se vio por última vez */
+                                lastSeenOn: string;
+                                /**
+                                 * @description Por qué no entra en las cifras; null: sí entra
+                                 * @enum {string|null}
+                                 */
+                                excluded: "AGOTADA" | "SIN_PRECIO" | "SIN_USD" | "DUDOSA" | null;
+                                series: {
+                                    date: string;
+                                    /** @description Decimal(18,4) como texto */
+                                    amountUsd: string;
+                                    /** @description USD por unidad de medida, 6 decimales, como texto */
+                                    unitUsd: string | null;
+                                }[];
+                            }[];
+                        }[];
+                        truncated: boolean;
+                    };
+                };
+            };
+        };
+    };
     RolesController_list: {
         parameters: {
             query?: never;
@@ -4063,6 +5605,558 @@ export interface operations {
                         isTemplate: boolean;
                         permissions: string[];
                         memberCount: number;
+                    };
+                };
+            };
+        };
+    };
+    StoreController_list: {
+        parameters: {
+            query?: {
+                q?: string;
+                linked?: "true" | "false";
+                presence?: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                productId?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            externalId: string;
+                            /** @enum {string} */
+                            kind: "product" | "combo";
+                            name: string;
+                            slug: string | null;
+                            sku: string | null;
+                            brand: string | null;
+                            categories: string[];
+                            hasVariants: boolean | null;
+                            /** @enum {string} */
+                            presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                            /** @description ISO 8601 */
+                            hiddenAt: string | null;
+                            /** @description ISO 8601 */
+                            firstSeenAt: string;
+                            /** @description ISO 8601 */
+                            lastSeenAt: string;
+                            product: {
+                                id: string;
+                                sku: string;
+                                name: string;
+                                archived: boolean;
+                            } | null;
+                            suggestion: {
+                                id: string;
+                                sku: string;
+                                name: string;
+                                /** @enum {string} */
+                                reason: "SKU" | "NOMBRE";
+                                score: number;
+                            } | null;
+                            latest: {
+                                /** @description YYYY-MM-DD, día de Cuba */
+                                day: string;
+                                /** @description ISO 8601 */
+                                readAt: string | null;
+                                currency: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                price: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                salePrice: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceFrom: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceTo: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceUsd: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                salePriceUsd: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceFromUsd: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceToUsd: string | null;
+                                rate: string | null;
+                                /** @description YYYY-MM-DD, día de Cuba */
+                                rateDate: string | null;
+                                rateSeries: string | null;
+                                available: boolean | null;
+                                /** @description Decimal(18,4) como texto */
+                                stock: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                sold: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                soldInDay: string | null;
+                                /** @enum {string|null} */
+                                soldNote: "PRIMERA_FOTO" | "HUECO_DE_DIAS" | "SIN_DATO" | "ACUMULADO_BAJA" | null;
+                                warnings: string[];
+                            } | null;
+                        }[];
+                        total: number;
+                        page: number;
+                        pageSize: number;
+                    };
+                };
+            };
+        };
+    };
+    StoreController_history: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        product: {
+                            id: string;
+                            externalId: string;
+                            /** @enum {string} */
+                            kind: "product" | "combo";
+                            name: string;
+                            slug: string | null;
+                            sku: string | null;
+                            brand: string | null;
+                            categories: string[];
+                            hasVariants: boolean | null;
+                            /** @enum {string} */
+                            presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                            /** @description ISO 8601 */
+                            hiddenAt: string | null;
+                            /** @description ISO 8601 */
+                            firstSeenAt: string;
+                            /** @description ISO 8601 */
+                            lastSeenAt: string;
+                            product: {
+                                id: string;
+                                sku: string;
+                                name: string;
+                                archived: boolean;
+                            } | null;
+                            suggestion: {
+                                id: string;
+                                sku: string;
+                                name: string;
+                                /** @enum {string} */
+                                reason: "SKU" | "NOMBRE";
+                                score: number;
+                            } | null;
+                            latest: {
+                                /** @description YYYY-MM-DD, día de Cuba */
+                                day: string;
+                                /** @description ISO 8601 */
+                                readAt: string | null;
+                                currency: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                price: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                salePrice: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceFrom: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceTo: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceUsd: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                salePriceUsd: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceFromUsd: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceToUsd: string | null;
+                                rate: string | null;
+                                /** @description YYYY-MM-DD, día de Cuba */
+                                rateDate: string | null;
+                                rateSeries: string | null;
+                                available: boolean | null;
+                                /** @description Decimal(18,4) como texto */
+                                stock: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                sold: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                soldInDay: string | null;
+                                /** @enum {string|null} */
+                                soldNote: "PRIMERA_FOTO" | "HUECO_DE_DIAS" | "SIN_DATO" | "ACUMULADO_BAJA" | null;
+                                warnings: string[];
+                            } | null;
+                        };
+                        photos: {
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            day: string;
+                            /** @description ISO 8601 */
+                            readAt: string | null;
+                            currency: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            price: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            salePrice: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceFrom: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceTo: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            salePriceUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceFromUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceToUsd: string | null;
+                            rate: string | null;
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            rateDate: string | null;
+                            rateSeries: string | null;
+                            available: boolean | null;
+                            /** @description Decimal(18,4) como texto */
+                            stock: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            sold: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            soldInDay: string | null;
+                            /** @enum {string|null} */
+                            soldNote: "PRIMERA_FOTO" | "HUECO_DE_DIAS" | "SIN_DATO" | "ACUMULADO_BAJA" | null;
+                            warnings: string[];
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    StoreController_link: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    productId: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        externalId: string;
+                        /** @enum {string} */
+                        kind: "product" | "combo";
+                        name: string;
+                        slug: string | null;
+                        sku: string | null;
+                        brand: string | null;
+                        categories: string[];
+                        hasVariants: boolean | null;
+                        /** @enum {string} */
+                        presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                        /** @description ISO 8601 */
+                        hiddenAt: string | null;
+                        /** @description ISO 8601 */
+                        firstSeenAt: string;
+                        /** @description ISO 8601 */
+                        lastSeenAt: string;
+                        product: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            archived: boolean;
+                        } | null;
+                        suggestion: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            /** @enum {string} */
+                            reason: "SKU" | "NOMBRE";
+                            score: number;
+                        } | null;
+                        latest: {
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            day: string;
+                            /** @description ISO 8601 */
+                            readAt: string | null;
+                            currency: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            price: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            salePrice: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceFrom: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceTo: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            salePriceUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceFromUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceToUsd: string | null;
+                            rate: string | null;
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            rateDate: string | null;
+                            rateSeries: string | null;
+                            available: boolean | null;
+                            /** @description Decimal(18,4) como texto */
+                            stock: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            sold: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            soldInDay: string | null;
+                            /** @enum {string|null} */
+                            soldNote: "PRIMERA_FOTO" | "HUECO_DE_DIAS" | "SIN_DATO" | "ACUMULADO_BAJA" | null;
+                            warnings: string[];
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    StoreController_unlink: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        externalId: string;
+                        /** @enum {string} */
+                        kind: "product" | "combo";
+                        name: string;
+                        slug: string | null;
+                        sku: string | null;
+                        brand: string | null;
+                        categories: string[];
+                        hasVariants: boolean | null;
+                        /** @enum {string} */
+                        presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                        /** @description ISO 8601 */
+                        hiddenAt: string | null;
+                        /** @description ISO 8601 */
+                        firstSeenAt: string;
+                        /** @description ISO 8601 */
+                        lastSeenAt: string;
+                        product: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            archived: boolean;
+                        } | null;
+                        suggestion: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            /** @enum {string} */
+                            reason: "SKU" | "NOMBRE";
+                            score: number;
+                        } | null;
+                        latest: {
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            day: string;
+                            /** @description ISO 8601 */
+                            readAt: string | null;
+                            currency: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            price: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            salePrice: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceFrom: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceTo: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            salePriceUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceFromUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceToUsd: string | null;
+                            rate: string | null;
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            rateDate: string | null;
+                            rateSeries: string | null;
+                            available: boolean | null;
+                            /** @description Decimal(18,4) como texto */
+                            stock: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            sold: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            soldInDay: string | null;
+                            /** @enum {string|null} */
+                            soldNote: "PRIMERA_FOTO" | "HUECO_DE_DIAS" | "SIN_DATO" | "ACUMULADO_BAJA" | null;
+                            warnings: string[];
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    StoreController_status: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        state: "SIN_CONFIGURAR" | "CONFIGURACION_INVALIDA" | "SIN_LEER" | "CONECTADA" | "CON_ERROR";
+                        configurationError: string | null;
+                        hasAccount: boolean;
+                        currency: string | null;
+                        /** @description ISO 8601 */
+                        lastSyncAt: string | null;
+                        lastError: string | null;
+                        running: {
+                            id: string;
+                            /** @enum {string} */
+                            status: "EN_CURSO" | "COMPLETADA" | "FALLIDA";
+                            queued: boolean;
+                            /** @description ISO 8601 */
+                            startedAt: string;
+                            /** @description ISO 8601 */
+                            endedAt: string | null;
+                            productsSeen: number;
+                            /** @enum {string|null} */
+                            catalogState: "COMPLETA" | "PARCIAL" | "SIN_CONFIGURAR" | null;
+                            /** @enum {string|null} */
+                            inventoryState: "COMPLETA" | "PARCIAL" | "SIN_CONFIGURAR" | null;
+                            errors: {
+                                stage: string;
+                                code: string;
+                                message: string;
+                            }[];
+                        } | null;
+                        lastRun: {
+                            id: string;
+                            /** @enum {string} */
+                            status: "EN_CURSO" | "COMPLETADA" | "FALLIDA";
+                            queued: boolean;
+                            /** @description ISO 8601 */
+                            startedAt: string;
+                            /** @description ISO 8601 */
+                            endedAt: string | null;
+                            productsSeen: number;
+                            /** @enum {string|null} */
+                            catalogState: "COMPLETA" | "PARCIAL" | "SIN_CONFIGURAR" | null;
+                            /** @enum {string|null} */
+                            inventoryState: "COMPLETA" | "PARCIAL" | "SIN_CONFIGURAR" | null;
+                            errors: {
+                                stage: string;
+                                code: string;
+                                message: string;
+                            }[];
+                        } | null;
+                        /** @description YYYY-MM-DD, día de Cuba */
+                        historySince: string | null;
+                        products: {
+                            total: number;
+                            unlinked: number;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    StoreController_request: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        /** @enum {string} */
+                        status: "EN_CURSO" | "COMPLETADA" | "FALLIDA";
+                        queued: boolean;
+                        /** @description ISO 8601 */
+                        startedAt: string;
+                        /** @description ISO 8601 */
+                        endedAt: string | null;
+                        productsSeen: number;
+                        /** @enum {string|null} */
+                        catalogState: "COMPLETA" | "PARCIAL" | "SIN_CONFIGURAR" | null;
+                        /** @enum {string|null} */
+                        inventoryState: "COMPLETA" | "PARCIAL" | "SIN_CONFIGURAR" | null;
+                        errors: {
+                            stage: string;
+                            code: string;
+                            message: string;
+                        }[];
                     };
                 };
             };

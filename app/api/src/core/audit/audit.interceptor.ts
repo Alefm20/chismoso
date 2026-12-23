@@ -65,6 +65,7 @@ export class AuditInterceptor implements NestInterceptor {
               before: draft.before ?? null,
               after: draft.after !== undefined ? draft.after : toJson(result),
               ip: ctx.ip,
+              sessionId: ctx.agent?.sessionId,
             },
             tx,
           );
