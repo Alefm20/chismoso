@@ -23,12 +23,17 @@ export type Condition = 'NEW' | 'USED' | 'REFURBISHED';
 
 export interface FieldError {
   field: FieldName;
-  code: 'REQUIRED_MISSING' | 'AMBIGUOUS' | 'INVALID' | 'OUT_OF_RANGE';
+  code:
+    | 'REQUIRED_MISSING'
+    | 'AMBIGUOUS'
+    | 'INVALID'
+    | 'OUT_OF_RANGE'
+    | 'CURRENCY_CONFLICT'; // la página dice otra moneda
   message: string;
 }
 
 export interface CollectedItem {
-  /** Estable entre ejecuciones: sku o, si no hay, `url`. */
+  /** Estable entre ejecuciones: sku o, si no hay, `url` sin protocolo, www. ni barra final propios. */
   externalId: string;
   identifiedBy: 'sku' | 'url';
   /** Ficha del producto sin seguimiento; sin enlace, la del listado. */
@@ -68,6 +73,9 @@ export type RunErrorCode =
   | 'PARSE'
   | 'NO_ITEMS'
   | 'NO_ID'
+  | 'BAD_SKU' // sku ambiguo o no válido: el producto se descarta
+  | 'ID_CONFLICT' // un identificador con datos distintos: se descartan todos
+  | 'URL_MISMATCH' // la ficha describe el producto de otra URL
   | 'MIN_ITEMS';
 
 export interface RunError {

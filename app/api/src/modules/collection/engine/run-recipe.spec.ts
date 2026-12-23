@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { recipeSchema } from '../recipe/recipe.schema.js';
 import type { PageResult, Recipe } from '../recipe/recipe.types.js';
+import { isChallengePage, PageVisitor } from './page-visitor.js';
 import { runRecipe } from './run-recipe.js';
 
 const SITE = 'https://tienda.example';
@@ -30,7 +31,7 @@ function htmlRecipe(changes: Raw = {}): Recipe {
       sku: css(':scope', 'data-id'),
       availability: css('.stock'),
     },
-    validation: {},
+    validation: { minItems: 1 },
     limits: { delayMs: 1500, maxPages: 20, maxMinutes: 5 },
     ...changes,
   });
@@ -84,6 +85,8 @@ function site(pages: Record<string, Answer>) {
   };
 }
 const codes = (list: { code: string }[]) => list.map((e) => e.code);
+const card = (id: string, price: string, href = `/p/${id}`) =>
+  `<li class="card" data-id="${id}"><a class="nombre" href="${href}">T</a><i class="precio">${price}</i></li>`;
 
 describe('runRecipe · listado HTML', () => {
   const pages = {
@@ -156,22 +159,30 @@ describe('runRecipe · listado HTML', () => {
       price: { ...css('.precio'), transform: ['trim', 'number-comma-decimal'] },
       currency: { from: 'constant', path: 'CUP' },
     };
-    const { items } = await runRecipe(htmlRecipe({ fields }), site(pages).deps);
-    expect(items[1]).toMatchObject({
+    const web = site({
+      '/toner':
+        card('a', '$1.234') + card('b', '1.234 USD') + card('c', 'x 9 USD'),
+    });
+    const { items } = await runRecipe(htmlRecipe({ fields }), web.deps);
+    expect(items[0]).toMatchObject({
       price: '1234',
       currency: 'CUP',
       errors: [],
     });
+    // La constante no tapa la moneda que dice la página.
+    expect(items[1]).toMatchObject({ price: null, currency: null });
+    expect(codes(items[1].errors)).toContain('CURRENCY_CONFLICT');
+    expect(items[2]).toMatchObject({ price: null, currency: null });
   });
 
   it('marca precio fuera de rango, moneda dudosa y campo obligatorio ausente', async () => {
-    const card = (id: string, price: string) =>
-      `<li class="card" data-id="${id}"><a class="nombre" href="/p/${id}">T</a><i class="precio">${price}</i></li>`;
     const web = site({
       '/toner': card('a', '1 USD') + card('b', '$20') + card('c', ''),
     });
     const { items } = await runRecipe(
-      htmlRecipe({ validation: { priceRange: { min: '2', max: '500' } } }),
+      htmlRecipe({
+        validation: { minItems: 1, priceRange: { min: '2', max: '500' } },
+      }),
       web.deps,
     );
     expect(
@@ -191,9 +202,9 @@ describe('runRecipe · listado HTML', () => {
       '/toner?page=3': page('listado-2.html'),
     });
     expect((await runRecipe(recipe, repeated.deps)).stats.complete).toBe(true);
-    expect(repeated.read).toHaveLength(3);
+    expect(repeated.read).toHaveLength(4);
     const missing = await runRecipe(recipe, site(pages).deps);
-    expect(missing.stats).toMatchObject({ complete: true, pagesRead: 3 });
+    expect(missing.stats).toMatchObject({ complete: true, pagesRead: 4 });
     expect(missing.errors).toEqual([]);
   });
 
@@ -273,13 +284,15 @@ describe('runRecipe · fichas, API y sitemap', () => {
     });
     const web = site({
       '/api/productos': page('api.json'),
-      '/api/productos?page=2': '{"data":{"items":[]}}',
+      '/api/productos?page=2':
+        '{"data":{"items":[{"id":104,"name":"T","price":7,"currency":"USD"}]}}',
     });
     const { items, stats } = await runRecipe(recipe, web.deps);
     expect(items.map((i) => [i.externalId, i.price, i.availability])).toEqual([
       ['101', '1234.567', 'IN_STOCK'],
       ['102', '20', 'OUT_OF_STOCK'],
       ['103', null, null],
+      ['104', '7', null],
     ]);
     expect(stats.complete).toBe(true);
     const broken = await runRecipe(
@@ -409,7 +422,10 @@ describe('runRecipe · barreras y topes', () => {
 
   it('corta por páginas', async () => {
     const limits = { delayMs: 1500, maxPages: 2, maxMinutes: 5 };
-    const web = site({ '/toner': links(5), '/p/0': page('ficha-jsonld.html') });
+    const web = site({
+      '/toner': `<a class="nombre" href="/p/toner-85a">x</a>${links(5)}`,
+      '/p/toner-85a': page('ficha-jsonld.html'),
+    });
     const { stats } = await runRecipe(detailRecipe({ limits }), web.deps);
     expect(web.read).toHaveLength(2);
     expect(stats).toMatchObject({
@@ -483,5 +499,247 @@ describe('runRecipe · barreras y topes', () => {
     expect(web.read).toEqual([]);
     expect(stats).toMatchObject({ stopReason: 'UNAVAILABLE', complete: false });
     expect(errors[0].message).toContain('no disponible');
+  });
+});
+
+describe('runRecipe · lecturas parciales (RULE-021)', () => {
+  const next = (n: number) => `<a class="sig" href="?page=${n}">Siguiente</a>`;
+  const param = { pagination: { type: 'param', param: 'page' } };
+
+  it('página siguiente sin productos', async () => {
+    const web = site({
+      '/toner': card('a', '5 USD') + next(2),
+      '/toner?page=2': '<p>Vuelva más tarde</p>',
+    });
+    const { stats, errors } = await runRecipe(htmlRecipe(), web.deps);
+    expect(codes(errors)).toEqual(['NO_ITEMS']);
+    expect(stats.complete).toBe(false);
+  });
+
+  it.each<[string, Answer]>([
+    ['vacía', '<p></p>'],
+    ['404', { status: 404 }],
+  ])('página por parámetro %s entre otras con productos', async (_, gap) => {
+    const web = site({
+      '/toner': card('a', '5 USD'),
+      '/toner?page=2': gap,
+      '/toner?page=3': card('b', '6 USD'),
+    });
+    const { items, stats, errors } = await runRecipe(
+      htmlRecipe(param),
+      web.deps,
+    );
+    expect(items.map((i) => i.externalId)).toEqual(['a', 'b']);
+    expect(codes(errors)).toEqual(['NO_ITEMS']);
+    expect(stats.complete).toBe(false);
+  });
+
+  it('dos páginas por parámetro vacías son el final', async () => {
+    const web = site({
+      '/toner': card('a', '5 USD'),
+      '/toner?page=2': '<p></p>',
+      '/toner?page=3': '<p></p>',
+    });
+    const { stats } = await runRecipe(htmlRecipe(param), web.deps);
+    expect(stats).toMatchObject({ complete: true, pagesRead: 3 });
+  });
+
+  it('una página con solo repetidos no corta la cadena de enlaces', async () => {
+    const web = site({
+      '/toner': card('a', '5 USD') + next(2),
+      '/toner?page=2': card('a', '5 USD') + next(3),
+      '/toner?page=3': card('b', '6 USD') + next(3),
+    });
+    const { items, stats } = await runRecipe(htmlRecipe(), web.deps);
+    expect(items).toHaveLength(2);
+    expect(stats).toMatchObject({ complete: true, pagesRead: 3 });
+  });
+
+  const link = (path: string) => `<a class="nombre" href="${path}">x</a>`;
+  const jsonLd = (body: string) =>
+    `<script type="application/ld+json">${body}</script>`;
+  const product = (extra: object = {}) =>
+    jsonLd(
+      JSON.stringify({
+        '@type': 'Product',
+        name: 'T',
+        offers: { price: '5.00', priceCurrency: 'USD' },
+        ...extra,
+      }),
+    );
+
+  it('bloque Product roto en una ficha: no se lee el de al lado', async () => {
+    const web = site({
+      '/toner': link('/p/1'),
+      '/p/1': jsonLd('{"@type":"Product","name":"T",') + product(),
+    });
+    const { items, errors, stats } = await runRecipe(detailRecipe(), web.deps);
+    expect(items).toEqual([]);
+    expect(codes(errors)).toEqual(['PARSE', 'MIN_ITEMS']);
+    expect(stats.complete).toBe(false);
+  });
+
+  it('bloque Product roto en un listado: conserva los demás', async () => {
+    const recipe = detailRecipe({
+      item: { link: { from: 'json-ld', path: 'url' } },
+      fields: {
+        title: { from: 'json-ld', path: 'name' },
+        price: { from: 'json-ld', path: 'offers.price' },
+        currency: { from: 'json-ld', path: 'offers.priceCurrency' },
+      },
+    });
+    const web = site({
+      '/toner': jsonLd('{"@type":"Product"') + product({ url: '/p/2' }),
+    });
+    const { items, errors, stats } = await runRecipe(recipe, web.deps);
+    expect(items).toHaveLength(1);
+    expect(codes(errors)).toEqual(['PARSE']);
+    expect(stats.complete).toBe(false);
+  });
+
+  it('ficha de otro sitio no abierta', async () => {
+    const web = site({
+      '/toner': link('/p/1') + link('https://otra.example/p/2'),
+      '/p/1': product(),
+    });
+    const { items, errors, stats } = await runRecipe(detailRecipe(), web.deps);
+    expect(items).toHaveLength(1);
+    expect(codes(errors)).toEqual(['OFF_SITE']);
+    expect(stats.complete).toBe(false);
+  });
+
+  it('ficha de sitemap sin campos y categoría por segmentos de ruta', async () => {
+    const loc = (path: string) => `<url><loc>${SITE}${path}</loc></url>`;
+    const recipe = detailRecipe({
+      item: {},
+      pagination: { type: 'sitemap', url: `${SITE}/s.xml` },
+    });
+    const web = site({
+      '/s.xml': `<urlset>${loc('/toner/1')}${loc('/toner-compatibles/2')}${loc('/nosotros')}</urlset>`,
+      '/toner/1': product(),
+      '/toner-compatibles/2': product(),
+      '/nosotros': '<h1>Nosotros</h1>',
+    });
+    const { items, errors, stats } = await runRecipe(recipe, web.deps);
+    expect(items.map((i) => i.categoryKey)).toEqual(['toner', null]);
+    expect(codes(errors)).toEqual(['NO_ITEMS']);
+    expect(stats.complete).toBe(false);
+  });
+
+  it('ficha cuyo Product declara otra URL del sitio: se descarta', async () => {
+    const web = site({
+      '/toner': link('/p/1'),
+      '/p/1': product({ url: '/p/otro', sku: 'Z' }),
+    });
+    const { items, errors, stats } = await runRecipe(detailRecipe(), web.deps);
+    expect(items).toEqual([]);
+    expect(codes(errors)).toEqual(['URL_MISMATCH', 'MIN_ITEMS']);
+    expect(stats.complete).toBe(false);
+  });
+
+  it.each([
+    ['precio', card('a', '5 USD') + card('a', '6 USD')],
+    ['URL', card('a', '5 USD') + card('a', '5 USD', '/p/otra')],
+  ])('mismo identificador con distinto %s: ninguno vale', async (_, cards) => {
+    // Un tercero igual al primero tampoco lo recupera.
+    const web = site({
+      '/toner': cards + card('a', '5 USD') + card('b', '7 USD'),
+    });
+    const { items, errors, stats } = await runRecipe(htmlRecipe(), web.deps);
+    expect(items.map((i) => i.externalId)).toEqual(['b']);
+    expect(codes(errors)).toEqual(['ID_CONFLICT']);
+    expect(stats.complete).toBe(false);
+  });
+
+  it('la misma ficha con y sin www., barra o https es un solo producto', async () => {
+    const web = site({
+      '/toner':
+        card('', '5 USD', 'http://www.tienda.example/p/1/') +
+        card('', '5 USD', '/p/1'),
+    });
+    const { items, stats } = await runRecipe(htmlRecipe(), web.deps);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      externalId: `${SITE}/p/1`,
+      identifiedBy: 'url',
+      url: 'http://www.tienda.example/p/1/',
+    });
+    expect(stats).toMatchObject({ complete: true, duplicates: 1 });
+  });
+
+  it('sku ambiguo o no válido: el producto no entra', async () => {
+    const fields = { ...htmlRecipe().fields, sku: css('.sku') };
+    const withSku = (id: string, skus: string) =>
+      `<li class="card"><a class="nombre" href="/p/${id}">T</a><i class="precio">5 USD</i>${skus}</li>`;
+    const web = site({
+      '/toner':
+        withSku('1', '<u class="sku">A</u><u class="sku">B</u>') +
+        withSku('2', '<u class="sku">N/A</u>') +
+        withSku('3', '<u class="sku"></u>'),
+    });
+    const { items, errors, stats } = await runRecipe(
+      htmlRecipe({ fields }),
+      web.deps,
+    );
+    expect(items.map((i) => i.externalId)).toEqual([`${SITE}/p/3`]);
+    expect(codes(errors)).toEqual(['BAD_SKU', 'BAD_SKU']);
+    expect(stats.complete).toBe(false);
+  });
+});
+
+describe('runRecipe · páginas hostiles', () => {
+  it('isChallengePage distingue el desafío de una página normal', () => {
+    expect(isChallengePage(page('desafio.html'))).toBe(true);
+    expect(isChallengePage(page('listado.html'))).toBe(false);
+  });
+
+  it('HTML con 60.000 niveles no pierde lo recogido ni lanza', async () => {
+    const deep = '<div>'.repeat(60_000);
+    const web = site({
+      '/toner':
+        card('a', '5 USD') + '<a class="sig" href="?page=2">Siguiente</a>',
+      '/toner?page=2': `<li class="card" data-id="b"><a class="nombre" href="/p/b">T</a><i class="precio">${deep}6 USD`,
+    });
+    const { items, stats } = await runRecipe(htmlRecipe(), web.deps);
+    expect(items[0].externalId).toBe('a');
+    // O se lee bien o se anota: nunca completa y sin el producto.
+    expect(stats.complete).toBe(items[1]?.price === '6');
+  });
+
+  it('un fallo inesperado en una página se anota y conserva lo anterior', async () => {
+    const web = site({
+      '/toner':
+        card('a', '5 USD') + '<a class="sig" href="?page=2">Siguiente</a>',
+      '/toner?page=2': { html: null as unknown as string },
+    });
+    const { items, errors, stats } = await runRecipe(htmlRecipe(), web.deps);
+    expect(items).toHaveLength(1);
+    expect(codes(errors)).toContain('PARSE');
+    expect(stats.complete).toBe(false);
+  });
+
+  it.each(['<title', '<title ', '<title>', '<title\n', ' '])(
+    '5 MB de %j no bloquean el hilo',
+    async (piece) => {
+      const html = piece.repeat(Math.ceil(5_000_000 / piece.length));
+      const deps = site({ '/toner': html }).deps;
+      const started = performance.now();
+      await new PageVisitor(htmlRecipe(), deps, () => 0).visit(
+        `${SITE}/toner`,
+        null,
+      );
+      expect(performance.now() - started).toBeLessThan(500);
+    },
+    10_000,
+  );
+
+  it.each([
+    'Un momento…',
+    'Verificando que usted es humano',
+    '\n Just a moment...',
+  ])('desafío por título: %j', async (title) => {
+    const web = site({ '/toner': `<TITLE lang="es">${title}</TITLE>` });
+    const { stats } = await runRecipe(htmlRecipe(), web.deps);
+    expect(stats.stopReason).toBe('BLOCKED');
   });
 });

@@ -1,4 +1,3 @@
-import { FIELD_NAMES } from '../recipe/recipe.schema.js';
 import type {
   CollectedItem,
   FieldError,
@@ -6,10 +5,17 @@ import type {
   FieldSource,
   Recipe,
 } from '../recipe/recipe.types.js';
-import { canonicalUrl, parseWebUrl, sameSite } from '../recipe/site-url.js';
+import {
+  canonicalUrl,
+  identityUrl,
+  parseWebUrl,
+  sameSite,
+} from '../recipe/site-url.js';
 import type { RawValue, Unit } from './extract-json-api.js';
 import {
   compareDecimals,
+  currenciesIn,
+  MAX_FIELD_TEXT,
   parseAmount,
   parseAvailability,
   parseCondition,
@@ -17,12 +23,13 @@ import {
   type Parsed,
 } from './normalize.js';
 
-const MAX_TEXT = 500;
+const MAX_SKU = 120;
+const NOT_A_SKU = /^(n\/?a|null|undefined|none|sin sku|[^\p{L}\p{N}]*)$/iu;
 const oneLine = (text: string) =>
   text
     .replace(/[\s\p{Cc}]+/gu, ' ')
     .trim()
-    .slice(0, MAX_TEXT);
+    .slice(0, MAX_FIELD_TEXT);
 
 export type Link =
   { url: string } | { problem: 'MISSING' | 'AMBIGUOUS' | 'OFF_SITE' };
@@ -37,9 +44,9 @@ export function resolveLink(
   const urls = values.map((v) => parseWebUrl(v.text, pageUrl));
   if (urls.some((url) => !url || !sameSite(url, siteUrl)))
     return { problem: 'OFF_SITE' };
-  const distinct = new Set(urls.map((url) => canonicalUrl(url!)));
+  const distinct = new Set(urls.map((url) => identityUrl(url!)));
   return distinct.size === 1
-    ? { url: [...distinct][0] }
+    ? { url: canonicalUrl(urls[0]!) }
     : { problem: 'AMBIGUOUS' };
 }
 
@@ -51,69 +58,77 @@ export interface ItemContext {
   capturedAt: string;
 }
 
-/** `EMPTY`: no se encontró ningún campo. `NO_ID`: sin sku ni enlace propio. */
+type Values = Pick<
+  CollectedItem,
+  | 'title'
+  | 'price'
+  | 'currency'
+  | 'sku'
+  | 'brand'
+  | 'availability'
+  | 'condition'
+  | 'seller'
+>;
+
+/**
+ * `EMPTY`: no se encontró ningún campo. `NO_ID`: sin sku ni enlace propio.
+ * `BAD_SKU`: hay sku pero no se sabe cuál es; usar la URL cambiaría la identidad.
+ */
 export function buildItem(
   recipe: Recipe,
   unit: Unit,
   context: ItemContext,
-): CollectedItem | 'EMPTY' | 'NO_ID' {
+): CollectedItem | 'EMPTY' | 'NO_ID' | 'BAD_SKU' {
   const raw: CollectedItem['raw'] = {};
   const errors: FieldError[] = [];
   const fail = (field: FieldName, code: FieldError['code'], message: string) =>
     errors.push({ field, code, message });
-  const values: Partial<Record<FieldName, string>> = {};
-  let priceText = '';
-
-  for (const field of FIELD_NAMES) {
+  const failed = (field: FieldName) => errors.some((e) => e.field === field);
+  /** Lee un campo; lo que no sea seguro queda en null con su error. */
+  const read = <T>(
+    field: FieldName,
+    parse: (value: RawValue, source: FieldSource) => Parsed<T>,
+  ): T | null => {
     const source = recipe.fields[field];
     const found = source ? unit(source) : [];
-    if (!source || found.length === 0) continue;
+    if (!source || found.length === 0) return null;
     if (source.from !== 'constant')
       raw[field] = oneLine(found.map((v) => v.text).join(' | '));
     if (found.length > 1) {
       fail(field, 'AMBIGUOUS', `hay ${found.length} valores distintos`);
-      continue;
+      return null;
     }
-    if (field === 'price') priceText = found[0].text;
-    const parsed = normalizeField(field, source, found[0]);
-    if ('value' in parsed) values[field] = parsed.value;
-    else fail(field, parsed.error, parsed.message);
-  }
+    const parsed = parse(found[0], source);
+    if ('value' in parsed) return parsed.value;
+    fail(field, parsed.error, parsed.message);
+    return null;
+  };
+
+  const values: Values = {
+    title: read('title', parseText),
+    price: read('price', (value, source) =>
+      parseAmount(value.text, decimalOf(value, source)),
+    ),
+    currency: read('currency', (value) => parseCurrency(value.text)),
+    sku: read('sku', parseSku),
+    brand: read('brand', parseText),
+    availability: read('availability', (value) =>
+      parseAvailability(value.text),
+    ),
+    condition: read('condition', (value) => parseCondition(value.text)),
+    seller: read('seller', parseText),
+  };
   if (Object.keys(raw).length === 0) return 'EMPTY';
-
-  if (values.price !== undefined) {
-    if (!recipe.fields.currency) {
-      const currency = parseCurrency(priceText);
-      if ('value' in currency) values.currency = currency.value;
-      else fail('currency', currency.error, currency.message);
-    } else if (
-      !values.currency &&
-      !errors.some((e) => e.field === 'currency')
-    ) {
-      fail('currency', 'REQUIRED_MISSING', 'hay importe pero no moneda');
-    }
-    const range = recipe.validation.priceRange;
-    if (
-      range &&
-      (compareDecimals(values.price, range.min) < 0 ||
-        compareDecimals(values.price, range.max) > 0)
-    ) {
-      fail(
-        'price',
-        'OUT_OF_RANGE',
-        `fuera del rango ${range.min}–${range.max}`,
-      );
-      delete values.price;
-    }
-  }
-  for (const field of recipe.validation.required) {
-    if (values[field] === undefined && !errors.some((e) => e.field === field)) {
-      fail(field, 'REQUIRED_MISSING', 'campo obligatorio ausente');
-    }
-  }
-
-  const externalId = values.sku ?? context.itemUrl;
+  if (failed('sku')) return 'BAD_SKU';
+  const externalId =
+    values.sku ?? (context.itemUrl && identityUrl(new URL(context.itemUrl)));
   if (!externalId) return 'NO_ID';
+
+  checkPrice(recipe, values, raw.price ?? '', failed('currency'), fail);
+  for (const field of recipe.validation.required) {
+    if (values[field] === null && !failed(field))
+      fail(field, 'REQUIRED_MISSING', 'campo obligatorio ausente');
+  }
   return {
     externalId,
     identifiedBy: values.sku ? 'sku' : 'url',
@@ -121,47 +136,76 @@ export function buildItem(
     sourceUrl: context.pageUrl,
     categoryKey: context.categoryKey,
     capturedAt: context.capturedAt,
-    title: values.title ?? null,
-    price: values.price ?? null,
-    currency: values.currency ?? null,
-    sku: values.sku ?? null,
-    brand: values.brand ?? null,
-    availability:
-      (values.availability as CollectedItem['availability']) ?? null,
-    condition: (values.condition as CollectedItem['condition']) ?? null,
-    seller: values.seller ?? null,
+    ...values,
     raw,
     errors,
   };
 }
 
-function normalizeField(
-  field: FieldName,
-  source: FieldSource,
-  value: RawValue,
-): Parsed<string> {
-  let text = value.text;
-  if (field === 'price' && text.length > MAX_TEXT)
-    return { error: 'INVALID', message: 'texto demasiado largo' };
-  for (const transform of source.transform) {
-    if (transform === 'trim') {
-      text = text.trim();
-      continue;
-    }
-    // La conversión es siempre la última: su resultado ya es el valor final.
-    if (transform === 'currency') return parseCurrency(text);
-    const decimal =
-      transform === 'number-dot-decimal'
-        ? '.'
-        : transform === 'number-comma-decimal'
-          ? ','
-          : undefined;
-    return parseAmount(text, value.number ? '.' : decimal);
+/** Moneda y rango. La página manda: una moneda distinta anula el precio. */
+function checkPrice(
+  recipe: Recipe,
+  values: Values,
+  priceText: string,
+  currencyFailed: boolean,
+  fail: (field: FieldName, code: FieldError['code'], message: string) => void,
+) {
+  if (values.price === null && values.currency === null) return;
+  const named = currenciesIn(priceText);
+  if (!recipe.fields.currency && values.price !== null) {
+    const currency = parseCurrency(priceText);
+    if ('value' in currency) values.currency = currency.value;
+    else fail('currency', currency.error, currency.message);
   }
-  if (field === 'price')
-    return parseAmount(text, value.number ? '.' : undefined);
-  if (field === 'currency') return parseCurrency(text);
-  if (field === 'availability') return parseAvailability(text);
-  if (field === 'condition') return parseCondition(text);
-  return { value: oneLine(text) };
+  const conflict =
+    named.length > 1 ||
+    (values.currency !== null &&
+      named.length === 1 &&
+      named[0] !== values.currency);
+  if (conflict) {
+    const message = `el precio dice ${named.join(' y ')}${values.currency ? ` y la receta lee ${values.currency}` : ''}`;
+    fail('price', 'CURRENCY_CONFLICT', message);
+    if (recipe.fields.currency) fail('currency', 'CURRENCY_CONFLICT', message);
+    values.price = null;
+    values.currency = null;
+    return;
+  }
+  if (
+    recipe.fields.currency &&
+    values.price !== null &&
+    values.currency === null &&
+    !currencyFailed
+  )
+    fail('currency', 'REQUIRED_MISSING', 'hay importe pero no moneda');
+  const range = recipe.validation.priceRange;
+  if (
+    range &&
+    values.price !== null &&
+    (compareDecimals(values.price, range.min) < 0 ||
+      compareDecimals(values.price, range.max) > 0)
+  ) {
+    fail('price', 'OUT_OF_RANGE', `fuera del rango ${range.min}–${range.max}`);
+    values.price = null;
+  }
+}
+
+function parseText(value: RawValue): Parsed<string> {
+  return { value: oneLine(value.text) };
+}
+
+function parseSku(value: RawValue): Parsed<string> {
+  const sku = oneLine(value.text);
+  return sku.length > MAX_SKU || NOT_A_SKU.test(sku)
+    ? { error: 'INVALID', message: 'no es un sku' }
+    : { value: sku };
+}
+
+/** Un número JSON ya usa punto; en texto, solo si la receta fija el formato. */
+function decimalOf(
+  value: RawValue,
+  source: FieldSource,
+): '.' | ',' | undefined {
+  if (value.number || source.transform.includes('number-dot-decimal'))
+    return '.';
+  return source.transform.includes('number-comma-decimal') ? ',' : undefined;
 }

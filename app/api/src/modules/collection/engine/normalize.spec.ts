@@ -11,7 +11,9 @@ describe('parseAmount', () => {
   it.each([
     ['1,234.56', '1234.56'],
     ['1.234,56', '1234.56'],
-    ['$1 200', '1200'],
+    ['1\u202f200 MLC', '1200'],
+    ['Precio: 12 USD', '12'],
+    ['$\n1,234.56\nUSD', '1234.56'],
     ['$1\u00a0200,50 CUP', '1200.5'],
     ['USD 12.00', '12'],
     ['45€', '45'],
@@ -25,12 +27,21 @@ describe('parseAmount', () => {
     expect(parseAmount(text)).toEqual({ value });
   });
 
-  it.each(['1.234', '1,234', '10 USD / 3000 CUP', '10\n990', '10 - 20 USD'])(
-    'ambiguo: %j',
-    (text) => {
-      expect(parseAmount(text)).toMatchObject({ error: 'AMBIGUOUS' });
-    },
-  );
+  it.each([
+    '1.234',
+    '1,234',
+    '10 USD / 3000 CUP',
+    '10\n990',
+    '10 - 20 USD',
+    '99\n99\nUSD',
+    '99\n.\n99\nUSD',
+    '10.\n10',
+    '$1 200',
+    '100 200 CUP',
+    'Pack 2 500 CUP',
+  ])('ambiguo: %j', (text) => {
+    expect(parseAmount(text)).toMatchObject({ error: 'AMBIGUOUS' });
+  });
 
   it.each([
     'Consultar',
@@ -41,6 +52,22 @@ describe('parseAmount', () => {
     '1,23.45',
     '1.23.45',
     '1e3',
+    '$.50',
+    '.99 USD',
+    ',99 €',
+    '5 mil CUP',
+    '10K CUP',
+    '1.5 M',
+    '1e1',
+    '2E2',
+    '$-5',
+    '(5)',
+    '–5',
+    '0',
+    '0.00 USD',
+    '1,234.56.78',
+    'Tóner 85 USD',
+    '12 MXN',
   ])('no es un importe: %j', (text) => {
     expect(parseAmount(text)).toHaveProperty('error');
   });
@@ -50,6 +77,18 @@ describe('parseAmount', () => {
     expect(parseAmount('$1.234', '.')).toEqual({ value: '1.234' });
     expect(parseAmount('1.234', ',')).toEqual({ value: '1234' });
     expect(parseAmount('1.234,56', '.')).toHaveProperty('error');
+    expect(parseAmount('1.234.56', '.')).toMatchObject({ error: 'INVALID' });
+    expect(parseAmount('$1 200', '.')).toEqual({ value: '1200' });
+    expect(parseAmount('1 200,50 CUP', ',')).toEqual({ value: '1200.5' });
+    expect(parseAmount('Pack 2 500 CUP', '.')).toHaveProperty('error');
+    expect(parseAmount('99\n990', '.')).toHaveProperty('error');
+  });
+
+  it('«Desde 10 USD» es un precio mínimo, no el precio', () => {
+    expect(parseAmount('Desde 10 USD')).toMatchObject({
+      error: 'INVALID',
+      message: expect.stringContaining('mínimo'),
+    });
   });
 });
 
@@ -87,12 +126,31 @@ describe('disponibilidad y estado', () => {
     ['7', 'IN_STOCK'],
     ['false', 'OUT_OF_STOCK'],
     ['PreOrder', 'PREORDER'],
+    ['Not available', 'OUT_OF_STOCK'],
+    ['No longer available', 'OUT_OF_STOCK'],
+    ['Currently unavailable', 'OUT_OF_STOCK'],
+    ['Indisponible', 'OUT_OF_STOCK'],
+    ['No quedan unidades disponibles', 'OUT_OF_STOCK'],
+    ['Disponible: 0', 'OUT_OF_STOCK'],
+    ['Disponible: 5', 'IN_STOCK'],
+    ['En stock', 'IN_STOCK'],
+    ['Quedan 3 unidades', 'IN_STOCK'],
   ])('%s → %s', (text, value) =>
     expect(parseAvailability(text)).toEqual({ value }),
   );
 
   it('un texto desconocido nunca significa agotado', () => {
     expect(parseAvailability('Llámenos')).toMatchObject({ error: 'INVALID' });
+  });
+
+  it.each([
+    'Próximamente disponible',
+    'Disponible a partir de enero',
+    'Casi agotado',
+    'Consultar disponibilidad',
+    'Agotado en tienda, disponible en almacén',
+  ])('disponibilidad dudosa: %s', (text) => {
+    expect(parseAvailability(text)).toHaveProperty('error');
   });
 
   it.each([

@@ -13,9 +13,28 @@ const MAX_CONSECUTIVE_FAILURES = 5;
 const MAX_ERRORS = 200;
 const BLOCKED_STATUS = new Set([401, 403, 429]);
 const CHALLENGE_TITLE =
-  /<title[^>]*>\s*(just a moment|attention required|access denied|acceso denegado|captcha|robot check|are you a robot)/i;
+  /^(just a moment|attention required|access denied|acceso denegado|captcha|robot check|are you a robot|un momento(…|\.\.\.|$)|verificando)/;
 const CHALLENGE_MARK =
   /px-captcha|captcha-delivery\.com|cf-chl-|_Incapsula_Resource/;
+
+// Búsqueda directa y acotada: una expresión regular sobre la página entera se
+// vuelve cuadrática con «<title» repetido y bloquea el proceso.
+function pageTitle(html: string): string {
+  const head = html.slice(0, 64 * 1024).toLowerCase();
+  const tag = head.indexOf('<title');
+  const start = tag < 0 ? -1 : head.indexOf('>', tag);
+  if (start < 0) return '';
+  const text = head.slice(start + 1, start + 300);
+  return text.split('<', 1)[0].trim();
+}
+
+/** ¿Es una comprobación antirrobots en vez de la página pedida? */
+export function isChallengePage(html: string): boolean {
+  return (
+    CHALLENGE_TITLE.test(pageTitle(html)) ||
+    (html.length < 10_000 && CHALLENGE_MARK.test(html))
+  );
+}
 
 /** Corta la ejecución entera; lo recogido hasta ahí se conserva. */
 export class StopRun extends Error {
@@ -79,6 +98,14 @@ export class PageVisitor {
       this.readFailed(err, visit.url);
       return undefined;
     }
+    if (typeof page?.html !== 'string' || typeof page.url !== 'string') {
+      this.report(
+        'PARSE',
+        'el lector devolvió una página no válida',
+        visit.url,
+      );
+      return undefined;
+    }
     visit.finalUrl = page.url;
     visit.status = page.status;
     return this.check(page, visit.url, missingOk) ? page : undefined;
@@ -94,9 +121,7 @@ export class PageVisitor {
       );
       return false;
     }
-    const challenge =
-      CHALLENGE_TITLE.test(page.html) ||
-      (page.html.length < 10_000 && CHALLENGE_MARK.test(page.html));
+    const challenge = isChallengePage(page.html);
     if (BLOCKED_STATUS.has(page.status) || challenge) {
       this.report(
         'BLOCKED',

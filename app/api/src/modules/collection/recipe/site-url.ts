@@ -33,3 +33,21 @@ export function canonicalUrl(url: URL): string {
   clean.searchParams.sort();
   return clean.toString();
 }
+
+/**
+ * Identidad de una ficha: además, igual con http o https, con o sin «www.» y
+ * con o sin barra final. Sirve para comparar, no para pedir la página.
+ */
+export function identityUrl(url: URL): string {
+  const key = new URL(canonicalUrl(url));
+  key.protocol = 'https:';
+  key.host = siteKey(key);
+  if (key.pathname.length > 1) key.pathname = key.pathname.replace(/\/$/, '');
+  return key.toString();
+}
+
+/** ¿`path` está dentro de `parent`, por segmentos completos? */
+export function isInsidePath(path: string, parent: string): boolean {
+  const base = parent.endsWith('/') ? parent.slice(0, -1) : parent;
+  return path === base || path.startsWith(`${base}/`);
+}

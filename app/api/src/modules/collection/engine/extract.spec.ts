@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { load } from 'cheerio';
 import type { FieldSource } from '../recipe/recipe.types.js';
-import { cssValues, htmlUnits, pageUnit } from './extract-html.js';
+import { cssValues, htmlUnits, loadHtml, pageUnit } from './extract-html.js';
 import { jsonUnits, parseJson } from './extract-json-api.js';
-import { jsonLdUnits } from './extract-jsonld.js';
+import { jsonLdPageUnit, jsonLdUnits } from './extract-jsonld.js';
 import { nextLink, nextParamUrl, parseSitemap } from './pagination.js';
 
 const page = (name: string) =>
@@ -36,6 +36,45 @@ describe('extracción HTML', () => {
     ]);
   });
 
+  it('conserva el espacio duro y lee texto muy anidado sin recursión', () => {
+    const doc = load('<p>1&nbsp;200</p>');
+    expect(texts(cssValues(doc, doc.root(), 'p'))).toEqual(['1\u00a0200']);
+    const deep = load('<i>' + '<div>'.repeat(3000) + 'fin');
+    expect(texts(cssValues(deep, deep('i'), ':scope'))).toEqual(['fin']);
+  });
+
+  it('rechaza el anidamiento desmedido, no los párrafos sin cerrar', () => {
+    expect(() => loadHtml('<div>'.repeat(5000))).toThrow('anidados');
+    expect(loadHtml('<p>a'.repeat(5000))('p')).toHaveLength(5000);
+  });
+
+  it.each([
+    '<b></i>',
+    '<b></p>',
+    '<b><!--</b>-->',
+    '<b a="</b>">',
+    '<b a=">">',
+    '<b ">',
+    '<svg><style><b>',
+  ])('el anidamiento no se disimula con %j', (piece) => {
+    const started = performance.now();
+    expect(() => loadHtml(piece.repeat(300_000))).toThrow('anidados');
+    expect(() => parseSitemap(piece.repeat(300_000))).toThrow('anidados');
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('un sitemap con miles de raíces sueltas no bloquea el proceso', () => {
+    const started = performance.now();
+    expect(parseSitemap('<a>x</a>'.repeat(100_000))).toBeUndefined();
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  it('scripts, dibujos y etiquetas cerradas no cuentan como anidamiento', () => {
+    const normal =
+      '<script>if (a<b) x("<div>")</script><svg><path d="M0"/></svg><div>x</div>';
+    expect(loadHtml(normal.repeat(3000))('div')).toHaveLength(3000);
+  });
+
   it('ignora scripts y estilos', () => {
     const doc = load('<p>Hola<script>x()</script><style>p{}</style></p>');
     expect(texts(cssValues(doc, doc.root(), 'p'))).toEqual(['Hola']);
@@ -43,11 +82,15 @@ describe('extracción HTML', () => {
 });
 
 describe('extracción JSON-LD', () => {
-  it('en una ficha elige el producto de esa URL y salta los bloques rotos', () => {
-    const unit = pageUnit(
-      load(page('ficha-jsonld.html')),
-      'https://tienda.example/p/toner-85a?utm_source=x',
-    );
+  const ficha = (url: string) => {
+    const $ = load(page('ficha-jsonld.html'));
+    const product = jsonLdPageUnit($, url);
+    return 'unit' in product ? pageUnit($, product.unit) : product.problem;
+  };
+
+  it('en una ficha elige el producto de esa URL y salta bloques rotos ajenos', () => {
+    const unit = ficha('http://www.tienda.example/p/toner-85a/?utm_source=x');
+    if (typeof unit === 'string') throw new Error(unit);
     expect(texts(unit(src('json-ld', 'name')))).toEqual(['Tóner 85A']);
     expect(unit(src('json-ld', 'offers.price'))).toEqual([
       { text: '1234.50', number: true },
@@ -57,16 +100,12 @@ describe('extracción JSON-LD', () => {
     expect(texts(unit(src('constant', 'USD')))).toEqual(['USD']);
   });
 
-  it('si ninguno coincide con la URL devuelve todos los valores: es ambiguo', () => {
-    const unit = pageUnit(
-      load(page('ficha-jsonld.html')),
-      'https://tienda.example/otra',
-    );
-    expect(unit(src('json-ld', 'name'))).toHaveLength(2);
+  it('si todos declaran otra URL no se lee ninguno', () => {
+    expect(ficha('https://tienda.example/otra')).toBe('URL_MISMATCH');
   });
 
   it('en un listado, cada producto es un elemento', () => {
-    expect(jsonLdUnits(load(page('ficha-jsonld.html')))).toHaveLength(2);
+    expect(jsonLdUnits(load(page('ficha-jsonld.html'))).units).toHaveLength(2);
   });
 });
 
@@ -124,5 +163,6 @@ describe('paginación', () => {
       'https://tienda.example/sitemap-productos.xml',
     ]);
     expect(parseSitemap('<html></html>')).toBeUndefined();
+    expect(() => parseSitemap('<a>'.repeat(5000))).toThrow('anidados');
   });
 });

@@ -18,7 +18,7 @@ const base = () => ({
     title: css('h2'),
     price: { ...css('.price'), transform: ['trim'] },
   },
-  validation: {},
+  validation: { minItems: 1 },
   limits: { delayMs: 1500, maxPages: 10, maxMinutes: 5 },
 });
 type Raw = Record<string, any>;
@@ -84,6 +84,25 @@ describe('recipeSchema', () => {
       (r) => (r.fields.title = { from: 'json-ld', path: 'name' }),
     ],
     ['listado HTML sin contenedor', (r) => delete r.item.path],
+    ['sin mínimo de productos', (r) => delete r.validation.minItems],
+    [
+      'precio convertido a moneda',
+      (r) => (r.fields.price.transform = ['currency']),
+    ],
+    [
+      'disponibilidad como número',
+      (r) => (r.fields.availability = { ...css('.s'), transform: ['number'] }),
+    ],
+    [
+      'moneda como número',
+      (r) => (r.fields.currency = { ...css('.c'), transform: ['number'] }),
+    ],
+    [
+      'sku como número',
+      (r) =>
+        (r.fields.sku = { ...css('.c'), transform: ['number-dot-decimal'] }),
+    ],
+    ['enlace con conversión', (r) => (r.item.link.transform = ['number'])],
     ['falta el enlace', (r) => delete r.item.link],
     [
       'campo exigido que no se extrae',
