@@ -77,6 +77,8 @@ export const CODE_TEXT: Record<string, string> = {
   CONTACT_EMPTY: "El contacto se quedaría vacío. Si ya no sirve, archívalo.",
   CONTACTS_NOT_CONFIGURED: "No se pueden guardar ni ver contactos: falta configurar su cifrado en el servidor. Avisa a quien administra Chismoso. Lo demás funciona.",
   CONTACTS_UNREADABLE: "No se puede leer un contacto: se guardó con otra clave de cifrado o está dañado. Avisa a quien administra Chismoso. Lo demás funciona.",
+  MATCH_NOT_PENDING: "Otra persona ya decidió sobre esta sugerencia.",
+  // MATCH_EXISTS y MATCH_NOT_EQUIVALENT no están: la API dice con qué producto o por qué.
   KILL_SWITCH: "La parada de emergencia está activa: no se lee nada hasta que alguien la quite en Configuración.",
   CHANNEL_NOT_COLLECTED: "Este canal se anota a mano: no tiene lectura diaria.",
   CHANNEL_NOT_READY: "Este canal no se puede leer ahora: está en pausa, o falta aprobar cómo se lee.",

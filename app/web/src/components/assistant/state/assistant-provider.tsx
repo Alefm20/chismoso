@@ -126,7 +126,13 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
   const [running, setRunning] = useState(false);
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [lost, setLost] = useState<AccessLost | null>(null);
+  const [lost, setLostState] = useState<AccessLost | null>(null);
+  // Para quien ya está esperando una respuesta y tiene que saber cómo acabó.
+  const lostRef = useRef<AccessLost | null>(null);
+  const setLost = useCallback((next: AccessLost | null) => {
+    lostRef.current = next;
+    setLostState(next);
+  }, []);
   const [scopes, setScopes] = useState<AssistantScopeInfo[]>([]);
   const [models, setModels] = useState<AssistantModelInfo[]>([]);
   const [defaultModel, setDefaultModel] = useState<string | null>(null);
@@ -264,6 +270,7 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       abortRef.current = controller;
       // ¿Alguna herramienta cambió datos que se ven en pantalla?
       let changedData = false;
+      let first = true;
       try {
         const result = await streamMessage(
           id,
@@ -276,7 +283,10 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
           controller.signal,
           (events) => {
             setItems((prev) => events.reduce(applyEvent, prev));
-            setLost(events.some((e) => e.type === "error" && e.code === "access_lost") ? "either" : null);
+            // La API aceptó el mensaje: el aviso anterior ya no vale. El que salga después, sí.
+            if (first) setLost(null);
+            first = false;
+            if (events.some((e) => e.type === "error" && e.code === "access_lost")) setLost(lostRef.current ?? "either");
             for (const e of events)
               if (e.type === "tool_result" && !e.isError && DATA_CHANGING_TOOLS.has(e.name)) changedData = true;
           },
@@ -302,7 +312,7 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       }
       return true;
     },
-    [router],
+    [router, setLost],
   );
 
   const send = useCallback(
@@ -328,12 +338,14 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       setTitle(created.data.title);
       writeStoredSessionId(sessionStorageSafe(), id);
       const sent = await runMessage(id, content, model, files);
+      // Sin sesión, pedir el título llevaría a /login de golpe: ya está el aviso, y sale cuando quiera.
+      if (lostRef.current) return sent;
       // La API titula la conversación con el primer mensaje.
       const fresh = await getAssistantSession(id);
       if (fresh.error === null) setTitle(fresh.data.title);
       return sent;
     },
-    [sessionId, running, runMessage, pageKey, model],
+    [sessionId, running, runMessage, pageKey, model, setLost],
   );
 
   const stop = useCallback(async () => {
@@ -376,7 +388,7 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
     [sessionId, view, resetToBlank],
   );
 
-  const onAccess = useCallback((status: 401 | 403) => setLost(lostFor(status)), []);
+  const onAccess = useCallback((status: 401 | 403) => setLost(lostFor(status)), [setLost]);
 
   const value = useMemo<AssistantState>(
     () => ({
@@ -442,6 +454,7 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       send,
       deleteSession,
       stop,
+      setLost,
     ],
   );
 

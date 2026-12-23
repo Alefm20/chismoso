@@ -7,8 +7,9 @@ import type { App } from 'supertest/types.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { todayIn } from '../../src/modules/fx/exchange-rate.service.js';
 import { OfferPriceService } from '../../src/modules/market/offer-price.service.js';
-import { bootApi, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient } from '../auth/helpers.js';
+import { bootApi, createMember, createTenant, sessionCookie, templateRoleId, webClient } from '../auth/helpers.js';
 import { cleanupTenants, createOwnerPrisma } from '../db/helpers.js';
+import { agentSession } from '../helpers/agent-session.js';
 import {
   buildPreciosWorkbook, buildRevolicoWorkbook, PRECIOS_HEADER, preciosRows, preciosRows149, PRECIOS_SELLER, PRIVATE_SELLER, revolicoRows, type PreciosRow,
 } from '../fixtures/market-xlsx.js';
@@ -143,7 +144,12 @@ describe('Importar precios (integración)', () => {
     for (const who of [colleague, stranger]) expect((await commit(who, previewId).expect(404)).body.error.code).toBe('NOT_FOUND');
     await commit(p, randomUUID()).expect(404);
     await http().post('/offers/import/commit').send({ previewId }).expect(401);
-    for (const r of [upload({ ...p, cookie: lectura }, file), commit({ ...p, cookie: lectura }, previewId), upload(p, file).set('x-client-key', pluginKey()), commit(p, previewId).set('x-client-key', pluginKey())]) await r.expect(403);
+    for (const r of [upload({ ...p, cookie: lectura }, file), commit({ ...p, cookie: lectura }, previewId)]) await r.expect(403);
+    // El asistente, con la identidad de quien sí puede en la web.
+    const { userId } = await owner.membership.findFirstOrThrow({ where: { tenantId: p.tenant, role: { key: 'compras' } } });
+    const agent = await agentSession(owner, { id: userId }, p.tenant);
+    await http().post('/offers/import/preview').set(agent.headers).attach('file', file, 'precios.xlsx').expect(403);
+    await http().post('/offers/import/commit').set(agent.headers).send({ previewId }).expect(403);
     const code = async (r: request.Test, status: number) => (await r.expect(status)).body.error.code;
     expect(await code(as(http().post('/offers/import/preview'), p), 422)).toBe('IMPORT_FILE_REQUIRED');
     expect(await code(upload(p, Buffer.from('hola')), 422)).toBe('IMPORT_INVALID_FILE');

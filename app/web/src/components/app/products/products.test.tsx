@@ -10,6 +10,8 @@ const actions = vi.hoisted(() =>
   ),
 )
 vi.mock("@/server-actions/products", () => actions)
+const market = vi.hoisted(() => ({ getProductMarket: vi.fn() }))
+vi.mock("@/server-actions/market", () => market)
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }))
 vi.mock("sonner", () => ({ toast }))
 const router = vi.hoisted(() => ({ push: vi.fn() }))
@@ -175,10 +177,13 @@ describe("ficha", () => {
     expect(container.textContent).not.toMatch(/costo|coste|margen|precio de compra/i)
   })
 
-  it("«Mercado» no inventa datos, y sin ofertas.ver no sale", async () => {
+  it("«Mercado» pide la comparación de su marca y modelo, no inventa datos y sin ofertas.ver no sale", async () => {
+    const none = { requests: 0, unavailable: 0, withoutPrice: 0, withoutUsd: 0, dubious: 0 }
+    market.getProductMarket.mockResolvedValue(ok({ product: { ...PRODUCT.master, market: "energia" }, current: { excluded: none }, sellers: [], truncated: false }))
     show(<ProductDetail />)
     fireEvent.click(await screen.findByRole("tab", { name: "Mercado" }))
     expect(await screen.findByText("Todavía no hay precios del mercado")).toBeTruthy()
+    expect(market.getProductMarket).toHaveBeenCalledWith("m1")
     cleanup()
     show(<ProductDetail />, COMPRAS)
     await screen.findByRole("tab", { name: "Datos" })
