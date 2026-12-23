@@ -11,10 +11,31 @@ const INITIAL: FormState = { error: null }
 
 export type Invitation = { email: string; tenantName: string; roleName: string; userExists: boolean }
 
-/** Aceptar una invitación: quien no tiene cuenta la crea aquí y entra directamente. */
-export function AcceptInvitation({ token, invitation }: { token: string; invitation: Invitation }) {
+export type InvitationPreview = { invitation: Invitation } | { problem: string }
+
+/**
+ * Aceptar una invitación: quien no tiene cuenta la crea aquí y entra directamente. La página
+ * lo pinta siempre, sirva o no la invitación: al entrar se repinta con ella ya usada, y si
+ * este componente desapareciera se perdería el salto a la web.
+ */
+export function AcceptInvitation({ token, preview }: { token: string; preview: InvitationPreview }) {
   const [state, action, pending] = useActionState(acceptInvitationAction, INITIAL)
-  const busy = useFormRedirect(state) || pending
+  const leaving = useFormRedirect(state)
+  const busy = leaving || pending
+  if ("problem" in preview) {
+    if (busy) return <AuthCard title="Invitación aceptada" description="Entrando…">{null}</AuthCard>
+    return (
+      <AuthCard title="Esta invitación no sirve">
+        <div className="flex flex-col gap-4">
+          <FormMessage error={preview.problem} />
+          <Link href="/login" className={linkClass}>
+            Ir a la entrada
+          </Link>
+        </div>
+      </AuthCard>
+    )
+  }
+  const { invitation } = preview
   const needsAccount = !invitation.userExists
   return (
     <AuthCard title="Aceptar la invitación" description={`Te han invitado a ${invitation.tenantName} con el rol ${invitation.roleName}.`}>

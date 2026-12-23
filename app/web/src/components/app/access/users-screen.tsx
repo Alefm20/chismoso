@@ -25,6 +25,7 @@ import { RoleSelect } from "./role-select"
 
 const STATUS_LABEL: Record<Member["status"], string> = { ACTIVO: "Activa", DESACTIVADO: "Desactivada", INVITADO: "Invitada" }
 const NO_ROLES: Role[] = []
+type MemberRow = Member & { editable: boolean; waiting: boolean }
 const nameOf = (m: Member) => m.name ?? m.email
 
 export function UsersScreen() {
@@ -41,7 +42,12 @@ export function UsersScreen() {
   // Solo se dan, y solo se tocan cuentas con, roles que no superan los permisos propios.
   const assignable = useMemo(() => roles.filter((r) => r.permissions.every((p) => can(p as Permission))), [roles, can])
   const canGive = (roleId: string) => assignable.some((r) => r.id === roleId)
-  const editable = (m: Member) => manage && m.userId !== me.user.id && canGive(m.roleId)
+  // La tabla solo repinta las filas si cambian sus datos: lo que usan las celdas va en ellos.
+  const members = users.data?.members
+  const rows = useMemo<MemberRow[]>(
+    () => (members ?? []).map((m) => ({ ...m, editable: manage && m.userId !== me.user.id && assignable.some((r) => r.id === m.roleId), waiting: busy !== null })),
+    [members, manage, me.user.id, assignable, busy],
+  )
 
   async function change(member: Member, body: Parameters<typeof updateUser>[1], done: string) {
     setBusy(member.userId)
@@ -67,7 +73,7 @@ export function UsersScreen() {
     }
   }
 
-  const columns: DataTableColumn<Member>[] = [
+  const columns: DataTableColumn<MemberRow>[] = [
     {
       id: "name",
       header: "Nombre",
@@ -85,12 +91,12 @@ export function UsersScreen() {
       header: "Rol",
       meta: { align: "start" },
       cell: ({ row: { original: m } }) =>
-        editable(m) ? (
+        m.editable ? (
           <RoleSelect
             label={`Rol de ${nameOf(m)}`}
             roles={assignable}
             value={m.roleId}
-            disabled={busy !== null}
+            disabled={m.waiting}
             onChange={(roleId) => changeNow(m, { roleId }, `Rol de ${nameOf(m)} cambiado`)}
           />
         ) : (
@@ -110,11 +116,11 @@ export function UsersScreen() {
       size: 260,
       meta: { align: "start" },
       cell: ({ row: { original: m } }) =>
-        editable(m) && (
+        m.editable && (
           <span className="flex flex-wrap gap-2">
             {m.status === "ACTIVO" ? (
               <>
-                <Button variant="outline" size="sm" aria-label={`Enlace de contraseña para ${nameOf(m)}`} disabled={busy !== null} onClick={() => void showResetLink(m)}>
+                <Button variant="outline" size="sm" aria-label={`Enlace de contraseña para ${nameOf(m)}`} disabled={m.waiting} onClick={() => void showResetLink(m)}>
                   <KeyRoundIcon aria-hidden />
                   Contraseña
                 </Button>
@@ -125,7 +131,7 @@ export function UsersScreen() {
                   successMessage={null}
                   destructive
                   trigger={
-                    <Button variant="outline" size="sm" aria-label={`Desactivar a ${nameOf(m)}`} disabled={busy !== null}>
+                    <Button variant="outline" size="sm" aria-label={`Desactivar a ${nameOf(m)}`} disabled={m.waiting}>
                       Desactivar
                     </Button>
                   }
@@ -137,7 +143,7 @@ export function UsersScreen() {
                 variant="outline"
                 size="sm"
                 aria-label={`Reactivar a ${nameOf(m)}`}
-                disabled={busy !== null}
+                disabled={m.waiting}
                 onClick={() => changeNow(m, { status: "ACTIVO" }, `Cuenta de ${nameOf(m)} reactivada`)}
               >
                 Reactivar
@@ -204,7 +210,7 @@ export function UsersScreen() {
         <LoadingState rows={5} />
       ) : (
         <>
-          <DataTable<Member> tableId="usuarios" columns={columns} data={users.data.members} getRowId={(m) => m.userId} rowLabel={nameOf} emptyMessage="Todavía no hay nadie." />
+          <DataTable<MemberRow> tableId="usuarios" columns={columns} data={rows} getRowId={(m) => m.userId} rowLabel={nameOf} emptyMessage="Todavía no hay nadie." />
           <section aria-labelledby="pendientes" className="flex flex-col gap-2">
             <h2 id="pendientes" className="text-base font-semibold">
               Invitaciones sin aceptar

@@ -75,6 +75,14 @@ describe("pantalla de usuarios", () => {
     expect(document.body.innerHTML).not.toContain("token=abc")
   })
 
+  it("las acciones aparecen aunque los roles lleguen después que las personas", async () => {
+    let arrive: (roles: unknown) => void = () => {}
+    actions.listRoles.mockReturnValue(new Promise((resolve) => (arrive = resolve)))
+    await show()
+    await act(async () => arrive(ok(roles)))
+    expect(within(row("luis@example.com")).getByRole("button", { name: "Enlace de contraseña para Luis" })).toBeTruthy()
+  })
+
   it("una invitación pendiente se retira tras confirmarlo, solo si su rol no te supera", async () => {
     const pending = (id: string, email: string, roleId: string) => ({ id, email, roleId, roleName: roleId, expiresAt: "2026-12-30T12:00:00Z" })
     actions.listUsers.mockResolvedValue(ok({ members, invitations: [pending("i1", "nueva@example.com", "r2"), pending("i2", "otra-jefa@example.com", "r3")] }))
