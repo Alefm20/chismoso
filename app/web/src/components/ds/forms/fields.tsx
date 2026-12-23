@@ -31,22 +31,44 @@ export function TextAreaField({ id, label, error, hint, className, ...props }: C
   )
 }
 
-/** Desplegable con `name` (viaja en FormData). Sin opciones muestra `emptyLabel`. */
+/**
+ * Desplegable. Con `name` viaja en FormData; con `value` y `onValueChange` lo lleva la
+ * pantalla. Sin opciones muestra `emptyLabel`.
+ */
 export function SelectField({
   id,
   label,
   name,
   options,
   defaultValue,
+  value,
+  onValueChange,
+  disabled,
   placeholder = "Elige…",
   emptyLabel = "Sin opciones todavía",
   error,
   hint,
   className,
-}: Common & { name: string; options: readonly Option[]; defaultValue?: string; placeholder?: string; emptyLabel?: string }) {
+}: Common & {
+  name?: string
+  options: readonly Option[]
+  defaultValue?: string
+  /** Valor actual; null si no hay ninguno elegido. */
+  value?: string | null
+  onValueChange?: (value: string) => void
+  disabled?: boolean
+  placeholder?: string
+  emptyLabel?: string
+}) {
   return (
     <Field id={id} label={label} error={error} hint={hint} className={className}>
-      <Select items={[...options]} name={name} defaultValue={defaultValue ?? null}>
+      <Select
+        items={[...options]}
+        name={name}
+        disabled={disabled}
+        {...(value === undefined ? { defaultValue: defaultValue ?? null } : { value })}
+        onValueChange={(next) => next && onValueChange?.(next)}
+      >
         <SelectTrigger id={id} className="w-full" aria-invalid={Boolean(error) || undefined} aria-describedby={describedBy(id, { error, hint })}>
           <SelectValue placeholder={options.length === 0 ? emptyLabel : placeholder} />
         </SelectTrigger>
