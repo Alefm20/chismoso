@@ -38,6 +38,10 @@ x-api-env: &api-env
   TIODOMIN_PASSWORD: ${TIODOMIN_PASSWORD:-}
   ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-true}
   AGENT_AUTONOMY_ENABLED: ${AGENT_AUTONOMY_ENABLED:-true}
+  # Vacíos: el modelo que trae la aplicación. No pongas aquí ASSISTANT_PLUGIN_DIR: vacía
+  # quita las skills; sin ella se usan las que van dentro de la imagen.
+  ASSISTANT_DEFAULT_MODEL: ${ASSISTANT_DEFAULT_MODEL:-}
+  AGENT_MODEL: ${AGENT_MODEL:-}
   # Lector con navegador, opcional: infra/maxun/README.md
   MAXUN_API_URL: ${MAXUN_API_URL:-}
   MAXUN_API_KEY: ${MAXUN_API_KEY:-}
@@ -127,8 +131,9 @@ services:
     cap_drop: [ALL]
     # Al parar termina las peticiones en marcha: leer un Excel llega a 15 s.
     stop_grace_period: 20s
-    # Leer un Excel usa un proceso aparte de unos 500 MB, además de la API y Claude.
-    mem_limit: 1536m
+    # Además de la API y Claude, dos procesos aparte: leer un Excel (hasta unos 500 MB)
+    # y mirar una página al preparar una receta (hasta unos 250 MB).
+    mem_limit: 2g
     depends_on:
       rol-api:
         condition: service_completed_successfully
@@ -154,7 +159,9 @@ services:
       HOST: api
     networks: [aplicacion, datos, salida, maxun_puerta]
     cap_drop: [ALL]
-    mem_limit: 1g
+    # Hasta 3 lecturas de webs a la vez, cada una en un proceso aparte de unos 500 MB
+    # (1,5 GB), más el worker y Claude. Si faltara, Linux cierra antes una lectura.
+    mem_limit: 2560m
     depends_on:
       api:
         condition: service_healthy
@@ -255,7 +262,8 @@ services:
         esperar() { sleep "$$1" & wait "$$!"; }
         marca=$$BACKUP_DIR/.ultima-correcta
         reciente() { [ -n "$$(find "$$marca" -mmin -1440 2>/dev/null)" ]; }
-        copiar() { until bash /opt/backup/backup.sh; do echo 'La copia ha fallado: se repite en 15 minutos' >&2; esperar 900; done; touch "$$marca"; }
+        # La marca va dentro del paréntesis: al parar, también se pone antes de salir.
+        copiar() { until (bash /opt/backup/backup.sh && touch "$$marca"); do echo 'La copia ha fallado: se repite en 15 minutos' >&2; esperar 900; done; }
         reciente || copiar
         while :; do
           ahora=$$(date +%s)
@@ -361,7 +369,7 @@ services:
     # Las reglas de cortafuegos de la guía le cierran el DNS de una red privada.
     dns: *dns-publicos
     # Maxun propone SYS_ADMIN y seccomp desactivado. No se conceden: su Chromium
-    # arranca con --no-sandbox y no debería necesitarlos (HIPÓTESIS, S9-B).
+    # arranca con --no-sandbox y no debería necesitarlos (HIPÓTESIS, sin probar).
     cap_drop: [ALL]
     shm_size: 1g
     mem_limit: 2g
