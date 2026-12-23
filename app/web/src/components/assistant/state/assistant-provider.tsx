@@ -91,6 +91,8 @@ interface AssistantState {
   /** Envía un mensaje; si el chat está en blanco, crea antes la conversación. */
   /** `false` si no se pudo enviar (para no perder lo escrito). */
   send: (content: string, files?: File[]) => Promise<boolean>;
+  /** Abre una conversación nueva en otro ámbito y envía el encargo, sin abrir el panel. `false` si no se pudo enviar o ya hay algo en marcha. */
+  start: (scope: string, content: string) => Promise<boolean>;
   /** Borra una conversación del historial. Devuelve el error, si lo hay. */
   deleteSession: (id: string) => Promise<string | null>;
   stop: () => Promise<void>;
@@ -305,16 +307,13 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
     [router],
   );
 
-  const send = useCallback(
-    async (content: string, files: File[] = []) => {
-      if (running) return false;
-      if (sessionId) return runMessage(sessionId, content, model, files);
-      // Primer mensaje de un chat en blanco: se crea la conversación ahora
-      // (no al abrir), para no llenar el historial de conversaciones vacías.
-      // Queda fijada al ámbito de esta pantalla y al modelo elegido.
+  // Se crea la conversación con el primer mensaje (no al abrir), para no llenar el
+  // historial de conversaciones vacías. Queda fijada al ámbito y al modelo elegido.
+  const begin = useCallback(
+    async (scope: string, content: string, files: File[] = []) => {
       setError(null);
       setRunning(true);
-      const created = await createAssistantSession({ scope: pageKey, model });
+      const created = await createAssistantSession({ scope, model });
       if (created.error !== null) {
         setRunning(false);
         const reason = lostFor(created.status);
@@ -324,7 +323,7 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       }
       const id = created.data.id;
       setSessionId(id);
-      setSessionScope(created.data.scope ?? pageKey);
+      setSessionScope(created.data.scope ?? scope);
       setTitle(created.data.title);
       writeStoredSessionId(sessionStorageSafe(), id);
       const sent = await runMessage(id, content, model, files);
@@ -333,7 +332,26 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       if (fresh.error === null) setTitle(fresh.data.title);
       return sent;
     },
-    [sessionId, running, runMessage, pageKey, model],
+    [runMessage, model],
+  );
+
+  const send = useCallback(
+    async (content: string, files: File[] = []) => {
+      if (running) return false;
+      return sessionId ? runMessage(sessionId, content, model, files) : begin(pageKey, content, files);
+    },
+    [sessionId, running, runMessage, begin, pageKey, model],
+  );
+
+  const start = useCallback(
+    async (scope: string, content: string) => {
+      if (running) return false;
+      // Sin recuperar la última conversación: esta es otra.
+      restoreOnce(false);
+      resetToBlank();
+      return begin(scope, content);
+    },
+    [running, restoreOnce, resetToBlank, begin],
   );
 
   const stop = useCallback(async () => {
@@ -409,6 +427,7 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       showChat: () => setView("chat"),
       loadSession,
       send,
+      start,
       deleteSession,
       stop,
       markKnowledge: (itemId, index, status) =>
@@ -440,6 +459,7 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       activate,
       loadSession,
       send,
+      start,
       deleteSession,
       stop,
     ],
