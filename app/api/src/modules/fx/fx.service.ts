@@ -12,7 +12,7 @@ import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { DEFAULT_TZ, ExchangeRateService, fromDay, toDay, todayIn } from './exchange-rate.service.js';
 import { asGlobalAdmin } from '../../core/context/global-admin.js';
 import { parseRatesFile, type ParsedRow } from './fx-import.js';
-import { cupOriginError, oppositeError } from './fx-rules.js';
+import { cupOriginError, dateRangeError, oppositeError } from './fx-rules.js';
 import { USAGES, type CreateRateSchema, type ImportRatesSchema, type ImportRow, type RatesQuerySchema } from './fx.schemas.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -104,8 +104,8 @@ export class FxService {
   async createRate(tenantId: string, input: z.infer<typeof CreateRateSchema>) {
     return this.db.run(tenantId, async (tx) => {
       await this.assertPrincipal(tx, tenantId);
-      const cup = cupOriginError(input.from, input.to);
-      if (cup) throw unprocessable(...cup);
+      const invalid = dateRangeError(input.date) ?? cupOriginError(input.from, input.to);
+      if (invalid) throw unprocessable(...invalid);
       const series = await this.seriesOr422(tx, input.seriesKey);
       await this.lockSeries(tx, series.id);
       const date = toDay(input.date);

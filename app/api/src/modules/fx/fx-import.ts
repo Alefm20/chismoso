@@ -5,7 +5,7 @@
 import { unprocessable } from '../../core/errors/app-error.js';
 import { cellValue, ImportFileError, loadXlsx, type Scalar } from '../../core/files/xlsx.js';
 import { isDay } from './exchange-rate.service.js';
-import { cupOriginError, type RuleError } from './fx-rules.js';
+import { cupOriginError, dateRangeError, type RuleError } from './fx-rules.js';
 import type { ImportRow } from './fx.schemas.js';
 
 export const MAX_ROWS = 5000;
@@ -48,7 +48,7 @@ function splitLine(line: string, sep: string): string[] {
 type BodyRow = { line: number; cells: string[]; numeric?: Set<number> };
 
 /** Valida las filas ya separadas en celdas (texto). */
-function parseRateCells(headerCells: string[], body: BodyRow[], { csv, decimalComma }: { csv: boolean; decimalComma: boolean }): ParsedRow[] {
+function parseRateCells(headerCells: string[], body: BodyRow[], { csv, decimalComma }: { csv: boolean; decimalComma: boolean }, now: Date): ParsedRow[] {
   const header = headerCells.map((h) => HEADERS[h.trim().toLowerCase()]);
   for (const col of REQUIRED) {
     if (!header.includes(col)) throw unprocessable('FX_IMPORT_COLUMNS', 'Faltan columnas: se esperan fecha, desde, hasta y tasa');
@@ -69,6 +69,8 @@ function parseRateCells(headerCells: string[], body: BodyRow[], { csv, decimalCo
         return ['FX_ROW_CELLS', 'La fila tiene más celdas que la cabecera. Escribe los decimales con punto (300.5) o separa las columnas con punto y coma para usar coma (300,5)'];
       }
       if (!isDay(date)) return ['FX_INVALID_DATE', 'Fecha no válida (YYYY-MM-DD)'];
+      const range = dateRangeError(date, now);
+      if (range) return range;
       if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) return ['FX_INVALID_CURRENCY', 'Moneda no válida (código ISO de 3 letras)'];
       if (from === to) return ['FX_SAME_CURRENCY', 'Las monedas deben ser distintas'];
       const cup = cupOriginError(from, to);
@@ -87,13 +89,13 @@ function parseRateCells(headerCells: string[], body: BodyRow[], { csv, decimalCo
 }
 
 /** Acepta coma o punto y coma como separador; la tasa con punto o coma decimal. */
-export function parseRatesCsv(text: string): ParsedRow[] {
+export function parseRatesCsv(text: string, now = new Date()): ParsedRow[] {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   const headerIdx = lines.findIndex((l) => l.trim() !== '');
   if (headerIdx < 0) throw unprocessable('FX_IMPORT_EMPTY', 'El archivo está vacío');
   const sep = lines[headerIdx].includes(';') ? ';' : ',';
   const body = lines.slice(headerIdx + 1).map((l, i) => ({ line: headerIdx + i + 2, cells: l.trim() === '' ? [] : splitLine(l, sep) }));
-  return parseRateCells(splitLine(lines[headerIdx], sep), body, { csv: true, decimalComma: sep === ';' });
+  return parseRateCells(splitLine(lines[headerIdx], sep), body, { csv: true, decimalComma: sep === ';' }, now);
 }
 
 /** Celda de Excel -> texto: fechas a YYYY-MM-DD (UTC), números tal cual. */
@@ -106,7 +108,7 @@ function cellText(v: Scalar): string {
 export const MAX_XLSX_BYTES = 1_500_000;
 
 /** .xlsx en base64: primera hoja, cabecera en la primera fila no vacía. */
-export async function parseRatesXlsx(base64: string): Promise<ParsedRow[]> {
+export async function parseRatesXlsx(base64: string, now = new Date()): Promise<ParsedRow[]> {
   const buffer = Buffer.from(base64, 'base64');
   if (buffer.length === 0) throw unprocessable('FX_IMPORT_EMPTY', 'El archivo está vacío');
   if (buffer.length > MAX_XLSX_BYTES) throw unprocessable('IMPORT_TOO_LARGE', 'El archivo es demasiado grande');
@@ -134,9 +136,9 @@ export async function parseRatesXlsx(base64: string): Promise<ParsedRow[]> {
   }
   const headerIdx = rows.findIndex((r) => r.cells.some((c) => c !== ''));
   if (headerIdx < 0) throw unprocessable('FX_IMPORT_EMPTY', 'El archivo está vacío');
-  return parseRateCells(rows[headerIdx].cells, rows.slice(headerIdx + 1), { csv: false, decimalComma: false });
+  return parseRateCells(rows[headerIdx].cells, rows.slice(headerIdx + 1), { csv: false, decimalComma: false }, now);
 }
 
-export async function parseRatesFile(format: 'csv' | 'xlsx', content: string): Promise<ParsedRow[]> {
-  return format === 'xlsx' ? parseRatesXlsx(content) : parseRatesCsv(content);
+export async function parseRatesFile(format: 'csv' | 'xlsx', content: string, now = new Date()): Promise<ParsedRow[]> {
+  return format === 'xlsx' ? parseRatesXlsx(content, now) : parseRatesCsv(content, now);
 }

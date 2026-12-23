@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { App } from 'supertest/types.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
-import { ExchangeRateService } from '../../src/modules/fx/exchange-rate.service.js';
+import { ExchangeRateService, todayIn } from '../../src/modules/fx/exchange-rate.service.js';
 import { FxService } from '../../src/modules/fx/fx.service.js';
 import { TenantDb } from '../../src/core/prisma/tenant-db.js';
 import { cleanupTenants, cleanupUsers, createOwnerPrisma, createPg } from '../db/helpers.js';
@@ -330,6 +330,20 @@ describe('Tasas de cambio /fx (integración)', () => {
     const cargas = await Promise.all([postImport(S3, ['2026-12-01,JPY,USD,0.0066'], false), postImport(S3, ['2026-12-02,USD,JPY,150'], false)]);
     expect(cargas.map((r) => r.body.created as number).sort((a, b) => a - b)).toEqual([0, 1]);
     expect(await storedPairs('JPY', 'USD')).toHaveLength(1);
+  });
+
+  it('fechas disparatadas: ni antes de 2000 ni después de mañana en Cuba', async () => {
+    const inDays = (n: number) => new Date(Date.parse(todayIn('America/Havana')) + n * 86_400_000).toISOString().slice(0, 10);
+    const rate = (date: string) => ({ seriesKey: S3, from: 'MLC', to: 'CUP', date, rate: '200' });
+    for (const date of ['1999-12-31', '0001-12-01', '2062-12-01', inDays(2)]) {
+      const res = await postRate(pCookie, principal, rate(date));
+      expect(res.status, date).toBe(422);
+      expect(res.body.error.code).toBe('FX_DATE_RANGE');
+      const imp = await postImport(S3, [`${date},MLC,CUP,200`], false);
+      expect(imp.body).toMatchObject({ created: 0, rows: [{ status: 'ERROR', errorCode: 'FX_DATE_RANGE' }] });
+    }
+    await postRate(pCookie, principal, rate('2000-01-01')).expect(201);
+    await postRate(pCookie, principal, rate(inDays(1))).expect(201);
   });
 
   it('GET /fx/today usa la zona del tenant', async () => {

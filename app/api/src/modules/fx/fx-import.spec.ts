@@ -39,6 +39,20 @@ describe('parseRatesCsv', () => {
     expect(rows[0]).toMatchObject({ ok: false, errorCode: 'FX_CUP_ORIGIN', error: expect.stringContaining('USD→CUP') });
     expect(rows[1].ok).toBe(true);
   });
+  it.each([
+    ['1999-12-31', false],
+    ['2000-01-01', true],
+    ['2026-12-23', true], // mañana en Cuba: allí aún es 22
+    ['2026-12-24', false],
+    ['2062-12-01', false],
+    ['0001-12-01', false],
+  ])('la fecha %s, el 22 por la noche en Cuba: aceptada = %s', async (date, ok) => {
+    const now = new Date('2026-12-23T03:00:00Z');
+    const content = `fecha,desde,hasta,tasa\n${date},USD,CUP,300`;
+    for (const [row] of [parseRatesCsv(content, now), await parseRatesFile('csv', content, now)]) {
+      expect(row).toMatchObject({ ok, errorCode: ok ? null : 'FX_DATE_RANGE' });
+    }
+  });
   it('los separadores vacíos al final y las columnas con cabecera propia no molestan', () => {
     expect(parseRatesCsv('fecha,desde,hasta,tasa\n2026-12-01,USD,CUP,300,,')[0]).toMatchObject({ ok: true, rate: '300' });
     expect(parseRatesCsv('fecha,desde,hasta,tasa,nota\n2026-12-01,USD,CUP,300.5,cierre')[0]).toMatchObject({ ok: true, rate: '300.5' });
