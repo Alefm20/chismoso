@@ -1,6 +1,7 @@
 // Llamadas del navegador a los proxies del chat (adjuntos y respuesta en SSE).
 import { ApiError, errorBodyMessage } from "@/lib/api/api-errors";
 import { createSseParser, type AssistantEvent, type ProposalView } from "@/lib/api/assistant-types";
+import type { ChatScreen } from "./screen";
 
 // Sube los archivos a la conversación; devuelve sus ids en el mismo orden.
 export async function uploadAttachments(sessionId: string, files: File[]) {
@@ -21,7 +22,7 @@ export type StreamResult = { ok: true } | { ok: false; status: number; message?:
 /** Envía un mensaje y entrega los eventos según llegan. */
 export async function streamMessage(
   sessionId: string,
-  body: { content: string; model?: string; attachmentIds?: string[] },
+  body: { content: string; model?: string; attachmentIds?: string[]; screen?: ChatScreen },
   signal: AbortSignal,
   onEvents: (events: AssistantEvent[]) => void,
 ): Promise<StreamResult> {
