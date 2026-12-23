@@ -1396,6 +1396,36 @@
         "x-permission": "ia.usar"
       }
     },
+    "/assistant/web-searches": {
+      "post": {
+        "operationId": "WebSearchController_take",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "ia.usar"
+      }
+    },
     "/audit": {
       "get": {
         "operationId": "AuditController_list",
