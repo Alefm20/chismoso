@@ -125,6 +125,8 @@ services:
       - claude_sesiones:/home/node/.claude
     networks: [aplicacion, datos, salida, maxun_puerta]
     cap_drop: [ALL]
+    # Al parar termina las peticiones en marcha: leer un Excel llega a 15 s.
+    stop_grace_period: 20s
     # Leer un Excel usa un proceso aparte de unos 500 MB, además de la API y Claude.
     mem_limit: 1536m
     depends_on:
@@ -144,6 +146,8 @@ services:
     image: chismoso-api:${ETIQUETA:-local}
     init: true
     command: ["node", "dist/worker.js"]
+    # Al parar termina lo que esté guardando; pg-boss espera hasta 30 s.
+    stop_grace_period: 45s
     environment:
       <<: *api-env
       # El worker no escucha: con HOST y PORT compone la dirección de la API.
@@ -242,21 +246,27 @@ services:
     # Copia al arrancar si no ha terminado bien ninguna en 24 horas; después, cada
     # día a BACKUP_TIME. Si falla, lo repite a los 15 minutos. La marca solo se toca
     # al terminar bien: la fecha de los archivos cambia al traerlos de fuera.
+    # Al parar, una copia en marcha termina antes; las esperas se cortan al momento.
     command:
       - bash
       - -c
       - |
+        trap 'exit 0' TERM
+        esperar() { sleep "$$1" & wait "$$!"; }
         marca=$$BACKUP_DIR/.ultima-correcta
         reciente() { [ -n "$$(find "$$marca" -mmin -1440 2>/dev/null)" ]; }
-        copiar() { until bash /opt/backup/backup.sh; do echo 'La copia ha fallado: se repite en 15 minutos' >&2; sleep 900; done; touch "$$marca"; }
+        copiar() { until bash /opt/backup/backup.sh; do echo 'La copia ha fallado: se repite en 15 minutos' >&2; esperar 900; done; touch "$$marca"; }
         reciente || copiar
         while :; do
           ahora=$$(date +%s)
           proxima=$$(date -d "today $$BACKUP_TIME" +%s) || exit 1
           [ "$$proxima" -gt "$$ahora" ] || proxima=$$(date -d "tomorrow $$BACKUP_TIME" +%s) || exit 1
-          sleep "$$((proxima - ahora))"
+          esperar "$$((proxima - ahora))"
           copiar
         done
+    # La imagen pide SIGINT, que bash no atiende mientras espera.
+    stop_signal: SIGTERM
+    stop_grace_period: 2m
     volumes:
       - ./infra/backup:/opt/backup:ro
       # Esa carpeta de la imagen ya es del usuario postgres y el volumen lo hereda.
