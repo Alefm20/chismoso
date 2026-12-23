@@ -6,8 +6,9 @@ import type request from 'supertest';
 import type { App } from 'supertest/types.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { seenAt } from '../../src/modules/market/offer-price.service.js';
-import { bootApi, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient } from '../auth/helpers.js';
+import { bootApi, createMember, createTenant, sessionCookie, templateRoleId, webClient } from '../auth/helpers.js';
 import { cleanupTenants, createOwnerPrisma } from '../db/helpers.js';
+import { agentSession } from '../helpers/agent-session.js';
 import { routeAccess } from '../helpers/route-access.js';
 
 const TAG = `s6m${randomUUID().slice(0, 6)}`;
@@ -82,11 +83,14 @@ describe('Emparejar (integración)', () => {
     const o = await createOffer(`${BRAND} SX-550`);
     const [s] = await suggestionsOf(o.id);
     await queue('', lecturaA);
+    // El asistente, con la identidad de quien sí puede en la web.
+    const { userId } = await owner.membership.findFirstOrThrow({ where: { tenantId: A, role: { key: 'compras' } } });
+    const agent = await agentSession(owner, { id: userId }, A);
     const writes: [string, object][] = [['/matches/suggest', {}], [`/matches/${s.id}/confirm`, {}], [`/matches/${s.id}/reject`, {}], [`/offers/${o.id}/match`, { masterProductId: m550 }]];
     for (const [path, body] of writes) {
       await http().post(path).send(body).expect(401);
       await post(path, body, lecturaA).expect(403);
-      await post(path, body).set('x-client-key', pluginKey()).expect(403);
+      await http().post(path).set(agent.headers).send(body).expect(403);
       if (path !== '/matches/suggest') await post(path, body, comprasB, B).expect(404);
     }
     expect((await queue(`offer=${o.id}`, comprasB, B)).total).toBe(0);
