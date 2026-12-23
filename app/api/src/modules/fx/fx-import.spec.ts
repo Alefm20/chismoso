@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_ROWS, parseRatesCsv, parseRatesFile } from './fx-import.js';
+
+describe('parseRatesCsv', () => {
+  it('lee punto y coma con coma decimal y marca errores por fila', () => {
+    const rows = parseRatesCsv('fecha;desde;hasta;tasa\n2026-12-01;usd;CUP;300,5\n2026-13-01;USD;CUP;1\n');
+    expect(rows[0]).toMatchObject({ date: '2026-12-01', from: 'USD', rate: '300.5', ok: true });
+    expect(rows[1].ok).toBe(false);
+  });
+  it.each(['2026-02-30', '2026-04-31', '2025-02-29'])('la fecha imposible %s es un error, no se pasa al mes siguiente', (date) => {
+    expect(parseRatesCsv(`fecha,desde,hasta,tasa\n${date},USD,CUP,300`)[0]).toMatchObject({ ok: false, error: expect.stringContaining('Fecha') });
+  });
+  it.each(['0', '0.0000', '-1', '300.12345', '1e3', '=1+1', 'NaN', ''])('la tasa %j es un error', (rate) => {
+    expect(parseRatesCsv(`fecha,desde,hasta,tasa\n2026-12-01,USD,CUP,${rate}`)[0]).toMatchObject({ ok: false, error: expect.stringContaining('Tasa') });
+  });
+  it.each(['1,234', '1.234', '300,125'])('con punto y coma, %s puede ser miles o decimales: se rechaza en vez de adivinar', (rate) => {
+    expect(parseRatesCsv(`fecha;desde;hasta;tasa\n2026-12-01;USD;CUP;${rate}`)[0]).toMatchObject({ ok: false, error: expect.stringContaining('ambigua') });
+  });
+  it.each([['1,2340', '1.2340'], ['0,125', '0.125'], ['1234,567', '1234.567'], ['300.5', '300.5']])('con punto y coma, %s se lee %s', (rate, expected) => {
+    expect(parseRatesCsv(`fecha;desde;hasta;tasa\n2026-12-01;USD;CUP;${rate}`)[0]).toMatchObject({ ok: true, rate: expected });
+  });
+  it('corta al superar el máximo de filas sin leer el resto', () => {
+    const body = Array.from({ length: MAX_ROWS + 1 }, () => '2026-12-01,USD,CUP,1').join('\n');
+    expect(() => parseRatesCsv(`fecha,desde,hasta,tasa\n${body}`)).toThrow(/Máximo 5000/);
+    expect(parseRatesCsv(`fecha,desde,hasta,tasa\n${body.split('\n').slice(0, MAX_ROWS).join('\n')}`)).toHaveLength(MAX_ROWS);
+  });
+});
+
+describe('parseRatesFile .xlsx', () => {
+  async function xlsx(rows: unknown[][]): Promise<string> {
+    const ExcelJS = (await import('exceljs')).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Tasas');
+    rows.forEach((r) => ws.addRow(r));
+    return Buffer.from(await wb.xlsx.writeBuffer()).toString('base64');
+  }
+
+  it('lee la primera hoja: fechas de Excel, monedas, tasa numérica o fórmula (solo el resultado)', async () => {
+    const content = await xlsx([
+      [],
+      ['Fecha', 'Desde', 'Hasta', 'Tasa'],
+      [new Date(Date.UTC(2026, 11, 1)), 'usd', 'CUP', 300.5],
+      ['2026-12-02', 'USD', 'CUP', { formula: 'A1*2', result: 310 }],
+      ['2026-13-01', 'USD', 'CUP', 1],
+    ]);
+    const rows = await parseRatesFile('xlsx', content);
+    expect(rows.map((r) => [r.line, r.date, r.from, r.rate, r.ok])).toEqual([
+      [3, '2026-12-01', 'USD', '300.5', true],
+      [4, '2026-12-02', 'USD', '310', true],
+      [5, '2026-13-01', 'USD', '1', false],
+    ]);
+  });
+
+  it('una fecha de Excel fuera de rango es un error de su fila, no tumba la importación', async () => {
+    const ExcelJS = (await import('exceljs')).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Tasas');
+    ws.addRow(['fecha', 'desde', 'hasta', 'tasa']);
+    ws.addRow([1e12, 'USD', 'CUP', 300]).getCell(1).numFmt = 'yyyy-mm-dd';
+    const rows = await parseRatesFile('xlsx', Buffer.from(await wb.xlsx.writeBuffer()).toString('base64'));
+    expect(rows[0]).toMatchObject({ ok: false, error: expect.stringContaining('Fecha') });
+  });
+
+  it('sin columnas esperadas, archivo que no es xlsx o bomba zip: 422 con código', async () => {
+    await expect(parseRatesFile('xlsx', await xlsx([['a', 'b'], [1, 2]]))).rejects.toMatchObject({ code: 'FX_IMPORT_COLUMNS' });
+    await expect(parseRatesFile('xlsx', Buffer.from('no es un excel, es texto plano').toString('base64'))).rejects.toMatchObject({ code: 'IMPORT_INVALID_FILE' });
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(0xffff, 10);
+    await expect(parseRatesFile('xlsx', eocd.toString('base64'))).rejects.toMatchObject({ code: 'IMPORT_TOO_LARGE' });
+  });
+});
