@@ -1,6 +1,6 @@
 import type { ScreenHelp } from "../help-types"
 
-// app/(app)/offers · components/app/market · pestaña «Mercado» de products/[id]
+// app/(app)/offers · offers/import · components/app/market · pestaña «Mercado» de products/[id]
 export const offersHelp: ScreenHelp = {
   title: "Ofertas",
   summary: "Lo que piden los demás, con su precio, su fecha y su equivalente en USD. Son precios ofrecidos: no dicen a cuánto ni cuánto se vende.",
@@ -11,7 +11,7 @@ export const offersHelp: ScreenHelp = {
         { label: "En USD", detail: "El precio pasado a USD con la tasa de mercado de su día, que sale debajo. «Sin tasa» es que ese día no había: elige una en Tasas y pon otra vez el precio." },
         { label: "Confianza", detail: "Confirmado: sale de una fuente oficial. Rumor: se ha visto, sin comprobar. Dudoso: no tiene precio, o se aleja mucho de los demás." },
         { label: "Abrir una oferta", detail: "Pulsa una fila para ver su historial de precios, con la tasa que se usó cada vez." },
-        { label: "Marca y modelo", detail: "Con qué producto se ha relacionado. Solo las confirmadas cuentan al comparar." },
+        { label: "Marca y modelo", detail: "Con qué producto se ha relacionado. Solo las confirmadas cuentan al comparar. Con «Emparejar», dentro de la oferta, eliges o cambias la suya." },
       ],
     },
     {
@@ -20,6 +20,16 @@ export const offersHelp: ScreenHelp = {
         { label: "Nueva oferta", detail: "Para lo que ves fuera de la web: una tienda, un grupo, una llamada. Di dónde lo viste y qué día." },
         { label: "Poner otro precio", detail: "Añade un precio al historial. Con una fecha anterior a la última vez que se vio, el precio vigente no cambia, y la pantalla te lo dice." },
         { label: "Editar", detail: "La confianza, la nota y si sigue disponible." },
+      ],
+    },
+    {
+      title: "Importar precios",
+      description: "Sube un Excel .xlsx de precios de la competencia o de ofertas de Revolico.",
+      actions: [
+        { label: "Ver antes de guardar", detail: "Verás qué filas entran, cuáles ya estaban y cuáles fallan, con su motivo. No se guarda nada hasta que lo confirmas." },
+        { label: "Subirlo otra vez", detail: "Lo que ya estaba no se repite. Corrige las filas con errores en el Excel y vuelve a subirlo." },
+        { label: "Precios sin moneda", detail: "Si el archivo no la dice, elígela y se vuelve a leer." },
+        { label: "Tiendas sin registrar", detail: "Puedes crearlas como competencias al importar. Los particulares nunca se crean." },
       ],
     },
     {
@@ -37,6 +47,7 @@ export const offersHelp: ScreenHelp = {
     "La gráfica se recorre con las flechas del teclado, y debajo están los mismos datos en una tabla.",
   ],
   related: [
+    { label: "Emparejar", href: "/matching" },
     { label: "Competencias", href: "/competitors" },
     { label: "Tasas", href: "/rates" },
   ],

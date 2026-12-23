@@ -9,3 +9,4 @@ export type CollectionChannelDetail = Ok<paths["/channels/{id}"]["get"]>
 export type ChannelChanges = paths["/channels/{id}"]["patch"]["requestBody"]["content"]["application/json"]
 export type Run = Ok<paths["/runs"]["get"]>["items"][number]
 export type RunsQuery = NonNullable<paths["/runs"]["get"]["parameters"]["query"]>
+export type BrowserReaderStatus = Ok<paths["/collection/browser-status"]["get"]>["status"]

@@ -2,7 +2,8 @@
 // Una oferta por dentro: su precio vigente con la tasa usada, cómo cambió, con qué producto se
 // ha relacionado y quién vende. Se abre encima de la lista, sin perder los filtros.
 import { useState } from "react"
-import { LineChartIcon, PencilIcon, TagIcon, XIcon } from "lucide-react"
+import Link from "next/link"
+import { GitCompareIcon, LineChartIcon, PencilIcon, TagIcon, XIcon } from "lucide-react"
 import { AppliedRate } from "@/components/ds/data/applied-rate"
 import { ConfidenceBadge } from "@/components/ds/market/confidence-badge"
 import { PriceHistoryChart } from "@/components/ds/market/price-history-chart"
@@ -12,7 +13,7 @@ import { InfoCard } from "@/components/ds/screens/detail-screen"
 import { ErrorState } from "@/components/ds/states/error-state"
 import { LoadingState } from "@/components/ds/states/loading-state"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -21,6 +22,7 @@ import { unwrapAction } from "@/lib/api/api-errors"
 import type { OfferDetail } from "@/lib/api/market-types"
 import { formatPrice } from "@/lib/format"
 import { formatDay } from "@/lib/fx/rates"
+import { cn } from "@/lib/utils"
 import { getOffer, readSeller } from "@/server-actions/market"
 import { NoRate, PrivateData, UsdPrice, WARNING_BADGE } from "./market-parts"
 import { appliedRate, CONFIDENCE_LEVEL, cubaDay, historyChart, MATCH_STATUS, priceText, priceUpdateText } from "./market-utils"
@@ -164,6 +166,12 @@ function Content({ offer, notice, onPrice, onEdit }: { offer: OfferDetail; notic
             ))}
           </ul>
         )}
+        <Can permission="ofertas.editar">
+          <Link href={`/matching?offer=${offer.id}`} className={cn(buttonVariants({ variant: "outline" }), "w-fit")}>
+            <GitCompareIcon aria-hidden />
+            {offer.match ? "Cambiar la marca y modelo" : "Emparejar"}
+          </Link>
+        </Can>
       </InfoCard>
       <InfoCard
         title="Quién vende"

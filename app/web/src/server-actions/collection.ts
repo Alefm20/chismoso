@@ -26,6 +26,11 @@ export async function updateCollectionChannel(id: string, body: ChannelChanges) 
   return attempt(() => orNotFound(CHANNEL_GONE, async () => unwrap(await (await getApi()).PATCH("/channels/{id}", { params: { path: { id } }, body }))))
 }
 
+/** El lector con navegador (Maxun): conectado, sin configurar o caído. */
+export async function getBrowserReaderStatus() {
+  return attempt(async () => unwrap(await (await getApi()).GET("/collection/browser-status")))
+}
+
 export async function listRuns(query: RunsQuery) {
   return attempt(async () => unwrap(await (await getApi()).GET("/runs", { params: { query } })))
 }
