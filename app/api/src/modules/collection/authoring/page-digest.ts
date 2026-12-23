@@ -10,7 +10,8 @@ import { canonicalUrl, parseWebUrl, sameSite } from '../recipe/site-url.js';
 
 export const MAX_DIGEST_BYTES = 30_000;
 const NOISE = 'script, style, noscript, template, iframe, object, embed, svg, [hidden], [aria-hidden="true"], [style*="display:none"], [style*="display: none"]';
-const PRICE = /(?:[$€]|\b(?:cup|usd|mlc|eur|mn)\b)\s*\d|\d[\d.,\s]*(?:[$€]|\b(?:cup|usd|mlc|eur|mn)\b)/i;
+// Sin exigir espacio: al juntar los textos de una tarjeta quedan pegados.
+const PRICE = /(?:[$€]|cup|usd|mlc|eur|mn)\s?\d|\d\s?(?:[$€]|cup|usd|mlc|eur|mn)/i;
 const REFERENCE_KEY = /^(sku|mpn|gtin\d*|productid|identifier|id)$/i;
 const MIN_REPEATS = 3;
 const MAX_NODES = 60_000;
