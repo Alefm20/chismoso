@@ -266,6 +266,11 @@ const TOOL_LABEL: Record<string, string> = {
   get_run: "Mirando la lectura",
   get_recipe: "Mirando la receta",
   trigger_collection: "Preparando una propuesta",
+  read_page: "Leyendo la página",
+  save_recipe_draft: "Guardando un borrador de receta",
+  test_recipe: "Probando la receta",
+  propose_recipe_activation: "Preparando una propuesta",
+  propose_web_channel: "Preparando una propuesta",
   Skill: "Cargando la skill",
   WebSearch: "Buscando en la web",
   WebFetch: "Leyendo una página web",
@@ -308,6 +313,11 @@ const TOOL_ABILITY: Record<string, string> = {
   get_run: "explicar cómo va la lectura de precios",
   get_recipe: "explicar cómo va la lectura de precios",
   trigger_collection: "proponer que se lea un canal",
+  read_page: "preparar la lectura de una web",
+  save_recipe_draft: "preparar la lectura de una web",
+  test_recipe: "preparar la lectura de una web",
+  propose_recipe_activation: "proponer activar una receta",
+  propose_web_channel: "proponer seguir una web nueva",
 };
 
 const isProposal = (tool: string) => tool.startsWith("propose_");

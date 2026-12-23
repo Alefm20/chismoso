@@ -122,6 +122,9 @@ const BLOCK_TOOLS: Record<string, string> = {
   propose_match: 'proposal',
   // Recogida: leer un canal ahora.
   trigger_collection: 'proposal',
+  // Recetas: activar una probada y seguir una web nueva.
+  propose_recipe_activation: 'proposal',
+  propose_web_channel: 'proposal',
 };
 
 const UUID = /^[0-9a-f-]{36}$/i;

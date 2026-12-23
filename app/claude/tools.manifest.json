@@ -28,12 +28,17 @@
     "propose_product",
     "propose_product_update",
     "propose_rate",
+    "propose_recipe_activation",
+    "propose_web_channel",
+    "read_page",
+    "save_recipe_draft",
     "search_audit",
     "search_competitors",
     "search_offers",
     "search_products",
     "suggest_matches",
     "system_health",
+    "test_recipe",
     "trigger_collection",
     "update_competitor"
   ]

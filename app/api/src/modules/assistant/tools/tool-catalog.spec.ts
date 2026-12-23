@@ -30,8 +30,10 @@ describe('tool catalog', () => {
   it('toda tool que escribe datos exige aceptación, salvo las que crean una tarjeta que decide la persona', () => {
     // Las propose_* y estas, que también pasan por POST /assistant/proposals (assistant-permissions.e2e-spec.ts).
     const cards = ['update_competitor', 'trigger_collection'];
+    // Un borrador de receta y su prueba no cambian lo que se lee: activarla sí es una tarjeta (recipe-authoring.e2e-spec.ts).
+    const drafts = ['save_recipe_draft', 'test_recipe'];
     for (const t of TOOL_CATALOG.filter((x) => x.risk !== 'read')) {
-      expect(t.acceptance || t.id.startsWith('propose_') || cards.includes(t.id), t.id).toBe(true);
+      expect(t.acceptance || t.id.startsWith('propose_') || cards.includes(t.id) || drafts.includes(t.id), t.id).toBe(true);
     }
   });
 
