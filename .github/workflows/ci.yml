@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Solo lee el código: no publica, no despliega y no usa secretos del repositorio.
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app/api
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: chismoso_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 3s --health-retries 10
+    # Valores ficticios, solo para esta base desechable.
+    env:
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/chismoso_test?schema=public
+      DATABASE_URL_TEST: postgresql://ci:ci@127.0.0.1:5432/chismoso_test?schema=public
+      WEB_CLIENT_KEY: ci-web-no-es-real
+      PLUGIN_CLIENT_KEY: ci-plugin-no-es-real
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/api/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npx prisma generate
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm test
+      - run: npx prisma migrate deploy
+      - run: npm run test:e2e
+      - run: npm run build
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app/web
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/web/package-lock.json
+      - run: npm ci --ignore-scripts
+      # tsc usa tipos que genera Next (LayoutProps, rutas)
+      - run: npx next typegen
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  claude:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app/claude
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/claude/package-lock.json
+      # --force: openapi-typescript aún no declara compatibilidad con TypeScript 7
+      - run: npm ci --force --ignore-scripts
+      - run: npm test
+      - run: npm run build
+      # El manifiesto confirmado debe ser el que genera el código
+      - run: npm run manifest
+      - run: git diff --exit-code -- tools.manifest.json
