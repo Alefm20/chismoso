@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { AsyncLocalStorage } from "node:async_hooks"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { PATH_HEADER } from "@/lib/session/safe-path"
 import { ANA, LUIS, sessionCookie, TEST_SECRET } from "@/lib/session/session.test-data"
 
 // Cada petición del servidor tiene sus propias cabeceras, como en Next.
@@ -15,6 +16,7 @@ const sent = (call: unknown[]) => {
   const [input, init] = call as [Request | string, RequestInit | undefined]
   return new Headers(input instanceof Request ? input.headers : init?.headers)
 }
+const at = <T,>(path: string, cookie: string | null, fn: () => Promise<T>) => request.store.run(new Headers({ [PATH_HEADER]: path, ...(cookie ? { cookie } : {}) }), fn)
 const redirectOf = (p: Promise<unknown>) => p.then(() => null, (e: { digest?: string }) => e.digest ?? String(e))
 
 beforeEach(() => {
@@ -79,6 +81,20 @@ describe("cliente de la API por petición", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ message: "no", error: { code: "FORBIDDEN", message: "no" } }, { status: 403 })))
     await expect(as(cookie, () => apiFetch("/tasks"))).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" })
     await expect(as(cookie, async () => unwrap(await (await getApi()).GET("/me")))).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" })
+  })
+
+  it("al cerrarse la sesión, /login recuerda la pantalla, solo si es de aquí y nunca con un token", async () => {
+    const cookie = await sessionCookie()
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({}, { status: 401 })))
+    const target = async (path: string, who: string | null, fn: () => Promise<unknown>) => (await at(path, who, () => redirectOf(fn())))?.split(";")[2]
+    const calls = [() => getApi().then((a) => a.GET("/me")), () => apiFetch("/tasks")]
+    for (const call of calls) {
+      for (const who of [cookie, null]) {
+        expect(await target("/agent?tab=planes&run=1", who, call)).toBe("/login?caducada=1&callbackUrl=%2Fagent%3Ftab%3Dplanes%26run%3D1")
+        for (const path of ["/", "//evil.test", "/\\evil.test", "https://evil.test/", "/invitacion?token=secreto", "/recuperar/confirmar?token=secreto", "/login?callbackUrl=/x"])
+          expect(await target(path, who, call), path).toBe("/login?caducada=1")
+      }
+    }
   })
 
   it("las rutas públicas no llevan la sesión y su 401 no redirige", async () => {

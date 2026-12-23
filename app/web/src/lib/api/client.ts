@@ -1,6 +1,7 @@
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import createClient from "openapi-fetch"
+import { PATH_HEADER, safeInternalPath } from "@/lib/session/safe-path"
 import { readSession } from "@/lib/session/token"
 import { ApiError, toApiError } from "./api-errors"
 import { apiBaseUrl, clientKeyHeader } from "./base"
@@ -12,20 +13,26 @@ export { ApiError }
 // un cliente compartido a propósito: cada petición crea el suyo con la cookie de su
 // persona, y nada se guarda en caché. No usar dentro de "use cache".
 
-export const LOGIN_EXPIRED = "/login?caducada=1"
+/** Lleva a /login, y de vuelta a la pantalla en la que se estaba (proxy.ts la deja en PATH_HEADER). */
+function toLogin(request: Headers): never {
+  const back = safeInternalPath(request.get(PATH_HEADER))
+  redirect(`/login?caducada=1${back === "/" ? "" : `&callbackUrl=${encodeURIComponent(back)}`}`)
+}
 
-async function sessionHeaders() {
-  const session = await readSession((await headers()).get("cookie"))
-  if (!session) redirect(LOGIN_EXPIRED)
-  return { ...clientKeyHeader(), Cookie: session.cookie }
+async function withSessionHeaders() {
+  const request = await headers()
+  const session = await readSession(request.get("cookie"))
+  if (!session) toLogin(request)
+  return { request, sent: { ...clientKeyHeader(), Cookie: session.cookie } }
 }
 
 /** Cliente tipado con la sesión de esta petición. Sin sesión, o si la API la rechaza (401), lleva a /login. */
 export async function getApi() {
-  const api = createClient<paths>({ baseUrl: apiBaseUrl(), headers: await sessionHeaders(), cache: "no-store" })
+  const { request, sent } = await withSessionHeaders()
+  const api = createClient<paths>({ baseUrl: apiBaseUrl(), headers: sent, cache: "no-store" })
   api.use({
     onResponse({ response }) {
-      if (response.status === 401) redirect(LOGIN_EXPIRED)
+      if (response.status === 401) toLogin(request)
     },
   })
   return api
@@ -33,12 +40,13 @@ export async function getApi() {
 
 /** Lo mismo para las rutas que OpenAPI no describe: devuelve el JSON o lanza ApiError. */
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const { request, sent } = await withSessionHeaders()
   const res = await fetch(`${apiBaseUrl()}${path}`, {
     ...init,
-    headers: { ...(init.body ? { "Content-Type": "application/json" } : {}), ...(await sessionHeaders()) },
+    headers: { ...(init.body ? { "Content-Type": "application/json" } : {}), ...sent },
     cache: "no-store",
   })
-  if (res.status === 401) redirect(LOGIN_EXPIRED)
+  if (res.status === 401) toLogin(request)
   const text = await res.text()
   let body: unknown = null
   try {

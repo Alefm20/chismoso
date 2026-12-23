@@ -268,6 +268,36 @@ test.describe("con sesión", () => {
     await luis.context.close()
   })
 
+  test("si la sesión se cierra en otro equipo, al entrar se vuelve a la misma pantalla", async ({ page, browser }) => {
+    const luis = await newPerson(browser, page, await createRole(page, ["Tasas: Ver"]))
+    await luis.page.goto("/rates?vista=1")
+    await expect(account(luis.page, luis.name)).toBeVisible()
+    // Sale en otro equipo; aquí la pantalla sigue abierta y la campana pregunta al cambiar de pantalla.
+    const other = await browser.newContext({ storageState: await luis.context.storageState() })
+    const otherPage = await other.newPage()
+    await otherPage.goto("/")
+    await account(otherPage, luis.name).click()
+    await otherPage.getByRole("menuitem", { name: "Salir" }).click()
+    await expect(otherPage).toHaveURL(/salida=1$/)
+    await luis.page.getByRole("button", { name: /^Notificaciones/ }).click()
+    await expect(luis.page).toHaveURL(/\/login\?caducada=1&callbackUrl=%2Frates%3Fvista%3D1$/)
+    await expect(luis.page.getByText("Tu sesión se ha cerrado. Vuelve a entrar.")).toBeVisible()
+    await luis.page.getByLabel("Correo").fill(luis.email)
+    await luis.page.getByLabel("Contraseña").fill(luis.password)
+    await luis.page.getByRole("button", { name: "Entrar" }).click()
+    await expect(luis.page).toHaveURL(/\/rates\?vista=1$/)
+    // Lo mismo si es la página la que se pide con la sesión ya cerrada, también desde el menú.
+    await otherPage.goto("/login")
+    await login(otherPage, luis)
+    await account(otherPage, luis.name).click()
+    await otherPage.getByRole("menuitem", { name: "Salir" }).click()
+    await expect(otherPage).toHaveURL(/salida=1$/)
+    await menu(luis.page).getByRole("link", { name: /^Notificaciones/ }).click()
+    await expect(luis.page).toHaveURL(/\/login\?caducada=1&callbackUrl=%2F(notifications|rates%3Fvista%3D1)$/)
+    await other.close()
+    await luis.context.close()
+  })
+
   test("la auditoría filtra y enseña qué cambió", async ({ page }) => {
     const errors = consoleErrors(page)
     const role = await createRole(page, ["Tasas: Ver"])

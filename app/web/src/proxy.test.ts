@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
 import proxy, { config } from "./proxy"
+import { PATH_HEADER } from "@/lib/session/safe-path"
 import { sessionCookie, TEST_SECRET } from "@/lib/session/session.test-data"
 
 const ask = (path: string, init: { cookie?: string; method?: string; headers?: Record<string, string> } = {}) =>
@@ -46,6 +47,15 @@ describe("proxy: sin sesión no se entra", () => {
   it("una acción de servidor llega a la acción, que comprueba la sesión y redirige ella", async () => {
     expect(passes(await ask("/products", { method: "POST", headers: { "next-action": "abc" } }))).toBe(true)
     expect((await ask("/products", { headers: { "next-action": "abc" } })).status).toBe(307)
+  })
+
+  it("lo que pasa lleva la dirección pedida, para volver a ella si la API dice que la sesión se cerró", async () => {
+    const forwarded = (res: Response) => res.headers.get(`x-middleware-request-${PATH_HEADER}`)
+    const cookie = await sessionCookie()
+    expect(forwarded(await ask("/agent?tab=planes", { cookie }))).toBe("/agent?tab=planes")
+    expect(forwarded(await ask("/rates?x=1", { method: "POST", headers: { "next-action": "abc" } }))).toBe("/rates?x=1")
+    // La que mande el navegador no cuenta.
+    expect(forwarded(await ask("/rates", { cookie, headers: { [PATH_HEADER]: "/otra" } }))).toBe("/rates")
   })
 
   it("cubre todo menos los archivos internos de Next", () => {
