@@ -25,8 +25,8 @@ WHERE "status" IN ('QUEUED', 'RUNNING');
 -- Conversaciones: los mensajes se conservan. La sesión de Claude no se puede
 -- continuar (cambia su directorio de trabajo): el próximo mensaje abre otra.
 UPDATE "AssistantSession" SET "claudeSessionId" = NULL WHERE "claudeSessionId" IS NOT NULL;
--- Un ámbito retirado pasa al de menos permisos y sin web, nunca a `all`.
-UPDATE "AssistantSession" SET "scope" = 'summary' WHERE "scope" NOT IN ('all', 'summary', 'agent', 'settings');
+-- Un ámbito retirado queda marcado: solo lectura y sin web (RETIRED_SCOPE), nunca `all`.
+UPDATE "AssistantSession" SET "scope" = 'retirada' WHERE "scope" NOT IN ('all', 'summary', 'agent', 'settings');
 
 -- Propuestas pendientes de acciones que ya no existen.
 UPDATE "ActionProposal" SET "status" = 'EXPIRED', "decidedAt" = (now() AT TIME ZONE 'UTC')

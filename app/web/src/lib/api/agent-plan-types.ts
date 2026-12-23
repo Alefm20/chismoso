@@ -1,6 +1,6 @@
 // Tipos de respuesta de los planes de subagentes (/agent-plans). La API no
 // documenta respuestas en OpenAPI (DEC-027): reflejan lo que serializa Nest
-// (fechas -> string). Ver findwork-api/src/agent-runs/agent-plans*.ts.
+// (fechas -> string). Ver app/api/src/modules/agent-runs/agent-plans*.ts.
 
 export const AGENT_PLAN_STATUSES = ["PROPOSED", "APPROVED", "RUNNING", "DONE", "REJECTED", "FAILED", "EXPIRED", "CANCELLED", "NEEDS_ATTENTION"] as const
 export type AgentPlanStatus = (typeof AGENT_PLAN_STATUSES)[number]

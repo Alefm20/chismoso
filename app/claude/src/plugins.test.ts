@@ -10,8 +10,13 @@ const json = (path: string) => JSON.parse(readFileSync(new URL(path, root), 'utf
 const list = (path: string) => readdirSync(new URL(path, root)).filter((name) => name !== '.gitkeep').sort();
 
 describe('plugins de skills por área', () => {
-  it('el plugin principal conserva su nombre', () => {
-    expect(json('.claude-plugin/plugin.json').name).toBe('findwork');
+  // La API permite las tools como `mcp__chismoso__*`: los dos nombres cambian a la vez.
+  it('el plugin principal y su servidor MCP se llaman chismoso', () => {
+    expect(json('.claude-plugin/plugin.json').name).toBe('chismoso');
+    const mcp = JSON.parse(readFileSync(new URL('.mcp.json', root), 'utf8')) as { mcpServers: object };
+    expect(Object.keys(mcp.mcpServers)).toEqual(['chismoso']);
+    expect(json('package.json').name).toBe('chismoso-claude');
+    expect(json('package-lock.json').name).toBe('chismoso-claude');
   });
 
   it('solo existen las áreas mercado y segundo-plano, con su nombre y sin MCP propio', () => {

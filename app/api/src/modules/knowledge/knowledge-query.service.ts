@@ -218,6 +218,6 @@ export class KnowledgeQueryService {
       this.prisma.knowledgeNode.findMany({ orderBy: { createdAt: 'asc' } }),
       this.prisma.knowledgeEdge.findMany({ orderBy: { createdAt: 'asc' } }),
     ]);
-    return { format: 'findwork-brain/v1', exportedAt: new Date().toISOString(), nodes, edges };
+    return { format: 'chismoso-brain/v1', exportedAt: new Date().toISOString(), nodes, edges };
   }
 }

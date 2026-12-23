@@ -1178,7 +1178,7 @@ export interface operations {
                      * @default all
                      * @enum {string}
                      */
-                    scope: "all" | "summary" | "agent" | "settings";
+                    scope: "all" | "summary" | "notifications" | "study" | "competitors" | "offers" | "matching" | "products" | "collection" | "rates" | "agent" | "settings" | "store" | "users" | "audit";
                     /** @enum {string} */
                     model?: "claude-haiku-5-5" | "claude-sonnet-5-5" | "claude-opus-5-5";
                 };
@@ -1317,7 +1317,7 @@ export interface operations {
     AssistantController_suggestions: {
         parameters: {
             query?: {
-                scope?: "all" | "summary" | "agent" | "settings";
+                scope?: "all" | "summary" | "notifications" | "study" | "competitors" | "offers" | "matching" | "products" | "collection" | "rates" | "agent" | "settings" | "store" | "users" | "audit";
             };
             header?: never;
             path?: never;

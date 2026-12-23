@@ -56,6 +56,8 @@ export function ChatPanel({
       picking.current = false;
     }
   };
+  // Sin la lista de pantallas no se sabe si la de la conversación existe.
+  const showMismatch = a.scopeMismatch && a.scopes.length > 0;
   const composerTransition = reduced ? { duration: 0 } : { type: "spring" as const, stiffness: 260, damping: 32 };
 
   if (a.view === "history") {
@@ -107,10 +109,10 @@ export function ChatPanel({
           )}
         </AnimatePresence>
         {/* Fuera del hero: también avisa con la conversación aún vacía. */}
-        {a.scopeMismatch && (
+        {showMismatch && (
           <div className={compact ? undefined : PAGE_COLUMN}>
             <ScopeMismatchNote
-              label={a.scopes.find((s) => s.key === a.sessionScope)?.label ?? a.sessionScope ?? ""}
+              label={a.scopes.find((s) => s.key === a.sessionScope)?.label ?? null}
               disabled={a.running}
               onNew={a.newChat}
             />
@@ -150,9 +152,9 @@ export function ChatPanel({
     <>
       {a.enabled === false && <DisabledBanner />}
       <MessageList />
-      {a.scopeMismatch && (
+      {showMismatch && (
         <ScopeMismatchNote
-          label={a.scopes.find((s) => s.key === a.sessionScope)?.label ?? a.sessionScope ?? ""}
+          label={a.scopes.find((s) => s.key === a.sessionScope)?.label ?? null}
           disabled={a.running}
           onNew={a.newChat}
         />

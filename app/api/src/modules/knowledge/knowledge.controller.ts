@@ -105,7 +105,7 @@ export class KnowledgeController {
   }
 
   @Get('export')
-  @Header('Content-Disposition', 'attachment; filename="findwork-brain.json"')
+  @Header('Content-Disposition', 'attachment; filename="chismoso-brain.json"')
   export() {
     return this.query.export();
   }

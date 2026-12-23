@@ -1,8 +1,33 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { registerAgentsTools } from './agents-tools.js';
 import { ApiClient } from './api-client.js';
+import { registerCatalogTools } from './catalog-tools.js';
+import { registerCollectionTools } from './collection-tools.js';
+import { registerFxTools } from './fx-tools.js';
+import { registerIamTools } from './iam-tools.js';
 import { registerKnowledgeTools } from './knowledge-tools.js';
+import { registerMarketTools } from './market-tools.js';
+import { registerOpsTools } from './ops-tools.js';
 import { registerPlanTools } from './plan-tools.js';
+import { registerRecipesTools } from './recipes-tools.js';
+import type { RegisterTools } from './tool-types.js';
+import { registerStoreTools } from './store-tools.js';
+import { registerStudyTools } from './study-tools.js';
+
+// Un archivo por dominio: cada uno da de alta las suyas.
+const DOMAIN_TOOLS: readonly RegisterTools[] = [
+  registerCatalogTools,
+  registerFxTools,
+  registerMarketTools,
+  registerCollectionTools,
+  registerRecipesTools,
+  registerStoreTools,
+  registerStudyTools,
+  registerIamTools,
+  registerOpsTools,
+  registerAgentsTools,
+];
 
 export interface ServerOptions {
   /**
@@ -27,7 +52,7 @@ export function parseAllowedTools(raw: string | undefined): Set<string> | null {
 }
 
 export function createServer(api: ApiClient, options: ServerOptions = {}) {
-  const server = new McpServer({ name: 'findwork', version: '0.1.0' });
+  const server = new McpServer({ name: 'chismoso', version: '0.1.0' });
   const allowed = options.allowedTools ?? null;
   if (allowed) {
     // Todas las altas pasan por registerTool.
@@ -73,6 +98,7 @@ export function createServer(api: ApiClient, options: ServerOptions = {}) {
   registerKnowledgeTools(server, api, { ok, fail });
   // Planes con subagentes: propone un plan que la persona aprueba en la tarjeta del chat.
   registerPlanTools(server, api, { ok, fail }, { sessionId: options.sessionId });
+  for (const register of DOMAIN_TOOLS) register(server, api, { ok, fail }, { sessionId: options.sessionId });
 
   return server;
 }

@@ -1,5 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../core/prisma/prisma.service.js';
+import { bareToolName } from '../assistant/runtime/mcp-tool-name.js';
 import type { ListAgentPlansQuery } from './agent-plans.schemas.js';
 
 // Planes activos: aún no han llegado a un estado final.
@@ -70,7 +71,7 @@ export function stepView(s: any, detail: boolean) {
 }
 
 function actionView(a: any) {
-  return { id: a.id, tool: a.tool, input: a.input ?? null, result: a.result ?? null, ok: a.ok ?? null, startedAt: a.startedAt, finishedAt: a.finishedAt ?? null };
+  return { id: a.id, tool: bareToolName(String(a.tool ?? '')), input: a.input ?? null, result: a.result ?? null, ok: a.ok ?? null, startedAt: a.startedAt, finishedAt: a.finishedAt ?? null };
 }
 
 export function planView(p: any, detail = true) {
