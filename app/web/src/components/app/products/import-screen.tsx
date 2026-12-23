@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/ds/states/page-header"
 import { buttonVariants } from "@/components/ui/button"
 import { unwrapAction } from "@/lib/api/api-errors"
 import type { ImportPreview, ImportResult } from "@/lib/api/catalog-types"
+import { cn } from "@/lib/utils"
 import { commitImport } from "@/server-actions/products"
 import { previewImport, toPreviewRow } from "./import-products"
 
@@ -100,7 +101,7 @@ export function ImportScreen() {
               { label: "Con errores, sin importar", value: result.skipped - result.existing },
             ]}
           >
-            <Link href="/products" className={buttonVariants({ variant: "outline", className: "w-fit" })}>
+            <Link href="/products" className={cn(buttonVariants({ variant: "outline" }), "w-fit")}>
               Ver los productos
             </Link>
           </InfoCard>

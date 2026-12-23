@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useApiQuery, type ApiQuery } from "@/hooks/use-api-query"
 import { unwrapAction } from "@/lib/api/api-errors"
 import type { Product, ProductModel } from "@/lib/api/catalog-types"
+import { cn } from "@/lib/utils"
 import { getCatalogSetup, listModels, listProducts, updateModel } from "@/server-actions/products"
 import { ModelDialog, ProductDialog, type CatalogSetup } from "./product-forms"
 import { attributeFields, attributeText, CATALOG_PERMISSION, categoryLabels, categoryOptions, formatQty, marketOptions, measure, modelName } from "./products-utils"
@@ -41,7 +42,7 @@ function SetupProblem({ setup }: { setup: SetupQuery }) {
 }
 
 const CategoriesLink = () => (
-  <Link href="/products/categories" className={buttonVariants({ variant: "outline" })}>
+  <Link href="/products/categories" className={cn(buttonVariants({ variant: "outline" }))}>
     <FolderTreeIcon aria-hidden />
     Categorías
   </Link>
@@ -85,7 +86,7 @@ function ProductList({ setup }: { setup: SetupQuery }) {
         <>
           <CategoriesLink />
           <Can permission={CATALOG_PERMISSION.product.import}>
-            <Link href="/products/import" className={buttonVariants({ variant: "outline" })}>
+            <Link href="/products/import" className={cn(buttonVariants({ variant: "outline" }))}>
               <UploadIcon aria-hidden />
               Importar Excel
             </Link>
@@ -135,10 +136,10 @@ function ModelList({ setup }: { setup: SetupQuery }) {
         .map((f) => `${f.label}: ${attributeText(m.attributes[f.key])}`)
         .join(" · ") || "—"
     const out: DataTableColumn<ProductModel>[] = [
-      { id: "brand", header: "Marca", size: 140, meta: { fixed: true, align: "start" }, cell: ({ row }) => row.original.brand },
-      { id: "model", header: "Modelo", size: 180, meta: { align: "start" }, cell: ({ row }) => <span className="font-medium">{row.original.model}</span> },
-      { id: "category", header: "Categoría", size: 200, meta: { align: "start" }, cell: ({ row: { original: m } }) => labels.get(m.category.path) ?? m.category.name },
-      { id: "measure", header: "Medida para comparar", size: 170, meta: { align: "end" }, cell: ({ row: { original: m } }) => <span className="tabular-nums">{measure(m.comparableQty, m.comparableUnit) ?? "—"}</span> },
+      { id: "brand", header: "Marca", size: 120, meta: { fixed: true, align: "start" }, cell: ({ row }) => row.original.brand },
+      { id: "model", header: "Modelo", size: 170, meta: { align: "start" }, cell: ({ row }) => <span className="font-medium">{row.original.model}</span> },
+      { id: "category", header: "Categoría", size: 170, meta: { align: "start" }, cell: ({ row: { original: m } }) => labels.get(m.category.path) ?? m.category.name },
+      { id: "measure", header: "Medida", size: 130, meta: { align: "end" }, cell: ({ row: { original: m } }) => <span className="tabular-nums">{measure(m.comparableQty, m.comparableUnit) ?? "—"}</span> },
       { id: "details", header: "Datos", size: 280, meta: { align: "start" }, cell: ({ row }) => details(row.original) },
     ]
     if (canUpdate || canArchive) {
@@ -223,18 +224,21 @@ function ModelList({ setup }: { setup: SetupQuery }) {
   )
 }
 
+/** En un móvil las dos pestañas no caben con su tamaño normal. */
+const TAB = "max-sm:px-2 max-sm:text-sm"
+
 export function ProductsScreen() {
   const setup = useApiQuery(async () => unwrapAction(await getCatalogSetup()))
   return (
     <Tabs defaultValue="products">
       <TabsList aria-label="Qué ver">
-        <TabsTrigger value="products">Productos</TabsTrigger>
-        <TabsTrigger value="models">Marcas y modelos</TabsTrigger>
+        <TabsTrigger value="products" className={TAB}>Productos</TabsTrigger>
+        <TabsTrigger value="models" className={TAB}>Marcas y modelos</TabsTrigger>
       </TabsList>
-      <TabsContent value="products" reveal={false} className="pt-4">
+      <TabsContent value="products" reveal={false} className="min-w-0 pt-4">
         <ProductList setup={setup} />
       </TabsContent>
-      <TabsContent value="models" reveal={false} className="pt-4">
+      <TabsContent value="models" reveal={false} className="min-w-0 pt-4">
         <ModelList setup={setup} />
       </TabsContent>
     </Tabs>
