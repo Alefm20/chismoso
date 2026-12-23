@@ -388,6 +388,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_acceptInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/invitations/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AuthController_invitationPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_passwordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/password-reset/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_passwordResetConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/goals": {
         parameters: {
             query?: never;
@@ -612,6 +708,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MeController_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MeController_changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications": {
         parameters: {
             query?: never;
@@ -674,6 +802,54 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PermissionsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RolesController_list"];
+        put?: never;
+        post: operations["RolesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/roles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["RolesController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["RolesController_update"];
         trace?: never;
     };
     "/summary": {
@@ -740,6 +916,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tenant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TenantController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["TenantController_update"];
+        trace?: never;
+    };
+    "/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["UsersController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UsersController_invite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["UsersController_revokeInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["UsersController_update"];
+        trace?: never;
+    };
+    "/users/{id}/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UsersController_passwordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -761,7 +1033,10 @@ export interface operations {
                 limit?: number;
                 offset?: number;
             };
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -778,7 +1053,10 @@ export interface operations {
     AgentPlansController_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -829,7 +1107,10 @@ export interface operations {
     AgentPlansController_activity: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -846,7 +1127,10 @@ export interface operations {
     AgentPlansController_allEvents: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -863,7 +1147,10 @@ export interface operations {
     AgentPlansController_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -882,7 +1169,10 @@ export interface operations {
     AgentPlansController_approve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -907,7 +1197,10 @@ export interface operations {
     AgentPlansController_cancel: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -926,7 +1219,10 @@ export interface operations {
     AgentPlansController_planEvents: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -945,7 +1241,10 @@ export interface operations {
     AgentPlansController_reject: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -966,7 +1265,10 @@ export interface operations {
             query?: {
                 goalId?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -983,7 +1285,10 @@ export interface operations {
     AgentRunsController_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1002,7 +1307,10 @@ export interface operations {
     AgentRunsController_decide: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
                 index: number;
@@ -1029,7 +1337,10 @@ export interface operations {
     ProposalsController_list: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1046,7 +1357,10 @@ export interface operations {
     ProposalsController_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1075,7 +1389,10 @@ export interface operations {
     ProposalsController_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1094,7 +1411,10 @@ export interface operations {
     ProposalsController_confirm: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1113,7 +1433,10 @@ export interface operations {
     ProposalsController_reject: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1132,7 +1455,10 @@ export interface operations {
     AssistantController_scopes: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1149,7 +1475,10 @@ export interface operations {
     AssistantController_list: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1166,7 +1495,10 @@ export interface operations {
     AssistantController_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1196,7 +1528,10 @@ export interface operations {
     AssistantController_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1215,7 +1550,10 @@ export interface operations {
     AssistantController_remove: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1234,7 +1572,10 @@ export interface operations {
     AssistantController_attach: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1253,7 +1594,10 @@ export interface operations {
     AssistantController_send: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1281,7 +1625,10 @@ export interface operations {
     AssistantController_cancel: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1300,7 +1647,10 @@ export interface operations {
     AssistantController_status: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1319,7 +1669,10 @@ export interface operations {
             query?: {
                 scope?: "all" | "summary" | "notifications" | "study" | "competitors" | "offers" | "matching" | "products" | "collection" | "rates" | "agent" | "settings" | "store" | "users" | "audit";
             };
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1335,10 +1688,20 @@ export interface operations {
     };
     AuditController_list: {
         parameters: {
-            query: {
-                entityType: string;
+            query?: {
+                userId?: string;
+                action?: string;
+                entityType?: string;
+                origin?: "WEB" | "ASISTENTE" | "SISTEMA";
+                from?: string;
+                to?: string;
+                page?: number;
+                pageSize?: number;
             };
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1348,14 +1711,223 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            /** @enum {string} */
+                            actorType: "PERSON" | "AGENT" | "SYSTEM";
+                            actorId: string | null;
+                            userId: string | null;
+                            /** @enum {string|null} */
+                            origin: "WEB" | "ASISTENTE" | "SISTEMA" | null;
+                            action: string;
+                            entityType: string;
+                            entityId: string;
+                            before: unknown;
+                            after: unknown;
+                            sessionId: string | null;
+                            proposalId: string | null;
+                            ip: string | null;
+                            occurredAt: string;
+                        }[];
+                        total: number;
+                        page: number;
+                        pageSize: number;
+                    };
+                };
+            };
+        };
+    };
+    AuthController_acceptInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                    name?: string;
+                    password?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tenantId: string;
+                        userCreated: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AuthController_invitationPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        email: string;
+                        tenantName: string;
+                        roleName: string;
+                        expired: boolean;
+                        used: boolean;
+                        userExists: boolean;
+                    };
+                };
+            };
+        };
+    };
+    AuthController_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: unknown;
+                    password: string;
+                    ip?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        user: {
+                            id: string;
+                            email: string;
+                            name: string | null;
+                            sessionVersion: number;
+                        };
+                        tenants: {
+                            tenantId: string;
+                            name: string;
+                            slug: string;
+                            roleId: string;
+                            roleKey: string;
+                            roleName: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    AuthController_logout: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+        };
+    };
+    AuthController_passwordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: unknown;
+                };
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+        };
+    };
+    AuthController_passwordResetConfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
             };
         };
     };
     GoalsController_list: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1372,7 +1944,10 @@ export interface operations {
     GoalsController_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1399,7 +1974,10 @@ export interface operations {
     GoalsController_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1418,7 +1996,10 @@ export interface operations {
     GoalsController_pause: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1437,7 +2018,10 @@ export interface operations {
     GoalsController_resume: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1456,7 +2040,10 @@ export interface operations {
     GoalsController_stop: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1492,7 +2079,10 @@ export interface operations {
     KnowledgeController_context: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1509,7 +2099,10 @@ export interface operations {
     KnowledgeController_export: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1526,7 +2119,10 @@ export interface operations {
     KnowledgeController_list: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1543,7 +2139,10 @@ export interface operations {
     KnowledgeController_detail: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1562,7 +2161,10 @@ export interface operations {
     KnowledgeController_curate: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1601,7 +2203,10 @@ export interface operations {
     KnowledgeController_neighbors: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1620,7 +2225,10 @@ export interface operations {
     KnowledgeController_overview: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1637,7 +2245,10 @@ export interface operations {
     KnowledgeController_project: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1654,7 +2265,10 @@ export interface operations {
     KnowledgeController_propose: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1680,13 +2294,93 @@ export interface operations {
             };
         };
     };
+    MeController_me: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        user: {
+                            id: string;
+                            email: string;
+                            name: string | null;
+                        };
+                        tenants: {
+                            tenantId: string;
+                            name: string;
+                            slug: string;
+                            roleId: string;
+                            roleKey: string;
+                            roleName: string;
+                        }[];
+                        activeTenantId: string | null;
+                        role: {
+                            id: string;
+                            key: string;
+                            name: string;
+                        } | null;
+                        permissions: string[];
+                    };
+                };
+            };
+        };
+    };
+    MeController_changePassword: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    currentPassword: string;
+                    newPassword: string;
+                    ip?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                        sessionVersion: number;
+                    };
+                };
+            };
+        };
+    };
     NotificationsController_list: {
         parameters: {
             query?: {
                 unread?: boolean;
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1703,7 +2397,10 @@ export interface operations {
     NotificationsController_markAllRead: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1720,7 +2417,10 @@ export interface operations {
     NotificationsController_unreadCount: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1737,7 +2437,10 @@ export interface operations {
     NotificationsController_markRead: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1753,12 +2456,172 @@ export interface operations {
             };
         };
     };
+    PermissionsController_list: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        key: string;
+                        description: string;
+                        /** @enum {string} */
+                        risk: "BAJO" | "MEDIO" | "ALTO";
+                    }[];
+                };
+            };
+        };
+    };
+    RolesController_list: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        key: string;
+                        name: string;
+                        isTemplate: boolean;
+                        permissions: string[];
+                        memberCount: number;
+                    }[];
+                };
+            };
+        };
+    };
+    RolesController_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    permissions: ("empresa.ver" | "empresa.editar" | "usuarios.ver" | "usuarios.gestionar" | "roles.ver" | "roles.gestionar" | "auditoria.ver" | "catalogo.ver" | "catalogo.editar" | "catalogo.maestro" | "tasas.ver" | "tasas.editar" | "competidores.ver" | "competidores.editar" | "contactos.ver" | "ofertas.ver" | "ofertas.editar" | "canales.ver" | "canales.gestionar" | "estrategias.ver" | "estrategias.aprobar" | "ejecuciones.ver" | "ejecuciones.lanzar" | "tienda.ver" | "tienda.configurar" | "estudio.ver" | "avisos.ver" | "cerebro.ver" | "cerebro.editar" | "ia.usar" | "ia.aprobar" | "ia.configurar")[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        key: string;
+                        name: string;
+                        isTemplate: boolean;
+                        permissions: string[];
+                        memberCount: number;
+                    };
+                };
+            };
+        };
+    };
+    RolesController_remove: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+        };
+    };
+    RolesController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    permissions?: ("empresa.ver" | "empresa.editar" | "usuarios.ver" | "usuarios.gestionar" | "roles.ver" | "roles.gestionar" | "auditoria.ver" | "catalogo.ver" | "catalogo.editar" | "catalogo.maestro" | "tasas.ver" | "tasas.editar" | "competidores.ver" | "competidores.editar" | "contactos.ver" | "ofertas.ver" | "ofertas.editar" | "canales.ver" | "canales.gestionar" | "estrategias.ver" | "estrategias.aprobar" | "ejecuciones.ver" | "ejecuciones.lanzar" | "tienda.ver" | "tienda.configurar" | "estudio.ver" | "avisos.ver" | "cerebro.ver" | "cerebro.editar" | "ia.usar" | "ia.aprobar" | "ia.configurar")[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        key: string;
+                        name: string;
+                        isTemplate: boolean;
+                        permissions: string[];
+                        memberCount: number;
+                    };
+                };
+            };
+        };
+    };
     SummaryController_get: {
         parameters: {
             query?: {
                 period?: unknown;
             };
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1775,7 +2638,10 @@ export interface operations {
     SystemSettingsController_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1792,7 +2658,10 @@ export interface operations {
     SystemSettingsController_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1845,7 +2714,10 @@ export interface operations {
     SystemSettingsController_killSwitch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1870,7 +2742,10 @@ export interface operations {
             query: {
                 status: string;
             };
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1881,6 +2756,244 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    TenantController_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        name: string;
+                        slug: string;
+                        isPrincipal: boolean;
+                        baseCurrency: string;
+                        timezone: string;
+                        country: string;
+                    };
+                };
+            };
+        };
+    };
+    TenantController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    baseCurrency?: string;
+                    timezone?: string;
+                    country?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        name: string;
+                        slug: string;
+                        isPrincipal: boolean;
+                        baseCurrency: string;
+                        timezone: string;
+                        country: string;
+                    };
+                };
+            };
+        };
+    };
+    UsersController_list: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        members: {
+                            userId: string;
+                            email: string;
+                            name: string | null;
+                            /** @enum {string} */
+                            status: "INVITADO" | "ACTIVO" | "DESACTIVADO";
+                            roleId: string;
+                            roleName: string;
+                        }[];
+                        invitations: {
+                            id: string;
+                            email: string;
+                            roleId: string;
+                            roleName: string;
+                            expiresAt: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    UsersController_invite: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: unknown;
+                    /** Format: uuid */
+                    roleId: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        email: string;
+                        roleId: string;
+                        roleName: string;
+                        expiresAt: string;
+                        link: string;
+                    };
+                };
+            };
+        };
+    };
+    UsersController_revokeInvitation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+        };
+    };
+    UsersController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    roleId?: string;
+                    /** @enum {string} */
+                    status?: "ACTIVO" | "DESACTIVADO";
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        userId: string;
+                        roleId: string;
+                        roleName: string;
+                        /** @enum {string} */
+                        status: "INVITADO" | "ACTIVO" | "DESACTIVADO";
+                    };
+                };
+            };
+        };
+    };
+    UsersController_passwordReset: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        link: string;
+                        expiresAt: string;
+                    };
+                };
             };
         };
     };

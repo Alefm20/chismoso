@@ -4,8 +4,8 @@ import { join, resolve } from 'node:path';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuditService } from '../../../core/audit/audit.service.js';
-import type { ClientName } from '../../../core/auth/client-key.guard.js';
-import { PrismaService } from '../../../core/prisma/prisma.service.js';
+import { requirePerson, type Viewer } from '../../../core/context/identity.js';
+import { TenantDb } from '../../../core/prisma/tenant-db.js';
 import { sanitizePhoto } from './photo-sanitize.js';
 import { cleanName, detectType, EXTENSIONS, type AttachmentFile, type AttachmentMime } from './attachment-input.js';
 
@@ -14,13 +14,13 @@ export const MAX_ATTACHMENTS = 4;
 const UUID = /^[0-9a-f-]{36}$/i;
 
 // Archivos que la persona adjunta en una conversación. Viven en una
-// carpeta por conversación y se borran con ella.
+// carpeta por conversación y se borran con ella. Solo los alcanza su dueña.
 @Injectable()
 export class AttachmentsService {
   private readonly dir: string;
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: TenantDb,
     private readonly audit: AuditService,
     config: ConfigService,
   ) {
@@ -31,8 +31,11 @@ export class AttachmentsService {
     return join(this.dir, sessionId, `${id}.${EXTENSIONS[mime]}`);
   }
 
-  async add(sessionId: string, original: string, content: Buffer, client: ClientName) {
-    const session = await this.prisma.assistantSession.findUnique({ where: { id: sessionId } });
+  async add(viewer: Viewer, sessionId: string, original: string, content: Buffer) {
+    const userId = requirePerson(viewer);
+    const session = await this.db.run(viewer.tenantId, (tx) =>
+      tx.assistantSession.findFirst({ where: { id: sessionId, userId }, select: { id: true } }),
+    );
     if (!session) throw new NotFoundException('sesión no encontrada');
     const name = cleanName(original);
     const mime = detectType(content, name);
@@ -42,24 +45,30 @@ export class AttachmentsService {
     const id = randomUUID();
     await mkdir(join(this.dir, sessionId), { recursive: true });
     await writeFile(this.path(sessionId, id, mime), data);
-    const row = await this.prisma.assistantAttachment.create({
-      data: { id, sessionId, name, mime, sizeBytes: data.byteLength, hash: createHash('sha256').update(data).digest('hex') },
+    const sizeBytes = data.byteLength;
+    const hash = createHash('sha256').update(data).digest('hex');
+    await this.db.run(viewer.tenantId, async (tx) => {
+      await tx.assistantAttachment.create({ data: { id, sessionId, name, mime, sizeBytes, hash } });
+      await this.audit.record({
+        tenantId: viewer.tenantId,
+        userId,
+        actorType: 'PERSON',
+        actorId: userId,
+        action: 'assistant.attachment.added',
+        entityType: 'AssistantAttachment',
+        entityId: id,
+        after: { sessionId, mime, sizeBytes, hash },
+      }, tx);
     });
-    await this.audit.record({
-      actorType: 'PERSON',
-      actorId: client,
-      action: 'assistant.attachment.added',
-      entityType: 'AssistantAttachment',
-      entityId: id,
-      after: { sessionId, mime, sizeBytes: row.sizeBytes, hash: row.hash },
-    });
-    return { id, name, mime, sizeBytes: row.sizeBytes };
+    return { id, name, mime, sizeBytes };
   }
 
   /** Los adjuntos pedidos, en orden. Solo los de esa conversación. */
-  async load(sessionId: string, ids: string[]): Promise<AttachmentFile[]> {
+  async load(viewer: Viewer, sessionId: string, ids: string[]): Promise<AttachmentFile[]> {
     if (ids.length === 0) return [];
-    const rows = await this.prisma.assistantAttachment.findMany({ where: { sessionId, id: { in: ids } } });
+    const rows = await this.db.run(viewer.tenantId, (tx) =>
+      tx.assistantAttachment.findMany({ where: { sessionId, session: { userId: requirePerson(viewer) }, id: { in: ids } } }),
+    );
     return Promise.all(
       ids.map(async (id) => {
         const row = rows.find((r) => r.id === id);

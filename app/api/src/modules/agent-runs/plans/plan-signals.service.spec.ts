@@ -93,9 +93,9 @@ describe('RISK-024: cancelar aborta al instante los claude del worker', () => {
     const step = new AbortController();
     const other = new AbortController();
     const coord = new AbortController();
-    processes.register('plan-1', 'step-a', step);
-    processes.register('plan-2', 'step-b', other);
-    processes.registerCoordinator('plan-1', coord);
+    processes.register('t1', 'plan-1', 'step-a', step);
+    processes.register('t1', 'plan-2', 'step-b', other);
+    processes.registerCoordinator('t1', 'plan-1', coord);
     const workerSignals = signals(bus);
     const orchestrator = { recover: vi.fn(async () => undefined) };
     await new PlanOrchestratorWorker(orchestrator as never, processes, workerSignals).onApplicationBootstrap();
@@ -106,6 +106,18 @@ describe('RISK-024: cancelar aborta al instante los claude del worker', () => {
     expect(step.signal.aborted).toBe(true);
     expect(coord.signal.aborted).toBe(true);
     expect(other.signal.aborted).toBe(false);
+  });
+});
+
+describe('parada de emergencia', () => {
+  it('aborta los pasos y coordinadores de su empresa, y de ninguna otra', () => {
+    const processes = new PlanProcesses();
+    const [step, coord, foreign] = [new AbortController(), new AbortController(), new AbortController()];
+    processes.register('t1', 'plan-1', 'step-a', step);
+    processes.registerCoordinator('t1', 'plan-2', coord);
+    processes.register('t2', 'plan-3', 'step-c', foreign);
+    processes.abortTenant('t1');
+    expect([step.signal.reason, coord.signal.reason, foreign.signal.aborted]).toEqual(['kill_switch', 'kill_switch', false]);
   });
 });
 
@@ -122,9 +134,9 @@ describe('PlanEventsService entre procesos', () => {
     const atWorker: unknown[] = [];
     api.events$.subscribe((e) => atApi.push(e));
     worker.events$.subscribe((e) => atWorker.push(e));
-    worker.emit({ planId: 'p1', stepOrder: 1, type: 'step.action', status: 'RUNNING', action: 'search_jobs' });
+    worker.emit({ tenantId: 't1', userId: 'u1', planId: 'p1', stepOrder: 1, type: 'step.action', status: 'RUNNING', action: 'search_jobs' });
     await new Promise((r) => setImmediate(r));
-    expect(atApi).toEqual([{ planId: 'p1', stepOrder: 1, type: 'step.action', status: 'RUNNING', action: 'search_jobs' }]);
+    expect(atApi).toEqual([{ tenantId: 't1', userId: 'u1', planId: 'p1', stepOrder: 1, type: 'step.action', status: 'RUNNING', action: 'search_jobs' }]);
     expect(atWorker).toHaveLength(1);
   });
 });

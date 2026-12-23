@@ -85,12 +85,9 @@ describe('Row Level Security por tenant (integración)', () => {
   it('REQ-040: dos empresas guardan el mismo nodo del cerebro (type + key) sin chocar ni verse', async () => {
     const db = new TenantDb(prisma);
     const node = { type: 'Person' as const, key: 'me', status: 'CONFIRMED' as const, origin: 'SYSTEM' as const };
-    // El servicio real, con la transacción de cada empresa como cliente.
+    // El servicio real: abre él la transacción de cada empresa.
     const save = (tenantId: string, label: string) =>
-      db.run(tenantId, (tx) => {
-        const client = tx as unknown as PrismaService;
-        return new KnowledgeService(client, new AuditService(client, db)).upsertNode({ ...node, label }, { kind: 'SYSTEM' });
-      });
+      new KnowledgeService(db, new AuditService(db)).upsertNode({ ...node, label }, { kind: 'SYSTEM', tenantId, userId: null });
     const inA = await save(a.tenant.id, 'Yo en A');
     const inB = await save(b.tenant.id, 'Yo en B');
     expect(inB.id).not.toBe(inA.id);

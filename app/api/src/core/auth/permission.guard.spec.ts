@@ -2,7 +2,7 @@
 import { Reflector } from '@nestjs/core';
 import type { ExecutionContext } from '@nestjs/common';
 import { AppError } from '../errors/app-error.js';
-import { PROVISIONAL_OWNER, REQUIRED_PERMISSION, SESSION_ONLY, WEB_ONLY } from './decorators.js';
+import { REQUIRED_PERMISSION, SESSION_ONLY, WEB_ONLY } from './decorators.js';
 import { PermissionGuard } from './permission.guard.js';
 import { IS_PUBLIC } from './public.decorator.js';
 
@@ -42,14 +42,6 @@ describe('PermissionGuard', () => {
     expect(() => guard.canActivate(contextFor({}, ctxWith([])))).toThrow(AppError);
     expect(guard.canActivate(contextFor({ [SESSION_ONLY]: true }, ctxWith([])))).toBe(true);
     expect(guard.canActivate(contextFor({ [IS_PUBLIC]: true }, undefined))).toBe(true);
-  });
-
-  it('el permiso provisional lo cumple solo el Dueño de la empresa principal, y lo declarado en el método manda', () => {
-    const provisional = (ownerOfPrincipal: boolean) => contextFor({ [PROVISIONAL_OWNER]: true }, { ...ctxWith([]), ownerOfPrincipal });
-    expect(guard.canActivate(provisional(true))).toBe(true);
-    expect(() => guard.canActivate(provisional(false))).toThrow(AppError);
-    const both = contextFor({ [PROVISIONAL_OWNER]: true, [REQUIRED_PERMISSION]: 'usuarios.ver' }, { ...ctxWith([]), ownerOfPrincipal: true });
-    expect(() => guard.canActivate(both)).toThrow(AppError);
   });
 
   it('@WebOnly rechaza al plugin también en rutas públicas', () => {

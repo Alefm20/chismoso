@@ -7,7 +7,7 @@ import { ProposalsService } from '../../modules/assistant/proposals/proposals.se
 import { NotificationsService } from '../../modules/notifications/notifications.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { SystemSettingsService } from './system-settings.service.js';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { TenantDb } from '../prisma/tenant-db.js';
 
 // AC14 fail-closed: la parada de emergencia no puede quedar desactivada en silencio
 // por un proveedor ausente. Si falta SystemSettingsService, Nest no arranca.
@@ -23,7 +23,7 @@ describe('SystemSettingsService es dependencia obligatoria (fail-closed)', () =>
   });
 
   it('sin proveedor de SystemSettingsService el módulo no compila', async () => {
-    const provide = [PrismaService, AuditService, NotificationsService].map((c) => ({ provide: c, useValue: {} }));
+    const provide = [TenantDb, AuditService, NotificationsService].map((c) => ({ provide: c, useValue: {} }));
     await expect(Test.createTestingModule({ providers: [AgentRunsService, ...provide] }).compile()).rejects.toThrow(/SystemSettingsService/);
   });
 });

@@ -4,7 +4,7 @@ import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { CtxRequest } from '../context/request-context.js';
 import { forbidden } from '../errors/app-error.js';
-import { PROVISIONAL_OWNER, REQUIRED_PERMISSION, SESSION_ONLY, WEB_ONLY } from './decorators.js';
+import { REQUIRED_PERMISSION, SESSION_ONLY, WEB_ONLY } from './decorators.js';
 import { IS_PUBLIC } from './public.decorator.js';
 
 @Injectable()
@@ -25,10 +25,6 @@ export class PermissionGuard implements CanActivate {
       return true;
     }
     if (this.reflector.get<boolean>(SESSION_ONLY, handler)) return true;
-    if (this.reflector.getAllAndOverride<boolean>(PROVISIONAL_OWNER, [handler, context.getClass()])) {
-      if (!ctx.ownerOfPrincipal) throw forbidden();
-      return true;
-    }
     throw forbidden('PERMISSION_NOT_DECLARED', 'Ruta sin permiso declarado');
   }
 }

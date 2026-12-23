@@ -64,7 +64,8 @@ export interface PageVisit {
 }
 
 export type RunErrorCode =
-  | 'UNAVAILABLE' // método sin soporte todavía
+  | 'UNAVAILABLE' // Maxun sin configurar, caído o contestando mal
+  | 'UNCONFIRMED_END' // con navegador, no consta que el listado haya terminado
   | 'OFF_SITE'
   | 'ROBOTS'
   | 'BLOCKED'
@@ -73,6 +74,7 @@ export type RunErrorCode =
   | 'PARSE'
   | 'NO_ITEMS'
   | 'NO_ID'
+  | 'INCOMPLETE_ITEM' // con navegador, le falta un campo obligatorio: no se guarda
   | 'BAD_SKU' // sku ambiguo o no válido: el producto se descarta
   | 'ID_CONFLICT' // un identificador con datos distintos: se descartan todos
   | 'URL_MISMATCH' // la ficha describe el producto de otra URL

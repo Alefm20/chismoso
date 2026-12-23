@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { api, unwrap, ApiError } from "@/lib/api/client";
+import { getApi, unwrap } from "@/lib/api/client";
 import type { paths } from "@/lib/api/schema";
 import type {
   AssistantSession,
@@ -11,37 +11,26 @@ import type {
   AssistantSuggestions,
 } from "@/lib/api/assistant-types";
 import type { ProposalBlockData } from "@/lib/api/assistant-types";
+import { attempt } from "./result";
 
 type Result<T> = { data: T; error: null } | { data: null; error: string };
 
-function errorMessage(err: unknown) {
-  return err instanceof ApiError ? err.message : "Error inesperado";
-}
-
-async function attempt<T>(fn: () => Promise<T>): Promise<Result<T>> {
-  try {
-    return { data: await fn(), error: null };
-  } catch (err) {
-    return { data: null, error: errorMessage(err) };
-  }
-}
-
 export async function getAssistantStatus() {
   return attempt(async () =>
-    unwrap<AssistantStatus>(await api.GET("/assistant/status")),
+    unwrap<AssistantStatus>(await (await getApi()).GET("/assistant/status")),
   );
 }
 
 export async function listAssistantSessions() {
   return attempt(async () =>
-    unwrap<AssistantSessionSummary[]>(await api.GET("/assistant/sessions")),
+    unwrap<AssistantSessionSummary[]>(await (await getApi()).GET("/assistant/sessions")),
   );
 }
 
 export async function getAssistantSession(id: string) {
   return attempt(async () =>
     unwrap<AssistantSession>(
-      await api.GET("/assistant/sessions/{id}", { params: { path: { id } } }),
+      await (await getApi()).GET("/assistant/sessions/{id}", { params: { path: { id } } }),
     ),
   );
 }
@@ -49,7 +38,7 @@ export async function getAssistantSession(id: string) {
 // Ámbitos (qué puede hacer el chat en cada pantalla) y modelos elegibles.
 export async function getAssistantScopes() {
   return attempt(async () =>
-    unwrap<AssistantScopes>(await api.GET("/assistant/scopes")),
+    unwrap<AssistantScopes>(await (await getApi()).GET("/assistant/scopes")),
   );
 }
 
@@ -61,7 +50,7 @@ type SuggestionScope = NonNullable<
 export async function getAssistantSuggestions(scope: string) {
   return attempt(async () =>
     unwrap<AssistantSuggestions>(
-      await api.GET("/assistant/suggestions", { params: { query: { scope: scope as SuggestionScope } } }),
+      await (await getApi()).GET("/assistant/suggestions", { params: { query: { scope: scope as SuggestionScope } } }),
     ),
   );
 }
@@ -74,7 +63,7 @@ export async function createAssistantSession(opts?: {
 }) {
   return attempt(async () =>
     unwrap<AssistantSession>(
-      await api.POST("/assistant/sessions", {
+      await (await getApi()).POST("/assistant/sessions", {
         body: {
           scope: (opts?.scope ?? "all") as "all",
           ...(opts?.model ? { model: opts.model as "claude-sonnet-5-5" } : {}),
@@ -92,7 +81,7 @@ export async function confirmProposal(
 ): Promise<Result<ProposalBlockData>> {
   const result = await attempt(async () =>
     unwrap<ProposalBlockData>(
-      await api.POST("/assistant/proposals/{id}/confirm", {
+      await (await getApi()).POST("/assistant/proposals/{id}/confirm", {
         params: { path: { id } },
       }),
     ),
@@ -106,7 +95,7 @@ export async function rejectProposal(
 ): Promise<Result<ProposalBlockData>> {
   return attempt(async () =>
     unwrap<ProposalBlockData>(
-      await api.POST("/assistant/proposals/{id}/reject", {
+      await (await getApi()).POST("/assistant/proposals/{id}/reject", {
         params: { path: { id } },
       }),
     ),
@@ -116,7 +105,7 @@ export async function rejectProposal(
 export async function deleteAssistantSession(
   id: string,
 ): Promise<{ error: string | null }> {
-  const res = await api.DELETE("/assistant/sessions/{id}", {
+  const res = await (await getApi()).DELETE("/assistant/sessions/{id}", {
     params: { path: { id } },
   });
   if (res.response.ok || res.response.status === 404) return { error: null };
@@ -130,7 +119,7 @@ export async function deleteAssistantSession(
 export async function cancelAssistantRun(
   id: string,
 ): Promise<{ error: string | null }> {
-  const res = await api.DELETE("/assistant/sessions/{id}/run", {
+  const res = await (await getApi()).DELETE("/assistant/sessions/{id}/run", {
     params: { path: { id } },
   });
   // 404: ya no había nada en marcha; para la persona es lo mismo.

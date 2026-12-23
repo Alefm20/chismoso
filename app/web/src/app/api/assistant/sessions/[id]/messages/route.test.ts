@@ -1,11 +1,18 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { sessionCookie, TEST_SECRET } from "@/lib/session/session.test-data"
 import { POST } from "./route"
+
+const cookie = await sessionCookie()
+beforeEach(() => {
+  vi.stubEnv("AUTH_SECRET", TEST_SECRET)
+})
 
 const ctx = { params: Promise.resolve({ id: "s1" }) }
 const req = (headers: Record<string, string>) =>
   new Request("http://localhost:3000/api/assistant/sessions/s1/messages", {
     method: "POST",
-    headers: { host: "localhost:3000", ...headers },
+    headers: { host: "localhost:3000", cookie, ...headers },
     body: JSON.stringify({ content: "hola" }),
   })
 

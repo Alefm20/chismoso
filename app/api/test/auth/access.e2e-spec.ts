@@ -10,9 +10,8 @@ import { Public } from '../../src/core/auth/public.decorator.js';
 import { buildOpenApi } from '../../src/openapi.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { cleanupTenants, createOwnerPrisma } from '../db/helpers.js';
-import { ownerSession } from '../helpers/owner-session.js';
 import { realRoutes } from '../helpers/real-routes.js';
-import { bootApi, createEmptyRole, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient, webKey } from './helpers.js';
+import { bootApi, createEmptyRole, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient } from './helpers.js';
 
 // Únicas rutas sin sesión. Una ruta nueva sin @RequirePermission/@SessionOnly
 // sale aquí y hace fallar el test.
@@ -170,7 +169,7 @@ describe('Acceso a la API (integración)', () => {
     const cookie = await sessionCookie(ownerA.id);
     const forbiddenKeys = [
       'usuarios.gestionar', 'roles.gestionar', 'empresa.editar', 'ia.aprobar', 'ia.configurar',
-      'estrategias.aprobar', 'catalogo.maestro', 'tienda.configurar', 'contactos.ver',
+      'estrategias.aprobar', 'catalogo.maestro', 'tienda.configurar', 'contactos.ver', 'cerebro.editar',
     ];
     const denied = ops.filter((o) => forbiddenKeys.includes(o.permission ?? '') || o.path === '/auth/logout');
     expect(denied.length).toBeGreaterThanOrEqual(8);
@@ -181,19 +180,6 @@ describe('Acceso a la API (integración)', () => {
     const me = await webClient(app).get('/me').set('Cookie', cookie).set('x-client-key', pluginKey()).expect(200);
     for (const key of forbiddenKeys) expect(me.body.permissions).not.toContain(key);
     await webClient(app).get('/users').set('Cookie', cookie).set('x-client-key', pluginKey()).expect(200);
-  });
-
-  it('el plugin no entra en las rutas provisionales ni con la sesión del Dueño de la empresa principal', async () => {
-    const principal = await ownerSession();
-    try {
-      await principal.http(app).get('/tasks').set('x-client-key', webKey()).expect(200);
-      for (const op of ops.filter((o) => o.permission === 'provisional.dueno')) {
-        const res = await call(op).set('Cookie', principal.cookie).set('x-client-key', pluginKey()).send({});
-        expect({ op: `${op.method} ${op.path}`, status: res.status }).toEqual({ op: `${op.method} ${op.path}`, status: 403 });
-      }
-    } finally {
-      await principal.cleanup();
-    }
   });
 
   it('OpenAPI, de donde salen estas pruebas, tiene exactamente las rutas que atiende el servidor', () => {
@@ -215,17 +201,6 @@ describe('Acceso a la API (integración)', () => {
     expect(Object.keys(buildOpenApi(hidden).paths)).toEqual([]);
     expect(realRoutes(hidden)).toEqual(['GET /oculta/{id}']);
     await hidden.close();
-  });
-
-  it('las rutas anteriores a S2-B solo las usa el Dueño de la empresa principal', async () => {
-    const provisional = ops.filter((o) => o.permission === 'provisional.dueno');
-    expect(provisional.length).toBeGreaterThan(30);
-    // Esas rutas aún no filtran por empresa: el Dueño de otra tampoco entra.
-    const cookie = await sessionCookie(ownerA.id);
-    for (const op of provisional) {
-      const res = await call(op).set('Cookie', cookie).send({});
-      expect({ op: `${op.method} ${op.path}`, status: res.status }).toEqual({ op: `${op.method} ${op.path}`, status: 403 });
-    }
   });
 
   it('REQ-005 criterio 7: token manipulado, firmado con otro secreto, caducado o de un usuario desactivado -> 401', async () => {

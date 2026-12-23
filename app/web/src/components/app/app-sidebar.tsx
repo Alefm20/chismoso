@@ -6,19 +6,26 @@ import { motion } from "motion/react"
 
 import { activeHref, NAV, NAV_GROUPS, type NavGroup } from "@/components/app/nav/nav.config"
 import { SidebarPillGroup } from "@/components/app/sidebar-pill-group"
+import { usePermissions } from "@/components/ds/permissions/permissions"
 import { ThemeModeSwitch } from "@/components/app/theme-mode-switch"
 
-const groups = NAV_GROUPS.map((label) => ({
+const allGroups = NAV_GROUPS.map((label) => ({
   label,
-  items: NAV.filter((n) => n.group === label).map(({ label, href, icon: Icon, ready }) => ({
+  items: NAV.filter((n) => n.group === label).map(({ label, href, icon: Icon, permission, ready }) => ({
     label,
     href,
     icon: <Icon size={22} />,
     soon: !ready,
+    permission,
   })),
 }))
 
 function AppSidebar() {
+  // Solo oculta: cada página lo comprueba en el servidor (PageGuard).
+  const { can } = usePermissions()
+  const groups = allGroups
+    .map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || can(i.permission)) }))
+    .filter((g) => g.items.length > 0)
   // Un grupo puede tener el ratón y otro el foco: la barra es ancha mientras quede alguno abierto.
   const [open, setOpen] = useState<Partial<Record<NavGroup, boolean>>>({})
   const expanded = Object.values(open).some(Boolean)

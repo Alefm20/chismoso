@@ -3,8 +3,10 @@ import { PlanSignals } from './plan-signals.service.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AuditService } from '../../../core/audit/audit.service.js';
-import type { Prisma } from '../../../generated/prisma/client.js';
-import { PrismaService } from '../../../core/prisma/prisma.service.js';
+import { visiblePlans, type Viewer, type Who } from '../../../core/context/identity.js';
+import type { AgentPlan, Prisma } from '../../../generated/prisma/client.js';
+import type { TenantTx } from '../../../core/prisma/prisma.service.js';
+import { TenantDb } from '../../../core/prisma/tenant-db.js';
 import { SKILLS_DIR } from '../../assistant/chat-loader.js';
 import { subagentTooling, subagentType } from '../subagents/subagent-types.js';
 import { planHash, type PlanHashInput } from './plan-hash.js';
@@ -42,7 +44,7 @@ const include = { steps: { orderBy: { order: 'asc' as const } } };
 @Injectable()
 export class AgentPlansService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: TenantDb,
     private readonly audit: AuditService,
     private readonly events: PlanEventsService,
     private readonly processes: PlanProcesses,
@@ -50,7 +52,8 @@ export class AgentPlansService {
     @Optional() private readonly signals?: PlanSignals,
   ) {}
 
-  async createProposed(input: CreatePlanInput, actorType: 'PERSON' | 'AGENT' = 'AGENT') {
+  /** El plan es de quien lo pide (`who`), lo proponga desde la web o a través del asistente. */
+  async createProposed(who: Who, input: CreatePlanInput, actorType: 'PERSON' | 'AGENT' = 'AGENT') {
     const file = join(this.templatesDir, input.skill, 'plan.md');
     if (!/^[a-z0-9-]+$/.test(input.skill) || !existsSync(file)) {
       throw new BadRequestException(`la skill «${input.skill}» no tiene plan.md: no se puede proponer un plan`);
@@ -65,84 +68,100 @@ export class AgentPlansService {
       return { ...s, tools: tooling.tools.map((t) => t.id), skills: [...tooling.skills] };
     });
     const hash = planHash({ title: input.title, skill: input.skill, scope: input.scope, contemplates: input.contemplates, limits: input.limits, budget: input.budget, steps });
-    const plan = await this.prisma.agentPlan.create({
-      data: {
-        title: input.title,
-        skill: input.skill,
-        scope: input.scope,
-        sessionId: input.sessionId,
-        origin: input.origin,
-        questions: input.questions as Prisma.InputJsonValue,
-        contemplates: input.contemplates,
-        limits: input.limits as Prisma.InputJsonValue,
-        budget: input.budget as Prisma.InputJsonValue,
-        hash,
-        status: 'PROPOSED',
-        expiresAt: new Date(Date.now() + PLAN_TTL_MS),
-        steps: { create: steps },
-      },
-      include,
+    const plan = await this.db.run(who.tenantId, async (tx) => {
+      const created = await tx.agentPlan.create({
+        data: {
+          userId: who.userId,
+          title: input.title,
+          skill: input.skill,
+          scope: input.scope,
+          sessionId: input.sessionId,
+          origin: input.origin,
+          questions: input.questions as Prisma.InputJsonValue,
+          contemplates: input.contemplates,
+          limits: input.limits as Prisma.InputJsonValue,
+          budget: input.budget as Prisma.InputJsonValue,
+          hash,
+          status: 'PROPOSED',
+          expiresAt: new Date(Date.now() + PLAN_TTL_MS),
+          steps: { create: steps },
+        },
+        include,
+      });
+      await this.record(tx, who, created.id, 'agent_plan.proposed', actorType, { status: 'PROPOSED', skill: created.skill, hash, steps: steps.length });
+      return created;
     });
-    await this.record(plan.id, 'agent_plan.proposed', actorType, { status: 'PROPOSED', skill: plan.skill, title: plan.title, hash, steps: steps.length });
-    this.events.emit({ planId: plan.id, type: 'plan.status', status: 'PROPOSED' });
+    this.emit(plan, 'PROPOSED');
     return plan;
   }
 
-  async approve(id: string, hash: string, actorId = 'web') {
-    const plan = await this.load(id);
+  async approve(viewer: Viewer, id: string, hash: string) {
+    const plan = await this.load(viewer, id);
     if (plan.status === 'EXPIRED') throw new GoneException('el plan ha caducado');
     if (plan.status !== 'PROPOSED') throw new ConflictException(`el plan está ${plan.status}, no PROPOSED`);
     if (plan.expiresAt.getTime() <= Date.now()) {
-      await this.prisma.agentPlan.updateMany({ where: { id, status: 'PROPOSED' }, data: { status: 'EXPIRED' } });
-      await this.record(id, 'agent_plan.expired', 'SYSTEM', { status: 'EXPIRED' });
-      this.events.emit({ planId: id, type: 'plan.status', status: 'EXPIRED' });
+      await this.db.run(viewer.tenantId, async (tx) => {
+        await tx.agentPlan.updateMany({ where: { id, status: 'PROPOSED' }, data: { status: 'EXPIRED' } });
+        await this.record(tx, viewer, id, 'agent_plan.expired', 'SYSTEM', { status: 'EXPIRED' });
+      });
+      this.emit(plan, 'EXPIRED');
       throw new GoneException('el plan ha caducado');
     }
     const current = planHash(plan as unknown as PlanHashInput);
     if (hash !== current || hash !== plan.hash) throw new ConflictException('el hash no coincide con el plan guardado: el plan ha cambiado');
-    const res = await this.prisma.agentPlan.updateMany({ where: { id, status: 'PROPOSED' }, data: { status: 'APPROVED', approvedAt: new Date() } });
-    if (res.count === 0) throw new ConflictException('el plan ya no está PROPOSED');
-    await this.record(id, 'agent_plan.approved', 'PERSON', { status: 'APPROVED', hash }, actorId);
-    this.events.emit({ planId: id, type: 'plan.status', status: 'APPROVED' });
-    return this.load(id);
+    await this.db.run(viewer.tenantId, async (tx) => {
+      // Quien aprueba responde por el plan: el trabajador actúa en su nombre.
+      const res = await tx.agentPlan.updateMany({ where: { id, status: 'PROPOSED' }, data: { status: 'APPROVED', approvedAt: new Date(), approvedBy: viewer.userId } });
+      if (res.count === 0) throw new ConflictException('el plan ya no está PROPOSED');
+      await this.record(tx, viewer, id, 'agent_plan.approved', 'PERSON', { status: 'APPROVED', hash });
+    });
+    this.emit(plan, 'APPROVED');
+    return this.load(viewer, id);
   }
 
-  async reject(id: string, actorId = 'web') {
-    const plan = await this.load(id);
+  async reject(viewer: Viewer, id: string) {
+    const plan = await this.load(viewer, id);
     if (plan.status !== 'PROPOSED') throw new ConflictException(`el plan está ${plan.status}, no PROPOSED`);
-    const res = await this.prisma.agentPlan.updateMany({ where: { id, status: 'PROPOSED' }, data: { status: 'REJECTED', rejectedAt: new Date() } });
-    if (res.count === 0) throw new ConflictException('el plan ya no está PROPOSED');
-    await this.record(id, 'agent_plan.rejected', 'PERSON', { status: 'REJECTED' }, actorId);
-    this.events.emit({ planId: id, type: 'plan.status', status: 'REJECTED' });
-    return this.load(id);
+    await this.db.run(viewer.tenantId, async (tx) => {
+      const res = await tx.agentPlan.updateMany({ where: { id, status: 'PROPOSED' }, data: { status: 'REJECTED', rejectedAt: new Date() } });
+      if (res.count === 0) throw new ConflictException('el plan ya no está PROPOSED');
+      await this.record(tx, viewer, id, 'agent_plan.rejected', 'PERSON', { status: 'REJECTED' });
+    });
+    this.emit(plan, 'REJECTED');
+    return this.load(viewer, id);
   }
 
   // Los procesos viven en el worker: se le avisa por NOTIFY y aborta al instante (RISK-024);
   // si no escuchaba, el orquestador los aborta al ver el paso CANCELLED en su siguiente tick.
-  async cancel(id: string, actorId = 'web') {
-    const plan = await this.load(id);
+  async cancel(viewer: Viewer, id: string) {
+    const plan = await this.load(viewer, id);
     if (!['PROPOSED', 'APPROVED', 'RUNNING'].includes(plan.status)) throw new ConflictException(`el plan está ${plan.status}: no se puede cancelar`);
     // Plan y pasos en una sola transacción: un launch concurrente no ve el plan a medias.
-    await this.prisma.$transaction(async (tx) => {
+    await this.db.run(viewer.tenantId, async (tx) => {
       const res = await tx.agentPlan.updateMany({ where: { id, status: { in: ['PROPOSED', 'APPROVED', 'RUNNING'] } }, data: { status: 'CANCELLED', finishedAt: new Date() } });
       if (res.count === 0) throw new ConflictException('el plan ya no se puede cancelar');
       await tx.agentPlanStep.updateMany({ where: { planId: id, status: { in: ['PENDING', 'QUEUED', 'RUNNING'] } }, data: { status: 'CANCELLED', finishedAt: new Date() } });
+      await this.record(tx, viewer, id, 'agent_plan.cancelled', 'PERSON', { status: 'CANCELLED', from: plan.status });
     });
     this.processes.abortPlan(id);
     await this.signals?.notify('plan_cancel', id);
-    await this.record(id, 'agent_plan.cancelled', 'PERSON', { status: 'CANCELLED', from: plan.status }, actorId);
-    this.events.emit({ planId: id, type: 'plan.status', status: 'CANCELLED' });
-    return this.load(id);
+    this.emit(plan, 'CANCELLED');
+    return this.load(viewer, id);
   }
 
-  private async load(id: string) {
-    const plan = await this.prisma.agentPlan.findUnique({ where: { id }, include });
+  private async load(viewer: Viewer, id: string) {
+    const plan = await this.db.run(viewer.tenantId, (tx) => tx.agentPlan.findFirst({ where: { id, ...visiblePlans(viewer) }, include }));
     if (!plan) throw new NotFoundException('plan no encontrado');
     return plan;
   }
 
-  private record(id: string, action: string, actorType: 'PERSON' | 'AGENT' | 'SYSTEM', after: Prisma.InputJsonValue, personId = 'web') {
-    return this.audit.record({ actorType, actorId: actorType === 'PERSON' ? personId : 'agent-plans', action, entityType: 'AgentPlan', entityId: id, after });
+  private emit(plan: AgentPlan, status: string) {
+    this.events.emit({ tenantId: plan.tenantId, userId: plan.userId, planId: plan.id, type: 'plan.status', status });
+  }
+
+  private record(tx: TenantTx, who: Who, id: string, action: string, actorType: 'PERSON' | 'AGENT' | 'SYSTEM', after: Prisma.InputJsonValue) {
+    const actorId = actorType === 'PERSON' && who.userId ? who.userId : 'agent-plans';
+    return this.audit.record({ tenantId: who.tenantId, userId: who.userId, actorType, actorId, action, entityType: 'AgentPlan', entityId: id, after }, tx);
   }
 }
 

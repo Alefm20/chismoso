@@ -1,10 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { KnowledgeOrigin, KnowledgeStatus } from '../../generated/prisma/enums.js';
-import { PrismaService } from '../../core/prisma/prisma.service.js';
+import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { PERSON_KEY, type Relation } from './knowledge.catalog.js';
 import { KnowledgeService, type KnowledgeActor } from './knowledge.service.js';
-
-const SYSTEM: KnowledgeActor = { kind: 'SYSTEM' };
 
 // Lo que un paso de un plan puede declarar como producido: nodos del cerebro.
 const PLAN_REF_TYPES = ['KnowledgeNode'] as const;
@@ -28,19 +26,20 @@ export class KnowledgeProjector {
   private readonly logger = new Logger(KnowledgeProjector.name);
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: TenantDb,
     private readonly knowledge: KnowledgeService,
   ) {}
 
-  async person() {
+  /** El nodo raíz de la empresa. */
+  async person(tenantId: string) {
     return this.knowledge.upsertNode(
       { type: 'Person', key: PERSON_KEY, label: 'Yo', status: 'CONFIRMED', origin: 'SYSTEM' },
-      SYSTEM,
+      { kind: 'SYSTEM', tenantId, userId: null },
     );
   }
 
-  private async link(fromId: string, toId: string, relation: Relation, status: KnowledgeStatus, origin: KnowledgeOrigin) {
-    return this.knowledge.upsertEdge({ fromId, toId, relation, status, origin }, SYSTEM);
+  private async link(actor: KnowledgeActor, fromId: string, toId: string, relation: Relation, status: KnowledgeStatus, origin: KnowledgeOrigin) {
+    return this.knowledge.upsertEdge({ fromId, toId, relation, status, origin }, actor);
   }
 
   /**
@@ -48,9 +47,13 @@ export class KnowledgeProjector {
    * aprendizaje inferido (PlanOutcome). Las aristas 'PRODUCED' solo apuntan a
    * nodos que ya existen: no se inventan.
    */
-  async projectPlan(id: string) {
-    const plan = await this.prisma.agentPlan.findUnique({ where: { id }, include: { steps: { orderBy: { order: 'asc' } } } });
-    if (!plan) return this.knowledge.obsoleteByRef('AgentPlan', id);
+  async projectPlan(tenantId: string, id: string) {
+    const plan = await this.db.run(tenantId, (tx) =>
+      tx.agentPlan.findUnique({ where: { id }, include: { steps: { orderBy: { order: 'asc' } } } }),
+    );
+    if (!plan) return this.knowledge.obsoleteByRef(tenantId, 'AgentPlan', id);
+    // La persona sale del propio plan.
+    const actor: KnowledgeActor = { kind: 'SYSTEM', tenantId, userId: plan.userId };
     const dead = plan.status === 'REJECTED' || plan.status === 'EXPIRED' || plan.status === 'CANCELLED';
     const node = await this.knowledge.upsertNode(
       {
@@ -73,20 +76,22 @@ export class KnowledgeProjector {
         refEntityType: 'AgentPlan',
         refEntityId: plan.id,
       },
-      SYSTEM,
+      actor,
     );
-    if (dead) await this.knowledge.obsoleteByRef('AgentPlan', plan.id);
+    if (dead) await this.knowledge.obsoleteByRef(tenantId, 'AgentPlan', plan.id);
     if (dead || plan.status !== 'DONE' || !plan.summary) {
       // Sin resultado vigente: el aprendizaje y lo que el plan produjo quedan obsoletos.
-      if (!dead) {
-        await this.prisma.knowledgeNode.updateMany({
-          where: { type: 'PlanOutcome', key: plan.id, status: { not: 'OBSOLETE' } },
-          data: { status: 'OBSOLETE', validTo: new Date() },
+      await this.db.run(tenantId, async (tx) => {
+        if (!dead) {
+          await tx.knowledgeNode.updateMany({
+            where: { type: 'PlanOutcome', key: plan.id, status: { not: 'OBSOLETE' } },
+            data: { status: 'OBSOLETE', validTo: new Date() },
+          });
+        }
+        await tx.knowledgeEdge.updateMany({
+          where: { fromId: node.id, relation: 'PRODUCED', status: { not: 'OBSOLETE' } },
+          data: { status: 'OBSOLETE' },
         });
-      }
-      await this.prisma.knowledgeEdge.updateMany({
-        where: { fromId: node.id, relation: 'PRODUCED', status: { not: 'OBSOLETE' } },
-        data: { status: 'OBSOLETE' },
       });
       return 1;
     }
@@ -124,49 +129,51 @@ export class KnowledgeProjector {
         refEntityType: 'AgentPlan',
         refEntityId: plan.id,
       },
-      SYSTEM,
+      actor,
     );
 
     const produced = [...(refs.get('KnowledgeNode') ?? [])];
     if (produced.length) {
-      const nodes = await this.prisma.knowledgeNode.findMany({ where: { id: { in: produced } }, select: { id: true } });
-      for (const to of nodes) if (to.id !== node.id) await this.link(node.id, to.id, 'PRODUCED', 'INFERRED', 'AGENT');
+      const nodes = await this.db.run(tenantId, (tx) => tx.knowledgeNode.findMany({ where: { id: { in: produced } }, select: { id: true } }));
+      for (const to of nodes) if (to.id !== node.id) await this.link(actor, node.id, to.id, 'PRODUCED', 'INFERRED', 'AGENT');
     }
     return 1;
   }
 
-  /** Proyección completa (backfill). Repetible. */
-  async projectAll(): Promise<ProjectionResult> {
-    const before = await this.counts();
-    await this.person();
-    for (const p of await this.prisma.agentPlan.findMany({ select: { id: true } })) await this.projectPlan(p.id);
-    const obsoleted = await this.reconcile();
-    const after = await this.counts();
+  /** Proyección completa de una empresa (backfill). Repetible. */
+  async projectAll(tenantId: string): Promise<ProjectionResult> {
+    const before = await this.counts(tenantId);
+    await this.person(tenantId);
+    const plans = await this.db.run(tenantId, (tx) => tx.agentPlan.findMany({ select: { id: true } }));
+    for (const p of plans) await this.projectPlan(tenantId, p.id);
+    const obsoleted = await this.reconcile(tenantId);
+    const after = await this.counts(tenantId);
     const result = { nodes: after.nodes - before.nodes, edges: after.edges - before.edges, obsoleted };
     this.logger.log(`proyección del cerebro: ${JSON.stringify(result)}`);
     return result;
   }
 
-  private async counts() {
-    const [nodes, edges] = await Promise.all([this.prisma.knowledgeNode.count(), this.prisma.knowledgeEdge.count()]);
-    return { nodes, edges };
+  private async counts(tenantId: string) {
+    return this.db.run(tenantId, async (tx) => ({ nodes: await tx.knowledgeNode.count(), edges: await tx.knowledgeEdge.count() }));
   }
 
   // Nodos cuya entidad fuente ya no existe → OBSOLETE.
-  private async reconcile() {
+  private async reconcile(tenantId: string) {
     const checks: [string, (ids: string[]) => Promise<{ id: string }[]>][] = [
-      ['AgentPlan', (ids) => this.prisma.agentPlan.findMany({ where: { id: { in: ids } }, select: { id: true } })],
+      ['AgentPlan', (ids) => this.db.run(tenantId, (tx) => tx.agentPlan.findMany({ where: { id: { in: ids } }, select: { id: true } }))],
     ];
     let n = 0;
     for (const [refEntityType, find] of checks) {
-      const nodes = await this.prisma.knowledgeNode.findMany({
-        where: { refEntityType, status: { notIn: ['OBSOLETE', 'REJECTED'] } },
-        select: { refEntityId: true },
-      });
+      const nodes = await this.db.run(tenantId, (tx) =>
+        tx.knowledgeNode.findMany({
+          where: { refEntityType, status: { notIn: ['OBSOLETE', 'REJECTED'] } },
+          select: { refEntityId: true },
+        }),
+      );
       const ids = nodes.map((x) => x.refEntityId).filter((x): x is string => !!x);
       if (!ids.length) continue;
       const alive = new Set((await find(ids)).map((x) => x.id));
-      for (const id of ids) if (!alive.has(id)) n += await this.knowledge.obsoleteByRef(refEntityType, id);
+      for (const id of ids) if (!alive.has(id)) n += await this.knowledge.obsoleteByRef(tenantId, refEntityType, id);
     }
     return n;
   }

@@ -1,5 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service.js';
+import type { TenantTx } from '../prisma/prisma.service.js';
+import { TenantDb } from '../prisma/tenant-db.js';
+import type { Who } from '../context/identity.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { ClientName } from '../auth/client-key.guard.js';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -19,6 +21,8 @@ import {
   type UpdateSystemSettingsInput,
 } from './system-settings.schemas.js';
 
+// Una fila por empresa. En la auditoría la entidad se sigue llamando así: la empresa
+// ya la dice el evento.
 const SINGLETON = 'singleton';
 
 export interface SystemSettingsView {
@@ -37,12 +41,16 @@ export type AutonomyDecision =
 @Injectable()
 export class SystemSettingsService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: TenantDb,
     private readonly audit: AuditService,
   ) {}
 
-  async get(): Promise<SystemSettingsView> {
-    const row = await this.prisma.systemSettings.findUnique({ where: { id: SINGLETON } });
+  async get(tenantId: string): Promise<SystemSettingsView> {
+    return this.db.run(tenantId, (tx) => this.read(tx, tenantId));
+  }
+
+  private async read(tx: TenantTx, tenantId: string): Promise<SystemSettingsView> {
+    const row = await tx.systemSettings.findUnique({ where: { tenantId } });
     return {
       // Se mezcla con los valores por defecto: un tipo de acción nuevo
       // recibe su política por defecto sin migrar datos.
@@ -59,82 +67,80 @@ export class SystemSettingsService {
     };
   }
 
-  async update(input: UpdateSystemSettingsInput, client: ClientName) {
-    await this.assertWeb(client, 'system_settings.update_denied');
+  async update(who: Who, input: UpdateSystemSettingsInput, client: ClientName) {
+    await this.assertWeb(who, client, 'system_settings.update_denied');
     if (input.autonomyPolicies?.send && input.autonomyPolicies.send !== 'EXTERNAL') {
       throw new BadRequestException('send must stay EXTERNAL (RULE-001)');
     }
-    const before = await this.get();
-    const autonomyPolicies = { ...before.autonomyPolicies, ...input.autonomyPolicies, send: 'EXTERNAL' };
-    const budgets = { ...before.budgets, ...input.budgets };
-    const sendLimits = { ...before.sendLimits, ...input.sendLimits };
-    // Un PUT que no cambia nada no escribe ni deja traza vacía.
-    if (
-      JSON.stringify(autonomyPolicies) === JSON.stringify(before.autonomyPolicies) &&
-      JSON.stringify(budgets) === JSON.stringify(before.budgets) &&
-      JSON.stringify(sendLimits) === JSON.stringify(before.sendLimits)
-    ) {
-      return before;
-    }
-    await this.prisma.systemSettings.upsert({
-      where: { id: SINGLETON },
-      create: {
-        id: SINGLETON,
+    return this.db.run(who.tenantId, async (tx) => {
+      const before = await this.read(tx, who.tenantId);
+      const autonomyPolicies = { ...before.autonomyPolicies, ...input.autonomyPolicies, send: 'EXTERNAL' };
+      const budgets = { ...before.budgets, ...input.budgets };
+      const sendLimits = { ...before.sendLimits, ...input.sendLimits };
+      // Un PUT que no cambia nada no escribe ni deja traza vacía.
+      if (
+        JSON.stringify(autonomyPolicies) === JSON.stringify(before.autonomyPolicies) &&
+        JSON.stringify(budgets) === JSON.stringify(before.budgets) &&
+        JSON.stringify(sendLimits) === JSON.stringify(before.sendLimits)
+      ) {
+        return before;
+      }
+      const data = {
         autonomyPolicies: autonomyPolicies as Prisma.InputJsonValue,
         budgets: budgets as Prisma.InputJsonValue,
         sendLimits: sendLimits as Prisma.InputJsonValue,
-      },
-      update: {
-        autonomyPolicies: autonomyPolicies as Prisma.InputJsonValue,
-        budgets: budgets as Prisma.InputJsonValue,
-        sendLimits: sendLimits as Prisma.InputJsonValue,
-      },
+        updatedBy: who.userId,
+      };
+      await tx.systemSettings.upsert({ where: { tenantId: who.tenantId }, create: data, update: data });
+      await this.audit.record({
+        ...who,
+        actorType: 'PERSON',
+        actorId: who.userId ?? client,
+        action: 'system_settings.updated',
+        entityType: 'SystemSettings',
+        entityId: SINGLETON,
+        before: { autonomyPolicies: before.autonomyPolicies, budgets: before.budgets, sendLimits: before.sendLimits },
+        after: { autonomyPolicies, budgets, sendLimits },
+      }, tx);
+      return this.read(tx, who.tenantId);
     });
-    await this.audit.record({
-      actorType: 'PERSON',
-      actorId: client,
-      action: 'system_settings.updated',
-      entityType: 'SystemSettings',
-      entityId: SINGLETON,
-      before: { autonomyPolicies: before.autonomyPolicies, budgets: before.budgets, sendLimits: before.sendLimits },
-      after: { autonomyPolicies, budgets, sendLimits },
-    });
-    return this.get();
   }
 
   // REQ-059. Parada de emergencia: solo la persona la activa o la quita.
-  async setKillSwitch(enabled: boolean, client: ClientName) {
-    await this.assertWeb(client, 'system_settings.kill_switch_denied');
-    const before = await this.get();
-    if (before.killSwitch === enabled) return before;
-    await this.prisma.systemSettings.upsert({
-      where: { id: SINGLETON },
-      create: {
-        id: SINGLETON,
-        autonomyPolicies: before.autonomyPolicies as Prisma.InputJsonValue,
-        budgets: before.budgets as Prisma.InputJsonValue,
-        killSwitch: enabled,
-        killSwitchAt: enabled ? new Date() : null,
-      },
-      update: { killSwitch: enabled, killSwitchAt: enabled ? new Date() : null },
+  async setKillSwitch(who: Who, enabled: boolean, client: ClientName) {
+    await this.assertWeb(who, client, 'system_settings.kill_switch_denied');
+    return this.db.run(who.tenantId, async (tx) => {
+      const before = await this.read(tx, who.tenantId);
+      if (before.killSwitch === enabled) return before;
+      const change = { killSwitch: enabled, killSwitchAt: enabled ? new Date() : null, updatedBy: who.userId };
+      await tx.systemSettings.upsert({
+        where: { tenantId: who.tenantId },
+        create: {
+          autonomyPolicies: before.autonomyPolicies as Prisma.InputJsonValue,
+          budgets: before.budgets as Prisma.InputJsonValue,
+          ...change,
+        },
+        update: change,
+      });
+      await this.audit.record({
+        ...who,
+        actorType: 'PERSON',
+        actorId: who.userId ?? client,
+        action: enabled ? 'system_settings.kill_switch_on' : 'system_settings.kill_switch_off',
+        entityType: 'SystemSettings',
+        entityId: SINGLETON,
+        before: { killSwitch: before.killSwitch },
+        after: { killSwitch: enabled },
+      }, tx);
+      return this.read(tx, who.tenantId);
     });
-    await this.audit.record({
-      actorType: 'PERSON',
-      actorId: client,
-      action: enabled ? 'system_settings.kill_switch_on' : 'system_settings.kill_switch_off',
-      entityType: 'SystemSettings',
-      entityId: SINGLETON,
-      before: { killSwitch: before.killSwitch },
-      after: { killSwitch: enabled },
-    });
-    return this.get();
   }
 
   // Qué puede hacer el agente con un tipo de acción ahora mismo. Solo mira la
   // política y la parada; los presupuestos diarios los comprueba el worker
   // autónomo (slice 5), que es quien cuenta el consumo.
-  async check(action: ActionType): Promise<AutonomyDecision> {
-    const settings = await this.get();
+  async check(tenantId: string, action: ActionType): Promise<AutonomyDecision> {
+    const settings = await this.get(tenantId);
     if (settings.killSwitch) return { allowed: false, reason: 'kill_switch' };
     return { allowed: true, level: settings.autonomyPolicies[action] };
   }
@@ -142,10 +148,11 @@ export class SystemSettingsService {
   // AC14 (DEC-103). Antes de cada efecto de una herramienta del agente/chat:
   // lectura FRESCA de la parada (nunca una copia en memoria). Con ella activa
   // no se escribe nada: 403 con reason kill_switch y queda auditado.
-  async assertEffectsAllowed(effect: string, actor: { type: 'AGENT' | 'PERSON' | 'SYSTEM'; id: string }) {
-    const settings = await this.get();
+  async assertEffectsAllowed(who: Who, effect: string, actor: { type: 'AGENT' | 'PERSON' | 'SYSTEM'; id: string }) {
+    const settings = await this.get(who.tenantId);
     if (!settings.killSwitch) return;
     await this.audit.record({
+      ...who,
       actorType: actor.type,
       actorId: actor.id,
       action: 'kill_switch.blocked',
@@ -161,16 +168,18 @@ export class SystemSettingsService {
   // intacta (ni fallo ni intento) y se audita una vez por pausa y worker.
   private readonly pauseAudited = new Map<string, number>();
 
-  async pausedByKillSwitch(worker: string): Promise<boolean> {
-    const settings = await this.get();
+  async pausedByKillSwitch(tenantId: string, worker: string): Promise<boolean> {
+    const settings = await this.get(tenantId);
+    const key = `${tenantId}:${worker}`;
     if (!settings.killSwitch) {
-      this.pauseAudited.delete(worker);
+      this.pauseAudited.delete(key);
       return false;
     }
     const stamp = settings.killSwitchAt?.getTime() ?? 0;
-    if (this.pauseAudited.get(worker) !== stamp) {
-      this.pauseAudited.set(worker, stamp);
+    if (this.pauseAudited.get(key) !== stamp) {
+      this.pauseAudited.set(key, stamp);
       await this.audit.record({
+        tenantId,
         actorType: 'SYSTEM',
         actorId: worker,
         action: 'worker.paused_kill_switch',
@@ -183,9 +192,10 @@ export class SystemSettingsService {
   }
 
   // CA-5: el intento del plugin queda auditado antes del 403.
-  private async assertWeb(client: ClientName, action: string) {
+  private async assertWeb(who: Who, client: ClientName, action: string) {
     if (client === 'web') return;
     await this.audit.record({
+      ...who,
       actorType: 'AGENT',
       actorId: client,
       action,
