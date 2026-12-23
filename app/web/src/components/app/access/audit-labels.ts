@@ -35,6 +35,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   AgentGoal: "Objetivo",
   AgentPlan: "Plan",
   AssistantSession: "Conversación",
+  ActionProposal: "Propuesta del asistente",
   Notification: "Aviso",
   SystemSettings: "Configuración",
 }

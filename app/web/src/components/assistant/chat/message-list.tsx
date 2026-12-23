@@ -77,7 +77,7 @@ function ChatRow({ item, streaming }: { item: ChatRowItem; streaming: boolean })
     case "tools":
       return (
         <ToolGroup
-          steps={item.tools.map((t) => ({ id: t.id, label: toolLabel[t.name] ?? t.name, done: t.done, isError: t.isError }))}
+          steps={item.tools.map((t) => ({ id: t.id, label: toolLabel(t.name), done: t.done, isError: t.isError }))}
         />
       );
     case "knowledge":

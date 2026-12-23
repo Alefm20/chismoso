@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { PermissionsProvider } from "@/components/ds/permissions/permissions";
 import { PlanCard } from "./plan-card";
 import { BlockRenderer } from "./block-renderer";
 import { PlanGraphDialog } from "../plans/plan-graph-dialog";
@@ -48,11 +49,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderCard(b: Partial<PlanBlockData> = {}, onChange = vi.fn()) {
+const APPROVER = ["ia.usar", "ia.aprobar"];
+function renderCard(b: Partial<PlanBlockData> = {}, onChange = vi.fn(), permissions = APPROVER) {
   render(
-    <ul>
-      <PlanCard block={{ ...block, ...b }} onChange={onChange} />
-    </ul>,
+    <PermissionsProvider permissions={permissions}>
+      <ul>
+        <PlanCard block={{ ...block, ...b }} onChange={onChange} />
+      </ul>
+    </PermissionsProvider>,
   );
   return onChange;
 }
@@ -114,6 +118,32 @@ describe("PlanCard · pendiente de aprobar", () => {
     reply = () => Response.json({ message: "x" }, { status: 410 });
     fireEvent.click(approve);
     expect((await screen.findByRole("alert")).textContent).toMatch(/caducó.*de nuevo/);
+  });
+});
+
+describe("quién aprueba un plan", () => {
+  it("sin ia.aprobar no se ofrece aprobar: espera a quien aprueba, y se puede retirar", async () => {
+    renderCard({}, undefined, ["ia.usar"]);
+    await screen.findByText("Valencia y alrededores");
+    expect(screen.queryByRole("button", { name: /Aprobar/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Retirar/ })).toBeTruthy();
+    expect(screen.getByText(/lo tiene que aprobar otra persona/)).toBeTruthy();
+  });
+
+  it("quien aprueba lo hace desde el plan abierto en Planes, con su hash y una sola vez", async () => {
+    render(
+      <PermissionsProvider permissions={APPROVER}>
+        <PlanGraphDialog planId={PLAN_ID} open onOpenChange={vi.fn()} />
+      </PermissionsProvider>,
+    );
+    const approve = await screen.findByRole("button", { name: /Aprobar/ });
+    expect(screen.getByRole("button", { name: /Rechazar/ })).toBeTruthy();
+    act(() => {
+      approve.click();
+      approve.click();
+    });
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toEqual({ url: `/api/agent-plans/${PLAN_ID}/approve`, body: { hash: "a".repeat(64) } });
   });
 });
 

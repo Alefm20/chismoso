@@ -18,5 +18,6 @@ export async function SessionGate({ children }: { children: ReactNode }) {
       </main>
     )
   }
-  return <SessionProvider me={me}>{children}</SessionProvider>
+  // key: si la misma pestaña pasa a ser de otra persona, no queda montado nada de la anterior.
+  return <SessionProvider key={me.user.id} me={me}>{children}</SessionProvider>
 }

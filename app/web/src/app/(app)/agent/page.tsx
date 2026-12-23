@@ -15,9 +15,10 @@ import { GoalsTab } from "@/components/app/agent/goals-tab"
 import { RunsTab } from "@/components/app/agent/runs-tab"
 import { PlansTab } from "@/components/app/agent/plans-tab"
 import { RunDetail } from "@/components/app/agent/run-detail"
-import type { ProposalBlockData } from "@/lib/api/assistant-types"
+import type { ProposalView } from "@/lib/api/assistant-types"
 import type { SystemSettings } from "@/lib/api/autonomy-types"
 import { KillSwitchBanner } from "@/components/app/header/kill-switch-banner"
+import { RefreshError } from "@/components/app/access/refresh-error"
 import { PageGuard } from "@/components/app/access/page-guard"
 
 const TABS = ["brain", "tasks", "audit", "approvals", "goals", "runs", "planes"] as const
@@ -39,7 +40,7 @@ async function AgentCenterData({ searchParams }: { searchParams: SearchParams })
     read<AgentRun[]>("/agent-runs"),
     runId ? read<AgentRunDetail>(`/agent-runs/${runId}`) : Promise.resolve(null),
     // Acciones que el agente propone y la persona confirma (AC11), junto a las del chat.
-    read<ProposalBlockData[]>("/assistant/proposals?status=PENDING"),
+    read<ProposalView[]>("/assistant/proposals?status=PENDING"),
     read<SystemSettings>("/system-settings"),
   ])
   const pendingProposals = proposals.data ?? []
@@ -84,10 +85,11 @@ async function AgentCenterData({ searchParams }: { searchParams: SearchParams })
       </TabsContent>
 
       <TabsContent value="approvals">
-        {proposals.error && (
-          <p className="mb-2 text-sm text-destructive">No se pudieron cargar las acciones propuestas: {proposals.error}</p>
+        {proposals.error !== null ? (
+          <RefreshError title="No se pudieron cargar las propuestas" description={proposals.error} />
+        ) : (
+          <PendingApprovalsList initial={pendingProposals} />
         )}
-        <PendingApprovalsList proposals={pendingProposals} />
       </TabsContent>
 
       <TabsContent value="goals">

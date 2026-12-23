@@ -38,6 +38,25 @@ export interface ProposalBlockData {
   error: string | null;
 }
 
+type ProposalPerson = { id: string; name: string | null } | null;
+
+/**
+ * Propuesta tal como la ve una persona (GET /assistant/proposals). El bloque del chat no
+ * trae nada de esto: hay que pedirla por su id para saber si se puede confirmar.
+ */
+export interface ProposalView extends ProposalBlockData {
+  createdAt: string;
+  decidedAt: string | null;
+  requestedBy: ProposalPerson;
+  decidedBy: ProposalPerson;
+  mine: boolean;
+  /** Falso también si caducó o ya se decidió. */
+  canConfirm: boolean;
+  canReject: boolean;
+}
+
+export const isProposalView = (p: ProposalBlockData): p is ProposalView => "canConfirm" in p;
+
 const PROPOSAL_STATUSES = new Set<string>([
   "PENDING",
   "CONFIRMED",
@@ -208,7 +227,8 @@ export const ASSISTANT_MESSAGE_MAX_CHARS = 4000;
 // Hoy ninguna: las propose_* refrescan al confirmar su tarjeta.
 export const DATA_CHANGING_TOOLS = new Set<string>();
 
-export const toolLabel: Record<string, string> = {
+/** Lo que se lee mientras el asistente usa una tool. Una tool nueva necesita su línea aquí y en `TOOL_ABILITY`. */
+const TOOL_LABEL: Record<string, string> = {
   system_health: "Comprobando la API",
   knowledge_context: "Consultando la memoria",
   knowledge_neighbors: "Explorando la memoria",
@@ -219,10 +239,55 @@ export const toolLabel: Record<string, string> = {
   get_plan_status: "Consultando el plan",
   get_plan_step_log: "Leyendo lo que hizo el subagente",
   propose_cancel_plan: "Preparando una propuesta",
+  list_users: "Mirando quién tiene acceso",
+  search_audit: "Buscando en la auditoría",
+  search_products: "Buscando productos",
+  get_product: "Mirando el producto",
+  list_product_categories: "Mirando las categorías",
+  propose_product: "Preparando una propuesta",
+  propose_product_update: "Preparando una propuesta",
+  list_rate_series: "Mirando las tasas",
+  get_rate: "Mirando la tasa",
+  convert_amount: "Convirtiendo el importe",
+  propose_rate: "Preparando una propuesta",
   Skill: "Cargando la skill",
   WebSearch: "Buscando en la web",
   WebFetch: "Leyendo una página web",
 };
+
+/** Lo que permite cada tool, para completar «Aquí puedo…». Varias pueden decir lo mismo. */
+const TOOL_ABILITY: Record<string, string> = {
+  knowledge_context: "consultar la memoria",
+  knowledge_neighbors: "consultar la memoria",
+  propose_knowledge: "proponer datos para la memoria",
+  propose_plan: "preparar planes de trabajo",
+  list_active_plans: "contarte cómo van los planes",
+  get_plan_status: "contarte cómo van los planes",
+  get_plan_step_log: "contarte cómo van los planes",
+  propose_cancel_plan: "proponer que se cancele un plan",
+  list_users: "ver quién tiene acceso",
+  search_audit: "buscar en la auditoría",
+  search_products: "buscar productos",
+  get_product: "buscar productos",
+  list_product_categories: "buscar productos",
+  propose_product: "proponer cambios en los productos",
+  propose_product_update: "proponer cambios en los productos",
+  list_rate_series: "consultar las tasas",
+  get_rate: "consultar las tasas",
+  convert_amount: "convertir importes",
+  propose_rate: "proponer una tasa",
+};
+
+const isProposal = (tool: string) => tool.startsWith("propose_");
+
+/** Una tool que la web aún no conoce no enseña su nombre interno. */
+export const toolLabel = (tool: string) => TOOL_LABEL[tool] ?? (isProposal(tool) ? "Preparando una propuesta" : "Consultando datos");
+
+/** Lo que una persona puede pedir en una pantalla, sin repetir. `tools` ya viene filtrado por persona. */
+export function abilitiesOf(tools: readonly string[]): string[] {
+  const known = tools.filter((t) => t !== "system_health").map((t) => TOOL_ABILITY[t] ?? (isProposal(t) ? "proponer cambios" : "consultar los datos de esta pantalla"));
+  return [...new Set(known)];
+}
 
 // Parser incremental de text/event-stream: acumula hasta "\n\n".
 export function createSseParser() {
