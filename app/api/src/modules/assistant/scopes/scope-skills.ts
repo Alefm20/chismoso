@@ -10,6 +10,7 @@ export const SKILL_AREAS: Record<string, SkillArea> = {
   'investigar-competidor': 'mercado',
   'analizar-competencia': 'mercado',
   'emparejar-productos': 'mercado',
+  'recoger-precios': 'mercado',
 };
 
 export type SkillName = string;

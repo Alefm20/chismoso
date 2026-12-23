@@ -62,6 +62,11 @@ const TOOL_ROUTES: Record<string, string[]> = {
   list_match_queue: ['GET /matches/queue'],
   suggest_matches: ['GET /matches/queue'],
   propose_match: ['POST /assistant/proposals'],
+  list_channels: ['GET /channels'],
+  list_runs: ['GET /runs'],
+  get_run: ['GET /runs/{id}'],
+  get_recipe: ['GET /channels/{id}'],
+  trigger_collection: ['POST /assistant/proposals'],
 };
 // Las que crean una propuesta: la ruta es común y el permiso lo pone su acción.
 const TOOL_ACTIONS: Record<string, ProposalActionName> = {
@@ -73,6 +78,7 @@ const TOOL_ACTIONS: Record<string, ProposalActionName> = {
   update_competitor: 'update_competitor',
   propose_offer: 'create_offer',
   propose_match: 'match_offer',
+  trigger_collection: 'start_collection',
 };
 
 class FakeChild extends EventEmitter {

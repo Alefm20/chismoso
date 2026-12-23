@@ -4,7 +4,7 @@ label: "Competencias"
 paths: ["/competitors"]
 web: false
 skills: ["investigar-competidor","analizar-competencia"]
-tools: ["search_competitors","get_competitor","propose_competitor","update_competitor","search_offers","get_price_history","knowledge_context","knowledge_neighbors","propose_knowledge","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
+tools: ["search_competitors","get_competitor","propose_competitor","update_competitor","search_offers","get_price_history","list_channels","knowledge_context","knowledge_neighbors","propose_knowledge","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
 hooks: []
 suggestions: ["¿Qué competencias seguimos?","¿Qué precios cambió una competencia este mes?","Quiero añadir una competencia"]
 ---

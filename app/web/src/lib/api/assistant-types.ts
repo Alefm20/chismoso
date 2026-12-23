@@ -261,6 +261,11 @@ const TOOL_LABEL: Record<string, string> = {
   list_match_queue: "Mirando la cola de emparejar",
   suggest_matches: "Buscando productos equivalentes",
   propose_match: "Preparando una propuesta",
+  list_channels: "Mirando los canales",
+  list_runs: "Mirando las lecturas",
+  get_run: "Mirando la lectura",
+  get_recipe: "Mirando la receta",
+  trigger_collection: "Preparando una propuesta",
   Skill: "Cargando la skill",
   WebSearch: "Buscando en la web",
   WebFetch: "Leyendo una página web",
@@ -298,6 +303,11 @@ const TOOL_ABILITY: Record<string, string> = {
   list_match_queue: "revisar la cola de emparejar",
   suggest_matches: "revisar la cola de emparejar",
   propose_match: "proponer uniones",
+  list_channels: "explicar cómo va la lectura de precios",
+  list_runs: "explicar cómo va la lectura de precios",
+  get_run: "explicar cómo va la lectura de precios",
+  get_recipe: "explicar cómo va la lectura de precios",
+  trigger_collection: "proponer que se lea un canal",
 };
 
 const isProposal = (tool: string) => tool.startsWith("propose_");

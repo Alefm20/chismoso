@@ -120,6 +120,8 @@ const BLOCK_TOOLS: Record<string, string> = {
   update_competitor: 'proposal',
   propose_offer: 'proposal',
   propose_match: 'proposal',
+  // Recogida: leer un canal ahora.
+  trigger_collection: 'proposal',
 };
 
 const UUID = /^[0-9a-f-]{36}$/i;
