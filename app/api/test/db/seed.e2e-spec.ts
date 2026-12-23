@@ -53,6 +53,24 @@ describe('Seed idempotente (integración)', () => {
     expect(await counts()).toEqual(first);
   });
 
+  it('REQ-096: sin correo ni contraseña carga lo demás, no crea personas y lo dice', async () => {
+    const people = async () => { const { user, membership } = await counts(); return { user, membership }; };
+    const before = await people();
+    const run = runSeed({ SEED_OWNER_EMAIL: '', SEED_OWNER_PASSWORD: '' });
+    expect(run).toMatchObject({ status: 0 });
+    expect(run.stdout).toMatch(/sin dueño.*SEED_OWNER_EMAIL/i);
+    expect(await people()).toEqual(before);
+    expect(await prisma.role.count({ where: { tenantId: null, key: 'dueno' } })).toBe(1);
+  });
+
+  it.each([{ SEED_OWNER_EMAIL: '' }, { SEED_OWNER_PASSWORD: '' }])('REQ-096: con solo uno de los dos datos del dueño se para sin escribir: %o', async (over) => {
+    const before = await counts();
+    const run = runSeed(over);
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toMatch(/SEED_OWNER_EMAIL y SEED_OWNER_PASSWORD van juntos/);
+    expect(await counts()).toEqual(before);
+  });
+
   it.each(['corta-7', 'x'.repeat(201)])('REQ-096: la contraseña inicial va de 8 a 200 caracteres, como en la API', async (password) => {
     const before = await counts();
     const run = runSeed({ SEED_OWNER_PASSWORD: password });

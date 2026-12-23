@@ -1,14 +1,19 @@
-// Proxy server-side de GET /knowledge/export: la API exige X-Client-Key
-// (DEC-010) y la clave nunca llega al navegador.
-export async function GET() {
-  const res = await fetch(`${process.env.API_URL}/knowledge/export`, {
-    headers: { "X-Client-Key": process.env.WEB_CLIENT_KEY ?? "" },
-    cache: "no-store",
-  })
+// Descarga de GET /knowledge/export: la API exige X-Client-Key (DEC-010), que nunca
+// llega al navegador, y la sesión de quien descarga.
+import { apiBaseUrl, clientKeyHeader } from "@/lib/api/base"
+import { withSession } from "@/lib/session/with-session"
 
-  if (!res.ok) {
-    return new Response("No se pudo exportar el grafo", { status: res.status })
+export const GET = withSession(async (_req, _ctx, session) => {
+  let res: Response
+  try {
+    res = await fetch(`${apiBaseUrl()}/knowledge/export`, {
+      headers: { ...clientKeyHeader(), Cookie: session.cookie },
+      cache: "no-store",
+    })
+  } catch {
+    return new Response("La API de Chismoso no responde", { status: 502 })
   }
+  if (!res.ok) return new Response("No se pudo exportar el grafo", { status: res.status })
 
   return new Response(res.body, {
     headers: {
@@ -16,4 +21,4 @@ export async function GET() {
       "Content-Disposition": 'attachment; filename="graph.json"',
     },
   })
-}
+})

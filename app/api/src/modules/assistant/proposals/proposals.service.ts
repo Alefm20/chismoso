@@ -202,7 +202,7 @@ export class ProposalsService {
       // El dato pudo cambiar o desaparecer entre la propuesta y la confirmación.
       const message = err instanceof Error ? err.message : 'la acción falló';
       const failed = await this.fail(viewer, id, message);
-      await this.audit.record({ ...person, action: 'assistant.proposal.failed', after: { tool: row.tool, error: message } });
+      await this.audit.record({ ...person, action: 'assistant.proposal.failed', after: { tool: row.tool } });
       return proposalView(failed);
     }
   }

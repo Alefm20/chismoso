@@ -1,6 +1,7 @@
 // Semilla repetible: todo por clave natural, se puede ejecutar las veces que haga
 // falta. Uso: npm run db:seed, con el rol dueño de las tablas en DATABASE_URL.
-// Necesita SEED_OWNER_EMAIL y SEED_OWNER_PASSWORD para la persona inicial.
+// Con SEED_OWNER_EMAIL y SEED_OWNER_PASSWORD crea también a la persona inicial (el
+// dueño). Sin ninguno de los dos carga lo demás: hasta crearlo, nadie puede entrar.
 import 'dotenv/config';
 import { randomBytes, scryptSync } from 'node:crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -192,14 +193,22 @@ async function assertSameOwner(email: string) {
   }
 }
 
-async function main() {
-  const ownerEmail = requireEnv('SEED_OWNER_EMAIL').toLowerCase();
-  const ownerPassword = requireEnv('SEED_OWNER_PASSWORD');
+/** Correo y contraseña del dueño, o null si no se ha puesto ninguno de los dos. */
+async function readOwner() {
+  const email = process.env.SEED_OWNER_EMAIL?.toLowerCase();
+  const password = process.env.SEED_OWNER_PASSWORD;
+  if (!email && !password) return null;
+  if (!email || !password) throw new Error('SEED_OWNER_EMAIL y SEED_OWNER_PASSWORD van juntos: pon los dos o ninguno');
   // Los mismos límites que pone la API al elegir contraseña.
-  if (ownerPassword.length < 8 || ownerPassword.length > 200) {
+  if (password.length < 8 || password.length > 200) {
     throw new Error('SEED_OWNER_PASSWORD debe tener entre 8 y 200 caracteres');
   }
-  await assertSameOwner(ownerEmail);
+  await assertSameOwner(email);
+  return { email, password };
+}
+
+async function main() {
+  const ownerData = await readOwner();
 
   for (const m of MARKETS) {
     const market = await prisma.market.upsert({
@@ -243,11 +252,16 @@ async function main() {
     (await prisma.tenant.findFirst({ where: { isPrincipal: true } })) ??
     (await prisma.tenant.create({ data: { name: 'Ingenius', slug: 'ingenius', isPrincipal: true } }));
 
+  if (!ownerData) {
+    console.log(`Semilla aplicada: empresa ${principal.slug}, sin dueño. Para crearlo, repítela con SEED_OWNER_EMAIL y SEED_OWNER_PASSWORD`);
+    return;
+  }
+
   // No se pisa la contraseña de un dueño ya creado (pudo cambiarla).
   const owner = await prisma.user.upsert({
-    where: { email: ownerEmail },
+    where: { email: ownerData.email },
     update: {},
-    create: { email: ownerEmail, name: 'Dueño Ingenius', passwordHash: hashPassword(ownerPassword), status: 'ACTIVO' },
+    create: { email: ownerData.email, name: 'Dueño Ingenius', passwordHash: hashPassword(ownerData.password), status: 'ACTIVO' },
   });
 
   await prisma.membership.upsert({

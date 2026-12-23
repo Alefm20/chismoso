@@ -1,6 +1,8 @@
 import { recipeSchema } from '../recipe/recipe.schema.js';
 import type {
   CollectedItem,
+  FieldName,
+  PageReader,
   PageResult,
   Recipe,
   RunDeps,
@@ -14,6 +16,12 @@ import {
   parseWebUrl,
   sameSite,
 } from '../recipe/site-url.js';
+import { createBrowserReader } from './browser/browser-reader.js';
+import { drawnErrorStatus } from './browser/drawn-page.js';
+import {
+  browserStatus,
+  BrowserUnavailableError,
+} from './browser/maxun-client.js';
 import { buildItem, type Link, resolveLink } from './build-item.js';
 import { Collected } from './collected.js';
 import { cssValues, htmlUnits, loadHtml, pageUnit } from './extract-html.js';
@@ -25,7 +33,7 @@ import {
   valuesAt,
 } from './extract-json-api.js';
 import { jsonLdPageUnit, jsonLdUnits } from './extract-jsonld.js';
-import { PageVisitor, StopRun } from './page-visitor.js';
+import { isChallengePage, PageVisitor, StopRun } from './page-visitor.js';
 import { nextLink, nextParamUrl, parseSitemap } from './pagination.js';
 
 /**
@@ -54,6 +62,8 @@ interface ListingSummary {
   /** Fichas por abrir. */
   details: string[];
   next: { url?: string; error?: string };
+  /** `GONE`: la tienda contestó que no existe. `FAILED`: ya está anotado. */
+  source: 'PAGE' | 'GONE' | 'FAILED';
 }
 
 interface Context {
@@ -86,13 +96,21 @@ class RecipeRun {
   private readonly notDetails = new Set<string>();
   /** Categorías que faltan por terminar. */
   private pending: (string | null)[] = [];
+  /** Se aborta al terminar: nada sigue leyendo después del resultado. */
+  private readonly finished = new AbortController();
+  private readonly signal: AbortSignal;
 
   constructor(
     private readonly recipe: Recipe,
     deps: RunDeps,
   ) {
     this.now = deps.now ?? Date.now;
-    this.visitor = new PageVisitor(recipe, deps, this.now);
+    this.signal = deps.signal
+      ? AbortSignal.any([deps.signal, this.finished.signal])
+      : this.finished.signal;
+    const reader =
+      recipe.method === 'browser' ? this.browserReader(deps) : deps.reader;
+    this.visitor = new PageVisitor(recipe, { ...deps, reader }, this.now);
     for (const { url } of [
       ...recipe.categories,
       ...recipe.entryUrls.map((url) => ({ url })),
@@ -112,14 +130,16 @@ class RecipeRun {
       this.visitor.scope = undefined;
       if (err instanceof StopRun) stopReason = err.reason;
       else this.visitor.report('PARSE', 'fallo inesperado del motor', null);
+    } finally {
+      this.finished.abort();
     }
     const { visitor, collected } = this;
     const { items, skipped } = collected;
     this.checkTotals(stopReason, items.length);
     return {
       items,
-      pages: visitor.pages,
-      errors: visitor.errors,
+      pages: [...visitor.pages],
+      errors: [...visitor.errors],
       skipped,
       stats: {
         startedAt,
@@ -175,14 +195,7 @@ class RecipeRun {
 
   private async crawl(starts: { url: string; categoryKey: string | null }[]) {
     const { method, pagination } = this.recipe;
-    if (method === 'browser') {
-      this.visitor.report(
-        'UNAVAILABLE',
-        'método navegador no disponible todavía',
-        null,
-      );
-      throw new StopRun('UNAVAILABLE');
-    }
+    if (method === 'browser') await this.requireBrowser();
     if (pagination.type === 'sitemap') {
       await this.crawlSitemap(pagination.url, pagination.pathPrefix);
       this.pending = [];
@@ -193,6 +206,47 @@ class RecipeRun {
       await this.crawlListing(start.url, start.categoryKey);
       this.pending.shift();
     }
+  }
+
+  /** Se comprueba antes de visitar la tienda. */
+  private async requireBrowser() {
+    if (this.signal.aborted) throw new StopRun('ABORTED');
+    const status = await this.visitor.untilStopped(
+      browserStatus({}, this.signal),
+    );
+    if (status === 'CONECTADO') return;
+    this.visitor.report(
+      'UNAVAILABLE',
+      status === 'SIN_CONFIGURAR'
+        ? 'método navegador no disponible: faltan MAXUN_API_URL y MAXUN_API_KEY o no son válidas'
+        : 'método navegador no disponible: Maxun no responde o rechaza la clave',
+      null,
+    );
+    throw new StopRun('UNAVAILABLE');
+  }
+
+  /** Si Maxun falla se corta: no es un problema de la tienda. */
+  private browserReader(deps: RunDeps): PageReader {
+    const browser = createBrowserReader({
+      ...deps,
+      delayMs: this.recipe.limits.delayMs,
+      signal: this.signal,
+      isChallenge: isChallengePage,
+      errorStatus: (html) => drawnErrorStatus(html, this.recipe),
+    });
+    return {
+      readPage: async (url) => {
+        try {
+          return await browser.readPage(url);
+        } catch (err) {
+          // Ya entregado, el resultado no cambia.
+          if (!(err instanceof BrowserUnavailableError) || this.signal.aborted)
+            throw err;
+          this.visitor.report('UNAVAILABLE', err.message, url);
+          throw new StopRun('UNAVAILABLE');
+        }
+      },
+    };
   }
 
   /** Un fallo al interpretar una página se anota y no pierde lo anterior. */
@@ -215,7 +269,8 @@ class RecipeRun {
   }
 
   private async crawlListing(firstUrl: string, categoryKey: string | null) {
-    const { pagination } = this.recipe;
+    const { method, pagination } = this.recipe;
+    const browser = method === 'browser';
     const visited = new Set<string>();
     const seen = new Set<string>();
     let idle = 0; // páginas seguidas sin nada nuevo
@@ -235,7 +290,9 @@ class RecipeRun {
       if (!listing) return;
 
       if (listing.count === 0) {
-        if (mayBeLast) emptyUrl = current;
+        if (mayBeLast && browser && listing.source === 'PAGE')
+          this.reportUnconfirmedEnd(current);
+        else if (mayBeLast) emptyUrl = current;
         else this.reportEmptyListing(current);
       } else if (emptyUrl) {
         // Había productos después: aquella página vacía era una avería.
@@ -245,6 +302,10 @@ class RecipeRun {
       for (const detail of listing.details)
         await this.openDetail(detail, categoryKey);
       idle = seen.size > before ? 0 : idle + 1;
+      // Solo repetidos: puede ser el final o que Maxun entregara la página
+      // anterior. Un 404 posterior no demuestra que esta se leyera bien.
+      if (browser && mayBeLast && listing.count > 0 && idle > 0)
+        this.reportUnconfirmedEnd(current);
 
       if (pagination.type === 'param') {
         // Se lee una más tras la primera sin novedades: final o avería.
@@ -254,6 +315,10 @@ class RecipeRun {
         const { next, pageUrl } = listing;
         if (next.error) this.visitor.report('PARSE', next.error, pageUrl);
         url = next.url;
+        // La falta del enlace puede ser solo que aún no se había dibujado.
+        const linked = pagination.type === 'next-link';
+        if (browser && linked && !next.error && (!url || visited.has(url)))
+          this.reportUnconfirmedEnd(pageUrl);
       }
     }
   }
@@ -271,7 +336,11 @@ class RecipeRun {
   ): Promise<ListingSummary | undefined> {
     const page = await this.visitor.visit(url, categoryKey, endStatus);
     if (!page) {
-      if (endStatus) return { pageUrl: url, count: 0, details: [], next: {} };
+      const status = this.visitor.pages.at(-1)?.status;
+      const gone = !!status && !!endStatus?.includes(status);
+      const source = gone ? 'GONE' : 'FAILED';
+      if (endStatus)
+        return { pageUrl: url, count: 0, details: [], next: {}, source };
       this.visitor.fail();
       return undefined;
     }
@@ -297,6 +366,7 @@ class RecipeRun {
       count: listing.units.length,
       details,
       next: nextLink(listing.next, page.url),
+      source: 'PAGE',
     };
   }
 
@@ -308,6 +378,18 @@ class RecipeRun {
 
   private reportEmptyListing(url: string) {
     this.visitor.report('NO_ITEMS', 'el listado no contiene productos', url);
+  }
+
+  /**
+   * Con navegador no se distingue «no hay más» de «no llegó a dibujarse»: solo
+   * un 404 o 410 de la tienda confirma el final.
+   */
+  private reportUnconfirmedEnd(url: string) {
+    this.visitor.report(
+      'UNCONFIRMED_END',
+      'con navegador, esta página no confirma que el listado haya terminado',
+      url,
+    );
   }
 
   /** `undefined` si el contenido no tiene la forma que espera la receta. */
@@ -458,8 +540,20 @@ class RecipeRun {
   }
 
   private isComplete(item: CollectedItem | undefined): boolean {
+    return !!item && this.missing(item).length === 0;
+  }
+
+  private missing(item: CollectedItem): FieldName[] {
     const { required } = this.recipe.validation;
-    return !!item && required.every((field) => item[field] !== null);
+    return required.filter((field) => item[field] === null);
+  }
+
+  /**
+   * Con navegador, sin un campo obligatorio no se sabe si es el producto o una
+   * página sin dibujar o bloqueada. Un agotado sin precio cae aquí a propósito.
+   */
+  private isHalfDrawn(item: CollectedItem): boolean {
+    return this.recipe.method === 'browser' && !this.isComplete(item);
   }
 
   /** `moved`: si no sirve, lo que se descarta es la dirección pedida. */
@@ -529,13 +623,26 @@ class RecipeRun {
         }),
       incomplete,
     );
-    if (item && typeof item !== 'string') return item;
-    if (item) {
+    const product = typeof item === 'string' ? undefined : item;
+    if (product && !this.isHalfDrawn(product)) return product;
+    if (product) {
+      this.visitor.report(
+        'INCOMPLETE_ITEM',
+        `con navegador no se guarda un producto sin sus campos obligatorios (${this.missing(product).join(', ')})`,
+        url ?? pageUrl,
+        incomplete,
+      );
+    } else if (typeof item === 'string') {
       const [code, message] = PROBLEMS[item];
       this.visitor.report(code, message, url ?? pageUrl, incomplete);
     }
     const reason = context.itemUrl ? this.visitor.lastCode : 'OFF_SITE';
-    if (url && skip) this.collected.skip({ url, categoryKey, reason });
+    // Con el sku se reconoce la oferta aunque se guardara con otra dirección.
+    const known = product?.identifiedBy === 'sku' && {
+      externalId: product.externalId,
+    };
+    if (url && skip)
+      this.collected.skip({ url, ...known, categoryKey, reason });
     return undefined;
   }
 

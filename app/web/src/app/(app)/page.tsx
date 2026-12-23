@@ -1,19 +1,23 @@
 import { Suspense } from "react"
-import { connection } from "next/server"
-import { api, unwrap } from "@/lib/api/client"
+import { unstable_rethrow } from "next/navigation"
+import { ApiError, getApi, unwrap } from "@/lib/api/client"
 import type { Summary } from "@/lib/api/summary-types"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
 import { RevealGroup } from "@/components/ui/reveal"
 import { AttentionPanel, RecentActivity } from "@/components/app/summary/summary-sections"
+import { PageGuard } from "@/components/app/access/page-guard"
 
 // Datos del Resumen en una sola petición ligera (GET /summary).
 async function SummaryData() {
-  // Datos de cada petición: nunca se prerenderizan.
-  await connection()
   let summary: Summary
   try {
-    summary = unwrap<Summary>(await api.GET("/summary"))
+    summary = unwrap<Summary>(await (await getApi()).GET("/summary"))
   } catch (err) {
+    unstable_rethrow(err)
+    if (err instanceof ApiError && err.status === 403) {
+      return <EmptyState title="Tu resumen aún está vacío" description="Con tu rol todavía no hay datos que mostrar aquí. Usa el menú para abrir tus pantallas." />
+    }
     return (
       <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
         No se pudo cargar el resumen
@@ -41,15 +45,17 @@ function SummarySkeleton() {
 
 export default function ResumenPage() {
   return (
-    <RevealGroup className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Resumen</h1>
-        <p className="text-sm text-muted-foreground">Qué necesita tu atención y qué ha pasado últimamente.</p>
-      </div>
+    <PageGuard permission={null}>
+      <RevealGroup className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold">Resumen</h1>
+          <p className="text-sm text-muted-foreground">Qué necesita tu atención y qué ha pasado últimamente.</p>
+        </div>
 
-      <Suspense fallback={<SummarySkeleton />}>
-        <SummaryData />
-      </Suspense>
-    </RevealGroup>
+        <Suspense fallback={<SummarySkeleton />}>
+          <SummaryData />
+        </Suspense>
+      </RevealGroup>
+    </PageGuard>
   )
 }

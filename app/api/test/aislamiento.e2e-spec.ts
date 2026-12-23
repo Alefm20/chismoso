@@ -8,8 +8,20 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
 import type { App } from 'supertest/types.js';
+import { AuditService } from '../src/core/audit/audit.service.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import { TenantDb } from '../src/core/prisma/tenant-db.js';
+import { SystemSettingsService } from '../src/core/system-settings/system-settings.service.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
+import { AgentRunsService } from '../src/modules/agent-runs/agent-runs.service.js';
+import { PlanOrchestrator } from '../src/modules/agent-runs/orchestrator/plan-orchestrator.service.js';
+import { AgentPlansService } from '../src/modules/agent-runs/plans/agent-plans.service.js';
+import { PlanEventsService } from '../src/modules/agent-runs/plans/plan-events.service.js';
+import { fixtureTemplatesDir, validInput } from '../src/modules/agent-runs/plans/plan-fixtures.js';
+import { PlanProcesses } from '../src/modules/agent-runs/plans/plan-processes.js';
+import { proposalHash, ProposalsService } from '../src/modules/assistant/proposals/proposals.service.js';
+import { GoalsService } from '../src/modules/goals/goals.service.js';
+import { NotificationsService } from '../src/modules/notifications/notifications.service.js';
 import { CLAUDE_SPAWNER, type ClaudeChild } from '../src/modules/assistant/runtime/claude-spawner.js';
 import { bootApi, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient, webKey } from './auth/helpers.js';
 import { cleanupTenants, cleanupUsers, createOwnerPrisma } from './db/helpers.js';
@@ -332,5 +344,85 @@ describe('Aislamiento entre personas y entre empresas (integración)', () => {
     expect(JSON.stringify(summary)).not.toContain('Objetivo de Ana');
     const events = JSON.stringify((await as(dora).get('/audit?pageSize=200').expect(200)).body);
     expect(events).not.toContain(goal.id);
+  });
+
+  it('la auditoría y las tareas no enseñan el texto de planes, objetivos ni ejecuciones de otra persona', async () => {
+    // Los servicios que escriben de verdad cada evento; solo Claude es simulado.
+    const get = <T>(type: new (...args: never[]) => T) => app.get<T>(type, { strict: false });
+    const [db, audit, notifications, settings] = [get(TenantDb), get(AuditService), get(NotificationsService), get(SystemSettingsService)];
+    const fence = (o: unknown) => '```json\n' + JSON.stringify(o) + '\n```';
+    const usage = { inputTokens: 1, outputTokens: 1 };
+    const claude = {
+      enabled: true,
+      run: async (o: { systemPrompt: string; prompt: string }) => {
+        if (o.systemPrompt.includes('COORDINADOR')) return { text: fence({ decision: 'CONTINUE', reason: 'sigue' }), usage };
+        if (o.systemPrompt.includes('PASO ')) return { text: fence({ status: 'NEEDS_CONTEXT', summary: 'TXT-resultado-plan' }), usage };
+        if (`${o.systemPrompt}${o.prompt}`.includes('TXT-objetivo-roto')) return { text: '', error: 'TXT-error-ejecucion' };
+        return { text: fence({ summary: 'TXT-resumen-ejecucion', progressDelta: 0, suggestions: [{ type: 'other', title: 'TXT-sugerencia', reason: 'r', refs: {} }] }), usage };
+      },
+    };
+    const events = new PlanEventsService();
+    const templates = fixtureTemplatesDir();
+    const plans = new AgentPlansService(db, audit, events, new PlanProcesses(), templates);
+    const orch = new PlanOrchestrator(db, audit, notifications, settings, claude as never, events, new PlanProcesses());
+    const runs = new AgentRunsService(db, audit, notifications, settings, claude as never);
+    const me = { tenantId: principal, userId: vera.id, permissions: new Set(['ia.usar']) };
+
+    // Parte de cero: solo trabaja lo de Vera y el presupuesto diario está entero.
+    await owner.agentPlan.deleteMany();
+    await owner.agentRun.deleteMany();
+    await owner.agentGoal.deleteMany();
+
+    const proposed = await plans.createProposed(me, { ...validInput(), title: 'TXT-titulo-propuesto' });
+    const planId = await newPlan(principal, vera.id, { title: 'TXT-titulo-plan', status: 'APPROVED' });
+    await orch.tick();
+    await orch.idle();
+    const goals = get(GoalsService);
+    const goal = await goals.create(me, { kind: 'CLIENT', title: 'TXT-objetivo' } as never, 'web');
+    const broken = await goals.create(me, { kind: 'CLIENT', title: 'TXT-objetivo-roto' } as never, 'web');
+    await runs.tick();
+    const run = await owner.agentRun.findFirstOrThrow({ where: { goalId: goal.id } });
+    const failed = await owner.agentRun.findFirstOrThrow({ where: { goalId: broken.id } });
+    await runs.decideSuggestion(me, run.id, 0, 'DISMISSED', 'web');
+    const params = { planId };
+    const proposal = await owner.actionProposal.create({
+      data: { tenantId: principal, userId: vera.id, tool: 'cancel_plan', params, summary: 'TXT-propuesta', risk: 'write', hash: proposalHash('cancel_plan', params), expiresAt: new Date(Date.now() + 60_000) },
+    });
+    expect((await get(ProposalsService).confirm(me, proposal.id, 'web')).error).toContain('no se puede cancelar');
+
+    rmSync(templates, { recursive: true, force: true });
+
+    // Los textos existen: si no, no encontrarlos no diría nada.
+    expect((await owner.agentPlan.findUniqueOrThrow({ where: { id: planId } })).summary).toContain('TXT-resultado-plan');
+    expect(run.summary).toContain('TXT-resumen-ejecucion');
+    expect(failed.error).toContain('TXT-error-ejecucion');
+
+    const audited = async (p: Person) => {
+      const items: { action: string; entityId: string; userId: string }[] = [];
+      for (let page = 1; ; page++) {
+        const { body } = await as(p).get(`/audit?pageSize=100&page=${page}`).expect(200);
+        items.push(...body.items);
+        if (!body.items.length || items.length >= body.total) return items;
+      }
+    };
+    const tasks = async (p: Person) => (await as(p).get('/tasks').expect(200)).body as { id: string; status: string; error: string | null }[];
+    const texts = (body: unknown) => [...new Set(JSON.stringify(body).match(/TXT-[a-z-]+|no se puede cancelar/g) ?? [])];
+
+    const seen = await audited(omar);
+    expect(texts(seen)).toEqual([]);
+    const taskOf = (list: Awaited<ReturnType<typeof tasks>>) => list.find((t) => t.id === failed.backgroundTaskId);
+    expect(texts(await tasks(omar))).toEqual([]);
+    expect(taskOf(await tasks(omar))).toMatchObject({ status: 'FAILED', error: null });
+    // Su persona y quien puede ver todas las ejecuciones conservan el motivo.
+    for (const p of [vera, ana]) expect(taskOf(await tasks(p))?.error).toContain('TXT-error-ejecucion');
+
+    // Quién, qué y sobre qué siguen en la auditoría.
+    const actions = (id: string) => seen.filter((e) => e.entityId === id && e.userId === vera.id).map((e) => e.action).sort();
+    expect(actions(proposed.id)).toEqual(['agent_plan.proposed']);
+    expect(actions(planId)).toEqual(['agent_plan.needs_attention', 'agent_plan.started']);
+    expect(actions(goal.id)).toEqual(['agent_goal.created']);
+    expect(actions(run.id)).toEqual(['agent_run.completed', 'agent_run.suggestion_dismissed']);
+    expect(actions(failed.id)).toEqual(['agent_run.failed']);
+    expect(actions(proposal.id)).toEqual(['assistant.proposal.failed']);
   });
 });

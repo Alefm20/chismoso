@@ -18,6 +18,10 @@ export interface RecordAuditEventInput {
   action: string;
   entityType: string;
   entityId: string;
+  /**
+   * La auditoría la ve toda la empresa. De lo que es de una persona (chat, propuestas, planes,
+   * objetivos, ejecuciones) van datos como estado o riesgo; nunca títulos, resúmenes ni errores.
+   */
   before?: Json;
   after?: Json;
   ip?: string | null;

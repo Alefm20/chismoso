@@ -24,8 +24,11 @@ describe('PlanOrchestrator.tick (e2e, Postgres real)', () => {
     run: vi.fn(async (o: { onToolUse?: (name: string) => unknown }) => {
       // La acción en curso se escribe en la BD mientras el subagente trabaja.
       o.onToolUse?.('WebSearch');
-      await new Promise((r) => setTimeout(r, 100));
-      seenAction ??= (await prisma.agentPlanStep.findFirst({ where: { status: 'RUNNING' } }))?.currentAction;
+      // Con el equipo ocupado tarda más de 100 ms: se espera a verla, con tope.
+      for (let i = 0; i < 50 && !seenAction; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        seenAction = (await prisma.agentPlanStep.findFirst({ where: { status: 'RUNNING' } }))?.currentAction;
+      }
       throw new Error('claude simulado');
     }),
   };

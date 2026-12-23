@@ -1,12 +1,15 @@
 // Proxy server-side de /agent-plans (DEC-010): la API solo escucha en 127.0.0.1 y
 // exige X-Client-Key, que nunca llega al navegador. Mismo criterio que
 // app/api/assistant/sessions/[id]/messages/route.ts: las mutaciones solo vienen
-// del propio dashboard (Origin == Host y cuerpo JSON, contra CSRF).
-import { connection } from "next/server"
+// del propio dashboard (Origin == Host y cuerpo JSON, contra CSRF). Todos exigen sesión
+// (withSession) y reenvían la cookie de la persona.
+import { withSession } from "@/lib/session/with-session"
+import type { Session } from "@/lib/session/token"
+import { apiBaseUrl, clientKeyHeader } from "./base"
 
 type Ctx = { params: Promise<{ id: string }> }
 
-function sameOriginJson(req: Request): boolean {
+export function sameOriginJson(req: Request): boolean {
   const origin = req.headers.get("origin")
   const host = req.headers.get("host")
   const type = req.headers.get("content-type") ?? ""
@@ -23,12 +26,14 @@ const badId = () => Response.json({ message: "Identificador de plan no válido" 
 const MAX_BODY = 16 * 1024
 
 const apiUrl = (id: string, suffix = "") =>
-  `${process.env.API_URL ?? "http://127.0.0.1:4000"}/agent-plans/${encodeURIComponent(id)}${suffix}`
+  `${apiBaseUrl()}/agent-plans/${encodeURIComponent(id)}${suffix}`
 
-const unreachable = () => Response.json({ message: "La API de Chismoso no responde" }, { status: 502 })
+const apiHeaders = (session: Session, extra?: Record<string, string>) => ({ ...clientKeyHeader(), Cookie: session.cookie, ...extra })
+
+export const unreachable = () => Response.json({ message: "La API de Chismoso no responde" }, { status: 502 })
 
 // Devuelve el cuerpo y el estado de la API tal cual (los 409/410 los muestra la tarjeta).
-async function passthrough(res: Response): Promise<Response> {
+export async function passthrough(res: Response): Promise<Response> {
   const text = await res.text().catch(() => "")
   return new Response(text || JSON.stringify({ message: res.statusText }), {
     status: res.status,
@@ -36,22 +41,22 @@ async function passthrough(res: Response): Promise<Response> {
   })
 }
 
-export async function getPlanProxy(_req: Request, ctx: Ctx): Promise<Response> {
+export const getPlanProxy = withSession<Ctx>(async (_req, ctx, session) => {
   const { id } = await ctx.params
   if (!PLAN_ID.test(id)) return badId()
   try {
     const res = await fetch(apiUrl(id), {
-      headers: { "X-Client-Key": process.env.WEB_CLIENT_KEY ?? "" },
+      headers: apiHeaders(session),
       cache: "no-store",
     })
     return await passthrough(res)
   } catch {
     return unreachable()
   }
-}
+})
 
 export function planActionProxy(action: "approve" | "reject" | "cancel") {
-  return async (req: Request, ctx: Ctx): Promise<Response> => {
+  return withSession<Ctx>(async (req, ctx, session) => {
     if (!sameOriginJson(req)) {
       return Response.json({ message: "Petición no permitida" }, { status: 403 })
     }
@@ -65,7 +70,7 @@ export function planActionProxy(action: "approve" | "reject" | "cancel") {
     try {
       const res = await fetch(apiUrl(id, `/${action}`), {
         method: "POST",
-        headers: { "X-Client-Key": process.env.WEB_CLIENT_KEY ?? "", "Content-Type": "application/json" },
+        headers: apiHeaders(session, { "Content-Type": "application/json" }),
         body: body || "{}",
         cache: "no-store",
       })
@@ -73,17 +78,17 @@ export function planActionProxy(action: "approve" | "reject" | "cancel") {
     } catch {
       return unreachable()
     }
-  }
+  })
 }
 
 // SSE: si el navegador corta, req.signal aborta el fetch hacia la API.
-export async function planEventsProxy(req: Request, ctx: Ctx): Promise<Response> {
+export const planEventsProxy = withSession<Ctx>(async (req, ctx, session) => {
   const { id } = await ctx.params
   if (!PLAN_ID.test(id)) return badId()
   let res: Response
   try {
     res = await fetch(apiUrl(id, "/events"), {
-      headers: { "X-Client-Key": process.env.WEB_CLIENT_KEY ?? "", Accept: "text/event-stream" },
+      headers: apiHeaders(session, { Accept: "text/event-stream" }),
       signal: req.signal,
       cache: "no-store",
     })
@@ -98,16 +103,16 @@ export async function planEventsProxy(req: Request, ctx: Ctx): Promise<Response>
       "X-Accel-Buffering": "no",
     },
   })
-}
+})
 
 // --- Lista, actividad y stream global (sin id de plan) ---
 
 const rootUrl = (path: string, search = "") =>
-  `${process.env.API_URL ?? "http://127.0.0.1:4000"}/agent-plans${path}${search}`
+  `${apiBaseUrl()}/agent-plans${path}${search}`
 
-async function getJson(url: string): Promise<Response> {
+async function getJson(url: string, session: Session): Promise<Response> {
   try {
-    const res = await fetch(url, { headers: { "X-Client-Key": process.env.WEB_CLIENT_KEY ?? "" }, cache: "no-store" })
+    const res = await fetch(url, { headers: apiHeaders(session), cache: "no-store" })
     return await passthrough(res)
   } catch {
     return unreachable()
@@ -115,7 +120,7 @@ async function getJson(url: string): Promise<Response> {
 }
 
 // GET /agent-plans?status=&active=&limit=&offset= (la query se reenvía tal cual).
-export function listPlansProxy(req: Request): Promise<Response> {
+export const listPlansProxy = withSession(async (req, _ctx, session) => {
   const incoming = new URL(req.url).searchParams
   const out = new URLSearchParams()
   for (const key of ["status", "active", "sessionId"]) {
@@ -131,21 +136,17 @@ export function listPlansProxy(req: Request): Promise<Response> {
   const offset = int("offset")
   if (offset !== null) out.set("offset", String(Math.max(0, offset)))
   const query = out.toString()
-  return getJson(rootUrl("", query ? `?${query}` : ""))
-}
+  return getJson(rootUrl("", query ? `?${query}` : ""), session)
+})
 
-// Con cacheComponents no hay `dynamic`: connection() fuerza que se resuelva en cada petición.
-export async function planActivityProxy(): Promise<Response> {
-  await connection()
-  return getJson(rootUrl("/activity"))
-}
+export const planActivityProxy = withSession((_req, _ctx, session) => getJson(rootUrl("/activity"), session))
 
 // SSE global (todos los planes). La API admite 20 conexiones: un 503 llega tal cual al cliente.
-export async function plansEventsProxy(req: Request): Promise<Response> {
+export const plansEventsProxy = withSession(async (req, _ctx, session) => {
   let res: Response
   try {
     res = await fetch(rootUrl("/events"), {
-      headers: { "X-Client-Key": process.env.WEB_CLIENT_KEY ?? "", Accept: "text/event-stream" },
+      headers: apiHeaders(session, { Accept: "text/event-stream" }),
       signal: req.signal,
       cache: "no-store",
     })
@@ -160,4 +161,4 @@ export async function plansEventsProxy(req: Request): Promise<Response> {
       "X-Accel-Buffering": "no",
     },
   })
-}
+})
