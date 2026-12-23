@@ -128,7 +128,6 @@ export const SellerSchema = z.object({ offerId: z.string(), sellerName: z.string
 
 // ---------- Canales ----------
 export const ChannelSchema = SourceSchema.omit({ lastReadAt: true }).extend({ competitorId: z.string().nullable(), offerCount: z.number().int() });
-export const ChannelsSchema = z.array(ChannelSchema);
 export const CreateChannelSchema = z
   .object({ name: Text(120), baseUrl: WebUrl(500).optional(), type: z.enum(['MANUAL', 'IMPORTACION']).default('MANUAL'), competitorId: z.uuid().nullable().optional() })
   .strict();

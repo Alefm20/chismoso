@@ -140,7 +140,8 @@ describe('Mercado (integración)', () => {
 
   // ---------- Acceso ----------
   it('cada ruta declara su permiso', () => {
-    const areas = /^\w+ \/(competitors|channels|offers)(\/|$)|\/market$/;
+    // /channels/{id} es del módulo de recogida.
+    const areas = /^\w+ \/(channels$|(competitors|offers)(\/|$))|\/market$/;
     expect(Object.fromEntries(routeAccess(app).filter((r) => areas.test(r.route)).map((r) => [r.route, r.access]))).toEqual(ROUTES);
   });
 
