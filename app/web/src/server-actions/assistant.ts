@@ -10,10 +10,9 @@ import type {
   AssistantStatus,
   AssistantSuggestions,
 } from "@/lib/api/assistant-types";
-import type { ProposalBlockData } from "@/lib/api/assistant-types";
+import type { ActionResult } from "@/lib/api/api-errors";
+import type { ProposalView } from "@/lib/api/assistant-types";
 import { attempt } from "./result";
-
-type Result<T> = { data: T; error: null } | { data: null; error: string };
 
 export async function getAssistantStatus() {
   return attempt(async () =>
@@ -73,14 +72,14 @@ export async function createAssistantSession(opts?: {
   );
 }
 
-// Propuestas del asistente: la persona confirma o rechaza desde la tarjeta del
-// chat. Confirmar ejecuta la acción en la API con la clave web (el agente no
+// Propuestas del asistente: confirma quien tiene ia.aprobar y el permiso de la acción;
+// rechaza también quien la pidió. Confirmar ejecuta la acción en la API con la clave web (el agente no
 // puede). Tras confirmar se revalida el Centro del agente, donde se ven los cambios.
 export async function confirmProposal(
   id: string,
-): Promise<Result<ProposalBlockData>> {
+): Promise<ActionResult<ProposalView>> {
   const result = await attempt(async () =>
-    unwrap<ProposalBlockData>(
+    unwrap<ProposalView>(
       await (await getApi()).POST("/assistant/proposals/{id}/confirm", {
         params: { path: { id } },
       }),
@@ -92,9 +91,9 @@ export async function confirmProposal(
 
 export async function rejectProposal(
   id: string,
-): Promise<Result<ProposalBlockData>> {
+): Promise<ActionResult<ProposalView>> {
   return attempt(async () =>
-    unwrap<ProposalBlockData>(
+    unwrap<ProposalView>(
       await (await getApi()).POST("/assistant/proposals/{id}/reject", {
         params: { path: { id } },
       }),

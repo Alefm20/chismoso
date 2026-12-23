@@ -38,6 +38,25 @@ export interface ProposalBlockData {
   error: string | null;
 }
 
+type ProposalPerson = { id: string; name: string | null } | null;
+
+/**
+ * Propuesta tal como la ve una persona (GET /assistant/proposals). El bloque del chat no
+ * trae nada de esto: hay que pedirla por su id para saber si se puede confirmar.
+ */
+export interface ProposalView extends ProposalBlockData {
+  createdAt: string;
+  decidedAt: string | null;
+  requestedBy: ProposalPerson;
+  decidedBy: ProposalPerson;
+  mine: boolean;
+  /** Falso también si caducó o ya se decidió. */
+  canConfirm: boolean;
+  canReject: boolean;
+}
+
+export const isProposalView = (p: ProposalBlockData): p is ProposalView => "canConfirm" in p;
+
 const PROPOSAL_STATUSES = new Set<string>([
   "PENDING",
   "CONFIRMED",
