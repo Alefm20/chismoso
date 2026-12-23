@@ -243,10 +243,16 @@ export const ProductMarketSchema = z.object({
   basis: z.literal('OFERTADO'),
   product: z.object({ id: z.string(), brand: z.string(), model: z.string(), market: z.string(), comparableQty: Decimal.nullable(), comparableUnit: z.string() }),
   current: z.object({
-    offers: z.number().int().describe('Ofertas disponibles con precio en USD'),
+    offers: z.number().int().describe('Ofertas que cuentan: disponibles, con precio en USD y no dudosas'),
     sellers: z.number().int().describe('Vendedores con precio: cada uno cuenta una vez'),
-    withoutUsd: z.number().int().describe('Ofertas disponibles con precio, pero sin USD: no entran en las cifras'),
-    dubious: z.number().int().describe('Cuántas de `offers` son DUDOSO'),
+    /** Ofertas confirmadas de este producto que no entran en las cifras. Cada una cuenta una vez, por el primer motivo que cumpla en este orden. */
+    excluded: z.object({
+      requests: z.number().int().describe('Solicitudes de compra: no son ofertas y no salen en la lista'),
+      unavailable: z.number().int().describe('Agotadas o retiradas'),
+      withoutPrice: z.number().int(),
+      withoutUsd: z.number().int().describe('Con precio, pero sin serie o tasa para pasarlo a USD'),
+      dubious: z.number().int().describe('Con confianza DUDOSO'),
+    }),
     from: z.string().nullable().describe('Día de la observación más antigua que cuenta'),
     to: z.string().nullable(),
     last: Decimal.nullable(),
@@ -276,12 +282,14 @@ export const ProductMarketSchema = z.object({
           priceUsd: Decimal.nullable(),
           unitUsd: UnitDecimal.nullable(),
           lastSeenAt: z.string(),
+          lastSeenOn: z.string().describe('Día en Cuba en que se vio por última vez'),
+          excluded: z.enum(['AGOTADA', 'SIN_PRECIO', 'SIN_USD', 'DUDOSA']).nullable().describe('Por qué no entra en las cifras; null: sí entra'),
           series: z.array(z.object({ date: z.string(), amountUsd: Decimal, unitUsd: UnitDecimal.nullable() })),
         }),
       ),
     }),
   ),
-  /** Hay más de 500 ofertas confirmadas: solo se tienen en cuenta las vistas más recientemente. */
+  /** Hay más de 500 ofertas confirmadas: solo se tienen en cuenta, también en `excluded`, las vistas más recientemente. */
   truncated: z.boolean(),
 });
 

@@ -10124,7 +10124,7 @@
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991,
-                          "description": "Ofertas disponibles con precio en USD"
+                          "description": "Ofertas que cuentan: disponibles, con precio en USD y no dudosas"
                         },
                         "sellers": {
                           "type": "integer",
@@ -10132,17 +10132,47 @@
                           "maximum": 9007199254740991,
                           "description": "Vendedores con precio: cada uno cuenta una vez"
                         },
-                        "withoutUsd": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991,
-                          "description": "Ofertas disponibles con precio, pero sin USD: no entran en las cifras"
-                        },
-                        "dubious": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991,
-                          "description": "Cuántas de `offers` son DUDOSO"
+                        "excluded": {
+                          "type": "object",
+                          "properties": {
+                            "requests": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Solicitudes de compra: no son ofertas y no salen en la lista"
+                            },
+                            "unavailable": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Agotadas o retiradas"
+                            },
+                            "withoutPrice": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "withoutUsd": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Con precio, pero sin serie o tasa para pasarlo a USD"
+                            },
+                            "dubious": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Con confianza DUDOSO"
+                            }
+                          },
+                          "required": [
+                            "requests",
+                            "unavailable",
+                            "withoutPrice",
+                            "withoutUsd",
+                            "dubious"
+                          ],
+                          "additionalProperties": false
                         },
                         "from": {
                           "nullable": true,
@@ -10192,8 +10222,7 @@
                       "required": [
                         "offers",
                         "sellers",
-                        "withoutUsd",
-                        "dubious",
+                        "excluded",
                         "from",
                         "to",
                         "last",
@@ -10279,6 +10308,21 @@
                                 "lastSeenAt": {
                                   "type": "string"
                                 },
+                                "lastSeenOn": {
+                                  "type": "string",
+                                  "description": "Día en Cuba en que se vio por última vez"
+                                },
+                                "excluded": {
+                                  "nullable": true,
+                                  "description": "Por qué no entra en las cifras; null: sí entra",
+                                  "type": "string",
+                                  "enum": [
+                                    "AGOTADA",
+                                    "SIN_PRECIO",
+                                    "SIN_USD",
+                                    "DUDOSA"
+                                  ]
+                                },
                                 "series": {
                                   "type": "array",
                                   "items": {
@@ -10316,6 +10360,8 @@
                                 "priceUsd",
                                 "unitUsd",
                                 "lastSeenAt",
+                                "lastSeenOn",
+                                "excluded",
                                 "series"
                               ],
                               "additionalProperties": false

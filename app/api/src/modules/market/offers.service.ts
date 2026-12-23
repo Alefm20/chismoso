@@ -289,6 +289,7 @@ export class OffersService {
    * Precios ofrecidos por un producto maestro. Solo entran las ofertas cuyo
    * emparejamiento con él está confirmado, y se comparan además con la medida de su
    * mercado (USD/W, USD/página…). Cada vendedor cuenta una vez, con su último precio.
+   * Las dudosas se enseñan, pero no entran en las cifras. Las antiguas sí entran.
    */
   async productMarket(ctx: RequestCtx, masterId: string) {
     assertUuid(masterId);
@@ -325,7 +326,15 @@ export class OffersService {
         groups.set(key, [...(groups.get(key) ?? []), o]);
       }
       const seenOn = (o: (typeof offers)[number]) => todayIn(DEFAULT_TZ, o.lastSeenAt);
-      const counted = offers.filter((o) => o.available && o.currentPriceUsd !== null);
+      const excluded = (o: (typeof offers)[number]) => {
+        if (!o.available) return 'AGOTADA' as const;
+        if (o.currentPrice === null) return 'SIN_PRECIO' as const;
+        if (o.currentPriceUsd === null) return 'SIN_USD' as const;
+        return o.confidence === 'DUDOSO' ? ('DUDOSA' as const) : null;
+      };
+      const counted = offers.filter((o) => excluded(o) === null);
+      const excludedBy = (reason: ReturnType<typeof excluded>) => offers.filter((o) => excluded(o) === reason).length;
+      const requests = await tx.offer.count({ where: { archivedAt: null, kind: 'SOLICITUD', matches: { some: { masterProductId: masterId, status: 'CONFIRMADO' } } } });
       const sellers = [...groups.values()].map((list) => {
         // La vista más reciente; si hay varias el mismo día, la más barata.
         const last = list
@@ -343,6 +352,7 @@ export class OffersService {
           offers: list.map((o) => ({
             id: o.id, title: o.title, channel: o.channel.name, condition: o.condition, confidence: o.confidence, available: o.available,
             priceUsd: dec(o.currentPriceUsd), unitUsd: unit(o.currentPriceUsd), lastSeenAt: o.lastSeenAt.toISOString(),
+            lastSeenOn: seenOn(o), excluded: excluded(o),
             series: [...series.get(o.id)!].map(([date, amountUsd]) => ({ date, amountUsd, unitUsd: unit(amountUsd) })),
           })),
         };
@@ -362,8 +372,7 @@ export class OffersService {
         current: {
           offers: counted.length,
           sellers: priced.length,
-          withoutUsd: offers.filter((o) => o.available && o.currentPrice !== null && o.currentPriceUsd === null).length,
-          dubious: counted.filter((o) => o.confidence === 'DUDOSO').length,
+          excluded: { requests, unavailable: excludedBy('AGOTADA'), withoutPrice: excludedBy('SIN_PRECIO'), withoutUsd: excludedBy('SIN_USD'), dubious: excludedBy('DUDOSA') },
           from: dates[0] ?? null,
           to: dates.at(-1) ?? null,
           last: newest?.last ?? null,

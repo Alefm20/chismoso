@@ -576,7 +576,7 @@ describe('Mercado (integración)', () => {
     const res = await get(`/products/${m}/market`, ventasA);
     expect(res.product).toMatchObject({ id: m, market: 'energia', comparableQty: '550.0000', comparableUnit: 'USD/W' });
     expect(res.current).toMatchObject({
-      offers: 3, sellers: 3, withoutUsd: 1, last: '120.0000', min: '110.0000', median: '120.0000', max: '165.0000',
+      offers: 3, sellers: 3, last: '120.0000', min: '110.0000', median: '120.0000', max: '165.0000',
       minUnit: '0.200000', medianUnit: '0.218182', maxUnit: '0.300000', from: '2026-12-01', to: '2026-12-03',
     });
     const seller = (id: string) => res.sellers.find((s: Body) => s.competitorId === id);
@@ -589,6 +589,29 @@ describe('Mercado (integración)', () => {
     const ids = res.sellers.flatMap((s: Body) => s.offers.map((o: Body) => o.id));
     for (const out of [wanted, pending, other]) expect(ids).not.toContain(out.id);
     expect(JSON.stringify(res)).not.toMatch(PRIVATE);
+
+    // Las dudosas se enseñan, pero no entran en las cifras; cada excluida cuenta una vez, con su motivo.
+    const doubt = async (id: string) => as(http().patch(`/offers/${id}`), comprasA).send({ confidence: 'DUDOSO' }).expect(200);
+    const noPrice = await createOffer({ competitorId: c1.id });
+    await confirm(noPrice.id, m);
+    await doubt(b.id);
+    await doubt(gone.id);
+    const partial = await get(`/products/${m}/market`);
+    expect(partial.current).toMatchObject({
+      offers: 2, sellers: 2, min: '110.0000', median: '115.0000', max: '120.0000', last: '120.0000', maxUnit: '0.218182',
+      excluded: { dubious: 1, withoutUsd: 1, unavailable: 1, withoutPrice: 1, requests: 1 },
+    });
+    const listed = partial.sellers.flatMap((s: Body) => s.offers) as Body[];
+    const reason = (id: string) => listed.find((o) => o.id === id)?.excluded;
+    expect([a, b, sinUsd, gone, noPrice].map((o) => reason(o.id))).toEqual([null, 'DUDOSA', 'SIN_USD', 'AGOTADA', 'SIN_PRECIO']);
+    expect(listed.find((o) => o.id === b.id)).toMatchObject({ confidence: 'DUDOSO', priceUsd: '165.0000', lastSeenOn: '2026-12-02' });
+    expect(partial.sellers.find((s: Body) => s.competitorId === c2.id)).toMatchObject({ last: null, lastDate: null });
+
+    await doubt(a.id);
+    await doubt(particular.id);
+    expect((await get(`/products/${m}/market`)).current).toMatchObject({
+      offers: 0, sellers: 0, last: null, min: null, median: null, max: null, minUnit: null, medianUnit: null, maxUnit: null, from: null, to: null, excluded: { dubious: 3 },
+    });
 
     // Sin medida en el producto no hay precio por medida, pero sí precio.
     const noQty = await get(`/products/${masterNoQty}/market`);
