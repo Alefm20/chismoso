@@ -48,7 +48,8 @@ export function absenceCheck(run: Counted & { complete: boolean; offSite: boolea
   return null;
 }
 
-const hourOf = (now: Date) => Number(new Intl.DateTimeFormat('en-US', { timeZone: DEFAULT_TZ, hour: '2-digit', hourCycle: 'h23' }).format(now));
+/** Hora de Cuba, de 0 a 23. */
+export const hourOf = (now: Date) => Number(new Intl.DateTimeFormat('en-US', { timeZone: DEFAULT_TZ, hour: '2-digit', hourCycle: 'h23' }).format(now));
 
 /** Pasada su hora toca durante todo el día, por si el trabajador estaba parado. */
 export const dueNow = (hour: number, now: Date): boolean => hourOf(now) >= hour;
