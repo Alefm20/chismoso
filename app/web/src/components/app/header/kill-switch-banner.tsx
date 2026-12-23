@@ -20,7 +20,7 @@ export function KillSwitchBanner({
       <OctagonAlert className="size-4 shrink-0" aria-hidden />
       <p className="flex-1">
         <strong>Parada de emergencia activa</strong>
-        {since ? ` desde el ${formatZonedDateTime(since, "Europe/Madrid")} (hora de Madrid)` : ""}. El agente no trabaja en
+        {since ? ` desde el ${formatZonedDateTime(since, "America/Havana")} (hora de Cuba)` : ""}. El agente no trabaja en
         segundo plano y no se confirman acciones con efectos hasta que la desactives.
       </p>
       <Link href="/settings?tab=kill-switch" className="font-medium underline underline-offset-2">

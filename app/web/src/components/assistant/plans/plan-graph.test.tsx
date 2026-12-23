@@ -84,7 +84,7 @@ describe("PlanStepDialog", () => {
         summary: "Encontré 5 tiendas.",
         findings: ["Acme encaja", { name: "Globex", score: 70 }],
         refs: { Tienda: ["c-1", "c-2"], Otro: ["x"] },
-        outOfScope: [{ tool: "create_company", params: "{\"name\":\"Acme\"}", reason: "Fuera de los límites del plan" }],
+        outOfScope: [{ tool: "create_item", params: "{\"name\":\"Acme\"}", reason: "Fuera de los límites del plan" }],
       },
     };
     render(<PlanStepDialog step={step} open onOpenChange={vi.fn()} />);
@@ -97,7 +97,7 @@ describe("PlanStepDialog", () => {
     expect(d.getByText(/1 elemento\)/)).toBeTruthy();
     expect(d.getByText(/\{"name":"Acme"\}/)).toBeTruthy();
     expect(d.getByText(/propuesta pendiente/i)).toBeTruthy();
-    expect(d.getByText(/create_company/)).toBeTruthy();
+    expect(d.getByText(/create_item/)).toBeTruthy();
     expect(d.getByText("3 llamadas a Claude")).toBeTruthy();
     expect(d.getByText(/12\.345 tokens|12345 tokens/)).toBeTruthy();
     expect(d.getByText("3 min 5 s")).toBeTruthy();

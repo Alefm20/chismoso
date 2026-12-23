@@ -245,7 +245,7 @@ export function DesignSystemGallery() {
               <DialogTrigger render={<Button>Abrir Dialog</Button>} />
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>Confirmar envío</DialogTitle>
+                  <DialogTitle>Confirmar cambios</DialogTitle>
                   <DialogDescription>
                     Esta acción guardará los cambios.
                   </DialogDescription>
@@ -262,7 +262,7 @@ export function DesignSystemGallery() {
               />
               <SheetContent>
                 <SheetHeader>
-                  <SheetTitle>Detalle de oportunidad</SheetTitle>
+                  <SheetTitle>Detalle de producto</SheetTitle>
                   <SheetDescription>
                     Panel lateral para revisar un producto.
                   </SheetDescription>

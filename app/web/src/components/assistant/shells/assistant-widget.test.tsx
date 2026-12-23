@@ -705,7 +705,7 @@ describe("AssistantWidget", () => {
     vi.mocked(actions.listAssistantSessions).mockResolvedValue({ data: [], error: null });
   });
 
-  const DYNAMIC = { label: "2 borradores esperan tu aprobación", prompt: "Tengo 2 borradores esperando aprobación: revisémoslos." };
+  const DYNAMIC = { label: "2 propuestas esperan tu aprobación", prompt: "Tengo 2 propuestas esperando aprobación: revisémoslas." };
   const withDynamic = () =>
     vi.mocked(actions.getAssistantSuggestions).mockImplementation(async (scope: string) => ({
       data: { scope, suggestions: [DYNAMIC] },

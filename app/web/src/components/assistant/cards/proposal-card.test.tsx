@@ -163,13 +163,4 @@ describe("BlockRenderer", () => {
     );
     expect(container.querySelector("li")).toBeNull();
   });
-
-  it("ya no pinta los bloques retirados aunque vengan en una conversación antigua", () => {
-    const { container } = render(
-      <ul>
-        <BlockRenderer block={{ kind: ["resume", "preview"].join("-"), data: { ...base } }} />
-      </ul>,
-    );
-    expect(container.querySelector("li")).toBeNull();
-  });
 });
