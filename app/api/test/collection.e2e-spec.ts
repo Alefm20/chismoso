@@ -319,6 +319,25 @@ describe('Recogida diaria (e2e)', () => {
     expect(await notices(c.id)).toHaveLength(0);
   }, 60_000);
 
+  it('un precio de reclamo en una web de compraventa: la oferta se ve, pero su precio y su historial no cambian', async () => {
+    const c = await channel(products('A', 'B'), { channel: { type: 'COMPRAVENTA' } });
+    await readOn(1);
+    c.shop.products[0].price = '1 USD';
+    await readOn(2);
+    // Como sin precio: lastSeenAt sigue fechando el último precio bueno.
+    const o = await offer(c.id, 'A');
+    expect([o.currentPrice?.toFixed(0), o.lastSeenAt.toISOString().slice(0, 10), o.absentDays, o.available]).toEqual(['100', day(1), 0, true]);
+    expect(await history(c.id)).toHaveLength(2);
+    expect((await runs(c.id))[1]).toMatchObject({ status: 'COMPLETADA', itemsWithoutPrice: 0 });
+    expect(await fresh(c.id)).toMatchObject({ health: 'OK' });
+
+    // En la web de una tienda, 1 USD es un precio.
+    const shop = await channel(products('A'));
+    shop.shop.products[0].price = '1 USD';
+    await readOn(2);
+    expect((await offer(shop.id, 'A')).currentPrice?.toFixed(0)).toBe('1');
+  }, 60_000);
+
   it('teléfonos y enlaces de contacto no se guardan, ni en el bruto ni en los errores', async () => {
     const c = await channel([
       { sku: PHONE, path: '/p/uno', title: `Tóner, llama al ${PHONE}`, price: '10 USD', seller: `Pepe ${PHONE}` },

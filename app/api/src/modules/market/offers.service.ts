@@ -37,9 +37,10 @@ const nextDay = (date: string) => fromDay(new Date(toDay(date).getTime() + 86_40
 
 /**
  * A mano no se guarda un precio de reclamo. Sin competencia no se sabe que sea una tienda:
- * cuenta como particular, salvo en el canal de una.
+ * cuenta como particular, salvo en el canal de una. Quien solicita comprar no usa ese truco.
  */
-function assertRealPrice(price: { amount: string; currency: string }, from: { channel: { type: string; baseUrl: string }; url?: string | null; seller?: string | null; competitorId?: string | null }) {
+function assertRealPrice(price: { amount: string; currency: string }, from: { kind: string; channel: { type: string; baseUrl: string }; url?: string | null; seller?: string | null; competitorId?: string | null }) {
+  if (from.kind === 'SOLICITUD') return;
   const { type, baseUrl } = from.channel;
   const privateSeller = isPrivateSeller({ channelType: type, channelUrl: baseUrl, url: from.url, seller: from.seller }) || (!from.competitorId && type !== 'COMPETIDOR');
   if (!isBaitPrice(price, privateSeller)) return;
@@ -227,7 +228,7 @@ export class OffersService {
       if (input.categoryId && !(await tx.category.findFirst({ where: { id: input.categoryId, archivedAt: null }, select: { id: true } }))) {
         throw unprocessable('CATEGORY_INVALID', 'La categoría no existe', { fieldErrors: { categoryId: ['La categoría no existe'] } });
       }
-      if (input.price) assertRealPrice({ amount: input.price, currency: input.currency! }, { channel, url: input.url, seller: input.sellerName, competitorId: input.competitorId });
+      if (input.price) assertRealPrice({ amount: input.price, currency: input.currency! }, { kind: input.kind, channel, url: input.url, seller: input.sellerName, competitorId: input.competitorId });
       const externalId = input.externalId ? this.cipher.publicId(input.externalId) : `manual:${randomUUID()}`;
       if (await tx.offer.findFirst({ where: { channelId: channel.id, externalId }, select: { id: true } })) throw conflict('OFFER_EXISTS', 'Ya hay una oferta con ese identificador en el canal');
       const date = input.date ?? todayIn(DEFAULT_TZ);
@@ -271,7 +272,7 @@ export class OffersService {
         const currency = input.currency ?? before.currency?.trim();
         if (!currency) throw unprocessable('VALIDATION_ERROR', 'Datos no válidos', { formErrors: [], fieldErrors: { currency: ['Indica la moneda del precio'] } });
         const channel = await tx.sourceChannel.findUniqueOrThrow({ where: { id: before.channelId }, select: { type: true, baseUrl: true } });
-        assertRealPrice({ amount: input.price, currency }, { channel, url: before.url, competitorId: before.competitorId });
+        assertRealPrice({ amount: input.price, currency }, { kind: before.kind, channel, url: before.url, competitorId: before.competitorId });
         const r = await this.prices.observe(tx, before, { amount: input.price, currency, date: input.date ?? todayIn(DEFAULT_TZ), correction: true });
         priceUpdate = { late: r.late, currentChanged: r.changed };
       }
