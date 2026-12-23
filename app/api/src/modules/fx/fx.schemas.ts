@@ -58,6 +58,8 @@ export const ImportRowSchema = z.object({
   to: z.string().nullable(),
   rate: z.string().nullable(),
   status: z.enum(['NUEVA', 'EXISTE', 'ERROR']),
+  /** Código estable del motivo; solo con status ERROR. */
+  errorCode: z.string().nullable(),
   error: z.string().nullable(),
 });
 export const ImportResultSchema = z.object({

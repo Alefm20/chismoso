@@ -19,6 +19,22 @@ describe('parseRatesCsv', () => {
   it.each([['1,2340', '1.2340'], ['0,125', '0.125'], ['1234,567', '1234.567'], ['300.5', '300.5']])('con punto y coma, %s se lee %s', (rate, expected) => {
     expect(parseRatesCsv(`fecha;desde;hasta;tasa\n2026-12-01;USD;CUP;${rate}`)[0]).toMatchObject({ ok: true, rate: expected });
   });
+  it.each([
+    ['coma', '2026-12-01,USD,CUP,300,5'],
+    ['coma', '2026-12-01,EUR,USD,1,08'],
+    ['coma', '2026-12-01,USD,CUP,1,234.50'],
+    ['punto y coma', '2026-12-01;USD;CUP;300,5;9'],
+  ])('separador %s: la fila %s trae más celdas que la cabecera y es un error, no una tasa truncada', (sep, line) => {
+    const header = ['fecha', 'desde', 'hasta', 'tasa'].join(sep === 'coma' ? ',' : ';');
+    expect(parseRatesCsv(`${header}\n${line}`)[0]).toMatchObject({ ok: false, errorCode: 'FX_ROW_CELLS', error: expect.stringMatching(/300\.5.*300,5/) });
+  });
+  it.each(['fecha,desde,hasta,tasa,', 'fecha,desde,hasta,tasa,nota'])('con la cabecera %s tampoco se trunca la tasa', (header) => {
+    expect(parseRatesCsv(`${header}\n2026-12-01,USD,CUP,300,5,`)[0]).toMatchObject({ ok: false, errorCode: 'FX_ROW_CELLS' });
+  });
+  it('los separadores vacíos al final y las columnas con cabecera propia no molestan', () => {
+    expect(parseRatesCsv('fecha,desde,hasta,tasa\n2026-12-01,USD,CUP,300,,')[0]).toMatchObject({ ok: true, rate: '300' });
+    expect(parseRatesCsv('fecha,desde,hasta,tasa,nota\n2026-12-01,USD,CUP,300.5,cierre')[0]).toMatchObject({ ok: true, rate: '300.5' });
+  });
   it('corta al superar el máximo de filas sin leer el resto', () => {
     const body = Array.from({ length: MAX_ROWS + 1 }, () => '2026-12-01,USD,CUP,1').join('\n');
     expect(() => parseRatesCsv(`fecha,desde,hasta,tasa\n${body}`)).toThrow(/Máximo 5000/);

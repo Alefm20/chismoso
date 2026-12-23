@@ -153,7 +153,7 @@ export class FxService {
         }
         const k = `${p.from}|${p.to}|${p.date}`;
         if (seen.has(k)) {
-          rows.push({ ...rest, status: 'ERROR', error: 'Fila repetida en el archivo' });
+          rows.push({ ...rest, status: 'ERROR', errorCode: 'FX_DUPLICATE_ROW', error: 'Fila repetida en el archivo' });
           continue;
         }
         seen.add(k);
