@@ -7,10 +7,14 @@ import { describe, expect, it } from "vitest"
 const ROOT = join(__dirname, "..")
 const SRC = __dirname
 
-// schema.d.ts es generado (npm run gen:api) y refleja la API. El kit de
-// components/ui no tiene dominio (RULE-002): sus tests usan ejemplos inventados.
 const isExcluded = (path: string) =>
-  path === "sin-legado.test.ts" || path === "lib/api/schema.d.ts" || path.startsWith("components/ui/")
+  // Este mismo archivo nombra todo lo retirado.
+  path === "sin-legado.test.ts" ||
+  // Generado con `npm run gen:api` a partir de la API: se regenera al integrar
+  // y no se edita a mano, así que aquí no se puede limpiar.
+  path === "lib/api/schema.d.ts" ||
+  // El kit no tiene dominio (RULE-002): sus tests usan ejemplos inventados.
+  path.startsWith("components/ui/")
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -28,17 +32,42 @@ const RETIRED_PATHS = [
   ...["map", "opportunities", "applications", "interviews", "profile", "communications", "companies", "search", "search-activity"].map(
     (r) => `src/components/app/${r}`,
   ),
+  ...["preview", "version"].map((r) => `src/app/api/assistant/proposals/[id]/${r}`),
+  ...[
+    "applications", "communications", "companies", "company-enrichment", "company-searches", "do-not-contact",
+    "interviews", "mail", "opportunities", "profile", "search", "settings",
+  ].map((f) => `src/server-actions/${f}.ts`),
+  ...[
+    "application-package", "application", "communication", "company", "interview", "mail", "opportunity",
+    "profile", "scoring", "search", "send",
+  ].map((f) => `src/lib/api/${f}-types.ts`),
+  ...["company-card", "pdf-preview", "resume-version-block", "resume-version-review"].map(
+    (f) => `src/components/assistant/cards/${f}.tsx`,
+  ),
+  "src/components/assistant/chat/resume-pane.tsx",
+  ...["active-config-section", "do-not-contact-section", "send-settings-section", "version-history-table"].map(
+    (f) => `src/components/app/settings/${f}.tsx`,
+  ),
   "e2e/communications.spec.ts",
 ]
 
-// Rutas retiradas de la web o de la API, escritas como texto de código.
+// Rutas retiradas de la web o de la API, al empezar un texto o tras una
+// interpolación (`${process.env.API_URL}/drafts`).
 const RETIRED_ROUTES =
-  /["'`](?:\/api)?\/(?:map|opportunities|applications|application-email|approvals|interviews|profile|communications|companies|company-[a-z-]+|contact-channels|search|search-definitions|sources|drafts|do-not-contact|scoring-config|assessments|email-templates|evidence|follow-ups|hiring-signals|mail|mail-auth|resumes?)(?=["'`/?#])/
+  /(?:["'`]|\$\{[^}]*\})(?:\/api|\/dashboard)?\/(?:map|opportunities|applications|application-email|approvals|interviews|profile|communications|companies|company-[a-z-]+|contact-channels|search|search-definitions|sources|drafts|do-not-contact|scoring-config|assessments|email-templates|evidence|follow-ups|hiring-signals|mail|mail-auth|resumes?)(?=["'`/?#$])|\/assistant\/proposals\/[^"'`\s]+\/(?:preview|version)\b/
+
+// Importaciones de módulos retirados, con alias o relativas.
+const RETIRED_IMPORTS =
+  /["'/](?:application-package|application|communication|company|interview|mail|opportunity|profile|scoring|search|send)-types["']|server-actions\/(?:applications|communications|companies|company-[a-z]+|do-not-contact|interviews|mail|opportunities|profile|search|settings)["']|components\/app\/(?:map|opportunities|applications|interviews|profile|communications|companies|search|search-activity)\/|\/(?:company-card|pdf-preview|resume-[a-z-]+)["']/
+
+// Tools, avisos y campos de la API retirada, y sus etiquetas de menú.
+const RETIRED_IDENTIFIERS =
+  /SEND_QUEUE|\bINTERVIEW\b|sendLimits|draftsPerDay|DoNotContact|scoringConfig|ScoringConfig|\w*_compan(?:y|ies)\b|\w+_osm_\w+|\w+_(?:resumes?|opportunit(?:y|ies)|offers?)\b|\w+_resume_\w+|\w+_email_draft\b|prepare_application|application_email|(?:get|read)_profile|trigger_search|\b(?:JobOpportunity|Opportunity|Application|SearchRun)\b|(?:list|update|suggest)_skills|(?:label: |>\s*)["']?(?:Mapa|Oportunidades|Comunicaciones|Centro de búsqueda)\b/
 
 // Frases y nombres propios de lo retirado. «correo» o «email» a secas no entran:
 // el acceso y los usuarios los van a necesitar.
 const RETIRED_TEXT =
-  /leaflet|openstreetmap|\bosm\b|\b(?:en el|abrir) mapa\b|\bempleos?\b|\bempleador(?:es)?\b|candidatura|entrevista|vacante|curr[ií]cul|\bCV\b|gmail|cuenta de correo|(?:enviar|enviado|env[ií]a).{0,12}\bcorreos?\b|\bcorreos? (?:en cola|enviado)|no contactar|outreach|resume-(?:preview|version)|company_?target|job_?opportunit|search_?definition(?!Ids: \[\])/i
+  /leaflet|openstreetmap|\bosm\b|\b(?:en el|abrir) mapa\b|\bempleos?\b|\bempleador(?:es)?\b|candidatura|entrevista|vacante|curr[ií]cul|\bCV\b|gmail|cuenta de correo|(?:enviar|enviado|env[ií]a).{0,12}\bcorreos?\b|\bcorreos? (?:en cola|enviado)|no contactar|borrador(?:es)? esperan?|outreach|resume-(?:preview|version)|company_?target|job_?opportunit|search_?definition(?!Ids: \[\])/i
 
 const RETIRED_PACKAGES = ["leaflet", "leaflet.markercluster", "react-leaflet", "@types/leaflet", "@types/leaflet.markercluster"]
 
@@ -53,12 +82,20 @@ function offenders(pattern: RegExp): string[] {
 }
 
 describe("sin legado de empleo, mapa ni correo", () => {
-  it("no quedan las carpetas retiradas", () => {
+  it("no quedan las carpetas ni los archivos retirados", () => {
     expect(RETIRED_PATHS.filter((p) => existsSync(join(ROOT, p)))).toEqual([])
   })
 
   it("nada enlaza ni llama a una ruta retirada", () => {
     expect(offenders(RETIRED_ROUTES)).toEqual([])
+  })
+
+  it("nada importa un módulo retirado", () => {
+    expect(offenders(RETIRED_IMPORTS)).toEqual([])
+  })
+
+  it("no quedan tools, avisos, campos ni menús retirados", () => {
+    expect(offenders(RETIRED_IDENTIFIERS)).toEqual([])
   })
 
   it("no quedan textos ni identificadores de esas áreas", () => {
