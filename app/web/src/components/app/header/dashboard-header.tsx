@@ -1,6 +1,7 @@
 "use client"
 
 import { UserMenu } from "@/components/app/access/user-menu"
+import { Can } from "@/components/ds/permissions/permissions"
 import { useHeaderSlots } from "./header-provider"
 import { HelpMenu } from "./help-menu"
 import { NotificationsBell } from "./notifications-bell"
@@ -16,7 +17,9 @@ export function DashboardHeader() {
 
       <div className="flex shrink-0 items-center gap-2">
         <HelpMenu />
-        <NotificationsBell />
+        <Can permission="avisos.ver">
+          <NotificationsBell />
+        </Can>
         <div ref={setActionNode} />
         <UserMenu />
       </div>
