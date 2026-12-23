@@ -33,12 +33,13 @@ export type AgentBudget = z.infer<typeof budgetSchema>;
 
 export const paramsSchema = z.object({ minChangePct: z.number().min(0.1).max(100) }).strict();
 
-export const AGENT_TYPES: Record<ScheduledKind, { label: string; needs: readonly PermissionKey[]; schedule: Schedule }> = {
+export const AGENT_TYPES: Record<ScheduledKind, { label: string; needs: readonly PermissionKey[]; schedule: Schedule; maxTurns?: number }> = {
   VIGILAR_PRECIOS: { label: 'Vigilar precios', needs: ['ofertas.ver', 'competidores.ver'], schedule: { hour: 9, weekdays: EVERY_DAY } },
   INFORME_SEMANAL: { label: 'Informe semanal', needs: ['estudio.ver', 'ofertas.ver'], schedule: { hour: 8, weekdays: [1] } },
-  REPARAR_CANALES: { label: 'Reparar canales', needs: ['canales.ver', 'estrategias.ver', 'ejecuciones.ver'], schedule: { hour: 10, weekdays: EVERY_DAY } },
+  REPARAR_CANALES: { label: 'Reparar canales', needs: ['canales.ver', 'canales.gestionar', 'estrategias.ver', 'ejecuciones.ver'], schedule: { hour: 10, weekdays: EVERY_DAY }, maxTurns: 35 },
 };
-export const DEFAULT_AGENT_BUDGET: AgentBudget = { maxTurns: 15, tokensPerDay: 100_000 };
+const DEFAULT_AGENT_BUDGET: AgentBudget = { maxTurns: 15, tokensPerDay: 100_000 };
+export const defaultBudget = (kind: ScheduledKind): AgentBudget => ({ ...DEFAULT_AGENT_BUDGET, maxTurns: AGENT_TYPES[kind].maxTurns ?? DEFAULT_AGENT_BUDGET.maxTurns });
 export const DEFAULT_MIN_CHANGE_PCT = 5;
 
 export const isScheduled = (kind: AgentGoalKind): kind is ScheduledKind => (SCHEDULED_KINDS as readonly string[]).includes(kind);
@@ -61,7 +62,7 @@ export function scheduleOf(goal: { kind: AgentGoalKind; schedule?: unknown }): S
   return scheduleSchema.safeParse(goal.schedule).data ?? AGENT_TYPES[goal.kind].schedule;
 }
 export const budgetOf = (goal: { kind: AgentGoalKind; budget?: unknown }): AgentBudget | null =>
-  isScheduled(goal.kind) ? (budgetSchema.safeParse(goal.budget).data ?? DEFAULT_AGENT_BUDGET) : null;
+  isScheduled(goal.kind) ? (budgetSchema.safeParse(goal.budget).data ?? defaultBudget(goal.kind)) : null;
 export const minChangeOf = (goal: { params?: unknown }) => paramsSchema.safeParse(goal.params).data?.minChangePct ?? DEFAULT_MIN_CHANGE_PCT;
 
 const weekday = (day: string) => ((toDay(day).getUTCDay() + 6) % 7) + 1;

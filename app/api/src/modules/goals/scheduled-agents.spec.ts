@@ -32,7 +32,7 @@ describe('cuándo trabaja un agente programado', () => {
 describe('quién puede tenerlo', () => {
   it('dice qué permiso falta, o que ya no tiene acceso', () => {
     expect(whyNot('CLIENT', new Set(['ia.usar']))).toBeNull();
-    expect(whyNot('REPARAR_CANALES', new Set(['ia.usar', 'ia.configurar', 'canales.ver', 'ejecuciones.ver']))).toBe('a quien lo creó le falta el permiso «Ver estrategias de recogida»');
+    expect(whyNot('REPARAR_CANALES', new Set(['ia.usar', 'ia.configurar', 'canales.ver', 'canales.gestionar', 'ejecuciones.ver']))).toBe('a quien lo creó le falta el permiso «Ver estrategias de recogida»');
     expect(whyNot('CLIENT', null)).toMatch(/ya no tiene acceso/);
   });
 });
