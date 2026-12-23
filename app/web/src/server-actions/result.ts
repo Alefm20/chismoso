@@ -9,6 +9,6 @@ export async function attempt<T>(fn: () => Promise<T>): Promise<ActionResult<T>>
     // La redirección a /login también es una excepción: tiene que seguir su camino.
     unstable_rethrow(err)
     const known = err instanceof ApiError ? err : null
-    return { data: null, error: errorMessage(err), status: known?.status ?? 0, code: known?.code ?? null, fieldErrors: known?.fieldErrors ?? {} }
+    return { data: null, error: errorMessage(err), status: known?.status ?? 0, code: known?.code ?? null, fieldErrors: known?.fieldErrors ?? {}, details: known?.details ?? {} }
   }
 }
