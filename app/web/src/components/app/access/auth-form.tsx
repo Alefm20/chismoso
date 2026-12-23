@@ -4,8 +4,10 @@ import { useEffect, type ReactNode } from "react"
 import { CircleCheckIcon, TriangleAlertIcon } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import type { FormState } from "@/lib/actions/validate"
+import { useFreshPage } from "@/lib/session/browser-person"
 
 export function AuthCard({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
+  useFreshPage()
   return (
     <Card>
       <CardHeader>
