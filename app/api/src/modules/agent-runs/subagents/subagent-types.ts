@@ -26,6 +26,15 @@ export const SUBAGENT_TYPES: readonly SubagentType[] = [
     skills: [],
     maxTurns: 15,
   },
+  {
+    id: 'explorador-sitio',
+    role: 'Explora una tienda pública, escribe la receta que lee sus precios y la prueba. No la activa.',
+    description: 'Lee páginas con read_page y guarda y prueba borradores de receta. Sin web libre, sin datos de la empresa y sin poder activar nada.',
+    tools: ['read_page', 'save_recipe_draft', 'test_recipe'],
+    web: false,
+    skills: ['crear-receta'],
+    maxTurns: 25,
+  },
 ];
 
 export function subagentType(id: string): SubagentType | undefined {

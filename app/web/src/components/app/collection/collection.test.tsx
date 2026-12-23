@@ -7,10 +7,12 @@ import { readRecipe } from "./recipe-reader"
 
 const actions = vi.hoisted(() => Object.fromEntries(["listCollectionChannels", "getCollectionChannel", "updateCollectionChannel", "listRuns", "requestRun", "cancelRun"].map((n) => [n, vi.fn()])))
 vi.mock("@/server-actions/collection", () => actions)
+const recipes = vi.hoisted(() => ({ getReading: vi.fn(async () => ({ data: null, error: "Sin datos", status: 500 })) }))
+vi.mock("@/server-actions/recipes", () => recipes)
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock("sonner", () => ({ toast }))
 const router = vi.hoisted(() => ({ push: vi.fn() }))
-vi.mock("next/navigation", () => ({ useRouter: () => router, useParams: () => ({ channelId: "c1" }) }))
+vi.mock("next/navigation", () => ({ useRouter: () => router, useParams: () => ({ channelId: "c1" }), useSearchParams: () => new URLSearchParams() }))
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} })
 Element.prototype.scrollIntoView ??= () => {}
 
@@ -180,5 +182,16 @@ describe("textos", () => {
 
   it.each([null, "texto", [], {}, { ...RECIPE, method: "otro" }, { ...RECIPE, entryUrls: [], categories: [] }, { ...RECIPE, fields: null }])("una receta que no se entiende no se explica a medias (%#)", (json) => {
     expect(readRecipe(json)).toBeNull()
+  })
+})
+
+describe("agregar una web desde Recogida", () => {
+  it("el botón sale solo con los permisos del alta", async () => {
+    show(<ChannelsScreen />, [...ALL, "competidores.editar"])
+    expect(await screen.findByRole("button", { name: "Agregar competencia con su web" })).toBeTruthy()
+    cleanup()
+    show(<ChannelsScreen />, ["canales.ver"])
+    await screen.findByText("Tienda Demo")
+    expect(screen.queryByRole("button", { name: "Agregar competencia con su web" })).toBeNull()
   })
 })

@@ -9,7 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import { PermissionsProvider } from "@/components/ds/permissions/permissions";
-import { AssistantProvider } from "../state/assistant-provider";
+import { AssistantProvider, useAssistant } from "../state/assistant-provider";
 import {
   applyEvent,
   httpErrorMessage,
@@ -693,6 +693,31 @@ describe("AssistantWidget", () => {
     fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
     await act(async () => {});
     expect(box().value).toBe("");
+  });
+
+  it("un encargo desde una pantalla abre su propia conversación, en su ámbito y sin abrir el panel", async () => {
+    window.localStorage.setItem("chismoso.persona", "ana");
+    window.localStorage.setItem("findwork.assistant.sessionId", "anterior");
+    vi.mocked(actions.getAssistantSession).mockClear();
+    vi.mocked(actions.createAssistantSession).mockClear();
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response("", { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    function Ask() {
+      const { start } = useAssistant();
+      return <button onClick={() => void start("collection", "Prepara la lectura")}>Encargar</button>;
+    }
+    render(
+      <AssistantProvider userId="ana">
+        <Ask />
+        <AssistantHost />
+      </AssistantProvider>,
+    );
+    await act(async () => void fireEvent.click(screen.getByText("Encargar")));
+    expect(actions.createAssistantSession).toHaveBeenCalledWith({ scope: "collection", model: null });
+    expect(actions.getAssistantSession).not.toHaveBeenCalledWith("anterior");
+    expect(fetchMock.mock.calls[0][0]).toContain("/sessions/s1/messages");
+    expect(String(fetchMock.mock.calls[0][1]?.body)).toContain("Prepara la lectura");
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it("la conversación recordada de otra persona ni se pide", async () => {

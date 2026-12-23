@@ -2,8 +2,10 @@
 // Recogida de precios: las webs que se leen solas, cuándo toca la próxima y cómo fue la última.
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
+import { RadarIcon } from "lucide-react"
 import { CUBA } from "@/components/app/market/market-utils"
 import { DEFAULT_PAGE_SIZE, ListScreen, type ListQuery } from "@/components/ds/screens/list-screen"
+import { Button } from "@/components/ui/button"
 import type { DataTableColumn } from "@/components/ui/data-table"
 import { useApiQuery } from "@/hooks/use-api-query"
 import { useReloadWhile } from "@/hooks/use-reload-while"
@@ -11,6 +13,7 @@ import { unwrapAction } from "@/lib/api/api-errors"
 import type { CollectionChannel } from "@/lib/api/collection-types"
 import { formatZonedDateTime } from "@/lib/date"
 import { listCollectionChannels } from "@/server-actions/collection"
+import { AddCompetitorFlow } from "./add-competitor-flow"
 import { ChannelHealth, channelStatus, isReadable, RunStatusBadge } from "./collection-labels"
 
 const when = (iso: string | null) => (iso ? formatZonedDateTime(iso, CUBA) : "—")
@@ -24,6 +27,9 @@ export function nextRunText(c: CollectionChannel): string {
   if (c.recipeVersion === null) return "Falta aprobar cómo se lee"
   return c.dailyHour === null ? "Sin hora diaria" : "Sin programar"
 }
+
+/** Pestaña de la ficha donde se ve y se aprueba la muestra. */
+export const RECIPE_TAB = "recipe"
 
 const COLUMNS: DataTableColumn<CollectionChannel>[] = [
   { id: "name", header: "Canal", size: 220, meta: { fixed: true, align: "start" }, cell: ({ row }) => <span className="font-medium">{row.original.name}</span> },
@@ -78,6 +84,17 @@ export function ChannelsScreen() {
     <ListScreen<CollectionChannel>
       title="Recogida de precios"
       description="Las webs que se leen solas cada día. Las horas son de Cuba."
+      actions={
+        <AddCompetitorFlow
+          onAdded={({ channel }) => router.push(`/collection/${channel.id}?tab=${RECIPE_TAB}`)}
+          trigger={
+            <Button>
+              <RadarIcon aria-hidden />
+              Agregar competencia con su web
+            </Button>
+          }
+        />
+      }
       columns={COLUMNS}
       tableId="recogida-canales"
       getRowId={(c) => c.id}

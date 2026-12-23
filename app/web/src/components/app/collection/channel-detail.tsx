@@ -1,9 +1,9 @@
 "use client"
 // Ficha de un canal: cómo está, sus lecturas y cómo se lee. Desde aquí se lee ahora, se pausa y se
-// cambia la hora. Agregar canales y aprobar cómo se leen no está aquí (S8-C).
+// cambia la hora; en «Cómo se lee» se ve la muestra y se aprueba.
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { useParams } from "next/navigation"
+import { useParams, useSearchParams } from "next/navigation"
 import { ClockIcon, PauseIcon, PlayIcon, RefreshCwIcon } from "lucide-react"
 import { toast } from "sonner"
 import { CUBA } from "@/components/app/market/market-utils"
@@ -19,16 +19,16 @@ import { LoadingState } from "@/components/ds/states/loading-state"
 import { NoPermission } from "@/components/ds/states/no-permission"
 import { Button } from "@/components/ui/button"
 import { DataPagination, DataTable, type DataTableColumn } from "@/components/ui/data-table"
-import { EmptyState } from "@/components/ui/empty-state"
 import { useApiQuery } from "@/hooks/use-api-query"
 import { useReloadWhile } from "@/hooks/use-reload-while"
 import { errorMessage, unwrapAction } from "@/lib/api/api-errors"
 import type { CollectionChannelDetail, Run, RunsQuery } from "@/lib/api/collection-types"
 import { formatZonedDateTime } from "@/lib/date"
 import { getCollectionChannel, listRuns, requestRun, updateCollectionChannel } from "@/server-actions/collection"
-import { nextRunText } from "./channels-screen"
+import { nextRunText, RECIPE_TAB } from "./channels-screen"
 import { CHANNEL_TYPE, ChannelHealth, channelStatus, healthHint, HOUR_OPTIONS, hourText, isReadable, RUN_STATUS_OPTIONS, RunStatusBadge } from "./collection-labels"
 import { METHOD_LABEL } from "./recipe-reader"
+import { RecipeVersions } from "./recipe-versions"
 import { RecipeView } from "./recipe-view"
 import { RunDialog, runOrigin } from "./run-detail"
 
@@ -216,21 +216,26 @@ function Runs({ channel, onChange }: Props) {
   )
 }
 
-function Recipe({ channel: c }: { channel: CollectionChannelDetail }) {
-  if (!c.recipe) return <EmptyState title="Todavía no hay una forma de leerla aprobada" description="Una persona tiene que ver una muestra y aprobarla antes de que se lea cada día." />
+function Recipe({ channel: c, onChange }: Props) {
   return (
-    <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted-foreground">
-        Versión {c.recipe.version}
-        {c.recipe.approvedAt && `, aprobada por una persona el ${formatZonedDateTime(c.recipe.approvedAt, CUBA)}`}.
-      </p>
-      <RecipeView json={c.recipe.json} dailyHour={c.dailyHour} />
+    <div className="flex flex-col gap-6">
+      <RecipeVersions channelId={c.id} onChanged={onChange} />
+      {c.recipe && (
+        <section aria-label="Cómo se lee ahora" className="flex flex-col gap-4">
+          <p className="text-sm text-muted-foreground">
+            Versión {c.recipe.version}
+            {c.recipe.approvedAt && `, aprobada por una persona el ${formatZonedDateTime(c.recipe.approvedAt, CUBA)}`}.
+          </p>
+          <RecipeView json={c.recipe.json} dailyHour={c.dailyHour} />
+        </section>
+      )}
     </div>
   )
 }
 
 export function ChannelDetail() {
   const { channelId } = useParams<{ channelId: string }>()
+  const tab = useSearchParams().get("tab")
   const { can } = usePermissions()
   const query = useApiQuery(async () => unwrapAction(await getCollectionChannel(channelId)), [channelId])
   const channel = query.data
@@ -253,10 +258,11 @@ export function ChannelDetail() {
       backLabel={BACK.label}
       title={channel.name}
       actions={<Actions channel={channel} onChange={query.reload} />}
+      defaultTab={tab}
       tabs={[
         { id: "summary", label: "Resumen", content: <Summary channel={channel} /> },
         ...(readable && can("ejecuciones.ver") ? [{ id: "runs", label: "Lecturas", content: <Runs channel={channel} onChange={query.reload} /> }] : []),
-        ...(readable && can("estrategias.ver") ? [{ id: "recipe", label: "Cómo se lee", content: <Recipe channel={channel} /> }] : []),
+        ...(readable && can("estrategias.ver") ? [{ id: RECIPE_TAB, label: "Cómo se lee", content: <Recipe channel={channel} onChange={query.reload} /> }] : []),
       ]}
     />
   )

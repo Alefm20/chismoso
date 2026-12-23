@@ -307,7 +307,7 @@ describe('Assistant (e2e)', () => {
     try {
       const res = await http().get('/assistant/scopes').set('x-client-key', webKey()).expect(200);
       const all = res.body.scopes.find((s: { key: string }) => s.key === 'all');
-      expect(all.skills).toEqual([{ name: TEST_SKILL, description: `Descripción de ${TEST_SKILL}` }]);
+      expect(all.skills).toContainEqual({ name: TEST_SKILL, description: `Descripción de ${TEST_SKILL}` });
       const id = await newSession();
       const send = (content: string) => http().post(`/assistant/sessions/${id}/messages`).set('x-client-key', webKey()).send({ content });
       await send('hola').expect(200);

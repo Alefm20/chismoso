@@ -96,6 +96,29 @@ describe("cola de emparejar", () => {
     expect(matching.rejectMatch.mock.calls).toEqual([["s1"], ["s2"]])
   })
 
+  it("tras rechazar una, saltar basta una vez y no deja ninguna sin ver", async () => {
+    matching.rejectMatch.mockResolvedValue(ok({}))
+    show(<MatchQueueScreen />)
+    await heading("Panel Demo SX-550")
+    await press(screen.getByRole("button", { name: "No es este: Demo SX-550" }))
+    // Sigue primera en la cola: hay que pasar a la segunda.
+    pending = [{ ...A, suggestions: A.suggestions.slice(1) }, B]
+    await press(screen.getByRole("button", { name: "Saltar" }))
+    await heading("Inversor Demo H-5")
+    expect(screen.getByText("Oferta 2 de 2")).toBeTruthy()
+  })
+
+  it("si al rechazar baja en la cola, saltar enseña la que ocupa su sitio", async () => {
+    matching.rejectMatch.mockResolvedValue(ok({}))
+    show(<MatchQueueScreen />)
+    await heading("Panel Demo SX-550")
+    await press(screen.getByRole("button", { name: "No es este: Demo SX-550" }))
+    pending = [B, { ...A, suggestions: A.suggestions.slice(1) }]
+    await press(screen.getByRole("button", { name: "Saltar" }))
+    await heading("Inversor Demo H-5")
+    expect(screen.getByText("Oferta 1 de 2")).toBeTruthy()
+  })
+
   it("lo que ya no es equivalente no se puede confirmar", async () => {
     pending = [{ ...A, suggestions: [suggestion("s1", "SX-550", { blocked: ["Son de distinto mercado"] })] }]
     show(<MatchQueueScreen />)
