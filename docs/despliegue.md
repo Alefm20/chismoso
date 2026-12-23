@@ -24,9 +24,10 @@ Chismoso es una aplicación web para vigilar precios de la competencia. Se insta
 | `worker` | Tareas en segundo plano: leer tiendas, tasas, avisos | No |
 | `postgres` | Base de datos, PostgreSQL 18 | No |
 | `copias` | Copia cifrada diaria, guarda 14 días | No |
-| `migracion`, `rol-api` | Preparan la base y terminan | No |
+| `migracion`, `rol-api`, `semilla` | Preparan la base, los permisos, las tasas y la cuenta dueña, y terminan | No |
+| `semilla-mercado` | Carga los Excel de la competencia, los une con nuestros productos y termina | No |
 
-`migracion` y `rol-api` aparecen como «Exited (0)»: es lo correcto. Si una falla, `api` y `worker` no arrancan.
+Estos cuatro aparecen como «Exited (0)»: es lo correcto. Si falla uno de los tres primeros, `api` y `worker` no arrancan. Si falla `semilla-mercado`, la aplicación funciona sin esos datos.
 
 ## Qué hace falta
 
@@ -63,6 +64,14 @@ Chismoso es una aplicación web para vigilar precios de la competencia. Se insta
    | Leer la tienda TioDomin | `TIODOMIN_BASE_URL` y `TIODOMIN_BASE_CURRENCY`; `TIODOMIN_USER` y `TIODOMIN_PASSWORD`, juntas |
    | Leer tiendas que necesitan navegador | `MAXUN_*`, en `infra/maxun/README.md` |
 
+   Para que arranque con datos:
+
+   | Qué | Dónde |
+   |---|---|
+   | Persona dueña, que después invita a las demás | `SEED_OWNER_EMAIL` y `SEED_OWNER_PASSWORD`, propios del servidor. Sin ellos nadie puede entrar |
+   | Competencia | Los Excel, en la carpeta `datos-iniciales`. No vienen con el código: llévalos con `scp` y ejecuta `chmod 644 datos-iniciales/*.xlsx` |
+   | Nuestros productos | `TIODOMIN_BASE_URL` y `TIODOMIN_BASE_CURRENCY` |
+
 3. Guarda `BACKUP_KEY` (y `CONTACTS_ENC_KEY`, si la usas) también **fuera del servidor**, en un gestor de contraseñas. Sin `BACKUP_KEY` las copias no se pueden abrir, y sin `CONTACTS_ENC_KEY` no se pueden leer los contactos.
 
 4. Comprueba la configuración. Si falta algo, dice qué:
@@ -89,7 +98,7 @@ Chismoso es una aplicación web para vigilar precios de la competencia. Se insta
    ssh -L 8443:127.0.0.1:443 persona@chismoso.example.com
    ```
 
-   Cuando todo vaya bien y hayas creado a la persona dueña (paso 8), pon tu dominio en `.env` y abre 80 y 443 al público con:
+   Cuando todo vaya bien, pon tu dominio en `.env` y abre 80 y 443 al público con:
 
    ```bash
    docker compose up -d
@@ -101,18 +110,13 @@ Chismoso es una aplicación web para vigilar precios de la competencia. Se insta
    docker compose ps -a
    ```
 
-8. Crea la primera cuenta, la de la persona dueña. Las demás las invita ella desde la aplicación. La contraseña debe tener entre 8 y 200 caracteres. Los datos se dan solo a esta orden y no se guardan en `.env`:
+8. Los datos se siembran solos en ese primer arranque. La competencia y los productos de TioDomin tardan unos minutos más; míralo con:
 
    ```bash
-   export SEED_OWNER_EMAIL=persona@example.com
-   read -rsp 'Contraseña: ' SEED_OWNER_PASSWORD && export SEED_OWNER_PASSWORD
-   docker compose run --rm -e SEED_OWNER_EMAIL -e SEED_OWNER_PASSWORD migracion npm run db:seed
-   unset SEED_OWNER_EMAIL SEED_OWNER_PASSWORD
+   docker compose logs -f semilla semilla-mercado
    ```
 
-   Usa un correo y una contraseña propios del servidor, nunca los de las pruebas en local.
-
-   Debe terminar con «Semilla aplicada: empresa ingenius». Si la cuenta ya existía, no cambia su contraseña.
+   Cuando hayas entrado con la cuenta dueña, borra de `.env` los valores de `SEED_OWNER_EMAIL` y `SEED_OWNER_PASSWORD` y ejecuta `docker compose up -d`. La cuenta sigue igual.
 
 9. Abre `https://chismoso.example.com` y entra. En Configuración, invita a las demás personas.
 
@@ -148,19 +152,13 @@ Mientras se sustituyen los contenedores, la aplicación deja de responder unos m
 
    Las líneas que empiezan por `<` faltan en tu `.env`. Solo salen nombres, nunca valores.
 
-5. Arranca. Los cambios en la base se aplican solos antes que la API:
+5. Arranca. Los cambios en la base y los permisos nuevos se aplican solos antes que la API:
 
    ```bash
    docker compose up -d
    ```
 
-6. Carga los permisos nuevos que traiga la versión. No cambia a las personas ni sus contraseñas:
-
-   ```bash
-   docker compose run --rm migracion npm run db:seed
-   ```
-
-7. Comprueba que todo sale como «healthy» y entra en la aplicación:
+6. Comprueba que todo sale como «healthy» y entra en la aplicación:
 
    ```bash
    docker compose ps -a
@@ -189,7 +187,7 @@ Mientras estés en la versión anterior, pon `ETIQUETA=anterior` delante de cada
 ```bash
 docker compose ps -a
 docker compose logs --tail 100 api
-docker compose logs migracion rol-api
+docker compose logs migracion rol-api semilla semilla-mercado
 ```
 
 - **`rol-api`: «No existe el rol chismoso_api: aplica antes las migraciones».** `migracion` no ha creado los roles: mira su registro y comprueba que el código incluye la migración de roles.
@@ -369,7 +367,7 @@ Si se cortó a medias, quita los restos con `bash infra/probar.sh --limpiar`.
 bash infra/arrancar.sh "ruta/Precios de la competencia.xlsx" "ruta/Ofertas de Revolico.xlsx"
 ```
 
-La primera vez crea `.env` con claves nuevas y pide el correo y la contraseña de la persona dueña. Pon la clave de Claude en `ANTHROPIC_API_KEY`, dentro de `.env`, y aplica el cambio con `docker compose up -d`. Usa un proyecto aparte, `chismoso-local`, y se entra en `https://localhost:8443`.
+La primera vez crea `.env` con claves nuevas y pide el correo y la contraseña de la persona dueña. Pon la clave de Claude en `ANTHROPIC_API_KEY`, dentro de `.env`, y aplica el cambio con `docker compose up -d`. Copia los Excel a `datos-iniciales`. Usa un proyecto aparte, `chismoso-local`, y se entra en `https://localhost:8443`.
 
 **Usarlo a mano.** Con `DOMINIO=localhost` en `.env`. Todo queda solo en `127.0.0.1`, y el navegador avisa del certificado porque es propio:
 

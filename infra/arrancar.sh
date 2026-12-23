@@ -7,8 +7,8 @@
 #
 # La primera vez crea .env con claves nuevas. La de Claude la pones tú en
 # ANTHROPIC_API_KEY: sin ella funciona todo menos el asistente.
-# Los Excel se copian a una carpeta temporal que se borra al acabar: no quedan en las
-# imágenes ni en los volúmenes.
+# Los Excel se copian a datos-iniciales, que Git ignora. Todo lo demás lo hace Compose:
+# en un servidor basta «docker compose up -d» (docs/despliegue.md).
 set -euo pipefail
 
 error() { echo "ERROR: $*" >&2; exit 1; }
@@ -67,56 +67,33 @@ sql() { docker compose exec -T postgres psql -U "$(valor POSTGRES_USER | grep . 
 paso "Construyo las imágenes (la primera vez, varios minutos)"
 docker compose build
 
-paso "Arranco y aplico las migraciones"
-docker compose up -d --wait --wait-timeout 300 api worker web caddy
+# Los mismos Excel con otro nombre no se cargan dos veces: se reconocen por su contenido.
+for f in "${EXCEL[@]+"${EXCEL[@]}"}"; do
+  destino="datos-iniciales/$(basename -- "$f")"
+  [ "$f" -ef "$destino" ] || cp -- "$f" "$destino"
+  chmod 644 "$destino"
+done
 
-paso "Datos de partida"
-if [ "$(sql 'SELECT count(*) FROM membership')" = 0 ]; then
-  if [ -z "${SEED_OWNER_EMAIL:-}" ]; then read -r -p "Correo de la persona dueña: " SEED_OWNER_EMAIL; fi
-  if [ -z "${SEED_OWNER_PASSWORD:-}" ]; then
+paso "Arranco: migraciones, cuenta, tasas y aplicación"
+docker compose up -d --wait --wait-timeout 120 postgres
+if [ "$(sql "SELECT to_regclass('public.membership') IS NOT NULL")" = f ] || [ "$(sql 'SELECT count(*) FROM membership')" = 0 ]; then
+  [ -n "${SEED_OWNER_EMAIL:-$(valor SEED_OWNER_EMAIL)}" ] || { read -r -p "Correo de la persona dueña: " SEED_OWNER_EMAIL; export SEED_OWNER_EMAIL; }
+  [ -n "${SEED_OWNER_PASSWORD:-$(valor SEED_OWNER_PASSWORD)}" ] || {
     read -r -s -p "Contraseña (de 8 a 200 caracteres): " SEED_OWNER_PASSWORD
     echo
-  fi
-  export SEED_OWNER_EMAIL SEED_OWNER_PASSWORD
-  docker compose run --rm -T -e SEED_OWNER_EMAIL -e SEED_OWNER_PASSWORD migracion npm run --silent db:seed </dev/null
-  unset SEED_OWNER_EMAIL SEED_OWNER_PASSWORD
-else
-  docker compose run --rm -T migracion npm run --silent db:seed </dev/null
+    export SEED_OWNER_PASSWORD
+  }
 fi
+docker compose up -d --wait --wait-timeout 300 api worker web caddy
+# La contraseña no se queda en la configuración de un contenedor parado.
+unset SEED_OWNER_EMAIL SEED_OWNER_PASSWORD
+docker compose rm -f semilla >/dev/null
 
-if [ "${#EXCEL[@]}" -gt 0 ]; then
-  TMP=$(mktemp -d)
-  trap 'rm -rf -- "$TMP"' EXIT
-  n=0
-  for f in "${EXCEL[@]}"; do
-    n=$((n + 1))
-    cp -- "$f" "$TMP/$n.xlsx"
-  done
-  # El contenedor entra con otro usuario: solo lectura para todos mientras dura.
-  chmod 755 "$TMP"
-  chmod 644 "$TMP"/*.xlsx
-fi
-competencia() { docker compose run --rm -T --no-deps -v "$TMP:/excel:ro" api node dist/seed-market.js /excel </dev/null; }
-if [ "${#EXCEL[@]}" -gt 0 ]; then
-  paso "Competencia"
-  competencia
-fi
-
-if [ -n "$(valor TIODOMIN_BASE_URL)" ]; then
-  paso "Productos de TioDomin (unos 5 minutos la primera vez)"
-  fin=$((SECONDS + 900))
-  until [ "$(sql "SELECT count(*) FROM store_sync_run WHERE status <> 'EN_CURSO'")" != 0 ] && [ "$(sql "SELECT count(*) FROM store_sync_run WHERE status = 'EN_CURSO'")" = 0 ]; do
-    [ "$SECONDS" -lt "$fin" ] || error "la lectura no ha terminado en 15 minutos. Míralo en Configuración, Conexión TioDomin"
-    sleep 5
-  done
-  estado=$(sql 'SELECT status FROM store_sync_run ORDER BY started_at DESC LIMIT 1')
-  echo "Última lectura: $estado. Productos nuestros: $(sql 'SELECT count(*) FROM tenant_product WHERE archived_at IS NULL')"
-  [ "$estado" = COMPLETADA ] || echo "AVISO: la tienda no se pudo leer entera; se repite sola mañana o desde Configuración" >&2
-  if [ "${#EXCEL[@]}" -gt 0 ]; then
-    paso "Uno nuestros productos con los de la competencia"
-    competencia
-  fi
-fi
+paso "Competencia y productos de TioDomin (unos 5 minutos la primera vez)"
+docker compose up -d --no-deps semilla-mercado copias
+codigo=$(docker wait "$(docker compose ps -aq semilla-mercado)")
+docker compose logs --no-log-prefix semilla-mercado
+[ "$codigo" = 0 ] || error "la carga de la competencia ha fallado: repite la orden"
 
 paso "Listo: https://localhost:$(valor CADDY_HTTPS_PORT | grep . || echo 443)"
 echo "El navegador avisa del certificado porque es propio de este equipo."

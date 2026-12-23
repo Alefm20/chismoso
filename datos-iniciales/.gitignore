@@ -1,0 +1,4 @@
+# Los Excel llevan datos de terceros: nunca se versionan.
+*
+!.gitignore
+!LEEME.md

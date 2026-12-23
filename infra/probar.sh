@@ -15,7 +15,7 @@ set -uo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." || exit 1
 
 readonly P=chismoso-prueba
-readonly SERVICIOS=(caddy web worker api copias rol-api migracion postgres)
+readonly SERVICIOS=(caddy web worker api copias semilla-mercado semilla rol-api migracion postgres)
 readonly VOLUMENES=(pgdata adjuntos claude_sesiones copias caddy_data caddy_config)
 readonly REDES=(entrada aplicacion datos salida maxun_puerta desarrollo cliente)
 readonly IMAGENES=(api migraciones web)

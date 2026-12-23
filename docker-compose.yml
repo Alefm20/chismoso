@@ -107,6 +107,26 @@ services:
       migracion:
         condition: service_completed_successfully
 
+  # Empresa, permisos, tasas y, si se dan sus datos, la persona dueña. Corre en cada
+  # arranque y termina: no duplica ni cambia contraseñas. Si falla, api no arranca.
+  semilla:
+    <<: *comun
+    build: *build-migraciones
+    image: chismoso-migraciones:${ETIQUETA:-local}
+    restart: "no"
+    command: ["npm", "run", "--silent", "db:seed"]
+    environment:
+      DATABASE_URL: *url-dueno
+      # Solo hacen falta la primera vez.
+      SEED_OWNER_EMAIL: ${SEED_OWNER_EMAIL:-}
+      SEED_OWNER_PASSWORD: ${SEED_OWNER_PASSWORD:-}
+    networks: [datos]
+    cap_drop: [ALL]
+    mem_limit: 768m
+    depends_on:
+      rol-api:
+        condition: service_completed_successfully
+
   api:
     <<: *comun
     build: &build-api
@@ -135,7 +155,7 @@ services:
     # y mirar una página al preparar una receta (hasta unos 250 MB).
     mem_limit: 2g
     depends_on:
-      rol-api:
+      semilla:
         condition: service_completed_successfully
     healthcheck:
       # /health no pide sesión, pero sí la clave de cliente.
@@ -172,6 +192,29 @@ services:
       timeout: 10s
       retries: 3
       start_period: 90s
+
+  # Carga una vez cada Excel de datos-iniciales, espera la primera lectura de TioDomin
+  # y une nuestros productos con los de la competencia. Termina sola. Si falla, la
+  # aplicación sigue: se repite con el siguiente «docker compose up -d».
+  semilla-mercado:
+    <<: *comun
+    build: *build-api
+    image: chismoso-api:${ETIQUETA:-local}
+    init: true
+    restart: "no"
+    command: ["node", "dist/seed-market.js", "/excel", "--esperar-tienda"]
+    environment:
+      <<: *api-env
+      # Aquí no trabaja Claude.
+      ANTHROPIC_API_KEY: ""
+    volumes:
+      - ${DATOS_INICIALES:-./datos-iniciales}:/excel:ro
+    networks: [datos]
+    cap_drop: [ALL]
+    mem_limit: 1g
+    depends_on:
+      semilla:
+        condition: service_completed_successfully
 
   web:
     <<: *comun
