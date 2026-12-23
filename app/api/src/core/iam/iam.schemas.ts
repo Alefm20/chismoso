@@ -1,6 +1,6 @@
 // Contratos (Zod -> OpenAPI) de me, empresa, usuarios, roles y permisos.
 import { z } from 'zod';
-import { UserTenantSchema } from '../auth/auth.controller.js';
+import { Password, UserTenantSchema } from '../auth/auth.controller.js';
 import { PERMISSION_KEYS } from '../auth/permission-registry.js';
 
 const PermissionKeySchema = z.enum(PERMISSION_KEYS as [string, ...string[]]);
@@ -12,6 +12,11 @@ export const MeSchema = z.object({
   role: z.object({ id: z.string(), key: z.string(), name: z.string() }).nullable(),
   permissions: z.array(z.string()),
 });
+
+export const ChangePasswordSchema = z
+  .object({ currentPassword: z.string().min(1).max(200), newPassword: Password, ip: z.string().max(64).optional() })
+  .strict();
+export const PasswordChangedSchema = z.object({ ok: z.literal(true), sessionVersion: z.number().int() });
 
 export const TenantSchema = z.object({
   id: z.string(),

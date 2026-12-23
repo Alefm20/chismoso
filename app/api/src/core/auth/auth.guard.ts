@@ -14,8 +14,8 @@ import type { CtxRequest, RequestCtx } from '../context/request-context.js';
 import { forbidden, unauthenticated } from '../errors/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PROVISIONAL_OWNER, REQUIRED_PERMISSION, TENANT_HEADER } from './decorators.js';
-import { PLUGIN_DENIED_PERMISSIONS } from './permission-registry.js';
 import { IS_PUBLIC } from './public.decorator.js';
+import { loadRole } from './role-permissions.js';
 import { decodeSession, isSecureOrigin, readSessionCookie, requireAuthSecret } from './session-token.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -45,7 +45,7 @@ export class AuthGuard implements CanActivate {
     if (!user || user.status !== 'ACTIVO' || user.session_version !== claims.sv) throw unauthenticated();
 
     const ctx: RequestCtx = {
-      userId: claims.userId, tenantId: null, roleId: null, permissions: new Set(), ownerOfPrincipal: false, client, ip: req.ip ?? null,
+      userId: claims.userId, sessionVersion: claims.sv, tenantId: null, roleId: null, permissions: new Set(), ownerOfPrincipal: false, client, ip: req.ip ?? null,
     };
     // Solo empresas activas en las que es miembro activo.
     const own = await this.prisma.$queryRaw<{ tenant_id: string; role_id: string }[]>`
@@ -65,17 +65,12 @@ export class AuthGuard implements CanActivate {
 
   private async loadRole(ctx: RequestCtx, tenantId: string, roleId: string): Promise<void> {
     const { role, tenant } = await this.prisma.withTenant(tenantId, async (tx) => ({
-      role: await tx.role.findFirst({
-        where: { id: roleId, archivedAt: null },
-        select: { key: true, tenantId: true, permissions: { select: { permission: { select: { key: true } } } } },
-      }),
+      role: await loadRole(tx, roleId, ctx.client),
       tenant: await tx.tenant.findFirst({ where: { id: tenantId }, select: { isPrincipal: true } }),
     }));
-    const keys = role?.permissions.map((p) => p.permission.key) ?? [];
     ctx.tenantId = tenantId;
     ctx.roleId = roleId;
-    // El plugin actúa por la persona, pero nunca con estos permisos.
-    ctx.permissions = new Set(ctx.client === 'plugin' ? keys.filter((k) => !PLUGIN_DENIED_PERMISSIONS.has(k)) : keys);
-    ctx.ownerOfPrincipal = role?.tenantId === null && role.key === 'dueno' && tenant?.isPrincipal === true;
+    ctx.permissions = role.permissions;
+    ctx.ownerOfPrincipal = ctx.client === 'web' && role.isOwner && tenant?.isPrincipal === true;
   }
 }
