@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { buildSkillPlugins } from '../chat-loader.js';
-import { skillView } from './scope-skills.js';
+import { CHAT_SKILLS, skillView } from './scope-skills.js';
 import { createAssistantSessionSchema } from '../assistant.schemas.js';
 import { RETIRED_TOOLS } from './test-plan-table.js';
 
@@ -37,14 +37,15 @@ describe('scope registry', () => {
   });
 
   it('reparte las skills por ámbito; `all` tiene todas las del chat', () => {
-    expect(scopeDef('all').skills).toEqual([TEST_SKILL]);
-    for (const k of SCOPE_KEYS.filter((x) => x !== 'all')) expect(scopeDef(k).skills).toEqual([]);
+    expect(scopeDef('all').skills).toEqual(CHAT_SKILLS);
+    expect(scopeDef('all').skills).toContain(TEST_SKILL);
+    for (const k of SCOPE_KEYS.filter((x) => x !== 'all')) expect(scopeDef(k).skills).not.toContain(TEST_SKILL);
   });
 
   it('la vista pública da nombre y descripción (del SKILL.md) de cada skill', () => {
     const source = testSkillsSource();
     const root = buildSkillPlugins(source);
-    expect(scopeViews(root).find((v) => v.key === 'all')!.skills).toEqual([{ name: TEST_SKILL, description: `Descripción de ${TEST_SKILL}` }]);
+    expect(scopeViews(root).find((v) => v.key === 'all')!.skills).toEqual(CHAT_SKILLS.map((name) => ({ name, description: `Descripción de ${name}` })));
     // Sin plugin configurado no hay skills que ofrecer.
     expect(scopeViews().find((v) => v.key === 'all')!.skills).toEqual([]);
     for (const d of [source, root]) rmSync(d, { recursive: true, force: true });

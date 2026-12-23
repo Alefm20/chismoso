@@ -118,7 +118,7 @@ describe('hasPlanTemplates', () => {
       expect(loader.hasPlanTemplates(source)).toBe(false);
       writeFileSync(join(source, TEST_SKILL, 'plan.md'), 'x');
       expect(loader.hasPlanTemplates(source)).toBe(true);
-      expect(loader.hasPlanTemplates()).toBe(false); // la API hoy no trae ninguna
+      expect(loader.hasPlanTemplates()).toBe(true); // las de la API
     } finally {
       rmSync(source, { recursive: true, force: true });
     }

@@ -51,6 +51,17 @@ const TOOL_ROUTES: Record<string, string[]> = {
   list_product_categories: ['GET /markets', 'GET /categories'],
   propose_product: ['POST /assistant/proposals'],
   propose_product_update: ['POST /assistant/proposals'],
+  search_competitors: ['GET /competitors'],
+  get_competitor: ['GET /competitors/{id}'],
+  propose_competitor: ['POST /assistant/proposals'],
+  update_competitor: ['POST /assistant/proposals'],
+  search_offers: ['GET /offers'],
+  get_offer: ['GET /offers/{id}'],
+  get_price_history: ['GET /offers/{id}'],
+  propose_offer: ['POST /assistant/proposals'],
+  list_match_queue: ['GET /matches/queue'],
+  suggest_matches: ['GET /matches/queue'],
+  propose_match: ['POST /assistant/proposals'],
 };
 // Las que crean una propuesta: la ruta es común y el permiso lo pone su acción.
 const TOOL_ACTIONS: Record<string, ProposalActionName> = {
@@ -58,6 +69,10 @@ const TOOL_ACTIONS: Record<string, ProposalActionName> = {
   propose_rate: 'save_rate',
   propose_product: 'create_product',
   propose_product_update: 'update_product',
+  propose_competitor: 'create_competitor',
+  update_competitor: 'update_competitor',
+  propose_offer: 'create_offer',
+  propose_match: 'match_offer',
 };
 
 class FakeChild extends EventEmitter {

@@ -29,7 +29,7 @@ describe('AssistantService · skills del plugin', () => {
     const source = testSkillsSource();
     const root = buildSkillPlugins(source);
     const all = (await make(root).scopes(ME)).scopes.find((s) => s.key === 'all')!;
-    expect(all.skills).toEqual([{ name: TEST_SKILL, description: `Descripción de ${TEST_SKILL}` }]);
+    expect(all.skills).toContainEqual({ name: TEST_SKILL, description: `Descripción de ${TEST_SKILL}` });
     for (const d of [source, root]) rmSync(d, { recursive: true, force: true });
   });
 });

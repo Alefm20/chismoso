@@ -1,4 +1,5 @@
 import { TEST_BACKGROUND_SKILL, TEST_SKILL } from '../scopes/test-skills.js';
+import { CHAT_SKILLS, skillId } from '../scopes/scope-skills.js';
 import { buildClaudeArgs, buildClaudeEnv, scopeTooling } from './claude-args.js';
 import { SCOPE_KEYS } from '../scopes/scope-keys.js';
 import { toolsForScope } from '../scopes/scope-registry.js';
@@ -131,7 +132,8 @@ describe('buildClaudeArgs', () => {
   it('`all` permite cada skill del chat por su nombre, nunca `Skill` a secas ni las de segundo plano', () => {
     const { allowed } = scopeTooling('all', true);
     expect(allowed).not.toContain('Skill');
-    expect(allowed.filter((t) => t.startsWith('Skill('))).toEqual(['Skill(chismoso-mercado:ejemplo-mercado)']);
+    expect(allowed.filter((t) => t.startsWith('Skill('))).toEqual(CHAT_SKILLS.map((s) => `Skill(${skillId(s)})`));
+    expect(allowed.filter((t) => t.includes('ejemplo'))).toEqual(['Skill(chismoso-mercado:ejemplo-mercado)']);
   });
 
   it('un prompt que empieza por -- nunca aparece en argv (inyección de opciones)', () => {
