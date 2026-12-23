@@ -54,6 +54,8 @@ insert into oferta (titulo, precio, extra)
 insert into oferta (titulo) values (E'\\.'), ('COPY public.oferta (id) FROM stdin;');
 create table "Tabla Rara" ("Mi Columna" text);
 insert into "Tabla Rara" values (null), (''), ('x');
+create table "Rara (a) y ""b"". c" ("x (y)" text);
+insert into "Rara (a) y ""b"". c" values ('uno'), ('dos');
 create table vacia (id int);
 create schema otro;
 create table otro.nota (id int primary key, cuerpo bytea);
@@ -70,7 +72,7 @@ SQL
 
 huella() {
   local t
-  for t in oferta '"Tabla Rara"' vacia otro.nota historial; do
+  for t in oferta '"Tabla Rara"' '"Rara (a) y ""b"". c"' vacia otro.nota historial; do
     sql "$1" "select '$t', count(*), md5(string_agg(t::text, '|' order by t::text)) from $t t" || return 1
   done
   sql "$1" "select last_value from oferta_id_seq; select polname from pg_policy; select tgname from pg_trigger where not tgisinternal"
@@ -87,6 +89,7 @@ comprobar 'el contenido va cifrado' eval '! LC_ALL=C grep -qaE "PGDMP|oferta|Tab
 comprobar 'la restauración termina bien' eval 'restaura "$ARCHIVO" "$DESTINO" >"$TMP/salida" 2>&1'
 cp "$TMP/salida" "$TMP/restauracion"
 comprobar 'muestra las filas de cada tabla' eval 'grep -qE "public.oferta +5002 +5002" "$TMP/salida" && grep -qE "public.vacia +0 +0" "$TMP/salida" && grep -qE "public.historial_2026 +100 +100" "$TMP/salida"'
+comprobar 'cuenta bien una tabla con paréntesis, comillas y punto en el nombre' eval 'grep -qE "public.\"Rara \(a\) y \"\"b\"\"\. c\" +2 +2" "$TMP/salida"'
 comprobar 'origen y destino tienen los mismos datos' eval '[ "$(huella "$ORIGEN")" = "$(huella "$DESTINO")" ] && [ -n "$(huella "$DESTINO")" ]'
 
 echo '# Negativas al restaurar'
@@ -114,6 +117,14 @@ comprobar 'una copia cortada hace fallar la restauración' falla_con 'alterada o
 ARCHIVO_CLAVE=$TMP/otra
 comprobar 'otra clave hace fallar la restauración' falla_con 'alterada o la clave' restaura "$ARCHIVO" "$DESTINO"
 unset ARCHIVO_CLAVE
+RENOMBRADA=$TMP/${ORIGEN}_20300101T000000Z.dump.enc
+cp "$ARCHIVO" "$RENOMBRADA"
+comprobar 'una copia con otra fecha en el nombre no se restaura' falla_con "Su nombre es ${ARCHIVO##*/}" restaura "$RENOMBRADA" "$DESTINO"
+mkdir "$TMP/sin-tablas"
+# backup.sh no deja crear una copia sin tablas: se fabrica con las piezas de lib.sh
+bash -c '. "$1/lib.sh"; BACKUP_KEY_FILE=$2 leer_clave; "$3/pg_dump" -Fc -d "$4" | aes -salt >"$5/cifrado"; empaquetar "$6" "$5/cifrado" >"$5/$6.dump.enc"' _ \
+  "$AQUI" "$TMP/clave" "$PG_BIN" "$DESTINO" "$TMP/sin-tablas" "${DESTINO}_20260101T000000Z"
+comprobar 'una copia sin tablas no se da por restaurada' falla_con 'no contiene ninguna tabla' restaura "$TMP/sin-tablas/${DESTINO}_20260101T000000Z.dump.enc" "$DESTINO"
 comprobar 'tras los fallos la base sigue vacía' esta_vacia
 
 echo '# La clave no se ve'
@@ -132,28 +143,68 @@ comprobar 'el espía vio los cuatro programas' eval '(for p in openssl pg_dump p
 comprobar 'no está en los argumentos ni en el entorno de los programas' eval '! grep -qE "$CLAVE|ENTORNO-CON-CLAVE" "$TMP/argumentos"'
 comprobar 'no está en la salida, ni con bash -x' eval '! grep -q "$CLAVE" "$TMP/registro"'
 
-echo '# Conservación de 14 días'
-hace() { date -u -v"-$1d" "+${ORIGEN}_%Y%m%dT%H%M%SZ.dump.enc" 2>/dev/null || date -u -d "$1 days ago" "+${ORIGEN}_%Y%m%dT%H%M%SZ.dump.enc"; }
+echo '# Conservación: 14 días y siempre las 14 más recientes'
+hace() { date -u -v"-$1d" "+${2:-$ORIGEN}_%Y%m%dT%H%M%SZ.dump.enc" 2>/dev/null || date -u -d "$1 days ago" "+${2:-$ORIGEN}_%Y%m%dT%H%M%SZ.dump.enc"; }
+cuantas() { ls "$DIR"/*.dump.enc | wc -l | tr -d ' '; }
+
+DIR=$TMP/pocas
+mkdir "$DIR"
+for d in 20 21 22; do touch "$DIR/$(hace $d)" "$DIR/$(hace $d "$DESTINO")"; done
+antes=$(ls -AR "$DIR")
+vaciar_destino
+comprobar 'una copia sin tablas falla' falla_con 'no contiene ninguna tabla' copia BACKUP_DB="$DESTINO"
+comprobar 'y no aparece ni desaparece ningún archivo' eval '[ "$(ls -AR "$DIR")" = "$antes" ]'
+comprobar 'con pocas copias, una correcta' eval 'copia >"$TMP/salida" 2>&1'
+comprobar 'no borra ninguna, aunque tengan más de 14 días' eval '[ "$(cuantas)" = 7 ]'
+
+# date que va un año adelantado al dar la hora
+mkdir "$TMP/reloj"
+printf '#!/bin/bash\n[ "$*" = "-u +%%s" ] && echo $(($(%s -u +%%s) + 31536000)) || exec %s "$@"\n' "$(command -v date)" "$(command -v date)" >"$TMP/reloj/date"
+chmod +x "$TMP/reloj/date"
+DIR=$TMP/adelantado
+mkdir "$DIR"
+for d in 1 2 3; do touch "$DIR/$(hace $d)"; done
+comprobar 'con el reloj un año adelantado, una copia' eval 'copia PATH="$TMP/reloj:$PATH" >"$TMP/salida" 2>&1'
+comprobar 'no borra las de los últimos días' eval '[ "$(cuantas)" = 4 ]'
+
 DIR=$TMP/conservar
 mkdir "$DIR" "$DIR/sub"
 VIEJA=$(hace 15); RECIENTE=$(hace 13)
+for d in 1 2 3 4 5 6 7 8 9 10 11 12 16; do touch "$DIR/$(hace $d)"; done
 AJENOS=("otra_$VIEJA" "$VIEJA.bak" "x$VIEJA" "${ORIGEN}_x_20200101T000000Z.dump.enc" "${ORIGEN}_20200101.dump.enc" notas.txt "sub/$VIEJA")
 touch "$DIR/$VIEJA" "$DIR/$RECIENTE"
 for a in "${AJENOS[@]}"; do touch -t 202001010000 "$DIR/$a"; done
 touch -t 202001010000 "$DIR/$RECIENTE"
 ln -s "$TMP/clave" "$DIR/${ORIGEN}_20200102T000000Z.dump.enc"
 
+# Restos de copias cortadas con kill -9, y lo que no se debe tocar
+for d in abcdef vigent ajenaa; do mkdir "$DIR/.en-curso.$d"; touch "$DIR/.en-curso.$d/cifrado"; done
+touch "$DIR/.en-curso.ajenaa/notas"
+mkdir "$DIR/.en-curso.otra-cosa"
+touch -t 202001010000 "$DIR/.en-curso.abcdef" "$DIR/.en-curso.ajenaa" "$DIR/.en-curso.otra-cosa"
+
 # pg_dump que escribe algo y falla
 mkdir "$TMP/roto"
 for p in pg_restore psql; do ln -s "$TMP/espia/$p" "$TMP/roto/$p"; done
 printf '#!/bin/bash\n[ "$1" = --version ] && exec "%s" --version\necho a-medias\nexit 1\n' "$PG_BIN/pg_dump" >"$TMP/roto/pg_dump"
 chmod +x "$TMP/roto/pg_dump"
-antes=$(ls -AR "$DIR")
+antes=$(ls "$DIR")
 comprobar 'si pg_dump falla, la copia falla' falla_con 'No se borra ninguna' copia PG_BIN="$TMP/roto"
-comprobar 'y no aparece ni desaparece ningún archivo' eval '[ "$(ls -AR "$DIR")" = "$antes" ]'
+comprobar 'y no aparece ni desaparece ninguna copia' eval '[ "$(ls "$DIR")" = "$antes" ]'
+comprobar 'limpia la carpeta de una copia cortada hace tiempo' eval '[ ! -e "$DIR/.en-curso.abcdef" ]'
+comprobar 'no toca una copia en marcha ni carpetas ajenas' eval '[ -e "$DIR/.en-curso.vigent/cifrado" ] && [ -e "$DIR/.en-curso.ajenaa/notas" ] && [ -e "$DIR/.en-curso.otra-cosa" ]'
 
-comprobar 'una copia correcta' eval 'copia >"$TMP/salida" 2>&1'
-comprobar 'borra la de 15 días' eval '[ ! -e "$DIR/$VIEJA" ]'
+# sync que falla: aún no se puede borrar nada
+mkdir "$TMP/disco"
+printf '#!/bin/bash\nexit 1\n' >"$TMP/disco/sync"
+chmod +x "$TMP/disco/sync"
+comprobar 'si la copia nueva no llega al disco, falla' falla_con 'No se borra ninguna' copia PATH="$TMP/disco:$PATH"
+comprobar 'y no borra las antiguas' eval '[ -e "$DIR/$VIEJA" ]'
+rm "$DIR/$(ls -t "$DIR" | head -1)"
+sleep 1
+
+comprobar 'una copia correcta, la número 14 de las recientes' eval 'copia >"$TMP/salida" 2>&1'
+comprobar 'borra las de 15 y 16 días' eval '[ "$(grep -c "^Borrada" "$TMP/salida")" = 2 ] && [ ! -e "$DIR/$VIEJA" ]'
 comprobar 'conserva la de 13 días' eval '[ -e "$DIR/$RECIENTE" ]'
 comprobar 'conserva todo lo que no sigue el patrón exacto' eval '(for a in "${AJENOS[@]}"; do [ -e "$DIR/$a" ] || exit 1; done)'
 comprobar 'no toca enlaces simbólicos' eval '[ -L "$DIR/${ORIGEN}_20200102T000000Z.dump.enc" ] && [ -e "$TMP/clave" ]'
@@ -166,6 +217,11 @@ comprobar 'no admite una carpeta que no existe' falla_con 'BACKUP_DIR' copia BAC
 comprobar 'sin base no hace nada' falla_con 'Nombre de base no válido' copia BACKUP_DB=
 comprobar 'sin clave no hace nada' falla_con 'BACKUP_KEY' copia BACKUP_KEY_FILE=
 comprobar 'no admite una clave corta' falla_con '32 caracteres' copia BACKUP_KEY_FILE="$TMP/corta"
+for permiso in 640 604; do
+  cp "$TMP/clave" "$TMP/abierta"
+  chmod "$permiso" "$TMP/abierta"
+  comprobar "no admite un archivo de clave con permisos $permiso" falla_con 'chmod 600' copia BACKUP_KEY_FILE="$TMP/abierta"
+done
 mkdir "$TMP/version"
 for p in pg_restore psql; do ln -s "$TMP/espia/$p" "$TMP/version/$p"; done
 printf '#!/bin/bash\necho "pg_dump (PostgreSQL) 9.6"\n' >"$TMP/version/pg_dump"

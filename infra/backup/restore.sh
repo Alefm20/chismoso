@@ -4,7 +4,11 @@
 #
 # Uso: restore.sh <copia.dump.enc> <base-destino>
 #
-# Usa BACKUP_KEY_FILE o BACKUP_KEY, PG_BIN y las variables de PostgreSQL, como
+# Antes de empezar, que nada esté conectado a la base de destino: ni la API, ni el
+# worker, ni una migración. Si algo escribe durante la restauración, el recuento no
+# coincide o la restauración falla. Pon la aplicación en marcha al terminar.
+#
+# Usa BACKUP_KEY_FILE, PG_BIN y las variables de PostgreSQL, como
 # backup.sh. Los roles que nombra la copia deben existir en el servidor. Todo va en
 # una transacción: si falla a mitad, la base se queda vacía.
 set -euo pipefail
@@ -31,14 +35,10 @@ SQL
 ) || error "No se puede comprobar si «$BASE» está vacía"
 [ "$objetos" = 0 ] || error "La base «$BASE» no está vacía. No se ha escrito nada"
 
-comprobar_firma "$COPIA"
+comprobar_firma "$COPIA" "${COPIA##*/}"
 
-# Filas de cada tabla según la copia: las líneas entre «COPY … FROM stdin;» y «\.»
-esperadas=$(leer_copia "$COPIA" pg pg_restore --data-only -f - | awk '
-  dentro && $0 == "\\." { print tabla "\t" filas; dentro = 0; next }
-  dentro { filas++; next }
-  /^COPY .* FROM stdin;$/ { tabla = $0; sub(/^COPY /, "", tabla); sub(/ +(\(.*\) )?FROM stdin;$/, "", tabla); filas = 0; dentro = 1 }
-' | sort) || error "No se puede leer la copia"
+esperadas=$(filas_de_copia "$COPIA") || error "No se puede leer la copia"
+[ -n "$esperadas" ] || error "La copia no contiene ninguna tabla. No se ha escrito nada"
 
 leer_copia "$COPIA" pg pg_restore -w --single-transaction -d "$BASE" ||
   error "La restauración ha fallado. La base se queda como estaba"
