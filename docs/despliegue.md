@@ -194,6 +194,8 @@ docker compose logs migracion rol-api semilla semilla-mercado
 - **`rol-api`: «Cannot find module … ensure-api-role.mjs».** Las imágenes son de una versión muy antigua: repite `docker compose build`.
 - **`api` se reinicia y su registro dice «Contactos: …».** `CONTACTS_ENC_KEY` y `CONTACTS_HMAC_KEY` van las dos, distintas, cada una de `openssl rand -base64 32`; o vacías las dos.
 - **«AUTH_SECRET falta o tiene menos de 32 caracteres».** Genera otra con `openssl rand -hex 32`.
+- **`semilla` falla después de cambiar el correo de la persona dueña.** `.env` conserva el correo antiguo: borra los valores de `SEED_OWNER_EMAIL` y `SEED_OWNER_PASSWORD` y repite `docker compose up -d`.
+- **`semilla-mercado` termina con error.** Su registro dice el motivo. La primera vez hacen falta los dos Excel, el de precios de la competencia y el de Revolico.
 - **No hay certificado.** Revisa que el dominio apunte al servidor y que los puertos 80 y 443 estén abiertos: `docker compose logs caddy`.
 - **El chat no responde.** Revisa que `ANTHROPIC_API_KEY` esté en `.env` y que `ASSISTANT_ENABLED` no sea `false`.
 - **Una lectura de tienda falla siempre y las demás no.** Puede haberse quedado sin memoria. Mira `docker stats` mientras lee.
