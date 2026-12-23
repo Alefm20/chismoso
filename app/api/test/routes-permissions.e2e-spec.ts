@@ -40,6 +40,7 @@ const EXPECTED: Record<string, string> = {
   'POST /assistant/sessions/{id}/messages': 'ia.usar',
   'DELETE /assistant/sessions/{id}': 'ia.usar',
   'DELETE /assistant/sessions/{id}/run': 'ia.usar',
+  'GET /collection/browser-status': 'canales.ver',
   'GET /goals': 'ia.usar',
   'GET /goals/{id}': 'ia.usar',
   'POST /goals': 'ia.configurar',
@@ -96,7 +97,7 @@ describe('Permiso de cada ruta (integración)', () => {
   });
 
   it('chat, planes, cerebro, avisos, tienda y ajustes: cada ruta con su permiso', () => {
-    const areas = /^\w+ \/(agent-plans|agent-runs|assistant|goals|knowledge|notifications|store|summary|system-settings|tasks)(\/|$)/;
+    const areas = /^\w+ \/(agent-plans|agent-runs|assistant|collection|goals|knowledge|notifications|store|summary|system-settings|tasks)(\/|$)/;
     const actual = Object.fromEntries(routeAccess(app).filter((r) => areas.test(r.route)).map((r) => [r.route, r.access]));
     expect(actual).toEqual(EXPECTED);
   });

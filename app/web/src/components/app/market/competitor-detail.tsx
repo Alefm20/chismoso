@@ -2,10 +2,14 @@
 // Ficha de una competencia: lo que ofrece, sus datos, sus contactos cifrados, cómo se lee su web
 // y qué ha cambiado.
 import { useState } from "react"
-import { useParams } from "next/navigation"
-import { ArchiveIcon, ArchiveRestoreIcon, PencilIcon, PlusIcon, RadarIcon } from "lucide-react"
+import { useParams, useSearchParams } from "next/navigation"
+import { ArchiveIcon, ArchiveRestoreIcon, PencilIcon, PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 import { ACTION_LABEL, changesOf } from "@/components/app/access/audit-labels"
+import { AddCompetitorFlow } from "@/components/app/collection/add-competitor-flow"
+import { isReadable } from "@/components/app/collection/collection-labels"
+import { CompetitorHealth } from "@/components/app/collection/competitor-health"
+import { RecipeVersions } from "@/components/app/collection/recipe-versions"
 import { SourceLink, webAddress } from "@/components/ds/market/source-link"
 import { Can, usePermissions } from "@/components/ds/permissions/permissions"
 import { BackLink, DetailScreen, InfoCard } from "@/components/ds/screens/detail-screen"
@@ -15,14 +19,14 @@ import { LoadingState } from "@/components/ds/states/loading-state"
 import { NoPermission } from "@/components/ds/states/no-permission"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { EmptyState } from "@/components/ui/empty-state"
 import { useApiQuery } from "@/hooks/use-api-query"
 import { errorMessage, unwrapAction } from "@/lib/api/api-errors"
+import type { CollectionChannel } from "@/lib/api/collection-types"
 import type { CompetitorDetail as Detail } from "@/lib/api/market-types"
 import { formatZonedDateTime } from "@/lib/date"
 import { archiveCompetitor, archiveContact, getCompetitor, readContacts, updateCompetitor } from "@/server-actions/market"
 import { CompetitorDialog, ContactDialog } from "./competitor-dialog"
-import { HealthBadge } from "./competitors-screen"
+import { READING_TAB } from "./competitors-screen"
 import { PrivateData } from "./market-parts"
 import { CUBA, plural } from "./market-utils"
 import { CompetitorOffers } from "./offers-screen"
@@ -160,26 +164,34 @@ function Contacts({ competitor: c, onChange }: Props) {
   )
 }
 
-/** Los canales que se leen solos, con su salud. Se configuran en Recogida de precios (S7-C). */
-function Reading({ competitor: c }: { competitor: Detail }) {
+/** Cómo va cada web suya y, debajo, su muestra y sus versiones. */
+function Reading({ competitor: c, onChange }: Props) {
+  const { can } = usePermissions()
+  const read = c.sources.filter((s) => isReadable({ type: s.type as CollectionChannel["type"] }))
   return (
-    <InfoCard title="Lectura de su web" description="De dónde salen sus precios sin que nadie los escriba.">
-      {c.sources.length === 0 ? (
-        <EmptyState icon={<RadarIcon />} title="Todavía no se lee sola" description="Sus ofertas son las que se anotan a mano." />
-      ) : (
-        <ul aria-label="Canales que se leen" className="flex flex-col divide-y text-sm">
-          {c.sources.map((s) => (
-            <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <SourceLink name={s.name} href={s.baseUrl} />
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="text-xs text-muted-foreground">{s.lastReadAt ? `Última lectura: ${formatZonedDateTime(s.lastReadAt, CUBA)}` : "Sin lecturas"}</span>
-                <HealthBadge health={s.health} />
-              </span>
-            </li>
-          ))}
-        </ul>
+    <div className="flex flex-col gap-6">
+      {/* Pide los canales por su cuenta: con otra clave se vuelven a pedir al cambiar alguno. */}
+      <CompetitorHealth key={read.map((s) => `${s.id}:${s.status}:${s.health}`).join()} competitorId={c.id} />
+      {can("estrategias.ver") &&
+        read.map((s) => (
+          <section key={s.id} aria-label={`Muestra de ${s.name}`} className="flex flex-col gap-3">
+            <h3 className="font-medium">{s.name}</h3>
+            <RecipeVersions channelId={s.id} onChanged={onChange} />
+          </section>
+        ))}
+      {!c.archivedAt && (
+        <AddCompetitorFlow
+          competitor={c}
+          onAdded={onChange}
+          trigger={
+            <Button variant="outline" className="w-fit">
+              <PlusIcon aria-hidden />
+              {read.length ? "Leer otra web suya" : "Leer su web cada día"}
+            </Button>
+          }
+        />
       )}
-    </InfoCard>
+    </div>
   )
 }
 
@@ -201,7 +213,6 @@ function Data({ competitor: c, onChange }: Props) {
         ]}
       />
       <Contacts competitor={c} onChange={onChange} />
-      <Reading competitor={c} />
     </div>
   )
 }
@@ -242,6 +253,7 @@ function Changes({ history }: { history: Detail["history"] }) {
 
 export function CompetitorDetail() {
   const { id } = useParams<{ id: string }>()
+  const tab = useSearchParams().get("tab")
   const { can } = usePermissions()
   const query = useApiQuery(async () => unwrapAction(await getCompetitor(id)), [id])
   if (query.status === 403) return <NoPermission />
@@ -270,8 +282,10 @@ export function CompetitorDetail() {
           <Actions competitor={c} onChange={query.reload} />
         </Can>
       }
+      defaultTab={tab}
       tabs={[
         ...(can("ofertas.ver") ? [{ id: "offers", label: "Ofertas", content: <CompetitorOffers id={c.id} name={c.name} archived={c.archivedAt !== null} /> }] : []),
+        ...(can("canales.ver") ? [{ id: READING_TAB, label: "Lectura de su web", content: <Reading competitor={c} onChange={query.reload} /> }] : []),
         { id: "data", label: "Datos", content: <Data competitor={c} onChange={query.reload} /> },
         { id: "changes", label: "Cambios", content: <Changes history={c.history} /> },
       ]}

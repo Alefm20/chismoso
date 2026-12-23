@@ -4,7 +4,7 @@ import type { KnowledgeStatus } from '../../generated/prisma/enums.js';
 import type { Viewer } from '../../core/context/identity.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import type { ListNodesQuery, NeighborsQuery } from './knowledge.schemas.js';
-import { visibleEdges, visibleNodes } from './visibility.js';
+import { visibleEdges, visibleNodes, visibleRelations } from './visibility.js';
 
 const NODE_SUMMARY = {
   id: true,
@@ -33,13 +33,13 @@ export class KnowledgeQueryService {
   async overview(viewer: Viewer) {
     const { tenantId, userId, permissions } = viewer;
     const visible = visibleNodes(viewer);
-    // Cada evento es de un plan o de una propuesta: sin verlos todos, solo cuentan los propios.
+    // Los eventos pueden ser de un plan o de una propuesta: sin verlos todos, solo cuentan los propios.
     const events = permissions.has('ia.aprobar') && permissions.has('cerebro.editar') ? {} : { userId };
     const since = new Date(Date.now() - TIMELINE_DAYS * 86_400_000);
     const { nodes, edges, byStatus, byLayer, byType, recent, created, ledgerPending, ledgerFailed, lastProcessed } =
       await this.db.run(tenantId, async (tx) => ({
         nodes: await tx.knowledgeNode.count({ where: visible }),
-        edges: await tx.knowledgeEdge.count({ where: { status: { notIn: ['REJECTED', 'OBSOLETE'] }, ...visibleEdges(visible) } }),
+        edges: await tx.knowledgeEdge.count({ where: { status: { notIn: ['REJECTED', 'OBSOLETE'] }, ...visibleEdges(viewer, visible) } }),
         byStatus: await tx.knowledgeNode.groupBy({ by: ['status'], where: visible, _count: { _all: true } }),
         byLayer: await tx.knowledgeNode.groupBy({ by: ['layer'], where: visible, _count: { _all: true } }),
         byType: await tx.knowledgeNode.groupBy({ by: ['type', 'status'], where: visible, _count: { _all: true } }),
@@ -105,7 +105,7 @@ export class KnowledgeQueryService {
         orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
         skip: q.offset,
         take: q.limit,
-        select: { ...NODE_SUMMARY, _count: { select: { outgoing: { where: { to: visible } }, incoming: { where: { from: visible } } } } },
+        select: { ...NODE_SUMMARY, _count: { select: { outgoing: { where: { to: visible, ...visibleRelations(viewer) } }, incoming: { where: { from: visible, ...visibleRelations(viewer) } } } } },
       }),
     }));
   }
@@ -117,8 +117,8 @@ export class KnowledgeQueryService {
       const node = await tx.knowledgeNode.findFirst({
         where: { id, ...visible },
         include: {
-          outgoing: { where: { to: visible }, include: { to: { select: NODE_SUMMARY } }, orderBy: { updatedAt: 'desc' }, take: 100 },
-          incoming: { where: { from: visible }, include: { from: { select: NODE_SUMMARY } }, orderBy: { updatedAt: 'desc' }, take: 100 },
+          outgoing: { where: { to: visible, ...visibleRelations(viewer) }, include: { to: { select: NODE_SUMMARY } }, orderBy: { updatedAt: 'desc' }, take: 100 },
+          incoming: { where: { from: visible, ...visibleRelations(viewer) }, include: { from: { select: NODE_SUMMARY } }, orderBy: { updatedAt: 'desc' }, take: 100 },
         },
       });
       if (!node) throw new NotFoundException('nodo no encontrado');
@@ -161,6 +161,7 @@ export class KnowledgeQueryService {
           where: {
             OR: [{ fromId: { in: frontier } }, { toId: { in: frontier } }],
             status: { notIn: hidden },
+            ...visibleRelations(viewer),
             from: { status: { notIn: hidden }, ...visible },
             to: { status: { notIn: hidden }, ...visible },
           },
@@ -229,7 +230,7 @@ export class KnowledgeQueryService {
     const visible = visibleNodes(viewer);
     const { nodes, edges } = await this.db.run(viewer.tenantId, async (tx) => ({
       nodes: await tx.knowledgeNode.findMany({ where: visible, orderBy: { createdAt: 'asc' } }),
-      edges: await tx.knowledgeEdge.findMany({ where: visibleEdges(visible), orderBy: { createdAt: 'asc' } }),
+      edges: await tx.knowledgeEdge.findMany({ where: visibleEdges(viewer, visible), orderBy: { createdAt: 'asc' } }),
     }));
     return { format: 'chismoso-brain/v1', exportedAt: new Date().toISOString(), nodes, edges };
   }
@@ -239,7 +240,7 @@ export class KnowledgeQueryService {
     const visible = visibleNodes(viewer);
     return this.db.run(viewer.tenantId, async (tx) => ({
       nodes: await tx.knowledgeNode.count({ where: visible }),
-      edges: await tx.knowledgeEdge.count({ where: visibleEdges(visible) }),
+      edges: await tx.knowledgeEdge.count({ where: visibleEdges(viewer, visible) }),
     }));
   }
 }

@@ -1,3 +1,4 @@
+import { relativeTime } from "@/components/app/summary/summary-format"
 import type { AppNotification } from "@/lib/api/autonomy-types"
 
 export const APPROVALS_HREF = "/agent?tab=approvals"
@@ -10,11 +11,24 @@ export function notificationHref(n: Pick<AppNotification, "kind" | "link" | "ent
   return n.link
 }
 
-export const KIND_LABEL: Record<AppNotification["kind"], string> = {
+/** Cuándo pasó por última vez y, si se repitió, cuántas veces. */
+export function notificationWhen(n: Pick<AppNotification, "count" | "lastAt" | "createdAt">, now?: Date): string {
+  const last = relativeTime(n.lastAt ?? n.createdAt, now)
+  return n.count > 1 ? `${n.count} veces, la última ${last}` : last
+}
+
+/** De qué trata, para reconocerlo sin leer el título. */
+const KIND_LABEL: Record<AppNotification["kind"], string> = {
   APPROVAL_PENDING: "Aprobación pendiente",
   PROPOSAL_PENDING: "Propuesta pendiente",
   RUN_FAILED: "Ejecución fallida",
   BUDGET_EXHAUSTED: "Presupuesto agotado",
   GOAL_COMPLETED: "Objetivo completado",
   KILL_SWITCH: "Parada de emergencia",
+  CHANNEL_BROKEN: "Web que no se puede leer",
+  RECIPE_PENDING: "Falta aprobar cómo se lee",
+  PRICE_CHANGED: "Cambio de precio",
+  PASSWORD_RESET_REQUESTED: "Contraseña olvidada",
 }
+/** Un tipo de una API más nueva no se enseña en bruto. */
+export const kindLabel = (kind: string): string => (KIND_LABEL as Record<string, string>)[kind] ?? "Aviso"

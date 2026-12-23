@@ -1,3 +1,4 @@
+import { maskPhones } from '../../market/phone-mask.js';
 import { bareToolName } from './mcp-tool-name.js';
 
 // Traduce las líneas de `claude -p --output-format stream-json --verbose
@@ -115,11 +116,113 @@ const BLOCK_TOOLS: Record<string, string> = {
   // Productos: crear uno o cambiarlo.
   propose_product: 'proposal',
   propose_product_update: 'proposal',
+  // Competencias, ofertas y emparejar.
+  propose_competitor: 'proposal',
+  update_competitor: 'proposal',
+  propose_offer: 'proposal',
+  propose_match: 'proposal',
+  // Recogida: leer un canal ahora.
+  trigger_collection: 'proposal',
+  // Recetas: activar una probada y seguir una web nueva.
+  propose_recipe_activation: 'proposal',
+  propose_web_channel: 'proposal',
+  // TioDomin: leer la tienda ahora.
+  trigger_store_sync: 'proposal',
+  // Estudio: guardar un informe.
+  save_market_report: 'proposal',
+  // Agentes programados: crear uno.
+  propose_scheduled_agent: 'proposal',
+  // Fichas que se consultan: tarjetas de datos, sin nada que confirmar.
+  get_competitor: 'competitor',
+  get_product: 'product',
+  get_price_history: 'price-change',
 };
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const PROPOSAL_STATUSES = new Set(['PENDING', 'CONFIRMED', 'REJECTED', 'EXPIRED', 'FAILED']);
 const PLAN_STATUSES = new Set(['PROPOSED', 'APPROVED', 'RUNNING', 'DONE', 'REJECTED', 'FAILED', 'EXPIRED', 'CANCELLED', 'NEEDS_ATTENTION']);
+
+const MAX_LIST = 20;
+const obj = (v: unknown): Json | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : null);
+/** Texto que escribió otro: recortado y sin teléfonos. */
+const label = (v: unknown, field?: 'reference'): string | null => {
+  const s = str(v);
+  return s ? clip(maskPhones(s, field)) : null;
+};
+/** Un enlace de contacto (wa.me, tel:) no sale: al quitarle el teléfono vuelve distinto. */
+const publicUrl = (v: unknown): string | null => {
+  const s = str(v);
+  return s && /^https?:\/\//i.test(s) && s.length <= 500 && maskPhones(s) === s ? s : null;
+};
+const labels = (v: unknown): string[] => (Array.isArray(v) ? v.slice(0, MAX_LIST).flatMap((x) => label(x) ?? []) : []);
+const plain = (v: unknown): string | null => {
+  const s = str(v);
+  return s && s.length <= 40 ? s : null;
+};
+
+// Fichas de mercado (app/web/src/components/assistant/cards/market-blocks.ts las vuelve a
+// validar). Campo a campo: nada de contactos ni vendedores aunque la tool los devolviera.
+function marketBlock(kind: string, o: Json): AssistantBlock | null {
+  if (kind === 'price-change') {
+    const offer = obj(o.offer);
+    const id = str(offer?.id);
+    const title = label(offer?.title);
+    if (!offer || !id || !UUID.test(id) || !title || !Array.isArray(o.prices) || o.prices.length === 0) return null;
+    const competitor = label(obj(offer.competitor)?.name);
+    return {
+      kind,
+      data: {
+        offer: {
+          id,
+          title,
+          competitor: competitor ? { name: competitor } : null,
+          channel: label(offer.channel),
+          confidence: plain(offer.confidence),
+          available: offer.available === true,
+          lastSeenAt: plain(offer.lastSeenAt),
+        },
+        total: num(o.total),
+        // El vigente y el anterior: van del más antiguo al más nuevo.
+        prices: o.prices.slice(-2).map((p) => {
+          const x = obj(p);
+          return { date: plain(x?.date), amount: plain(x?.amount), currency: plain(x?.currency), amountUsd: plain(x?.amountUsd) };
+        }),
+      },
+    };
+  }
+  const id = str(o.id);
+  const name = label(o.name);
+  if (!id || !UUID.test(id) || !name) return null;
+  if (kind === 'competitor') {
+    return {
+      kind,
+      data: {
+        id,
+        name,
+        website: publicUrl(o.website),
+        province: label(o.province),
+        sells: labels(o.sells),
+        brands: labels(o.brands),
+        offers: num(o.offers),
+        health: plain(o.health),
+        lastReadAt: plain(o.lastReadAt),
+        archived: o.archived === true,
+      },
+    };
+  }
+  const m = obj(o.model);
+  return {
+    kind,
+    data: {
+      id,
+      name,
+      sku: label(o.sku, 'reference'),
+      stock: plain(o.stock),
+      archived: o.archived === true,
+      model: m && { brand: label(m.brand), model: label(m.model, 'reference'), type: label(m.type), category: label(m.category), comparable: label(m.comparable) },
+    },
+  };
+}
 
 // Solo pasan los campos esperados y con forma válida: el resultado de una tool
 // es dato y acaba pintado en el dashboard.
@@ -153,7 +256,7 @@ function blockFromTool(name: string, text: string): AssistantBlock | null {
       data: { id, tool: str(o.tool) ?? name, summary: clip(summary, PROPOSAL_SUMMARY_MAX), risk, status, expiresAt: str(o.expiresAt) ?? null, error: str(o.error) ?? null },
     };
   }
-  return null;
+  return marketBlock(kind, o);
 }
 
 const HTTP_URL = /^https?:\/\//i;

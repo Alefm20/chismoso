@@ -6,10 +6,14 @@ import type { Summary } from "@/lib/api/summary-types"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
 import { RevealGroup } from "@/components/ui/reveal"
-import { AttentionPanel, RecentActivity } from "@/components/app/summary/summary-sections"
+import { CollectionStatus } from "@/components/app/summary/collection-status"
+import { AttentionPanel, PriceChanges, RecentActivity } from "@/components/app/summary/summary-sections"
 import { PageGuard } from "@/components/app/access/page-guard"
+import { RefreshError } from "@/components/app/access/refresh-error"
+import { errorMessage } from "@/lib/api/api-errors"
 
-// Datos del Resumen en una sola petición ligera (GET /summary).
+// Una sola petición ligera (GET /summary) para lo pendiente y lo que cambió. La recogida pide lo
+// suyo: si una de las dos falla, la otra se ve igual.
 async function SummaryData() {
   let summary: Summary
   let myId: string
@@ -18,13 +22,14 @@ async function SummaryData() {
     myId = (await getMe()).user.id
   } catch (err) {
     unstable_rethrow(err)
-    if (err instanceof ApiError && err.status === 403) {
-      return <EmptyState title="Tu resumen aún está vacío" description="Con tu rol todavía no hay datos que mostrar aquí. Usa el menú para abrir tus pantallas." />
-    }
     return (
-      <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
-        No se pudo cargar el resumen
-        {err instanceof Error && err.message ? `: ${err.message}` : "."}
+      <div className="space-y-6">
+        {err instanceof ApiError && err.status === 403 ? (
+          <EmptyState title="Tu resumen aún está vacío" description="Con tu rol todavía no hay datos que mostrar aquí. Usa el menú para abrir tus pantallas." />
+        ) : (
+          <RefreshError title="No se pudo cargar lo pendiente ni lo que cambió" description={errorMessage(err)} />
+        )}
+        <CollectionStatus />
       </div>
     )
   }
@@ -32,7 +37,9 @@ async function SummaryData() {
   return (
     <div className="space-y-6">
       <AttentionPanel attention={summary.attention} />
-      <RecentActivity activity={summary.activity} myId={myId} />
+      <PriceChanges changes={summary.priceChanges} period={summary.period} />
+      <RecentActivity activity={summary.activity} myId={myId} now={summary.generatedAt} />
+      <CollectionStatus problems={summary.channels?.items} />
     </div>
   )
 }
@@ -52,7 +59,7 @@ export default function ResumenPage() {
       <RevealGroup className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold">Resumen</h1>
-          <p className="text-sm text-muted-foreground">Qué necesita tu atención y qué ha pasado últimamente.</p>
+          <p className="text-sm text-muted-foreground">Qué espera tu decisión, qué ha cambiado y cómo va la recogida de precios.</p>
         </div>
 
         <Suspense fallback={<SummarySkeleton />}>

@@ -196,6 +196,8 @@ describe('Qué ve cada persona en el cerebro (integración)', () => {
     expect(seen).not.toContain(PLAN);
     expect(seen).not.toContain(OUTCOME);
     await webClient(app).patch(`/knowledge/nodes/${hidden[0]}`).set('Cookie', eva.cookie).send({ decision: 'CONFIRM' }).expect(404);
+    // Con lo demás ya proyectado, lo único nuevo es el plan.
+    await app.get(KnowledgeProjector).projectAll(tenantId);
     const before = (await web(eva)('/knowledge/overview')).body.totals;
     await owner.agentPlan.create({ data: { ...planData({ title: 'Otro zafiro', status: 'APPROVED' }), tenantId, userId: vera.id } });
     const res = await webClient(app).post('/knowledge/project').set('Cookie', eva.cookie).expect(201);

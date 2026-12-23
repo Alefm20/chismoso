@@ -34,6 +34,8 @@ const TOOL_ROUTES: Record<string, string[]> = {
   system_health: ['GET /health'],
   get_summary: ['GET /summary'],
   list_notifications: ['GET /notifications'],
+  list_scheduled_agents: ['GET /goals'],
+  propose_scheduled_agent: ['POST /assistant/proposals'],
   knowledge_context: ['GET /knowledge/context'],
   knowledge_neighbors: ['GET /knowledge/nodes', 'GET /knowledge/nodes/{id}/neighbors'],
   propose_knowledge: ['POST /knowledge/proposals'],
@@ -53,13 +55,20 @@ const TOOL_ROUTES: Record<string, string[]> = {
   list_product_categories: ['GET /markets', 'GET /categories'],
   propose_product: ['POST /assistant/proposals'],
   propose_product_update: ['POST /assistant/proposals'],
+  get_market_study: ['GET /study/overview', 'GET /study/share'],
+  get_most_offered: ['GET /study/most-offered'],
+  get_trends: ['GET /study/trends'],
+  compare_product_market: ['GET /study/most-offered', 'GET /study/position/{productId}'],
+  save_market_report: ['POST /assistant/proposals'],
 };
 // Las que crean una propuesta: la ruta es común y el permiso lo pone su acción.
 const TOOL_ACTIONS: Record<string, ProposalActionName> = {
   propose_cancel_plan: 'cancel_plan',
+  propose_scheduled_agent: 'create_scheduled_agent',
   propose_rate: 'save_rate',
   propose_product: 'create_product',
   propose_product_update: 'update_product',
+  save_market_report: 'save_market_report',
 };
 
 class FakeChild extends EventEmitter {

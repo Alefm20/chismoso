@@ -15,6 +15,27 @@ export const HEADLINES = [
   "¿Cuál es tu siguiente paso?",
 ] as const;
 
+// Titulares de cada pantalla; el resto usa los generales. Preguntan, no prometen: lo que se
+// puede hacer lo dice la API según la persona. De la ruta más concreta a la más general.
+const SCREEN_HEADLINES: readonly (readonly [path: string, headlines: readonly string[]])[] = [
+  ["/settings/tiodomin", ["¿Qué quieres saber de la tienda?", "¿Cómo va la tienda?"]],
+  ["/settings/users", ["¿Qué quieres saber de los accesos?", "¿Revisamos quién entra?"]],
+  ["/settings/roles", ["¿Qué quieres saber de los accesos?", "¿Revisamos quién entra?"]],
+  ["/market", ["¿Qué quieres saber del mercado?", "¿Cómo se mueven los precios?"]],
+  ["/competitors", ["¿Qué competencia miramos?", "¿Qué está haciendo la competencia?"]],
+  ["/offers", ["¿Qué oferta buscas?", "¿Qué precio quieres mirar?"]],
+  ["/matching", ["¿Qué ofertas revisamos?", "¿Son el mismo producto?"]],
+  ["/products", ["¿Qué producto buscas?", "¿Qué revisamos del catálogo?"]],
+  ["/collection", ["¿Cómo fue la última lectura?", "¿Qué canal revisamos?"]],
+  ["/rates", ["¿Qué tasa necesitas?", "¿Qué importe convertimos?"]],
+  ["/notifications", ["¿Qué aviso miramos?", "¿Qué ha pasado últimamente?"]],
+  ["/audit", ["¿Qué cambio buscas?", "¿Quién hizo qué?"]],
+];
+
+export function headlinesFor(pathname: string | null): readonly string[] {
+  return SCREEN_HEADLINES.find(([path]) => pathname === path || pathname?.startsWith(`${path}/`))?.[1] ?? HEADLINES;
+}
+
 export interface Greeting {
   salutation: string;
   headline: string;
@@ -37,14 +58,14 @@ export function pickHeadline(last: string | null, random: number, list: readonly
 
 const LAST_KEY = "findwork.assistant.lastHeadline";
 
-function pickGreeting(): Greeting {
+function pickGreeting(list: readonly string[]): Greeting {
   let last: string | null = null;
   try {
     last = window.localStorage.getItem(LAST_KEY);
   } catch {
     // sin almacenamiento: puede repetirse
   }
-  const headline = pickHeadline(last, Math.random());
+  const headline = pickHeadline(last, Math.random(), list);
   try {
     window.localStorage.setItem(LAST_KEY, headline);
   } catch {
@@ -54,19 +75,20 @@ function pickGreeting(): Greeting {
 }
 
 // Almacén del saludo vigente: estable entre renders hasta que se invalida.
-let current: Greeting | null = null;
+let current: { list: readonly string[]; greeting: Greeting } | null = null;
 let pendingReset: ReturnType<typeof setTimeout> | null = null;
 
-function snapshot(): Greeting {
-  if (!current) current = pickGreeting();
-  return current;
+function snapshot(list: readonly string[]): Greeting {
+  if (current?.list !== list) current = { list, greeting: pickGreeting(list) };
+  return current.greeting;
 }
 
 const noop = () => () => {};
 
-/** Saludo vigente. Al desmontarse, el siguiente que se monte trae otro. */
-export function useGreeting(): Greeting {
-  const greeting = useSyncExternalStore(noop, snapshot, () => DEFAULT_GREETING);
+/** Saludo vigente de una pantalla; cambia al pasar a otra. Al desmontarse, el siguiente que se monte trae otro. */
+export function useGreeting(pathname: string | null): Greeting {
+  const list = headlinesFor(pathname);
+  const greeting = useSyncExternalStore(noop, () => snapshot(list), () => DEFAULT_GREETING);
   useEffect(() => {
     // StrictMode desmonta y vuelve a montar en el acto: la invalidación se
     // aplaza y un nuevo montaje la cancela.

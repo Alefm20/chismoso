@@ -3,13 +3,15 @@ import type { ScreenHelp } from "../help-types"
 // app/(app)/notifications/page.tsx · header/notifications-bell.tsx · notifications/*
 export const notificationsHelp: ScreenHelp = {
   title: "Notificaciones",
-  summary: "Avisos del agente: lo que espera tu decisión, ejecuciones fallidas, presupuesto agotado, objetivos cumplidos y parada de emergencia.",
+  summary: "Cambios de precio de la competencia, webs que dejan de leerse, lo que espera una decisión y los avisos del agente. Solo ves los de lo que tu rol te deja ver.",
   sections: [
     {
       title: "Bandeja",
       actions: [
         { label: "Todas / No leídas", detail: "Filtra la lista." },
         { label: "Pulsar un aviso", detail: "Lo marca como leído y te lleva a donde actuar: las sugerencias del agente, a Aprobaciones pendientes." },
+        { label: "«3 veces, la última…»", detail: "Lo mismo volvió a pasar antes de que nadie lo leyera: se junta en un solo aviso, con lo último que pasó." },
+        { label: "Cambio de precio", detail: "Una oferta emparejada con un producto tuyo cambió de precio. Lleva a la ficha del producto." },
         { label: "Marcar todas como leídas", detail: "Deja el contador de la campana a cero." },
       ],
     },

@@ -139,6 +139,30 @@ describe('Knowledge memory in the assistant (e2e)', () => {
     expect(systemOf(second)).toBe(systemOf(first));
   });
 
+  it('el mensaje lleva la competencia que se está viendo, una vez por cada cambio; una que no existe da 404', async () => {
+    const [one, two] = [
+      await prisma.competitor.create({ data: { tenantId, name: 'KGM Tienda Uno' } }),
+      await prisma.competitor.create({ data: { tenantId, name: 'KGM Tienda Dos' } }),
+    ];
+    try {
+      const { id } = (await http().post('/assistant/sessions').set('x-client-key', webKey()).send({ scope: 'competitors' }).expect(201)).body;
+      const send = (competitorId: string, status = 200) =>
+        http().post(`/assistant/sessions/${id}/messages`).set('x-client-key', webKey()).send({ content: 'hola', screen: { competitorId } }).expect(status);
+      await send(one.id);
+      expect(calls.at(-1)!.input).toContain(`Competencia: KGM Tienda Uno (competitorId ${one.id})`);
+      await send(one.id);
+      expect(calls.at(-1)!.input).toBe('hola');
+      await send(two.id);
+      expect(calls.at(-1)!.input).toContain('KGM Tienda Dos');
+      const sent = calls.length;
+      await send('00000000-0000-4000-8000-00000000dead', 404);
+      expect(calls.length).toBe(sent);
+      expect(await prisma.assistantMessage.count({ where: { sessionId: id, role: 'USER' } })).toBe(3);
+    } finally {
+      await prisma.competitor.deleteMany({ where: { id: { in: [one.id, two.id] } } });
+    }
+  });
+
   it('borrar la conversación no toca el cerebro', async () => {
     const before = await prisma.knowledgeNode.count();
     const sessions = await prisma.assistantSession.findMany({ select: { id: true } });

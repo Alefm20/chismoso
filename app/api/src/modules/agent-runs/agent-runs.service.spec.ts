@@ -6,10 +6,12 @@ import { ACTION_TOOLS, autonomyTooling } from './autonomy-tooling.js';
 import { buildSystemPrompt, buildUserPrompt, parseRunOutput } from './agent-prompt.js';
 import { READER_DENYLIST } from '../collection/reader/safe-reader.js';
 import { PROPOSAL_ACTIONS } from '../assistant/proposals/proposal-actions.js';
+import { PERMISSION_KEYS } from '../../core/auth/permission-registry.js';
 import { ACTION_TYPES, DEFAULT_BUDGETS, DEFAULT_POLICIES } from '../../core/system-settings/system-settings.schemas.js';
 import { fakeTenantDb, PERSON, TENANT, viewer, WHO } from '../../core/prisma/fake-tenant-db.js';
 
 const ME = viewer('ia.aprobar');
+const ALL_AUTONOMOUS = Object.fromEntries(ACTION_TYPES.map((a) => [a, 'AUTONOMOUS'])) as typeof DEFAULT_POLICIES;
 
 // Hoy el agente solo sugiere `other`: parseRunOutput se envuelve para poder simular
 // una sugerencia con acción interna (demo_action) y probar su propuesta enlazada.
@@ -32,6 +34,7 @@ function memoryDb(goal: Record<string, unknown>) {
   const dup = () => Object.assign(new Error('dup'), { code: 'P2002' });
   const prisma: any = {
     agentGoal: {
+      findUnique: vi.fn(async ({ where }: any) => goals.find((g) => g.id === where.id) ?? null),
       findMany: vi.fn(async ({ where }: any) => goals.filter((g) => g.status === where.status)),
       updateMany: vi.fn(async ({ where, data }: any) => {
         const g = goals.find((x) => x.id === where.id && x.status === where.status);
@@ -62,7 +65,7 @@ function memoryDb(goal: Record<string, unknown>) {
       findMany: vi.fn(async ({ where }: any) =>
         runs.map((r) => ({ ...r, goal: goals.find((g) => g.id === r.goalId) })).filter((r: Record<string, any>) =>
           where.status?.in
-            ? where.status.in.includes(r.status) && (!where.window || r.window === where.window)
+            ? where.status.in.includes(r.status) && (!where.window || where.window.in.includes(r.window))
             : r.status === where.status && r.startedAt < where.startedAt.lt,
         ),
       ),
@@ -97,7 +100,7 @@ function memoryDb(goal: Record<string, unknown>) {
   return { prisma, runs, steps, tasks, goals };
 }
 
-function setup(opts: { kill?: boolean | (() => boolean); budgets?: Partial<typeof DEFAULT_BUDGETS>; claudeText?: string; goal?: Record<string, unknown> } = {}) {
+function setup(opts: { kill?: boolean | (() => boolean); budgets?: Partial<typeof DEFAULT_BUDGETS>; claudeText?: string; permissions?: Set<string>; goal?: Record<string, unknown> } = {}) {
   const goal = { id: 'g1', tenantId: TENANT, userId: PERSON, kind: 'CLIENT', title: 'Estudiar neveras', description: null, targetCount: 3, progressCount: 1, status: 'ACTIVE', ...opts.goal };
   const db = memoryDb(goal);
   const kill = typeof opts.kill === 'function' ? opts.kill : () => Boolean(opts.kill);
@@ -112,8 +115,9 @@ function setup(opts: { kill?: boolean | (() => boolean); budgets?: Partial<typeo
     opts.claudeText ??
     'Revisé.\n```json\n{"summary":"2 datos buenos","progressDelta":2,"suggestions":[{"type":"other","title":"Revisar los precios","reason":"han cambiado","refs":{}}]}\n```';
   const claude = { enabled: true, run: vi.fn(async () => ({ text, usage: { inputTokens: 100, outputTokens: 50 } })) };
-  const service = new AgentRunsService(fakeTenantDb(db.prisma), audit as never, notifications as never, settings as never, claude as never);
-  return { ...db, service, settings, notifications, audit, claude };
+  const access = { load: vi.fn(async (): Promise<{ permissions: Set<string> } | null> => ({ permissions: opts.permissions ?? new Set(PERMISSION_KEYS) })), peopleWith: vi.fn(async () => ['jefa']) };
+  const service = new AgentRunsService(fakeTenantDb(db.prisma), audit as never, notifications as never, settings as never, access as never, claude as never);
+  return { ...db, service, access, settings, notifications, audit, claude };
 }
 
 // Silencia el ruido de Logger (warn/error esperados) sin cambiar lo que se comprueba.
@@ -288,7 +292,7 @@ describe('AgentRunsService', () => {
     await s.service.tick(NOW);
     expect(s.claude.run).not.toHaveBeenCalled();
     expect(s.steps.find((x) => x.kind === 'claude')!.status).toBe('SKIPPED');
-    expect(s.runs[0].status).toBe('COMPLETED');
+    expect(s.runs[0]).toMatchObject({ status: 'SKIPPED', error: 'sin presupuesto de IA o IA desactivada' });
     expect(s.notifications.notify).toHaveBeenCalledWith({ tenantId: TENANT, userId: null }, expect.objectContaining({ kind: 'BUDGET_EXHAUSTED', dedupeKey: 'budget:2026-11-27' }));
   });
 
@@ -373,6 +377,85 @@ describe('AgentRunsService', () => {
       expect(calls).toHaveLength(1);
       expect(calls[0]).toMatchObject({ dedupeKey: `run:${s.runs[0].id}:suggestions`, entityType: 'AgentRun' });
       expect(calls[0].body).toMatch(/1 propuesta/);
+    });
+  });
+
+  describe('agentes programados', () => {
+    const agent = { kind: 'VIGILAR_PRECIOS', targetCount: null, schedule: { hour: 5, weekdays: [5] }, budget: { maxTurns: 12, tokensPerDay: 1000 } };
+    // NOW es viernes, 05:15 en Cuba.
+    it('trabaja a su hora, una vez al día, con sus turnos y con las tools de su tipo', async () => {
+      const s = setup({ goal: agent });
+      await s.service.tick(new Date('2026-11-27T09:59:00Z'));
+      expect(s.runs).toHaveLength(0);
+      await s.service.tick(NOW);
+      await s.service.tick(new Date('2026-11-27T20:00:00Z'));
+      expect(s.runs.map((r) => [r.window, r.status])).toEqual([['2026-11-27', 'COMPLETED']]);
+      const [input] = s.claude.run.mock.calls[0] as unknown as [{ maxTurns: number; tooling: { web: boolean; tools: { id: string }[] }; actor: unknown }];
+      expect(input).toMatchObject({ maxTurns: 12, actor: WHO, tooling: { web: false } });
+      expect(input.tooling.tools.map((t) => t.id)).toContain('get_summary');
+    });
+
+    it('otro día de la semana no toca', async () => {
+      const s = setup({ goal: { ...agent, schedule: { hour: 5, weekdays: [1] } } });
+      expect(await s.service.tick(NOW)).toEqual({ started: 0 });
+    });
+
+    it.each([
+      ['le falta un permiso', new Set(['ia.usar', 'ia.configurar', 'competidores.ver']), /Ver ofertas del mercado/],
+      ['ya no puede configurar la IA', new Set(['ia.usar', 'ofertas.ver', 'competidores.ver']), /Configurar autonomía/],
+    ])('si a quien lo creó %s, se pausa, avisa y Claude no arranca', async (_, permissions, reason) => {
+      const s = setup({ goal: agent, permissions });
+      await s.service.tick(NOW);
+      expect(s.claude.run).not.toHaveBeenCalled();
+      expect(s.goals[0]).toMatchObject({ status: 'PAUSED', pausedReason: expect.stringMatching(reason) });
+      expect(s.runs[0].status).toBe('CANCELLED');
+      expect((s.notifications.notify.mock.calls as unknown as [{ userId: string }][]).map(([who]) => who.userId).sort()).toEqual([PERSON, 'jefa'].sort());
+      await s.service.tick(NOW);
+      expect(s.runs).toHaveLength(1);
+    });
+
+    it('sin acceso a la empresa también se pausa', async () => {
+      const s = setup({ goal: agent });
+      s.access.load.mockResolvedValue(null);
+      await s.service.tick(NOW);
+      expect(s.goals[0]).toMatchObject({ status: 'PAUSED', pausedReason: expect.stringMatching(/ya no tiene acceso/) });
+    });
+
+    it('gastado su presupuesto de hoy, no llama a Claude', async () => {
+      const s = setup({ goal: agent });
+      const run = await s.prisma.agentRun.create({ data: { goalId: 'g1', window: 'otra' } });
+      Object.assign(run, { status: 'COMPLETED', tokensUsed: 1000 });
+      await s.service.tick(NOW);
+      expect(s.claude.run).not.toHaveBeenCalled();
+      expect(s.runs[1]).toMatchObject({ status: 'SKIPPED', error: expect.stringMatching(/su presupuesto/) });
+    });
+
+    it.each([
+      ['la parada de emergencia', (s: ReturnType<typeof setup>, kill: () => void) => kill(), /parada/, 'ACTIVE'],
+      ['una pausa', (s: ReturnType<typeof setup>) => void (s.goals[0].status = 'PAUSED'), /pausa/, 'PAUSED'],
+      ['la pérdida del permiso', (s: ReturnType<typeof setup>) => void s.access.load.mockResolvedValue(null), /acceso/, 'PAUSED'],
+    ])('%s corta a Claude mientras trabaja', async (_, act, error, status) => {
+      let killed = false;
+      const s = setup({ goal: agent, kill: () => killed });
+      s.service.watchMs = 5;
+      s.claude.run.mockImplementationOnce((async (o: { signal: AbortSignal }) => {
+        act(s, () => (killed = true));
+        await new Promise((resolve) => o.signal.addEventListener('abort', resolve));
+        return { text: 'a medias', error: 'cancelled' };
+      }) as never);
+      await s.service.tick(NOW);
+      expect(s.runs[0]).toMatchObject({ status: 'CANCELLED', error: expect.stringMatching(error) });
+      expect(s.goals[0].status).toBe(status);
+    });
+
+    it('ningún tipo recibe tools que aprueben o escriban algo que no sea una propuesta', () => {
+      for (const kind of ['VIGILAR_PRECIOS', 'INFORME_SEMANAL', 'REPARAR_CANALES'] as const) {
+        const { tools, web } = autonomyTooling(kind, ALL_AUTONOMOUS);
+        expect(tools.filter((t) => t.risk !== 'read' && !t.id.startsWith('propose_')).map((t) => t.id)).toEqual([]);
+        expect(tools.map((t) => t.id)).not.toContain('propose_scheduled_agent');
+        expect(web).toBe(false);
+        expect(buildSystemPrompt({ kind, title: 'x' } as never)).toMatch(/NO ejecutas acciones/);
+      }
     });
   });
 

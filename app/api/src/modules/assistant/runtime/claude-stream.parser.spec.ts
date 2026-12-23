@@ -173,10 +173,62 @@ describe('ClaudeStreamParser · bloques (propuestas)', () => {
     expect(summary(9000)).toBe(4001);
   });
 
-  it('toda tool que propone una acción enseña su tarjeta', () => {
-    const cards = TOOL_CATALOG.filter((t) => t.id.startsWith('propose_') && !['propose_plan', 'propose_knowledge'].includes(t.id));
-    expect(cards.length).toBeGreaterThan(1);
+  // Las que escriben y no crean una propuesta. Una tool nueva que escriba va en BLOCK_TOOLS o,
+  // con su motivo, aquí: sin tarjeta, nadie puede confirmarla en el chat.
+  const NO_PROPOSAL: Record<string, string> = {
+    propose_plan: 'tiene su tarjeta de plan',
+    propose_knowledge: 'tiene su tarjeta de memoria',
+    save_recipe_draft: 'guarda un borrador, sin tarjeta',
+    test_recipe: 'prueba un borrador, sin tarjeta',
+  };
+
+  it('toda tool que propone una acción enseña su tarjeta, se llame como se llame', () => {
+    const cards = TOOL_CATALOG.filter((t) => t.risk !== 'read' && !Object.hasOwn(NO_PROPOSAL, t.id));
+    expect(cards.map((t) => t.id)).toContain('save_market_report');
     for (const { id } of cards) expect([id, run(id, proposal).some((e) => e.type === 'block' && e.kind === 'proposal')]).toEqual([id, true]);
+  });
+});
+
+describe('ClaudeStreamParser · bloques de mercado', () => {
+  const ID = '7d0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22';
+  const block = (tool: string, result: unknown) => {
+    const p = new ClaudeStreamParser();
+    p.push(line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'T', name: `mcp__chismoso__${tool}`, input: {} }] } }));
+    return p.push(line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'T', content: JSON.stringify(result) }] } })).find((e) => e.type === 'block');
+  };
+
+  it('competencia: solo su ficha, sin contactos ni teléfonos aunque vengan', () => {
+    const found = block('get_competitor', {
+      id: ID, name: 'Solar Habana 52345678', website: 'https://wa.me/5352345678', province: 'La Habana', sells: ['Inversores', 3], brands: ['Deye'], offers: 12, health: 'OK',
+      lastReadAt: '2026-12-20T12:00:00.000Z', archived: false, contacts: [{ phone: '+53 5234 5678' }], payment: 'Llamar al 52345678',
+    });
+    expect(found).toMatchObject({ kind: 'competitor', data: { id: ID, website: null, sells: ['Inversores'], offers: 12, health: 'OK' } });
+    expect(JSON.stringify(found)).not.toMatch(/5234|contacts|payment/);
+    expect(block('get_competitor', { id: ID, name: 'Solar', website: 'https://solar.example/tienda' })).toMatchObject({ data: { website: 'https://solar.example/tienda' } });
+  });
+
+  it('producto: con su marca y modelo, o sin ellos', () => {
+    const product = { id: ID, sku: 'INV-5', name: 'Inversor', stock: '12', archived: false, note: 'x' };
+    const model = { id: ID, brand: 'Deye', model: 'SUN-5K', type: 'Energía', category: 'Inversores', comparable: '5000 W', attributes: { a: 1 } };
+    expect(block('get_product', { ...product, model })).toEqual({
+      type: 'block',
+      kind: 'product',
+      data: { id: ID, sku: 'INV-5', name: 'Inversor', stock: '12', archived: false, model: { brand: 'Deye', model: 'SUN-5K', type: 'Energía', category: 'Inversores', comparable: '5000 W' } },
+    });
+    expect(block('get_product', { ...product, model: null })).toMatchObject({ data: { model: null } });
+  });
+
+  it('cambio de precio: los dos últimos, y nada del vendedor', () => {
+    const offer = { id: ID, title: 'Inversor, llama al 52345678', competitor: { id: ID, name: 'Solar' }, channel: 'Web', confidence: 'DUDOSO', available: true, lastSeenAt: '2026-12-22T12:00:00.000Z', sellerName: 'Pepe' };
+    const price = (amount: string) => ({ date: '2026-12-01T12:00:00.000Z', amount, currency: 'USD', amountUsd: amount, rate: null });
+    const found = block('get_price_history', { offer, total: 3, prices: [price('1'), price('2'), price('3')] });
+    expect(found).toMatchObject({ kind: 'price-change', data: { total: 3, offer: { competitor: { name: 'Solar' } }, prices: [{ amount: '2' }, { amount: '3' }] } });
+    expect(JSON.stringify(found)).not.toMatch(/5234|Pepe/);
+    expect(block('get_price_history', { offer, total: 0, prices: [] })).toBeUndefined();
+  });
+
+  it('sin un id válido no hay tarjeta', () => {
+    for (const tool of ['get_competitor', 'get_product']) expect(block(tool, { id: '../x', name: 'X', sku: 'X' })).toBeUndefined();
   });
 });
 

@@ -12,6 +12,24 @@ export const NODE_TYPES = [
   'Learning',
   'Plan',
   'PlanOutcome',
+  // Mercado (S12-A). FACT, PREFERENCE y PLAN están reservados: hoy se guardan como
+  // Learning, Preference y Plan, que ya tienen datos.
+  'COMPANY_SELF',
+  'COMPETITOR',
+  'PRODUCT',
+  'CATEGORY',
+  'BRAND',
+  'MARKET',
+  'CHANNEL',
+  'RECIPE',
+  'PRICE_EVENT',
+  'TREND',
+  'REPORT',
+  'DECISION',
+  'FACT',
+  'PREFERENCE',
+  'CONVERSATION',
+  'PLAN',
 ] as const;
 export type NodeType = (typeof NODE_TYPES)[number];
 
@@ -25,6 +43,16 @@ export const RELATIONS = [
   'LEARNED_FROM',
   'RELATES_TO',
   'PRODUCED',
+  'OFFERS',
+  'EQUIVALENT_TO',
+  'BELONGS_TO',
+  'COMPETES_WITH',
+  'SELLS',
+  'READS_FROM',
+  'CHANGED_PRICE',
+  'SUPPORTS',
+  'DERIVED_FROM',
+  'MENTIONS',
 ] as const;
 export type Relation = (typeof RELATIONS)[number];
 
@@ -40,7 +68,26 @@ export const LAYER_BY_TYPE: Record<NodeType, 'SEMANTIC' | 'EPISODIC' | 'STRATEGI
   Learning: 'STRATEGIC',
   Plan: 'EPISODIC',
   PlanOutcome: 'STRATEGIC',
+  COMPANY_SELF: 'SEMANTIC',
+  COMPETITOR: 'SEMANTIC',
+  PRODUCT: 'SEMANTIC',
+  CATEGORY: 'SEMANTIC',
+  BRAND: 'SEMANTIC',
+  MARKET: 'SEMANTIC',
+  CHANNEL: 'SEMANTIC',
+  RECIPE: 'SEMANTIC',
+  PRICE_EVENT: 'EPISODIC',
+  TREND: 'STRATEGIC',
+  REPORT: 'STRATEGIC',
+  DECISION: 'STRATEGIC',
+  FACT: 'SEMANTIC',
+  PREFERENCE: 'SEMANTIC',
+  CONVERSATION: 'EPISODIC',
+  PLAN: 'EPISODIC',
 };
+
+/** Tipos que son la raíz de la memoria: no se curan. */
+export const ROOT_TYPES: readonly string[] = ['Person', 'COMPANY_SELF'];
 
 // Nodo raíz de la memoria, uno por empresa: la memoria se comparte entre sus personas.
 export const PERSON_KEY = 'me';

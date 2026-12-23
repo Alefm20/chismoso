@@ -4,7 +4,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import type { KnowledgeOrigin, KnowledgeStatus } from '../../generated/prisma/enums.js';
 import type { Who } from '../../core/context/identity.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
-import { LAYER_BY_TYPE, NODE_TYPES, PERSON_KEY, RELATIONS, normalizeKey, type NodeType, type Relation } from './knowledge.catalog.js';
+import { LAYER_BY_TYPE, NODE_TYPES, PERSON_KEY, RELATIONS, ROOT_TYPES, normalizeKey, type NodeType, type Relation } from './knowledge.catalog.js';
 import type { ProposeKnowledgeInput } from './knowledge.schemas.js';
 import { publicNodes } from './visibility.js';
 
@@ -224,7 +224,7 @@ export class KnowledgeService {
     return this.db.run(actor.tenantId, async (tx) => {
       const node = await tx.knowledgeNode.findFirst({ where: { id, ...visible } });
       if (!node) throw new NotFoundException('nodo no encontrado');
-      if (node.type === 'Person') throw new BadRequestException('el nodo raíz (la persona) no se cura');
+      if (ROOT_TYPES.includes(node.type)) throw new BadRequestException('el nodo raíz (la empresa) no se cura');
 
       const data: Prisma.KnowledgeNodeUpdateInput =
         input.decision === 'CONFIRM'

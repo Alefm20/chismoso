@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { useAssistant } from "../state/assistant-provider";
@@ -169,7 +170,7 @@ export function ChatPanel({
 
 // Saludo según la hora y titular variado (ver greetings.ts).
 function HeroGreeting({ compact }: { compact: boolean }) {
-  const { salutation, headline } = useGreeting();
+  const { salutation, headline } = useGreeting(usePathname());
   return (
     <div className="space-y-1">
       <p className={cn("font-semibold text-muted-foreground", compact ? "text-lg" : "text-2xl sm:text-3xl")}>{salutation}</p>

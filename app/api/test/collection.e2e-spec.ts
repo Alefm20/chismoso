@@ -530,7 +530,7 @@ describe('Recogida diaria (e2e)', () => {
   it('permisos de cada ruta y nada de otra empresa', async () => {
     const access = Object.fromEntries(routeAccess(app).filter((r) => /\/(channels|runs)(\/|$)/.test(r.route)).map((r) => [r.route, r.access]));
     expect(access).toEqual({
-      'GET /channels': 'canales.ver', 'POST /channels': 'ofertas.editar', 'GET /channels/{id}': 'canales.ver', 'PATCH /channels/{id}': 'canales.gestionar',
+      'GET /channels': 'canales.ver', 'POST /channels': 'ofertas.editar', 'POST /channels/web': 'canales.gestionar', 'GET /channels/{id}/strategies': 'estrategias.ver', 'POST /channels/{id}/strategies': 'canales.gestionar', 'GET /channels/{id}': 'canales.ver', 'PATCH /channels/{id}': 'canales.gestionar',
       'POST /channels/{id}/runs': 'ejecuciones.lanzar', 'GET /runs': 'ejecuciones.ver', 'GET /runs/{id}': 'ejecuciones.ver', 'POST /runs/{id}/cancel': 'ejecuciones.lanzar',
     });
     const c = await channel(products('A'));
