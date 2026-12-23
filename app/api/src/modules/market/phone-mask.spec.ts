@@ -37,10 +37,10 @@ describe('maskPhones: teléfonos', () => {
   ])('«%s»', (text, expected) => expect(maskPhones(text)).toBe(expected));
 
   it('cifras con emoji, de ancho completo, en negrita o con caracteres invisibles', () => {
-    const keycaps = [...'53000246'].map((d) => `${d}\uFE0F\u20E3`).join('');
+    const keycaps = Array.from('53000246').map((d) => `${d}\uFE0F\u20E3`).join('');
     expect(maskPhones(`WhatsApp ${keycaps} ya`)).toBe(`WhatsApp ${T} ya`);
     expect(maskPhones('５３０００２４６')).toBe(T);
-    expect(maskPhones([...'53000246'].map((d) => String.fromCodePoint(0x1d7ce + Number(d))).join(''))).toBe(T);
+    expect(maskPhones(Array.from('53000246').map((d) => String.fromCodePoint(0x1d7ce + Number(d))).join(''))).toBe(T);
     expect(maskPhones('5300\u200b0246')).toBe(T);
   });
 

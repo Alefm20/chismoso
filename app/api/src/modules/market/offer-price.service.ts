@@ -178,12 +178,12 @@ export class OfferPriceService {
     const prev = points.filter((p) => p.day <= o.day).at(-1);
     const repeated = !o.correction && points.some((p) => p.day === o.day && p.runId === o.runId && same(p, o));
 
-    const add = ({ correction: _, ...p }: Clean, value: Usd) => {
+    const add = (p: Omit<Clean, 'correction'>, value: Usd) => {
       // Dos altas del mismo día se ordenan por createdAt: nunca iguales.
       const newest = points.reduce((m, x) => Math.max(m, x.createdAt.getTime() + 1), now.getTime());
       const createdAt = new Date(newest);
       const at = points.findIndex((x) => x.day > p.day);
-      points.splice(at < 0 ? points.length : at, 0, { ...p, createdAt });
+      points.splice(at < 0 ? points.length : at, 0, { day: p.day, amount: p.amount, currency: p.currency, runId: p.runId, createdAt });
       rows.push({
         tenantId, offerId: offer.id, amount: p.amount, currency: p.currency, amountUsd: value.amountUsd, rate: value.rate,
         rateDate: value.rateDate ? toDay(value.rateDate) : null, rateSeries: value.rateSeries, date: toDay(p.day), runId: p.runId, createdAt,

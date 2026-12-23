@@ -15,14 +15,14 @@ const DIGIT = String.raw`\p{Nd}`;
 /** Separador entre cifras: espacios, puntos, guiones, paréntesis, invisibles y el recuadro de los emojis. */
 const SEP = String.raw`[\p{Zs}\t\p{Cf}\uFE0F\u20E3.()\-‐-―_·]{0,4}`;
 const digits = (first: string, rest: number) => `${first}(?:${SEP}${DIGIT}){${rest}}`;
-const oneOf = (list: string) => `[${[...list].flatMap((d) => [d, String.fromCodePoint(0xff10 + Number(d)), ...[0, 10, 20, 30, 40].map((n) => String.fromCodePoint(0x1d7ce + n + Number(d)))]).join('')}]`;
+const oneOf = (list: string) => `[${Array.from(list).flatMap((d) => [d, String.fromCodePoint(0xff10 + Number(d)), ...[0, 10, 20, 30, 40].map((n) => String.fromCodePoint(0x1d7ce + n + Number(d)))]).join('')}]`;
 const five = oneOf('5');
 const zero = oneOf('0');
 const START = String.raw`(?<!${DIGIT})`;
 const END = String.raw`[\uFE0F\u20E3]*(?!${DIGIT})`;
 
 const CONTACT_LINK =
-  /(?<![\p{L}\p{N}.%\/=:@-])(?:https?:\/\/)?(?:www\.)?(?:wa\.me|(?:api|web|chat)\.whatsapp\.com|t\.me\/(?=\+?\p{Nd}{6}))(?:[/?][^\s]*|(?<=\/)[^\s]*)?|(?:whatsapp|tel|sms|callto):(?:\/\/)?(?=[^\s]*\p{Nd})[^\s]+/giu;
+  /(?<![\p{L}\p{N}.%/=:@-])(?:https?:\/\/)?(?:www\.)?(?:wa\.me|(?:api|web|chat)\.whatsapp\.com|t\.me\/(?=\+?\p{Nd}{6}))(?:[/?][^\s]*|(?<=\/)[^\s]*)?|(?:whatsapp|tel|sms|callto):(?:\/\/)?(?=[^\s]*\p{Nd})[^\s]+/giu;
 const WEB_LINK = /(?:https?:\/\/|www\.)[^\s\uE000]+/giu;
 /** Dentro de un enlace normal un número de 8 cifras suele ser el del artículo: solo cuenta si dice que es un teléfono. */
 const PHONE_IN_LINK = /(?<![\p{L}\p{N}])wa\.me|2F(?:www\.)?wa\.me|(?:api|web|chat)\.whatsapp\.com|(?:\+|%2B|(?<!\p{Nd})00)53\p{Nd}{8}(?!\p{Nd})|(?<!\p{Nd})53[5-7]\p{Nd}{7}(?!\p{Nd})|(?:tel|telefono|phone|whatsapp|cel|movil|mobile)=[^&\s]*\p{Nd}{6}/iu;
@@ -53,13 +53,13 @@ function around(text: string, at: number, end: number, field: 'text' | 'referenc
 /** Fecha, intervalo o cantidad: cifras con forma propia que no son un teléfono. */
 function isNumber(raw: string, value: string, ctx: Around): boolean {
   if (/^(?:19|20)\d\d\D(?:0?[1-9]|1[0-2])\D(?:0?[1-9]|[12]\d|3[01])$/.test(raw)) return true;
-  if (/^(?:0?[1-9]|[12]\d|3[01])[.\-](?:0?[1-9]|1[0-2])[.\-](?:19|20)\d\d$/.test(raw)) return true;
+  if (/^(?:0?[1-9]|[12]\d|3[01])[.-](?:0?[1-9]|1[0-2])[.-](?:19|20)\d\d$/.test(raw)) return true;
   if (/^(?:19|20)\d\d\D{1,3}(?:19|20)\d\d$/.test(raw)) return true;
   // 5000-6000, 5.000 - 6.000
   if (/^\d\.?\d00 ?[-–] ?\d\.?\d00$/.test(raw)) return true;
-  if (/0{5}$/.test(value) || /^\d{5,}\.\d\d$/.test(raw)) return true;
+  if (value.endsWith('00000') || /^\d{5,}\.\d\d$/.test(raw)) return true;
   if (!ctx.quantity) return false;
-  return /^\d{1,3}(?:[ .]\d{3})+$/.test(raw) || /000$/.test(value) || /^\d+0\D+\d+0$/.test(raw);
+  return /^\d{1,3}(?:[ .]\d{3})+$/.test(raw) || value.endsWith('000') || /^\d+0\D+\d+0$/.test(raw);
 }
 
 type Rule = { pattern: RegExp; phone: (raw: string, value: string, ctx: Around) => boolean };

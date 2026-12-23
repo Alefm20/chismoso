@@ -59,7 +59,7 @@ describe('extracción HTML', () => {
     ['<div<></div>', '<div<></div>'.repeat(300_000)],
     ['<svg><style><b>', '<svg><style><b>'.repeat(300_000)],
   ])('acotado: %s', (_, html) => {
-    const started = performance.now();
+    const started = process.threadCpuUsage();
     const memory = process.memoryUsage().rss;
     let outcome = 'leída';
     try {
@@ -69,7 +69,9 @@ describe('extracción HTML', () => {
       outcome = (err as Error).message;
     }
     expect(['leída', 'demasiados elementos anidados']).toContain(outcome);
-    expect(performance.now() - started).toBeLessThan(1500);
+    // Trabajo y no espera, como el tope que se prueba: con el equipo ocupado el reloj corre más.
+    const { user, system } = process.threadCpuUsage(started);
+    expect((user + system) / 1000).toBeLessThan(1500);
     expect(process.memoryUsage().rss - memory).toBeLessThan(200 * 1024 ** 2);
   });
 
