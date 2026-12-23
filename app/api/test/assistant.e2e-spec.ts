@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
+import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
@@ -17,6 +18,7 @@ import { RETIRED_TOOLS } from '../src/modules/assistant/scopes/test-plan-table.j
 import { SCOPE_KEYS } from '../src/modules/assistant/scopes/scope-keys.js';
 import { SummaryService } from '../src/modules/summary/summary.service.js';
 import { CLAUDE_SPAWNER, type ClaudeChild, type ClaudeSpawner } from '../src/modules/assistant/runtime/claude-spawner.js';
+import { agentSession } from './helpers/agent-session.js';
 import { ownerSession } from './helpers/owner-session.js';
 import { purgeAudit } from './helpers/purge-audit.js';
 
@@ -90,6 +92,7 @@ describe('Assistant (e2e)', () => {
   let session: Awaited<ReturnType<typeof ownerSession>>;
   const webKey = () => process.env.WEB_CLIENT_KEY as string;
   const http = () => session.http(app);
+  const plugin = async () => (await agentSession(prisma, session.user, session.tenantId)).headers;
   const calls: { command: string; args: string[]; env: Record<string, string>; input: string; child: FakeChild }[] = [];
   let behaviour: (c: FakeChild) => void = SCRIPTED;
 
@@ -196,11 +199,11 @@ describe('Assistant (e2e)', () => {
     const audit = await prisma.auditEvent.findFirst({ where: { action: 'assistant.session.deleted', entityId: id } });
     expect(audit).not.toBeNull();
     await http().delete(`/assistant/sessions/${id}`).set('x-client-key', webKey()).expect(404);
-    await http().delete(`/assistant/sessions/${id}`).set('x-client-key', process.env.PLUGIN_CLIENT_KEY as string).expect(403);
+    await request(app.getHttpServer()).delete(`/assistant/sessions/${id}`).set(await plugin()).expect(403);
   });
 
   it('el plugin no puede usar el asistente', async () => {
-    await http().get('/assistant/sessions').set('x-client-key', process.env.PLUGIN_CLIENT_KEY as string).expect(403);
+    await request(app.getHttpServer()).get('/assistant/sessions').set(await plugin()).expect(403);
   });
 
   it('streamea eventos SSE, persiste mensajes y guarda el id de Claude para --resume', async () => {
@@ -253,7 +256,7 @@ describe('Assistant (e2e)', () => {
     expect(summary.paths).toEqual(['/']);
     expect(summary.tools).toContain('knowledge_context');
     expect(res.body.scopes.find((s: { key: string }) => s.key === 'rates').tools).not.toContain('system_health');
-    await http().get('/assistant/scopes').set('x-client-key', process.env.PLUGIN_CLIENT_KEY as string).expect(403);
+    await request(app.getHttpServer()).get('/assistant/scopes').set(await plugin()).expect(403);
   });
 
   it('GET /assistant/suggestions da hasta 3 tarjetas {label, prompt} por ámbito (solo web)', async () => {
@@ -274,7 +277,7 @@ describe('Assistant (e2e)', () => {
     const settings = (await get('?scope=settings').expect(200)).body.suggestions;
     expect(settings.map((s: { prompt: string }) => s.prompt)).toEqual(fixed);
     await get('?scope=nope').expect(400);
-    await http().get('/assistant/suggestions').set('x-client-key', process.env.PLUGIN_CLIENT_KEY as string).expect(403);
+    await request(app.getHttpServer()).get('/assistant/suggestions').set(await plugin()).expect(403);
   });
 
   it('GET /assistant/suggestions sin Resumen devuelve las fijas', async () => {

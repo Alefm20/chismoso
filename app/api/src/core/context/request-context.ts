@@ -20,6 +20,8 @@ export type RequestCtx = {
   /** Desde dónde llega: la web o el plugin del asistente. */
   client: ClientName;
   ip: string | null;
+  /** Con la clave del plugin: para qué conversación y pantalla trabaja el asistente. */
+  agent?: { sessionId: string; scope: string };
 };
 
 /** Lo que el servicio cuenta al interceptor sobre la escritura (antes/después). */

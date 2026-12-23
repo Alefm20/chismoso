@@ -6,8 +6,9 @@ import type { App } from 'supertest/types.js';
 import * as passwords from '../../src/core/auth/password.js';
 import { SECURE_SESSION_COOKIE } from '../../src/core/auth/session-token.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import { agentSession } from '../helpers/agent-session.js';
 import { cleanupTenants, createOwnerPrisma } from '../db/helpers.js';
-import { bootApi, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient } from './helpers.js';
+import { bootApi, createMember, createTenant, sessionCookie, templateRoleId, webClient } from './helpers.js';
 
 vi.mock('../../src/core/auth/password.js', async (original) => {
   const real = await original<typeof passwords>();
@@ -79,7 +80,8 @@ describe('Cuenta propia y límites (integración)', () => {
     await http().post('/me/password').send({ currentPassword: 'a', newPassword: 'clave-nueva-1' }).expect(401);
     const m = await person(ventas);
     const session = await sessionCookie(m.id);
-    await change(session, m.password, 'clave-nueva-1').set('x-client-key', pluginKey()).expect(403);
+    const { headers } = await agentSession(owner, m, tenantId);
+    await http().post('/me/password').set(headers).send({ currentPassword: m.password, newPassword: 'clave-nueva-1' }).expect(403);
     for (let i = 0; i < 3; i++) await change(session, `mal-${i}`, 'clave-nueva-1', '203.0.113.7').expect(422);
     for (let i = 0; i < 2; i++) await login(m.email, `mal-${i}`, '203.0.113.7').expect(401);
     const blocked = await change(session, m.password, 'clave-nueva-1', '203.0.113.7');
