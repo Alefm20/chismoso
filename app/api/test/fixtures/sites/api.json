@@ -1,0 +1,5 @@
+{"data":{"items":[
+  {"id":101,"name":"Tóner 85A","price":1234.567,"currency":"USD","stock":3,"slug":"/p/toner-85a"},
+  {"id":102,"name":"Tóner 12A","price":"20.00","currency":"USD","stock":0,"slug":"/p/toner-12a"},
+  {"id":103,"name":"Tóner 05A","price":null,"currency":"USD","slug":"/p/toner-05a"}
+]},"links":{"next":"/api/productos?page=2"}}
