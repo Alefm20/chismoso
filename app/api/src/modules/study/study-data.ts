@@ -61,6 +61,8 @@ export async function loadOffers(tx: TenantTx, tree: Tree, opts: { categoryIds?:
     select: {
       id: true, competitorId: true, channelId: true, categoryId: true, phoneHash: true, confidence: true, available: true,
       firstSeenAt: true, lastSeenAt: true, currentPrice: true, currentPriceUsd: true,
+      // La última fila es siempre la del precio vigente.
+      priceHistory: { orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], take: 1, select: { rateSeries: true, rateDate: true } },
       matches: { where: confirmed, take: 1, select: { masterProduct: { select: { id: true, categoryId: true, attributes: true, comparableQty: true, category: { select: { path: true, market: { select: { comparableUnit: true } } } } } } } },
     },
   });
@@ -71,6 +73,7 @@ export async function loadOffers(tx: TenantTx, tree: Tree, opts: { categoryIds?:
   }
   return rows.map((o) => {
     const master = o.matches[0]?.masterProduct ?? null;
+    const last = o.priceHistory[0];
     const categoryId = master?.categoryId ?? o.categoryId;
     return {
       id: o.id,
@@ -88,6 +91,7 @@ export async function loadOffers(tx: TenantTx, tree: Tree, opts: { categoryIds?:
       lastSeenOn: todayIn(DEFAULT_TZ, o.lastSeenAt),
       price: o.currentPrice,
       priceUsd: o.currentPriceUsd,
+      rate: last?.rateSeries && last.rateDate ? { series: last.rateSeries, day: fromDay(last.rateDate) } : null,
       history: history.get(o.id) ?? [],
     };
   });

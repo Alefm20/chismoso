@@ -12,7 +12,7 @@ import { DEFAULT_TZ, fromDay, toDay, todayIn } from '../fx/exchange-rate.service
 import { type Dec, PER_ITEM } from './comparable-unit.js';
 import { loadOffers, loadTree, offersWhere, scopeOf, type CategoryRef, type MarketRef, type Scope, type Tree } from './study-data.js';
 import {
-  addDays, diffPct, directionOf, groupBy, IN_LINE_PCT, MIN_OFFERS, percent, positionOf, rangeOf, sellersOf, STABLE_PCT, unitPrices, unitText, usdText, viewOn,
+  addDays, diffPct, directionOf, groupBy, IN_LINE_PCT, MIN_OFFERS, percent, positionOf, rangeOf, ratesOf, sellersOf, STABLE_PCT, unitPrices, unitText, usdText, viewOn,
   type Counted, type DayView, type Status,
 } from './study-figures.js';
 import type { MostOfferedQuerySchema, OverviewQuerySchema, ShareQuerySchema, TrendsQuerySchema } from './study.schemas.js';
@@ -33,7 +33,7 @@ const seen = (offers: readonly Counted[]) => {
 function productFigures(offers: readonly Counted[], unit: string) {
   const { status, min, median, max } = rangeOf(offers.map((o) => o.usd));
   const measured = rangeOf(unitPrices(offers), 6);
-  return { offers: offers.length, sellers: sellersOf(offers), status, min, median, max, unit, minUnit: measured.min, medianUnit: measured.median, maxUnit: measured.max, ...seen(offers) };
+  return { offers: offers.length, sellers: sellersOf(offers), status, min, median, max, unit, minUnit: measured.min, medianUnit: measured.median, maxUnit: measured.max, rates: ratesOf(offers), ...seen(offers) };
 }
 
 type Point = { day: string; offers: number; status: Status; median: string | null; medianUnit: string | null };
@@ -107,6 +107,7 @@ export class StudyQueries {
         withoutProduct: counted.filter((o) => !o.masterId).length,
         withoutCategory: counted.filter((o) => !o.marketId).length,
         ...seen(counted),
+        rates: ratesOf(counted),
         excluded: await this.excluded(l),
         sources: channels
           .map((c) => ({ id: c.id, name: c.name, type: c.type as string, offers: byChannel.get(c.id)!.length, lastSeenOn: seen(byChannel.get(c.id)!).to! }))
@@ -146,6 +147,7 @@ export class StudyQueries {
         ...this.asked(l),
         offers: counted.length,
         withoutProduct: counted.filter((o) => !o.masterId).length,
+        excluded: await this.excluded(l),
         total: ranked.length,
         items: page.map(([id, list], i) => {
           const p = products.get(id)!;
@@ -174,6 +176,7 @@ export class StudyQueries {
       return {
         ...this.asked(l),
         stablePct: STABLE_PCT,
+        excluded: await this.excluded(l, q.productId),
         total: ranked.length,
         items: page.map(([id, list]) => {
           const p = products.get(id)!;
@@ -204,6 +207,7 @@ export class StudyQueries {
         ...this.asked(l),
         offers: counted.length,
         sellers: sellersOf(counted),
+        excluded: await this.excluded(l),
         total: groups.length,
         items: page.map(([id, list]) => ({ competitorId: id, name: names.get(id)!, offers: list.length, products: distinct(list, (o) => o.masterId), pct: percent(list.length, counted.length) })),
         unidentified: { offers: unknown.length, sellers: sellersOf(unknown), pct: percent(unknown.length, counted.length) },

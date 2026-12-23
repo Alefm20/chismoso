@@ -29,6 +29,8 @@ const Asked = { basis: Basis, day: Day, minOffers: Count.describe('Ofertas que h
 const Excluded = z.object({ dubious: Count, unavailable: Count, withoutPrice: Count, withoutUsd: Count, requests: Count.describe('Alguien pide comprar: no es una oferta') }).describe('Lo que no entra en ninguna cifra');
 const Seen = { from: Day.nullable().describe('La oferta contada que hace más que no se ve'), to: Day.nullable() };
 
+const Rates = z.object({ offers: Count, series: z.array(z.string()), from: Day, to: Day }).nullable().describe('Tasas con que se pasaron a USD las ofertas contadas que estaban en otra moneda; null = ninguna');
+
 const ProductFigures = {
   offers: Count,
   sellers: Count,
@@ -40,6 +42,7 @@ const ProductFigures = {
   minUnit: UnitUsd,
   medianUnit: UnitUsd,
   maxUnit: UnitUsd,
+  rates: Rates,
   ...Seen,
 };
 
@@ -52,6 +55,7 @@ export const OverviewSchema = z.object({
   withoutProduct: Count.describe('Ofertas contadas sin producto confirmado'),
   withoutCategory: Count.describe('De ellas, las que tampoco tienen categoría: no salen en ningún mercado'),
   ...Seen,
+  rates: Rates,
   excluded: Excluded,
   sources: z.array(z.object({ id: z.string(), name: z.string(), type: z.string(), offers: Count, lastSeenOn: Day })),
   markets: z.array(z.object({ ...MarketRef.shape, offers: Count, sellers: Count, products: Count, pct: Pct })),
@@ -70,6 +74,7 @@ export const OverviewSchema = z.object({
 export const MostOfferedSchema = z.object({
   ...Asked,
   offers: Count.describe('Todas las contadas en lo pedido, con o sin producto'),
+  excluded: Excluded,
   withoutProduct: Count,
   total: Count.describe('Productos distintos'),
   items: z.array(z.object({ rank: Count, product: ProductRef, pct: Pct.describe('Parte de las ofertas contadas'), ...ProductFigures })),
@@ -81,6 +86,7 @@ const Change = z
 export const TrendsSchema = z.object({
   ...Asked,
   stablePct: z.number().describe('Un cambio menor que este, en %, es ESTABLE'),
+  excluded: Excluded,
   total: Count,
   items: z.array(
     z.object({
@@ -97,6 +103,7 @@ export const ShareSchema = z.object({
   ...Asked,
   offers: Count,
   sellers: Count,
+  excluded: Excluded,
   total: Count.describe('Competencias con ofertas'),
   items: z.array(z.object({ competitorId: z.string(), name: z.string(), offers: Count, products: Count, pct: Pct })),
   unidentified: z.object({ offers: Count, sellers: Count, pct: Pct }).describe('Vendedores sin competencia asignada'),
