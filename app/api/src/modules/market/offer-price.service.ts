@@ -112,7 +112,9 @@ export class OfferPriceService {
   /**
    * Varias a la vez (hasta OBSERVE_MAX) con unas pocas consultas; los resultados van en
    * el orden de entrada. Si una no es válida o su oferta no existe, lanza un error antes
-   * de escribir. Para más, varias transacciones: repetir un grupo no duplica nada.
+   * de escribir. Si una oferta trae varios precios del mismo día y ejecución, cuenta el
+   * último del lote; los demás vuelven con added y changed a false.
+   * Para más, varias transacciones: repetir un grupo no duplica nada.
    *
    * Fuera de una petición deja un AuditEvent del sistema por llamada si algo cambió.
    */
@@ -126,15 +128,23 @@ export class OfferPriceService {
     const results: ObserveResult[] = [];
     const rows: NewRow[] = [];
     const quotes = new Map<string, Quote>();
+    // De cada oferta, día y ejecución cuenta solo la última. Las anteriores podrían no
+    // dejar fila, y al repetir el lote parecerían nuevas y cambiarían el vigente.
+    const keyOf = (i: number) => `${items[i].offer.id}|${clean[i].day}|${clean[i].runId ?? ''}`;
+    const kept = new Map(items.map((_, i) => [keyOf(i), i]));
     // Por fecha: así un lote desordenado da el mismo historial que uno ordenado.
-    const order = items.map((_, i) => i).sort((a, b) => clean[a].day.localeCompare(clean[b].day) || a - b);
+    const order = [...kept.values()].sort((a, b) => clean[a].day.localeCompare(clean[b].day) || a - b);
     for (const i of order) {
       const usd = await this.toUsd(tx, quotes, clean[i]);
       results[i] = await this.applyOne(tx, quotes, tenantId, offers.get(items[i].offer.id)!, clean[i], usd, rows, now);
     }
+    const counted = order.map((i) => results[i]);
+    items.forEach((_, i) => {
+      results[i] ??= { ...results[kept.get(keyOf(i))!], added: false, changed: false };
+    });
     if (rows.length > 0) await tx.offerPriceHistory.createMany({ data: rows });
     await this.saveOffers(tx, [...offers.values()]);
-    if (rows.length > 0 || results.some((r) => r.changed)) await this.auditSystem(tx, tenantId, items, clean, results, rows.length);
+    if (rows.length > 0 || counted.some((r) => r.changed)) await this.auditSystem(tx, tenantId, items, clean, counted, rows.length);
     return results;
   }
 

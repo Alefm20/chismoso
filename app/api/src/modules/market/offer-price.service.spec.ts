@@ -131,8 +131,18 @@ describe('OfferPriceService.observe: historial', () => {
     const list = [['2026-11-27', '115'], ['2026-11-20', '130'], ['2026-11-23', '125'], ['2026-11-20', '130']];
     const res = await m.svc.observeMany(m.tx, list.map(([date, amount]) => ({ offer: { id: 'o1' }, obs: { date, amount, currency: 'USD' } })));
     expect(await m.history()).toEqual(['2026-11-20 130 USD', '2026-11-23 125 USD', '2026-11-27 115 USD']);
-    expect(res.map((r) => r.added)).toEqual([true, true, true, false]);
+    expect(res.map((r) => r.added)).toEqual([true, false, true, true]);
     expect(m.offer.price).toBe('115.0000');
+  });
+
+  it.each([['con ejecución', 'run1'], ['sin ella', undefined]])('repetir un lote con dos precios del mismo día no cambia el vigente (%s)', async (_, runId) => {
+    const m = setup();
+    await m.observe('2026-11-20', '120');
+    const batch = () => m.svc.observeMany(m.tx, ['120', '100'].map((amount) => ({ offer: { id: 'o1' }, obs: { date: '2026-11-21', amount, currency: 'USD', runId } })));
+    expect(await batch()).toMatchObject([{ added: false, changed: false }, { added: true, changed: true }]);
+    for (let i = 0; i < 2; i++) expect((await batch()).some((r) => r.added || r.changed)).toBe(false);
+    expect(m.offer.price).toBe('100.0000');
+    expect(await m.history()).toEqual(['2026-11-20 120 USD', '2026-11-21 100 USD']);
   });
 
   it('una oferta que no existe da 404 y una observación mala detiene el lote antes de escribir', async () => {
