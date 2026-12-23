@@ -115,6 +115,17 @@ describe('OfferPriceService.observe: historial', () => {
     expect(m.rows).toHaveLength(3);
   });
 
+  it.each([['de una en una', false], ['en un lote', true]])('oferta creada sin precio y precios de días anteriores (%s): manda el más reciente y no se inventan filas', async (_, batch) => {
+    const m = setup();
+    Object.assign(m.offer, { firstSeenAt: seenAt('2026-12-20'), lastSeenAt: seenAt('2026-12-20') });
+    const list = [['2026-12-01', '100'], ['2026-12-10', '120'], ['2026-12-05', '90']];
+    if (batch) await m.svc.observeMany(m.tx, list.map(([date, amount]) => ({ offer: { id: 'o1' }, obs: { date, amount, currency: 'USD' } })));
+    else for (const [date, amount] of list) await m.observe(date, amount);
+    expect(await m.history()).toEqual(['2026-12-01 100 USD', '2026-12-05 90 USD', '2026-12-10 120 USD']);
+    expect(m.offer.price).toBe('120.0000');
+    expect([ymd(m.offer.firstSeenAt), ymd(m.offer.lastSeenAt)]).toEqual(['2026-12-01', '2026-12-10']);
+  });
+
   it('un lote desordenado deja el mismo historial que ordenado, con cada resultado en su sitio', async () => {
     const m = setup();
     const list = [['2026-11-27', '115'], ['2026-11-20', '130'], ['2026-11-23', '125'], ['2026-11-20', '130']];

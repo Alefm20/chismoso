@@ -11,7 +11,9 @@
 //   salvo una corrección de una persona, que vuelve a poner ese precio como vigente.
 //
 // Quien cree la oferta pone en firstSeenAt y lastSeenAt el día en que se vio
-// (`seenAt`), no la hora del alta: con lastSeenAt se sabe si algo llega atrasado.
+// (`seenAt`), no la hora del alta: con lastSeenAt se sabe si algo llega atrasado. Por
+// lo mismo, quien vea una oferta sin precio (S7-B) no sube lastSeenAt: lo mueve solo
+// una observación de precio, y su día es el último en que se vio el precio vigente.
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { AuditService } from '../../core/audit/audit.service.js';
@@ -193,7 +195,9 @@ export class OfferPriceService {
     const current = !late && same(points.at(-1)!, o);
     if (current) offer.price = { amount: o.amount, currency: o.currency, ...usd };
     if (o.day < todayIn(DEFAULT_TZ, offer.firstSeenAt)) offer.firstSeenAt = seenAt(o.day, now);
-    if (o.day > seenDay) offer.lastSeenAt = seenAt(o.day, now);
+    // El primer precio fija el día aunque la oferta se anotara después sin precio: si no,
+    // los siguientes contarían como atrasados.
+    if (o.day > seenDay || !last) offer.lastSeenAt = seenAt(o.day, now);
     return { added, changed: current && !(last && same(last, o)), late, usdMissing: usd.amountUsd === null };
   }
 
