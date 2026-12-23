@@ -37,6 +37,8 @@ export interface CreatePlanInput {
   limits: Record<string, number>;
   budget: { maxClaudeCalls: number; maxTurnsPerStep: number; maxMinutes: number };
   steps: PlanStepInput[];
+  /** Sobre qué trabaja: solo puede haber un plan abierto por skill y entidad. */
+  entity?: { type: string; id: string };
 }
 
 const include = { steps: { orderBy: { order: 'asc' as const } } };
@@ -63,11 +65,13 @@ export class AgentPlansService {
     const errors = validateAgainstTemplate(input, parsed.template);
     if (errors.length) throw new BadRequestException(`el plan se sale de la plantilla: ${errors.join('; ')}`);
 
+    // Una tool sin tope no se limitaría al ejecutar: las que no se digan llevan el de la plantilla.
+    const limits = { ...parsed.template.limits, ...input.limits };
     const steps = input.steps.map((s) => {
       const tooling = subagentTooling(subagentType(s.subagentType)!);
       return { ...s, tools: tooling.tools.map((t) => t.id), skills: [...tooling.skills] };
     });
-    const hash = planHash({ title: input.title, skill: input.skill, scope: input.scope, contemplates: input.contemplates, limits: input.limits, budget: input.budget, steps });
+    const hash = planHash({ title: input.title, skill: input.skill, scope: input.scope, contemplates: input.contemplates, limits, budget: input.budget, steps });
     const plan = await this.db.run(who.tenantId, async (tx) => {
       const created = await tx.agentPlan.create({
         data: {
@@ -77,9 +81,11 @@ export class AgentPlansService {
           scope: input.scope,
           sessionId: input.sessionId,
           origin: input.origin,
+          entityType: input.entity?.type,
+          entityId: input.entity?.id,
           questions: input.questions as Prisma.InputJsonValue,
           contemplates: input.contemplates,
-          limits: input.limits as Prisma.InputJsonValue,
+          limits: limits as Prisma.InputJsonValue,
           budget: input.budget as Prisma.InputJsonValue,
           hash,
           status: 'PROPOSED',
