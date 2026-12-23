@@ -300,3 +300,46 @@ export const UpdateMarketRulesSchema = z
   .object({ confidence: ConfidenceRulesSchema.optional(), matching: MatchingRulesSchema.optional() })
   .strict()
   .refine(...someField);
+
+// ---------- Emparejar ----------
+const SuggestionSchema = z.object({
+  id: z.string().describe('El de la sugerencia: es el que se confirma o rechaza'),
+  masterProductId: z.string(),
+  brand: z.string(),
+  model: z.string(),
+  market: z.string(),
+  categoryPath: z.string(),
+  comparableQty: Decimal.nullable(),
+  comparableUnit: z.string(),
+  confidence: Decimal.describe('De 0 a 1'),
+  method: z.string(),
+  reasons: z.array(z.string()).describe('Por qué se sugiere'),
+  warnings: z.array(z.string()).describe('Qué comprobar antes de confirmar'),
+  blocked: z.array(z.string()).describe('Por qué ya no se puede confirmar: los datos cambiaron y no son equivalentes. Normalmente vacío'),
+});
+export const MatchQueueSchema = z.object({ items: z.array(z.object({ offer: OfferSchema, suggestions: z.array(SuggestionSchema) })), ...Page });
+export const MatchQueueQuerySchema = z.object({
+  q: Filter(100),
+  /** Una sola oferta. */
+  offer: z.uuid().optional(),
+  channel: z.uuid().optional(),
+  competitor: z.uuid().optional(),
+  /** Mercado (clave) de la oferta o de alguno de los productos sugeridos. */
+  market: Filter(40),
+  /** true: ofertas con sugerencias. false: las que no tienen ninguna y hay que emparejar a mano. */
+  suggested: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  ...PageQuery,
+});
+export const MatchSchema = MatchRef.extend({ offerId: z.string() });
+export const ManualMatchSchema = z
+  .object({
+    masterProductId: z.uuid(),
+    /** Si la oferta ya tiene otro producto, hay que decir que se cambia. */
+    replace: z.boolean().default(false),
+  })
+  .strict();
+export const SuggestResultSchema = z.object({
+  offers: z.number().int().describe('Ofertas sin producto revisadas'),
+  created: z.number().int().describe('Sugerencias nuevas'),
+  removed: z.number().int().describe('Sugerencias que ya no valen y se han quitado'),
+});

@@ -7,12 +7,14 @@ import { CompetitorsService } from './competitors.service.js';
 import { ContactCipher } from './contact-cipher.js';
 import { ChannelsController, CompetitorsController, OffersController, ProductMarketController } from './market.controller.js';
 import { OfferPriceService } from './offer-price.service.js';
+import { MatchesController, OfferMatchController } from './matches.controller.js';
+import { MatchesService } from './matches.service.js';
 import { OffersService } from './offers.service.js';
 
 @Module({
   imports: [CatalogModule, FxModule],
-  controllers: [CompetitorsController, ChannelsController, OffersController, ProductMarketController],
-  providers: [ContactCipher, CompetitorsService, OffersService, OfferPriceService],
-  exports: [CompetitorsService, OffersService, OfferPriceService, ContactCipher],
+  controllers: [CompetitorsController, ChannelsController, OffersController, OfferMatchController, MatchesController, ProductMarketController],
+  providers: [ContactCipher, CompetitorsService, OffersService, OfferPriceService, MatchesService],
+  exports: [CompetitorsService, OffersService, OfferPriceService, ContactCipher, MatchesService],
 })
 export class MarketModule {}

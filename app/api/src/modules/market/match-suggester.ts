@@ -107,11 +107,14 @@ const tokens = (text: string): Token[] => {
 type Code = { master: MasterForMatch; label: string; model: boolean };
 type Hit = { code: Code; field: number; from: number; to: number; /** Es una parte de un código más largo. */ partial: boolean };
 
+/** `rejected`: productos que una persona ya descartó para esa oferta. */
+export type MasterMatcher = (offer: OfferForMatch, rejected?: ReadonlySet<string>) => MatchSuggestion[];
+
 /**
  * Buscador sobre el catálogo: devuelve hasta 3 productos por oferta, el más probable
  * primero. Modelos, alias y marcas van en un índice; no se recorren por cada oferta.
  */
-export function createMasterMatcher(masters: readonly MasterForMatch[]): (offer: OfferForMatch) => MatchSuggestion[] {
+export function createMasterMatcher(masters: readonly MasterForMatch[]): MasterMatcher {
   const codes = new Map<string, Code[]>();
   const brands = new Set<string>();
   const byMeasure = new Map<string, MasterForMatch[]>();
@@ -134,7 +137,7 @@ export function createMasterMatcher(masters: readonly MasterForMatch[]): (offer:
     for (const { unit, value } of masterMeasures(m.attributes)) push(byMeasure, `${brand}|${unit}|${value}`, m);
   }
 
-  return (offer) => {
+  return (offer, rejected) => {
     const measures = textMeasures(offer.title);
     const offerBrands = new Set<string>();
     const hits: Hit[] = [];
@@ -168,7 +171,7 @@ export function createMasterMatcher(masters: readonly MasterForMatch[]): (offer:
       }
     }
 
-    const found = [...candidates.values()].flatMap((c) => score(offer, c.master, c.hits, measures, offerBrands.has(compact(c.master.brand))) ?? []);
+    const found = [...candidates.values()].filter((c) => !rejected?.has(c.master.id)).flatMap((c) => score(offer, c.master, c.hits, measures, offerBrands.has(compact(c.master.brand))) ?? []);
     return found.sort((a, b) => b.confidence - a.confidence || (a.masterProductId < b.masterProductId ? -1 : 1)).slice(0, MAX_SUGGESTIONS);
   };
 }

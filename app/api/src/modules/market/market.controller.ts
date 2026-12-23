@@ -38,6 +38,7 @@ import {
   UpdateMarketRulesSchema,
   UpdateOfferSchema,
 } from './market.schemas.js';
+import { MatchesService } from './matches.service.js';
 import { OffersService } from './offers.service.js';
 
 @ApiTags('market')
@@ -160,7 +161,10 @@ export class ChannelsController {
 @ApiTags('market')
 @Controller('offers')
 export class OffersController {
-  constructor(private readonly offers: OffersService) {}
+  constructor(
+    private readonly offers: OffersService,
+    private readonly matches: MatchesService,
+  ) {}
 
   @Get()
   @RequirePermission('ofertas.ver')
@@ -207,8 +211,10 @@ export class OffersController {
   @Audit('ofertas.crear', 'offer')
   @ApiBody({ schema: zodBodySchema(CreateOfferSchema) })
   @ApiCreatedResponse({ schema: zodBodySchema(OfferDetailSchema) })
-  create(@Ctx() ctx: RequestCtx, @Body(new AppZodPipe(CreateOfferSchema)) body: z.infer<typeof CreateOfferSchema>) {
-    return this.offers.create(ctx, body);
+  async create(@Ctx() ctx: RequestCtx, @Body(new AppZodPipe(CreateOfferSchema)) body: z.infer<typeof CreateOfferSchema>) {
+    const { id } = await this.offers.create(ctx, body);
+    await this.matches.suggestForNew(ctx, id);
+    return this.offers.get(ctx, id);
   }
 
   @Patch(':id')
