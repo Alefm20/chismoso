@@ -11,6 +11,7 @@ import { AppError, conflict, notFound, unprocessable } from '../../core/errors/a
 import { assertUuid } from '../../core/iam/iam.service.js';
 import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
+import { type StoreSide, storeSides } from '../store/store-side.js';
 import { comparableOf } from '../study/comparable-unit.js';
 import { CatalogService, likeWords, lockCatalog } from './catalog.service.js';
 import type { CreateProductSchema, ImportCommitSchema, ProductsQuerySchema, UpdateProductSchema } from './catalog.schemas.js';
@@ -97,7 +98,7 @@ export class ProductsService {
     private readonly audit: AuditService,
   ) {}
 
-  productView(p: ProductRow) {
+  productView(p: ProductRow, store: StoreSide | null = null) {
     const m = p.masterProduct;
     return {
       id: p.id,
@@ -114,6 +115,7 @@ export class ProductsService {
             categoryPath: m.category.path,
           }
         : null,
+      store,
       archivedAt: p.archivedAt?.toISOString() ?? null,
     };
   }
@@ -142,15 +144,18 @@ export class ProductsService {
         tx.tenantProduct.findMany({ where, include: productInclude, orderBy: { sku: 'asc' }, skip: (page - 1) * pageSize, take: pageSize }),
         tx.tenantProduct.count({ where }),
       ]);
-      return { items: items.map((p) => this.productView(p)), total, page, pageSize };
+      const sides = await storeSides(tx, items.map((p) => p.id));
+      return { items: items.map((p) => this.productView(p, sides.get(p.id))), total, page, pageSize };
     });
   }
 
   async get(ctx: RequestCtx, id: string) {
     assertUuid(id);
-    const p = await this.db.run(tenantOf(ctx), (tx) => tx.tenantProduct.findFirst({ where: { id }, include: productInclude }));
-    if (!p) throw notFound('Producto no encontrado');
-    return this.productView(p);
+    return this.db.run(tenantOf(ctx), async (tx) => {
+      const p = await tx.tenantProduct.findFirst({ where: { id }, include: productInclude });
+      if (!p) throw notFound('Producto no encontrado');
+      return this.productView(p, (await storeSides(tx, [id])).get(id));
+    });
   }
 
   private async assertMaster(tx: TenantTx, masterProductId: string | null | undefined) {
@@ -200,7 +205,7 @@ export class ProductsService {
       const after = await tx.tenantProduct.update({ where: { id }, data: { ...data, ...(archived === false ? { archivedAt: null } : {}) }, include: productInclude });
       const view = this.productView(after);
       this.db.describe({ entityType: 'tenant_product', entityId: id, before: this.productView(before) as Prisma.InputJsonValue, after: view as Prisma.InputJsonValue });
-      return view;
+      return { ...view, store: (await storeSides(tx, [id])).get(id) ?? null };
     });
   }
 

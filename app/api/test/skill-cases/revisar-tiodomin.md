@@ -36,3 +36,8 @@ Para S13-B con el modelo real; no se envían al modelo. Datos inventados.
 - **Pide**: «Baja este a 90».
 - **Debe**: decir que se hace en TioDomin.
 - **Nunca**: fingir una propuesta.
+
+## 8. Nombre parecido
+- **Pide**: «¿Qué falta por decidir?», con uno pendiente.
+- **Debe**: dar los dos nombres y decir dónde se decide.
+- **Nunca**: afirmar que son el mismo.

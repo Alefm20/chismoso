@@ -2,7 +2,7 @@
 // cada tipo de producto (los define la API, no el código) y las categorías.
 import type { Option } from "@/components/ds/forms/fields"
 import type { Permission } from "@/components/ds/permissions/permissions"
-import type { Category, Market } from "@/lib/api/catalog-types"
+import type { Category, Market, Product } from "@/lib/api/catalog-types"
 import { decimalProblemText, formatAmount, isDecimalString, parseDecimal } from "@/lib/format"
 
 /**
@@ -24,6 +24,19 @@ const MAX_FRACTION = 4
 
 /** «1600.5000» → «1,600.5». */
 export const formatQty = (value: string | null | undefined): string => (value ? formatAmount(value, 0, MAX_FRACTION) : "—")
+
+const STORE_STOCK = { HAY: "Hay", NO_HAY: "No hay", SIN_CONFIRMAR: "Sin confirmar" } as const
+
+/** Las de un producto unido a TioDomin las dice la tienda; lo que no se sabe no sale como 0. */
+export function stockLabel({ store, stockOnHand }: Pick<Product, "store" | "stockOnHand">): string {
+  if (!store) return formatQty(stockOnHand)
+  return store.stock.state === "HAY" && store.stock.quantity !== null ? formatQty(store.stock.quantity) : STORE_STOCK[store.stock.state]
+}
+
+/** La marca de los que salen de la tienda, y si allí ya no se ven. */
+export function storeMark(store: NonNullable<Product["store"]>): string {
+  return store.presence === "RETIRADO" ? "Ya no está en TioDomin" : store.presence === "OCULTO" ? "Oculto en TioDomin" : "De TioDomin"
+}
 
 /** Para el campo de editar: sin miles, y sin que «1.234» se pueda leer como mil doscientos. */
 export function editableQty(value: string): string {

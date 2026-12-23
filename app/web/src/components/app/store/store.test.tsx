@@ -5,7 +5,7 @@ import { PermissionsProvider } from "@/components/ds/permissions/permissions"
 import type { StorePhoto } from "@/lib/api/store-types"
 import { groupIssues, paidText, soldText, stockText, storeChart, warningTexts } from "./store-labels"
 
-const actions = vi.hoisted(() => Object.fromEntries(["getStoreStatus", "requestStoreSync", "listStoreProducts", "getStoreHistory", "linkStoreProduct", "unlinkStoreProduct"].map((n) => [n, vi.fn()])))
+const actions = vi.hoisted(() => Object.fromEntries(["getStoreStatus", "requestStoreSync", "listStoreProducts", "getStoreHistory", "linkStoreProduct", "createFromStore", "unlinkStoreProduct"].map((n) => [n, vi.fn()])))
 vi.mock("@/server-actions/store", () => actions)
 const products = vi.hoisted(() => ({ listProducts: vi.fn() }))
 vi.mock("@/server-actions/products", () => products)
@@ -25,10 +25,10 @@ const PHOTO: StorePhoto = {
 }
 const STORE_PRODUCT = {
   id: "s1", externalId: "product:1", kind: "product", name: "Panel Demo 550", slug: "panel", sku: "P-550", brand: null, categories: [], hasVariants: false, presence: "VISIBLE", hiddenAt: null,
-  firstSeenAt: PHOTO.readAt, lastSeenAt: PHOTO.readAt, product: null as unknown, suggestion: { id: "p1", sku: "00012", name: "Panel Demo", reason: "NOMBRE", score: 0.6 } as unknown, latest: PHOTO,
+  firstSeenAt: PHOTO.readAt, lastSeenAt: PHOTO.readAt, product: null as unknown, suggestion: { id: "p1", sku: "00012", name: "Panel Demo", reason: "NOMBRE", score: 0.6 } as unknown, pending: null as unknown, latest: PHOTO,
 }
 const RUN = { id: "r1", status: "COMPLETADA", queued: false, startedAt: PHOTO.readAt, endedAt: PHOTO.readAt, productsSeen: 2, catalogState: "COMPLETA", inventoryState: "COMPLETA", errors: [] as unknown[] }
-const STATUS = { state: "CONECTADA", configurationError: null, hasAccount: true, currency: "USD", lastSyncAt: PHOTO.readAt, lastError: null, running: null as unknown, lastRun: RUN, historySince: "2026-12-01", products: { total: 2, unlinked: 1 } }
+const STATUS = { state: "CONECTADA", configurationError: null, hasAccount: true, currency: "USD", lastSyncAt: PHOTO.readAt, lastError: null, running: null as unknown, lastRun: RUN, historySince: "2026-12-01", products: { total: 2, unlinked: 1, pending: 0, createdLastRun: 3 as number | null } }
 const show = (ui: React.ReactNode, permissions = ["tienda.ver", "tienda.configurar"]) => render(<PermissionsProvider permissions={permissions}>{ui}</PermissionsProvider>)
 const press = (el: HTMLElement) => act(async () => void fireEvent.click(el))
 
@@ -37,6 +37,7 @@ beforeEach(() => {
   actions.listStoreProducts.mockResolvedValue(page([STORE_PRODUCT]))
   actions.getStoreHistory.mockResolvedValue(ok({ product: STORE_PRODUCT, photos: [{ ...PHOTO, day: "2026-12-22", salePrice: "110.0000" }, PHOTO] }))
   actions.linkStoreProduct.mockResolvedValue(ok(STORE_PRODUCT))
+  actions.createFromStore.mockResolvedValue(ok(STORE_PRODUCT))
   actions.unlinkStoreProduct.mockResolvedValue(ok(STORE_PRODUCT))
   actions.requestStoreSync.mockResolvedValue(ok(RUN))
 })
@@ -76,6 +77,37 @@ describe("conexión", () => {
     await press(screen.getByRole("tab", { name: "Productos" }))
     await screen.findByText("Panel Demo 550")
     expect(screen.queryByRole("button", { name: /Unir/ })).toBeNull()
+  })
+})
+
+describe("artículos que se parecen a uno nuestro", () => {
+  const PENDING = { ...STORE_PRODUCT, pending: { id: "p1", sku: "00012", name: "Panel Demo", archived: false } }
+  beforeEach(() => {
+    actions.getStoreStatus.mockResolvedValue(ok({ ...STATUS, products: { ...STATUS.products, pending: 1 } }))
+    actions.listStoreProducts.mockResolvedValue(page([PENDING]))
+  })
+
+  it("«es el mismo» lo une y «es otro» lo crea", async () => {
+    show(<StoreScreen />)
+    await press(await screen.findByRole("button", { name: "Es el mismo: Panel Demo 550" }))
+    expect(actions.listStoreProducts).toHaveBeenCalledWith({ pending: "true", page: 1, pageSize: 100 })
+    expect(actions.linkStoreProduct).toHaveBeenCalledWith("s1", "p1")
+    await waitFor(() => expect(actions.getStoreStatus).toHaveBeenCalledTimes(2))
+    await press(await screen.findByRole("button", { name: "Es otro: Panel Demo 550" }))
+    expect(actions.createFromStore).toHaveBeenCalledWith("s1")
+  })
+
+  it("sin permiso se ven, pero no se deciden", async () => {
+    show(<StoreScreen />, ["tienda.ver"])
+    expect(await screen.findByText(/se parece/)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /^Es / })).toBeNull()
+  })
+
+  it("dice cuántos creó la última lectura, y sin pendientes no pregunta", async () => {
+    actions.getStoreStatus.mockResolvedValue(ok(STATUS))
+    show(<StoreScreen />)
+    expect((await screen.findByText("Productos nuevos creados")).nextElementSibling?.textContent).toBe("3")
+    expect(screen.queryByText("¿Es el mismo producto?")).toBeNull()
   })
 })
 

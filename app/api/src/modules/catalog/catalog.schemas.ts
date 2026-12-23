@@ -111,6 +111,14 @@ export const TenantProductSchema = z.object({
   name: z.string(),
   stockOnHand: Decimal,
   master: MasterRef.extend({ marketKey: z.string(), categoryPath: z.string() }).nullable(),
+  /** Lo que dice TioDomin; null = no está unido a la tienda. Con él, `stockOnHand` es solo lo escrito a mano. */
+  store: z
+    .object({
+      presence: z.enum(['VISIBLE', 'OCULTO', 'SIN_CONFIRMAR', 'RETIRADO']),
+      day: z.string().nullable().describe('Día de la última lectura, YYYY-MM-DD'),
+      stock: z.object({ state: z.enum(['HAY', 'NO_HAY', 'SIN_CONFIRMAR']), quantity: Decimal.nullable() }),
+    })
+    .nullable(),
   archivedAt: z.string().nullable(),
 });
 export const TenantProductsPageSchema = z.object({ items: z.array(TenantProductSchema), ...Page });

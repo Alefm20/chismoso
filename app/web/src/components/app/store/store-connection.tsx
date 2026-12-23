@@ -22,6 +22,7 @@ import { formatZonedDateTime } from "@/lib/date"
 import { formatDay } from "@/lib/fx/rates"
 import { getStoreStatus, requestStoreSync } from "@/server-actions/store"
 import { groupIssues, NO_ACCOUNT, readStateText, runStatus, sentence, STATE } from "./store-labels"
+import { StorePending } from "./store-pending"
 import { StoreProductsTable } from "./store-products-table"
 
 const isConfigured = (s: StoreStatus) => s.state !== "SIN_CONFIGURAR" && s.state !== "CONFIGURACION_INVALIDA"
@@ -60,7 +61,7 @@ function SyncButton({ status, onChange }: { status: StoreStatus; onChange: () =>
   )
 }
 
-function LastRun({ run }: { run: StoreRun }) {
+function LastRun({ run, created }: { run: StoreRun; /** null: no se sabe. */ created: number | null }) {
   const issues = groupIssues(run.errors)
   return (
     <InfoCard
@@ -69,6 +70,7 @@ function LastRun({ run }: { run: StoreRun }) {
         { label: "Resultado", value: <Badge variant={run.status === "FALLIDA" ? "destructive" : "secondary"}>{runStatus(run)}</Badge> },
         { label: "Terminó", value: run.endedAt ? formatZonedDateTime(run.endedAt, CUBA) : undefined },
         { label: "Productos vistos", value: run.productsSeen },
+        { label: "Productos nuevos creados", value: created ?? undefined },
         { label: "Productos y precios", value: readStateText(run.catalogState) },
         { label: "Existencias y vendidos", value: readStateText(run.inventoryState) },
       ]}
@@ -110,9 +112,9 @@ export function StoreConnection({ status }: { status: StoreStatus }) {
         {status.configurationError && <Notice>{sentence(status.configurationError)}</Notice>}
         {isConfigured(status) && !status.hasAccount && <Notice>{NO_ACCOUNT}</Notice>}
         {status.state === "CON_ERROR" && status.lastError && <Notice>{sentence(status.lastError)}</Notice>}
-        {unlinked > 0 && <p className="text-sm text-muted-foreground">{plural(unlinked, "producto no está unido", "productos no están unidos")} con tu catálogo. Únelos en «Productos» para ver su evolución en la ficha de cada uno.</p>}
+        {unlinked > 0 && <p className="text-sm text-muted-foreground">{plural(unlinked, "producto no está unido", "productos no están unidos")} con tu catálogo. Son los combos, los que separaste, los que coinciden con uno archivado y los que esperan a que decidas.</p>}
       </InfoCard>
-      {status.lastRun && <LastRun run={status.lastRun} />}
+      {status.lastRun && <LastRun run={status.lastRun} created={status.products.createdLastRun} />}
     </div>
   )
 }
@@ -123,7 +125,7 @@ export function StoreScreen() {
   useReloadWhile(Boolean(status?.running), query.reload)
 
   if (query.status === 403) return <NoPermission />
-  const header = <PageHeader title="Conexión TioDomin" description="Tus productos, precios y existencias de TioDomin. Solo se lee: allí no se cambia nada." actions={status && <SyncButton status={status} onChange={query.reload} />} />
+  const header = <PageHeader title="Conexión TioDomin" description="Lo que vendes en TioDomin se registra solo en Productos con cada lectura. Solo se lee: allí no se cambia nada." actions={status && <SyncButton status={status} onChange={query.reload} />} />
   if (!status) {
     return (
       <div className="flex flex-col">
@@ -140,7 +142,10 @@ export function StoreScreen() {
       </TabsList>
       <TabsContent value="status" className="pt-4">
         {header}
-        <StoreConnection status={status} />
+        <div className="flex flex-col gap-4">
+          <StoreConnection status={status} />
+          {status.products.pending > 0 && <StorePending readId={status.lastRun?.id ?? null} onChange={query.reload} />}
+        </div>
       </TabsContent>
       <TabsContent value="products" reveal={false} className="min-w-0 pt-4">
         <StoreProductsTable readId={status.lastRun?.id ?? null} onChange={query.reload} />

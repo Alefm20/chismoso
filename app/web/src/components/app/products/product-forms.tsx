@@ -90,7 +90,7 @@ export function ProductDialog({ product, trigger, onSaved }: { product?: Product
             id="product-stock"
             name="stockOnHand"
             label="Existencias"
-            hint="Cuántas unidades tienes. Vacío es 0."
+            hint={product?.store ? "Se enseñan las que dice TioDomin. Lo que escribas aquí se guarda aparte." : "Cuántas unidades tienes. Vacío es 0."}
             inputMode="decimal"
             autoComplete="off"
             defaultValue={product ? editableQty(product.stockOnHand) : ""}

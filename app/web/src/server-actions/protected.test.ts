@@ -80,6 +80,7 @@ const ARGS: Record<string, unknown[]> = {
   listStoreProducts: [{ page: 1, pageSize: 25 }],
   getStoreHistory: [ID, 30],
   linkStoreProduct: [ID, ID],
+  createFromStore: [ID],
   unlinkStoreProduct: [ID],
   getStudyOverview: [{}],
   getMostOffered: [{}],

@@ -23,6 +23,7 @@ import {
   toDay,
   todayIn,
 } from '../fx/exchange-rate.service.js';
+import { OwnProductsService } from './own-products.service.js';
 import type { StoreCatalogReading, StoreItem } from './store.gateway.js';
 import { STORE_SETTINGS, type StoreSettings } from './store.settings.js';
 import {
@@ -35,8 +36,7 @@ import {
 
 const TASK_TYPE = 'store_sync';
 const taskKey = (runId: string) => `${TASK_TYPE}:${runId}`;
-/** El acto de separar: quien lo hizo no quiere que la lectura lo vuelva a unir. */
-export const UNLINK_ACTION = 'tienda.separar';
+const COMPLETED_ACTION = 'tienda.leer.completada';
 export const LINK_ACTION = 'tienda.unir';
 
 /** Una lectura en marcha: por quién se hace y a qué día pertenece su foto. */
@@ -87,6 +87,7 @@ export class StoreSyncService {
     private readonly audit: AuditService,
     private readonly fx: ExchangeRateService,
     private readonly system: SystemSettingsService,
+    private readonly own: OwnProductsService,
     @Inject(STORE_SETTINGS) private readonly settings: StoreSettings,
   ) {}
 
@@ -126,9 +127,18 @@ export class StoreSyncService {
         products: {
           total: await tx.storeProduct.count({ where }),
           unlinked: await tx.storeProduct.count({ where: { ...where, tenantProductId: null } }),
+          pending: (await this.own.pending(tx, where.connectionId)).size,
+          createdLastRun: last ? await this.createdIn(tx, last.id) : null,
         },
       };
     });
+  }
+
+  /** Productos nuestros que creó esa lectura; null si no terminó o es anterior a que los creara. */
+  private async createdIn(tx: TenantTx, runId: string): Promise<number | null> {
+    const event = await tx.auditEvent.findFirst({ where: { entityType: 'store_sync_run', entityId: runId, action: COMPLETED_ACTION }, select: { after: true } });
+    const created = (event?.after as { created?: unknown } | null | undefined)?.created;
+    return typeof created === 'number' ? created : null;
   }
 
   /** Deja pedida una lectura; la hace el trabajador, normalmente en un minuto. */
@@ -261,24 +271,26 @@ export class StoreSyncService {
     });
   }
 
-  /** Lo que solo se puede hacer con todo guardado: ocultos, uniones y cierre. */
+  /** Lo que solo se puede hacer con todo guardado: ocultos, uniones, productos nuevos y cierre. */
   async finish(run: ActiveRun, reading: StoreCatalogReading, errors: RunError[]): Promise<void> {
     await this.db.run(run.tenantId, async (tx) => {
       const endedAt = new Date();
       const data = { status: 'COMPLETADA' as const, endedAt, ...readStates(reading), productsSeen: reading.items.length, errors: capped(errors) };
       if (!(await this.close(tx, run, data))) throw new RunClosedError();
+      await this.own.lock(tx, run.tenantId);
       const hidden = await this.markHidden(tx, run, reading);
-      const linked = await this.linkBySku(tx, run);
+      const { linked, ...products } = await this.own.sync(tx, run, reading.catalog === 'COMPLETE');
       await tx.storeConnection.update({
         where: { id: run.connectionId },
         data: { status: 'CONECTADA', lastSyncAt: endedAt, lastError: errors[0]?.message ?? null },
       });
       await tx.backgroundTask.updateMany({ where: { idempotencyKey: taskKey(run.id) }, data: { status: 'COMPLETED', finishedAt: endedAt, progress: 100 } });
-      await this.record(tx, run, 'tienda.leer.completada', {
+      await this.record(tx, run, COMPLETED_ACTION, {
         day: run.day,
         products: reading.items.length,
         ...readStates(reading),
         hidden,
+        ...products,
         linkedCount: linked.length,
         linked: linked.slice(0, MAX_AUDITED_LINKS),
       });
@@ -443,34 +455,6 @@ export class StoreSyncService {
     if (hide.length > 0) await tx.storeProduct.updateMany({ where: { id: { in: hide } }, data: { hiddenAt: run.startedAt } });
     if (gone.length > 0) await tx.storeProduct.updateMany({ where: { id: { in: gone } }, data: { hiddenAt: null } });
     return hide.length;
-  }
-
-  /**
-   * Une por sku lo que aún no está unido. Un sku es el mismo aunque cambien sus
-   * mayúsculas, como en el catálogo. Si está repetido, en la tienda o en el
-   * catálogo, o si una persona lo separó, no se decide solo. Nunca toca una unión
-   * que ya existe.
-   */
-  private linkBySku(tx: TenantTx, run: ActiveRun) {
-    return tx.$queryRaw<{ storeProductId: string; productId: string }[]>`
-      WITH shop AS (
-        SELECT upper(sku) AS sku, min(id::text) AS id FROM store_product
-         WHERE connection_id = ${run.connectionId}::uuid AND sku IS NOT NULL
-         GROUP BY upper(sku) HAVING count(*) = 1
-      ), ours AS (
-        SELECT upper(sku) AS sku, min(id::text) AS id FROM tenant_product
-         WHERE archived_at IS NULL
-         GROUP BY upper(sku) HAVING count(*) = 1
-      )
-      UPDATE store_product s
-         SET tenant_product_id = ours.id::uuid, updated_at = timezone('UTC', now())
-        FROM shop JOIN ours ON ours.sku = shop.sku
-       WHERE s.id = shop.id::uuid AND s.tenant_product_id IS NULL
-         AND NOT EXISTS (
-           SELECT 1 FROM audit_event e
-            WHERE e.tenant_id = s.tenant_id AND e."entityType" = 'store_product'
-              AND e."entityId" = shop.id AND e.action = ${UNLINK_ACTION})
-      RETURNING s.id AS "storeProductId", s.tenant_product_id AS "productId"`;
   }
 }
 

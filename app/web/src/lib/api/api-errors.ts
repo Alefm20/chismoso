@@ -103,6 +103,8 @@ export const CODE_TEXT: Record<string, string> = {
   RUN_IN_PROGRESS: "Este canal ya se está leyendo.",
   RUN_FINISHED: "Esa lectura ya había terminado.",
   STORE_NOT_CONFIGURED: "La conexión con TioDomin no está configurada. Avisa a quien administra el servidor.",
+  STORE_PRODUCT_LINKED: "Ese producto de TioDomin ya está unido a uno de los tuyos. Recarga la página.",
+  STORE_COMBO: "Los combos de TioDomin no se crean como productos.",
   STORE_SYNC_RUNNING: "Ya se está leyendo la tienda.",
   IMPORT_BUSY: "Se están leyendo otros archivos. Prueba otra vez en un minuto.",
 }

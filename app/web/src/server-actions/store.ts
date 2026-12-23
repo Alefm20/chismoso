@@ -1,6 +1,6 @@
 "use server"
 // Conexión con TioDomin: solo lectura de la tienda. Lo único que se cambia es nuestro: con qué
-// producto del catálogo va unido cada uno. La cuenta de la tienda vive en el servidor de la API.
+// producto del catálogo va unido cada uno, o que se cree en él. La cuenta de la tienda vive en el servidor de la API.
 
 import { getApi, unwrap } from "@/lib/api/client"
 import type { StoreProductsQuery } from "@/lib/api/store-types"
@@ -35,6 +35,12 @@ export async function linkStoreProduct(id: string, productId: string) {
       unwrap(await (await getApi()).PUT("/store/products/{id}/link", { params: { path: { id } }, body: { productId } })),
     ),
   )
+}
+
+/** «Es otro»: lo crea en Productos y lo une. */
+export async function createFromStore(id: string) {
+  if (!isUuid(id)) return invalid
+  return attempt(() => orNotFound(GONE, async () => unwrap(await (await getApi()).POST("/store/products/{id}/product", { params: { path: { id } } }))))
 }
 
 export async function unlinkStoreProduct(id: string) {
