@@ -20,7 +20,7 @@ import type { Product, ProductModel } from "@/lib/api/catalog-types"
 import { cn } from "@/lib/utils"
 import { getCatalogSetup, listModels, listProducts, updateModel } from "@/server-actions/products"
 import { ModelDialog, ProductDialog, type CatalogSetup } from "./product-forms"
-import { attributeFields, attributeText, CATALOG_PERMISSION, categoryLabels, categoryOptions, formatQty, marketOptions, measure, modelName } from "./products-utils"
+import { attributeFields, attributeText, CATALOG_PERMISSION, categoryLabels, categoryOptions, marketOptions, measure, modelName, stockLabel, storeMark } from "./products-utils"
 
 type SetupQuery = ApiQuery<CatalogSetup>
 const NO_SETUP: CatalogSetup = { markets: [], categories: [] }
@@ -60,8 +60,19 @@ function ProductList({ setup }: { setup: SetupQuery }) {
     const labels = categoryLabels(data.categories)
     return [
       { id: "sku", header: "SKU", size: 150, meta: { fixed: true, align: "start" }, cell: ({ row }) => row.original.sku },
-      { id: "name", header: "Nombre", size: 280, meta: { align: "start" }, cell: ({ row }) => <span className="font-medium">{row.original.name}</span> },
-      { id: "stock", header: "Existencias", size: 120, meta: { align: "end" }, cell: ({ row }) => <span className="tabular-nums">{formatQty(row.original.stockOnHand)}</span> },
+      {
+        id: "name",
+        header: "Nombre",
+        size: 280,
+        meta: { align: "start" },
+        cell: ({ row: { original: p } }) => (
+          <span className="flex flex-col items-start gap-1">
+            <span className="font-medium">{p.name}</span>
+            {p.store && <Badge variant={p.store.presence === "RETIRADO" ? "outline" : "secondary"}>{storeMark(p.store)}</Badge>}
+          </span>
+        ),
+      },
+      { id: "stock", header: "Existencias", size: 120, meta: { align: "end" }, cell: ({ row }) => <span className="tabular-nums">{stockLabel(row.original)}</span> },
       {
         id: "model",
         header: "Marca y modelo",
@@ -76,7 +87,7 @@ function ProductList({ setup }: { setup: SetupQuery }) {
   const empty = isFiltered(list)
     ? "No hay productos con esos filtros. Los que no tienen marca y modelo tampoco tienen tipo ni categoría."
     : can(CATALOG_PERMISSION.product.create)
-      ? "Todavía no hay productos. Crea el primero o importa tu Excel."
+      ? "Todavía no hay productos. Crea el primero, importa tu Excel o lee TioDomin."
       : "Todavía no hay productos."
   return (
     <ListScreen<Product>

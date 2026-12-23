@@ -39,7 +39,7 @@ const CATEGORIES = [
   { id: "c4", marketKey: "toners", parentId: null, name: "Láser", path: "toners/laser", depth: 0, productCount: 0 },
 ]
 const MODEL = { id: "m1", brand: "Demo", model: "SX-550", aliases: ["SX550"], attributes: { potencia_w: 550, bifacial: true }, comparableQty: "550.0000", comparableUnit: "USD/W", market: { key: "energia", name: "Energía" }, category: { id: "c3", name: "Paneles", path: "energia/paneles" }, archivedAt: null }
-const PRODUCT = { id: "p1", sku: "00012", name: "Panel Demo", stockOnHand: "1.2340", master: { id: "m1", brand: "Demo", model: "SX-550", comparableQty: "550.0000", comparableUnit: "USD/W", marketKey: "energia", categoryPath: "energia/paneles" }, archivedAt: null as string | null }
+const PRODUCT = { id: "p1", sku: "00012", name: "Panel Demo", stockOnHand: "1.2340", master: { id: "m1", brand: "Demo", model: "SX-550", comparableQty: "550.0000", comparableUnit: "USD/W", marketKey: "energia", categoryPath: "energia/paneles" }, store: null as unknown, archivedAt: null as string | null }
 
 const VER = ["catalogo.ver"]
 const COMPRAS = [...VER, "catalogo.editar"]
@@ -103,6 +103,29 @@ describe("lista de productos", () => {
     await press(within(dialog).getByRole("button", { name: "Guardar" }))
     expect(actions.createProduct).toHaveBeenCalledWith({ sku: "007", name: "Panel", stockOnHand: "2.5", masterProductId: null })
     expect(within(dialog).getByRole("link", { name: /archivado/ }).getAttribute("href")).toBe("/products/p9")
+  })
+})
+
+describe("productos de TioDomin", () => {
+  const store = (state: string, quantity: string | null = null, presence = "VISIBLE") => ({ presence, day: "2026-12-23", stock: { state, quantity } })
+
+  it("llevan su marca y las existencias de la tienda, nunca un 0 si no se sabe", async () => {
+    const of = (id: string, s: unknown) => ({ ...PRODUCT, id, sku: id, name: `Producto ${id}`, stockOnHand: "0.0000", store: s })
+    actions.listProducts.mockResolvedValue(page([of("a", store("HAY")), of("b", store("NO_HAY")), of("c", store("HAY", "7.0000")), of("d", store("SIN_CONFIRMAR", null, "RETIRADO")), of("e", null)]))
+    show(<ProductsScreen />)
+    const row = async (id: string) => (await screen.findByText(`Producto ${id}`)).closest("tr")!.textContent
+    expect(await row("a")).toMatch(/De TioDomin.*Hay/)
+    expect(await row("b")).toMatch(/No hay/)
+    expect(await row("c")).toMatch(/De TioDomin7/)
+    expect(await row("d")).toMatch(/Ya no está en TioDomin.*Sin confirmar/)
+    expect(await row("e")).not.toMatch(/TioDomin/)
+  })
+
+  it("en la ficha, lo escrito a mano va aparte", async () => {
+    actions.getProduct.mockResolvedValue(ok({ product: { ...PRODUCT, store: store("HAY") }, model: MODEL, market: MARKETS[0] }))
+    show(<ProductDetail />)
+    expect(await screen.findByText("Hay, según TioDomin el 23 dic 2026")).toBeTruthy()
+    expect(screen.getByText("Existencias escritas a mano").nextElementSibling?.textContent).toBe("1.234")
   })
 })
 

@@ -1636,6 +1636,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/store/products/{id}/product": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StoreController_createProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/store/status": {
         parameters: {
             query?: never;
@@ -6532,6 +6548,18 @@ export interface operations {
                                 marketKey: string;
                                 categoryPath: string;
                             } | null;
+                            store: {
+                                /** @enum {string} */
+                                presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                                /** @description Día de la última lectura, YYYY-MM-DD */
+                                day: string | null;
+                                stock: {
+                                    /** @enum {string} */
+                                    state: "HAY" | "NO_HAY" | "SIN_CONFIRMAR";
+                                    /** @description Decimal(18,4) como texto */
+                                    quantity: string | null;
+                                };
+                            } | null;
                             archivedAt: string | null;
                         }[];
                         total: number;
@@ -6585,6 +6613,18 @@ export interface operations {
                             comparableUnit: string;
                             marketKey: string;
                             categoryPath: string;
+                        } | null;
+                        store: {
+                            /** @enum {string} */
+                            presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                            /** @description Día de la última lectura, YYYY-MM-DD */
+                            day: string | null;
+                            stock: {
+                                /** @enum {string} */
+                                state: "HAY" | "NO_HAY" | "SIN_CONFIRMAR";
+                                /** @description Decimal(18,4) como texto */
+                                quantity: string | null;
+                            };
                         } | null;
                         archivedAt: string | null;
                     };
@@ -6724,6 +6764,18 @@ export interface operations {
                             marketKey: string;
                             categoryPath: string;
                         } | null;
+                        store: {
+                            /** @enum {string} */
+                            presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                            /** @description Día de la última lectura, YYYY-MM-DD */
+                            day: string | null;
+                            stock: {
+                                /** @enum {string} */
+                                state: "HAY" | "NO_HAY" | "SIN_CONFIRMAR";
+                                /** @description Decimal(18,4) como texto */
+                                quantity: string | null;
+                            };
+                        } | null;
                         archivedAt: string | null;
                     };
                 };
@@ -6803,6 +6855,18 @@ export interface operations {
                             comparableUnit: string;
                             marketKey: string;
                             categoryPath: string;
+                        } | null;
+                        store: {
+                            /** @enum {string} */
+                            presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                            /** @description Día de la última lectura, YYYY-MM-DD */
+                            day: string | null;
+                            stock: {
+                                /** @enum {string} */
+                                state: "HAY" | "NO_HAY" | "SIN_CONFIRMAR";
+                                /** @description Decimal(18,4) como texto */
+                                quantity: string | null;
+                            };
                         } | null;
                         archivedAt: string | null;
                     };
@@ -7267,6 +7331,7 @@ export interface operations {
                 linked?: "true" | "false";
                 presence?: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
                 stock?: "CON_EXISTENCIAS" | "SIN_EXISTENCIAS" | "SIN_CONFIRMAR";
+                pending?: "true";
                 productId?: string;
                 page?: number;
                 pageSize?: number;
@@ -7318,6 +7383,12 @@ export interface operations {
                                 /** @enum {string} */
                                 reason: "SKU" | "NOMBRE";
                                 score: number;
+                            } | null;
+                            pending: {
+                                id: string;
+                                sku: string;
+                                name: string;
+                                archived: boolean;
                             } | null;
                             latest: {
                                 /** @description YYYY-MM-DD, día de Cuba */
@@ -7419,6 +7490,12 @@ export interface operations {
                                 /** @enum {string} */
                                 reason: "SKU" | "NOMBRE";
                                 score: number;
+                            } | null;
+                            pending: {
+                                id: string;
+                                sku: string;
+                                name: string;
+                                archived: boolean;
                             } | null;
                             latest: {
                                 /** @description YYYY-MM-DD, día de Cuba */
@@ -7559,6 +7636,12 @@ export interface operations {
                             reason: "SKU" | "NOMBRE";
                             score: number;
                         } | null;
+                        pending: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            archived: boolean;
+                        } | null;
                         latest: {
                             /** @description YYYY-MM-DD, día de Cuba */
                             day: string;
@@ -7652,6 +7735,112 @@ export interface operations {
                             /** @enum {string} */
                             reason: "SKU" | "NOMBRE";
                             score: number;
+                        } | null;
+                        pending: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            archived: boolean;
+                        } | null;
+                        latest: {
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            day: string;
+                            /** @description ISO 8601 */
+                            readAt: string | null;
+                            currency: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            price: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            salePrice: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceFrom: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceTo: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            salePriceUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceFromUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceToUsd: string | null;
+                            rate: string | null;
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            rateDate: string | null;
+                            rateSeries: string | null;
+                            available: boolean | null;
+                            /** @description Decimal(18,4) como texto */
+                            stock: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            sold: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            soldInDay: string | null;
+                            /** @enum {string|null} */
+                            soldNote: "PRIMERA_FOTO" | "HUECO_DE_DIAS" | "SIN_DATO" | "ACUMULADO_BAJA" | null;
+                            warnings: string[];
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    StoreController_createProduct: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        externalId: string;
+                        /** @enum {string} */
+                        kind: "product" | "combo";
+                        name: string;
+                        slug: string | null;
+                        sku: string | null;
+                        brand: string | null;
+                        categories: string[];
+                        hasVariants: boolean | null;
+                        /** @enum {string} */
+                        presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                        /** @description ISO 8601 */
+                        hiddenAt: string | null;
+                        /** @description ISO 8601 */
+                        firstSeenAt: string;
+                        /** @description ISO 8601 */
+                        lastSeenAt: string;
+                        product: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            archived: boolean;
+                        } | null;
+                        suggestion: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            /** @enum {string} */
+                            reason: "SKU" | "NOMBRE";
+                            score: number;
+                        } | null;
+                        pending: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            archived: boolean;
                         } | null;
                         latest: {
                             /** @description YYYY-MM-DD, día de Cuba */
@@ -7766,6 +7955,8 @@ export interface operations {
                         products: {
                             total: number;
                             unlinked: number;
+                            pending: number;
+                            createdLastRun: number | null;
                         };
                     };
                 };

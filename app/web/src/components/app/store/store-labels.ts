@@ -12,7 +12,7 @@ export const STATE: Record<StoreStatus["state"], { label: string; text: string; 
   CON_ERROR: { label: "Con fallos", text: "La última lectura falló. Se conserva todo lo leído antes.", problem: true },
 }
 
-export const NO_ACCOUNT = "Faltan las credenciales de TioDomin. Se leen los productos y sus precios, pero no las existencias ni los vendidos. Las pone en el servidor quien lo administra: aquí no se escriben ni se ven."
+export const NO_ACCOUNT = "Faltan las credenciales de TioDomin. Se leen los productos, sus precios y si hay o no existencias, pero no cuántas ni los vendidos. Las pone en el servidor quien lo administra: aquí no se escriben ni se ven."
 
 const PARTIAL: Record<NonNullable<StoreRun["catalogState"]>, string> = { COMPLETA: "Completos", PARCIAL: "A medias: falta una parte", SIN_CONFIGURAR: "Sin leer: faltan las credenciales" }
 export const readStateText = (state: StoreRun["catalogState"]) => (state ? PARTIAL[state] : undefined)

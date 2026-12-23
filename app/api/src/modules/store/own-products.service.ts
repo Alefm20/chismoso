@@ -210,10 +210,10 @@ export class OwnProductsService {
       if (decided.has(row.id) || !nameOf(row)) continue;
       const same = row.sku ? bySku.get(keyOf(row.sku)) : undefined;
       if (same?.archivedAt) continue;
-      const candidate = same && !linkedAndSeen.has(same.id) ? same : byName(row.name);
-      if (candidate) {
+      const alike = same && !linkedAndSeen.has(same.id) ? same : byName(row.name);
+      if (alike) {
         asked++;
-        events.push(this.event(run, ASK_ACTION, 'store_product', row.id, { productId: candidate.id }));
+        events.push(this.event(run, ASK_ACTION, 'store_product', row.id, { productId: alike.id }));
         continue;
       }
       const product = { id: randomUUID(), tenantId: run.tenantId, sku: skus.take(row), name: nameOf(row) };
