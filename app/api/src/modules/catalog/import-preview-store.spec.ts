@@ -31,4 +31,24 @@ describe('almacén de vistas previas de importación', () => {
     expect(store.get(old.id, 't1', 'u1', 31 * 60 * 1000)).toBeNull();
     expect(() => store.put(entry('t2', 'u2', 50), 31 * 60 * 1000)).not.toThrow();
   });
+
+  it('limita también el tamaño: pocas filas con mucho texto llenan la memoria igual', () => {
+    const heavy = (tenantId: string, userId: string) => {
+      const e = entry(tenantId, userId, 2);
+      return { ...e, rows: e.rows.map((r) => ({ ...r, name: 'n'.repeat(4000) })) };
+    };
+    const store = new ImportPreviewStore(1000, 40_000);
+    store.put(heavy('t1', 'u1'));
+    store.put(heavy('t1', 'u2'));
+    expect(() => store.put(heavy('t1', 'u3'))).toThrow(expect.objectContaining({ code: 'IMPORT_BUSY', status: 429 }));
+    expect(() => store.put(entry('t1', 'u3', 2))).not.toThrow();
+  });
+
+  it('si la nueva no cabe, la anterior de esa persona sigue ahí', () => {
+    const store = new ImportPreviewStore(100);
+    store.put(entry('t1', 'u1', 60));
+    const mine = store.put(entry('t2', 'u2', 30));
+    expect(() => store.put(entry('t2', 'u2', 50))).toThrow(expect.objectContaining({ code: 'IMPORT_BUSY' }));
+    expect(store.get(mine.id, 't2', 'u2')).not.toBeNull();
+  });
 });

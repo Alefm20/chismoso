@@ -19,34 +19,52 @@ export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 const PREVIEW_TTL_MS = 30 * 60 * 1000;
 /** Tope de filas en memoria entre todas las vistas previas activas. */
 export const MAX_PREVIEW_ROWS = 200_000;
+/** Y de lo que ocupan, aproximado: unas 40 importaciones normales de 5.000 filas. */
+export const MAX_PREVIEW_BYTES = 64 * 1024 * 1024;
 
 /** Lo que entrega multer (memoria) de un archivo subido. */
 export type UploadedXlsx = { originalname: string; mimetype: string; size: number; buffer: Buffer };
 
 type PreviewRow = ParsedImportRow & { match: SuggestedMatch | null };
-type StoredPreview = { id: string; tenantId: string; userId: string; fileName: string; rows: PreviewRow[]; expiresAt: number };
+type StoredPreview = { id: string; tenantId: string; userId: string; fileName: string; rows: PreviewRow[]; bytes: number; expiresAt: number };
+
+/** Memoria aproximada: 2 bytes por carácter y 200 por fila para los objetos. */
+const previewBytes = (rows: PreviewRow[]) =>
+  rows.reduce((n, r) => n + 200 + 2 * (r.sku.length + r.name.length + r.errors.reduce((m, e) => m + e.length, 0) + (r.match ? r.match.brand.length + r.match.model.length + 36 : 0)), 0);
 
 /**
  * Vistas previas en memoria del proceso (30 min). Una sola activa por
  * (empresa, persona): la nueva sustituye a la anterior. Si entre todas
- * superan MAX_PREVIEW_ROWS filas, la nueva se rechaza (429 IMPORT_BUSY) en
- * lugar de expulsar las de otras empresas. El commit solo acepta las de la
+ * superan MAX_PREVIEW_ROWS filas o MAX_PREVIEW_BYTES, la nueva se rechaza (429
+ * IMPORT_BUSY) sin expulsar las de otras empresas ni la anterior de esa persona. El commit solo acepta las de la
  * misma empresa y persona; al reiniciar la API se pierden.
  */
 export class ImportPreviewStore {
   private readonly items = new Map<string, StoredPreview>();
 
-  constructor(private readonly maxRows = MAX_PREVIEW_ROWS) {}
+  constructor(
+    private readonly maxRows = MAX_PREVIEW_ROWS,
+    private readonly maxBytes = MAX_PREVIEW_BYTES,
+  ) {}
 
-  put(entry: Omit<StoredPreview, 'id' | 'expiresAt'>, now = Date.now()): StoredPreview {
+  put(entry: Omit<StoredPreview, 'id' | 'bytes' | 'expiresAt'>, now = Date.now()): StoredPreview {
+    let rows = entry.rows.length;
+    const size = previewBytes(entry.rows);
+    let bytes = size;
+    const replaced: string[] = [];
     for (const [id, p] of this.items) {
-      if (p.expiresAt <= now || (p.tenantId === entry.tenantId && p.userId === entry.userId)) this.items.delete(id);
+      if (p.expiresAt <= now) this.items.delete(id);
+      else if (p.tenantId === entry.tenantId && p.userId === entry.userId) replaced.push(id);
+      else {
+        rows += p.rows.length;
+        bytes += p.bytes;
+      }
     }
-    const used = [...this.items.values()].reduce((n, p) => n + p.rows.length, 0);
-    if (used + entry.rows.length > this.maxRows) {
+    if (rows > this.maxRows || bytes > this.maxBytes) {
       throw new AppError(429, 'IMPORT_BUSY', 'Hay demasiadas importaciones en curso: prueba de nuevo en unos minutos');
     }
-    const stored = { ...entry, id: randomUUID(), expiresAt: now + PREVIEW_TTL_MS };
+    for (const id of replaced) this.items.delete(id);
+    const stored = { ...entry, bytes: size, id: randomUUID(), expiresAt: now + PREVIEW_TTL_MS };
     this.items.set(stored.id, stored);
     return stored;
   }
