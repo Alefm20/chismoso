@@ -3493,7 +3493,14 @@ export interface operations {
                             problems: string[];
                             found: number;
                             withTitle: number;
+                            /** @description Con precio y moneda */
                             withPrice: number;
+                            /** @description Con enlace propio */
+                            withLink?: number;
+                            /** @description Les falta precio, moneda o enlace: con más del 10 % la prueba no vale */
+                            incomplete?: number;
+                            /** @description Lo mismo, solo en la muestra */
+                            sampleIncomplete?: number;
                             withErrors: number;
                             skipped: number;
                             pagesRead: number;
@@ -3587,7 +3594,14 @@ export interface operations {
                             problems: string[];
                             found: number;
                             withTitle: number;
+                            /** @description Con precio y moneda */
                             withPrice: number;
+                            /** @description Con enlace propio */
+                            withLink?: number;
+                            /** @description Les falta precio, moneda o enlace: con más del 10 % la prueba no vale */
+                            incomplete?: number;
+                            /** @description Lo mismo, solo en la muestra */
+                            sampleIncomplete?: number;
                             withErrors: number;
                             skipped: number;
                             pagesRead: number;
@@ -7839,7 +7853,14 @@ export interface operations {
                             problems: string[];
                             found: number;
                             withTitle: number;
+                            /** @description Con precio y moneda */
                             withPrice: number;
+                            /** @description Con enlace propio */
+                            withLink?: number;
+                            /** @description Les falta precio, moneda o enlace: con más del 10 % la prueba no vale */
+                            incomplete?: number;
+                            /** @description Lo mismo, solo en la muestra */
+                            sampleIncomplete?: number;
                             withErrors: number;
                             skipped: number;
                             pagesRead: number;
@@ -7931,7 +7952,14 @@ export interface operations {
                             problems: string[];
                             found: number;
                             withTitle: number;
+                            /** @description Con precio y moneda */
                             withPrice: number;
+                            /** @description Con enlace propio */
+                            withLink?: number;
+                            /** @description Les falta precio, moneda o enlace: con más del 10 % la prueba no vale */
+                            incomplete?: number;
+                            /** @description Lo mismo, solo en la muestra */
+                            sampleIncomplete?: number;
                             withErrors: number;
                             skipped: number;
                             pagesRead: number;
@@ -8017,7 +8045,14 @@ export interface operations {
                             problems: string[];
                             found: number;
                             withTitle: number;
+                            /** @description Con precio y moneda */
                             withPrice: number;
+                            /** @description Con enlace propio */
+                            withLink?: number;
+                            /** @description Les falta precio, moneda o enlace: con más del 10 % la prueba no vale */
+                            incomplete?: number;
+                            /** @description Lo mismo, solo en la muestra */
+                            sampleIncomplete?: number;
                             withErrors: number;
                             skipped: number;
                             pagesRead: number;
@@ -8103,7 +8138,14 @@ export interface operations {
                             problems: string[];
                             found: number;
                             withTitle: number;
+                            /** @description Con precio y moneda */
                             withPrice: number;
+                            /** @description Con enlace propio */
+                            withLink?: number;
+                            /** @description Les falta precio, moneda o enlace: con más del 10 % la prueba no vale */
+                            incomplete?: number;
+                            /** @description Lo mismo, solo en la muestra */
+                            sampleIncomplete?: number;
                             withErrors: number;
                             skipped: number;
                             pagesRead: number;

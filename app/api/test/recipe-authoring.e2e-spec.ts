@@ -199,10 +199,9 @@ describe('Recetas: escribir, probar, aprobar y reparar (e2e)', () => {
     expect((await call('get', `/channels/${c.id}`)).body).toMatchObject({ health: 'ROTO', recipeVersion: 1 });
     expect(await owner.auditEvent.count({ where: { tenantId: a, action: 'channel.broken' } })).toBe(1);
     expect(await owner.strategy.count({ where: { channelId: c.id } })).toBe(1);
-    if (process.env.REPAIR_READY !== 'no') {
-      const plans = await owner.agentPlan.findMany({ where: { tenantId: a } });
-      expect(plans).toMatchObject([{ skill: 'crear-receta', status: 'PROPOSED', entityId: c.id, limits: { read_page: 15, save_recipe_draft: 4, test_recipe: 4 } }]);
-    }
+    // Dos lecturas rotas, un solo plan, y con todos sus topes.
+    const plans = await owner.agentPlan.findMany({ where: { tenantId: a } });
+    expect(plans).toMatchObject([{ skill: 'crear-receta', status: 'PROPOSED', entityId: c.id, limits: { read_page: 15, save_recipe_draft: 4, test_recipe: 4 } }]);
 
     const v2 = await draft(c.id, recipe(host, { item: { path: 'article.item', link: { from: 'css', path: 'a', attr: 'href' } } }));
     expect(v2).toMatchObject({ version: 2, parentVersion: 1 });

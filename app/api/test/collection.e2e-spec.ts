@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { type INestApplication, Logger } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
+import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { ABSENT_DAYS_LIMIT } from '../src/modules/collection/channel-health.js';
@@ -11,8 +12,9 @@ import { PersistItems } from '../src/modules/collection/persist-items.js';
 import { RecipeProcessError, RecipeReader } from '../src/modules/collection/recipe-process.js';
 import { RunWorker } from '../src/modules/collection/run.worker.js';
 import { WorkerModule } from '../src/worker.module.js';
-import { bootApi, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient } from './auth/helpers.js';
+import { bootApi, createMember, createTenant, sessionCookie, templateRoleId, webClient } from './auth/helpers.js';
 import { cleanupTenants, createOwnerPrisma } from './db/helpers.js';
+import { agentSession } from './helpers/agent-session.js';
 import { localSites, type Product, siteRecipe, testProcess } from './helpers/collection-site.js';
 import { ensurePgBoss } from './helpers/pgboss.js';
 import { routeAccess } from './helpers/route-access.js';
@@ -545,7 +547,9 @@ describe('Recogida diaria (e2e)', () => {
     expect(await get('/runs', cookieB)).toMatchObject({ items: [], total: 0 });
     await call('get', '/runs/no-es-un-id').expect(404);
     // El plugin puede mirar, no lanzar.
-    await call('post', `/channels/${c.id}/runs`).set('x-client-key', pluginKey()).expect(403);
+    const { headers } = await agentSession(owner, { id: personA }, a, { scope: 'collection' });
+    await request(app.getHttpServer()).get(`/channels/${c.id}`).set(headers).expect(200);
+    await request(app.getHttpServer()).post(`/channels/${c.id}/runs`).set(headers).expect(403);
   }, 60_000);
 
   it('GET /channels y su ficha: próxima lectura, última, salud y receta', async () => {
