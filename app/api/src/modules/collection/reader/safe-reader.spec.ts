@@ -101,7 +101,7 @@ describe('lector seguro de páginas (RULE-008)', () => {
     await expect(r.readPage('ftp://acme.example/')).rejects.toThrow(/http/);
     await expect(r.readPage('https://user:secreto@acme.example/')).rejects.toThrow(/credenciales/);
     expect(fetchImpl).not.toHaveBeenCalled();
-    for (const ip of ['169.254.169.254', '192.168.1.1', '172.16.0.1', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1', '0.0.0.0', '100.64.0.1']) {
+    for (const ip of ['169.254.169.254', '192.168.1.1', '172.16.0.1', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1', '0.0.0.0', '100.64.0.1', '192.0.0.1', '192.0.0.255', '192.0.2.1', '192.0.2.255']) {
       expect(isPrivateAddress(ip), ip).toBe(true);
     }
     expect(isPrivateAddress('93.184.216.34')).toBe(false);
@@ -129,7 +129,7 @@ describe('lector seguro de páginas (RULE-008)', () => {
   });
 
   it('las direcciones públicas siguen permitidas', () => {
-    for (const ip of ['93.184.216.34', '8.8.8.8', '172.32.0.1', '100.128.0.1', '2606:4700:4700::1111', '2a00:1450:4003:80f::200e', '2001:4860:4860::8888']) {
+    for (const ip of ['93.184.216.34', '8.8.8.8', '192.0.78.24', '192.0.1.1', '192.0.3.1', '172.32.0.1', '100.128.0.1', '2606:4700:4700::1111', '2a00:1450:4003:80f::200e', '2001:4860:4860::8888']) {
       expect(isPrivateAddress(ip), ip).toBe(false);
     }
   });
