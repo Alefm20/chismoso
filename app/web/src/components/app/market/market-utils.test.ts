@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { OfferDetail, OfferUpdated } from "@/lib/api/market-types"
-import { CONFIDENCE_LEVEL, conditionKind, cubaDay, excludedReasons, historyChart, priceText, priceUpdateText, splitList, unitText } from "./market-utils"
+import { appliedRate, CONFIDENCE_LEVEL, conditionKind, cubaDay, effectiveRate, excludedReasons, historyChart, priceText, priceUpdateText, splitList, unitText } from "./market-utils"
 
 const plain = (s: string) => s.replace(/\u00a0/g, " ")
 const point = (date: string, amount: string, currency: string, amountUsd: string | null): OfferDetail["history"][number] => ({ date, amount, currency, amountUsd, rate: null, rateDate: null, rateSeries: null, usdMissing: amountUsd === null })
@@ -36,6 +36,20 @@ describe("market-utils", () => {
     const { total, reasons } = excludedReasons({ requests: 1, unavailable: 2, withoutPrice: 0, withoutUsd: 1, dubious: 3 })
     expect(total).toBe(7)
     expect(reasons).toEqual(["3 dudosas", "2 agotadas o retiradas", "1 sin tasa para pasarla a USD", "1 solicitud de compra"])
+  })
+
+  it("la tasa del historial se lee en el sentido en que se dice: cuántos CUP vale 1 USD", () => {
+    expect(appliedRate("CUP", "0.0023809524")).toEqual({ from: "USD", to: "CUP", rate: "420.0000" })
+    expect(appliedRate("CUP", "0.0023802529")).toEqual({ from: "USD", to: "CUP", rate: "420.1234" })
+    expect(appliedRate("EUR", "1.1000000000")).toEqual({ from: "EUR", to: "USD", rate: "1.1000000000" })
+  })
+
+  it("en una lista la tasa sale del precio y su equivalente, y dice si es aproximada", () => {
+    expect(effectiveRate("33300.0000", "CUP", "79.2857")).toEqual({ from: "USD", to: "CUP", rate: "420.00", approx: false })
+    expect(effectiveRate("100.0000", "EUR", "110.0000")).toEqual({ from: "EUR", to: "USD", rate: "1.10", approx: false })
+    // 1000 / 2.381 da 419.99: con tan pocas cifras solo se puede decir «unos 420».
+    expect(effectiveRate("1000.0000", "CUP", "2.3810")).toEqual({ from: "USD", to: "CUP", rate: "420", approx: true })
+    expect(effectiveRate("1.0000", "CUP", "0.0024")).toBeNull()
   })
 
   it("la gráfica va en la moneda del precio; si cambió de moneda, en USD y dice qué falta", () => {

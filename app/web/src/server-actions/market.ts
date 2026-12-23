@@ -17,6 +17,23 @@ export async function listCompetitors(query: CompetitorsQuery) {
   return attempt(async () => unwrap(await (await getApi()).GET("/competitors", { params: { query } })))
 }
 
+const OPTIONS_PAGE = 100
+const OPTIONS_MAX_PAGES = 10
+
+/** Lo que hay para filtrar: la API busca el texto exacto, así que se elige entre lo que existe. Mira hasta 1000 competencias. */
+export async function competitorOptions() {
+  return attempt(async () => {
+    const api = await getApi()
+    const read = async (page: number) => unwrap(await api.GET("/competitors", { params: { query: { page, pageSize: OPTIONS_PAGE } } }))
+    const first = await read(1)
+    const pages = Math.min(OPTIONS_MAX_PAGES, Math.ceil(first.total / OPTIONS_PAGE))
+    const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => read(i + 2)))
+    const all = [first, ...rest].flatMap((p) => p.items)
+    const sorted = (values: string[]) => [...new Set(values)].sort((a, b) => a.localeCompare(b, "es"))
+    return { provinces: sorted(all.flatMap((c) => c.province ?? [])), channels: sorted(all.flatMap((c) => c.channels)), brands: sorted(all.flatMap((c) => c.brands)) }
+  })
+}
+
 export async function getCompetitor(id: string) {
   if (!isUuid(id)) return { ...invalid, error: "Esta competencia no existe. Comprueba la dirección." }
   return attempt(() => orNotFound("Esta competencia no existe. Comprueba la dirección.", async () => unwrap(await (await getApi()).GET("/competitors/{id}", { params: { path: { id } } }))))
