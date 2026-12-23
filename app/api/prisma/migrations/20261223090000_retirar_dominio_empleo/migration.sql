@@ -4,36 +4,74 @@
 
 -- Objetivos: los de empleo se detienen; los de clientes quedan en pausa (sus
 -- búsquedas desaparecen) hasta que la persona los reanude.
-UPDATE "AgentGoal" SET "status" = 'STOPPED', "stoppedAt" = now(), "updatedAt" = now()
+UPDATE "AgentGoal" SET "status" = 'STOPPED', "stoppedAt" = (now() AT TIME ZONE 'UTC'), "updatedAt" = (now() AT TIME ZONE 'UTC')
 WHERE "kind" IN ('JOBS', 'EMPLOYER') AND "status" IN ('ACTIVE', 'PAUSED');
-UPDATE "AgentGoal" SET "status" = 'PAUSED', "updatedAt" = now()
+UPDATE "AgentGoal" SET "status" = 'PAUSED', "updatedAt" = (now() AT TIME ZONE 'UTC')
 WHERE "kind" = 'CLIENT' AND "status" = 'ACTIVE';
 
 -- Ejecuciones, planes y tareas abiertas: sus pasos, subagentes y skills ya no existen.
-UPDATE "AgentRun" SET "status" = 'CANCELLED', "finishedAt" = now(), "error" = 'cancelada al retirar el dominio de empleo'
+UPDATE "AgentRun" SET "status" = 'CANCELLED', "finishedAt" = (now() AT TIME ZONE 'UTC'), "error" = 'cancelada al retirar el dominio de empleo'
 WHERE "status" IN ('QUEUED', 'RUNNING');
-UPDATE "AgentPlanStep" SET "status" = 'CANCELLED', "finishedAt" = now(), "currentAction" = NULL, "currentActionAt" = NULL
+UPDATE "AgentPlanStep" SET "status" = 'CANCELLED', "finishedAt" = (now() AT TIME ZONE 'UTC'), "currentAction" = NULL, "currentActionAt" = NULL
 WHERE "status" IN ('PENDING', 'QUEUED', 'RUNNING')
-  AND "planId" IN (SELECT "id" FROM "AgentPlan" WHERE "status" IN ('PROPOSED', 'APPROVED', 'RUNNING'));
-UPDATE "AgentPlan" SET "status" = 'CANCELLED', "finishedAt" = now(), "updatedAt" = now(), "error" = 'cancelado al retirar el dominio de empleo'
-WHERE "status" IN ('PROPOSED', 'APPROVED', 'RUNNING');
-UPDATE "BackgroundTask" SET "status" = 'CANCELLED', "finishedAt" = now(), "updatedAt" = now(), "error" = 'cancelada al retirar el dominio de empleo'
+  AND "planId" IN (SELECT "id" FROM "AgentPlan" WHERE "status" IN ('PROPOSED', 'APPROVED', 'RUNNING', 'NEEDS_ATTENTION'));
+UPDATE "AgentPlan" SET "status" = 'CANCELLED', "finishedAt" = (now() AT TIME ZONE 'UTC'), "updatedAt" = (now() AT TIME ZONE 'UTC'), "error" = 'cancelado al retirar el dominio de empleo'
+WHERE "status" IN ('PROPOSED', 'APPROVED', 'RUNNING', 'NEEDS_ATTENTION');
+UPDATE "BackgroundTask" SET "status" = 'CANCELLED', "finishedAt" = (now() AT TIME ZONE 'UTC'), "updatedAt" = (now() AT TIME ZONE 'UTC'), "error" = 'cancelada al retirar el dominio de empleo'
 WHERE "status" IN ('QUEUED', 'RUNNING');
+
+-- Conversaciones: los mensajes se conservan. La sesión de Claude no se puede
+-- continuar (cambia su directorio de trabajo): el próximo mensaje abre otra.
+UPDATE "AssistantSession" SET "claudeSessionId" = NULL WHERE "claudeSessionId" IS NOT NULL;
+-- Un ámbito retirado pasa al de menos permisos y sin web, nunca a `all`.
+UPDATE "AssistantSession" SET "scope" = 'summary' WHERE "scope" NOT IN ('all', 'summary', 'agent', 'settings');
 
 -- Propuestas pendientes de acciones que ya no existen.
-UPDATE "ActionProposal" SET "status" = 'EXPIRED', "decidedAt" = now()
+UPDATE "ActionProposal" SET "status" = 'EXPIRED', "decidedAt" = (now() AT TIME ZONE 'UTC')
 WHERE "status" = 'PENDING' AND "tool" <> 'cancel_plan';
 
--- Memoria: lo que la persona curó en un tipo que sigue vivo se conserva sin
+-- Memoria: "curatedAt" marca lo que decidió la persona. Las decisiones anteriores
+-- a esa columna solo constan en la auditoría: se recuperan antes de tocar nada,
+-- para no confundirlas con lo que aquí queda obsoleto sin que ella lo decida.
+UPDATE "KnowledgeNode" n SET "curatedAt" = a."at"
+FROM (
+  SELECT "entityId", max("occurredAt") AS "at" FROM "AuditEvent"
+  WHERE "entityType" = 'KnowledgeNode' AND "actorType" = 'PERSON'
+    AND "action" IN ('knowledge.node.confirm', 'knowledge.node.correct', 'knowledge.node.reject', 'knowledge.node.obsolete')
+  GROUP BY "entityId"
+) a
+WHERE a."entityId" = n."id" AND n."curatedAt" IS NULL;
+
+-- Lo que la persona curó en un tipo que sigue vivo se conserva sin
 -- referencia; lo proyectado desde tablas retiradas queda obsoleto (no se borra).
 UPDATE "KnowledgeNode" SET "refEntityType" = NULL, "refEntityId" = NULL
 WHERE "curatedAt" IS NOT NULL AND "refEntityType" <> 'AgentPlan'
   AND "type" IN ('Technology', 'Skill', 'Language', 'Preference', 'Exclusion', 'Goal', 'Learning');
-UPDATE "KnowledgeNode" SET "status" = 'OBSOLETE', "validTo" = now(), "updatedAt" = now()
+UPDATE "KnowledgeNode" SET "status" = 'OBSOLETE', "validTo" = (now() AT TIME ZONE 'UTC'), "updatedAt" = (now() AT TIME ZONE 'UTC')
 WHERE "status" NOT IN ('OBSOLETE', 'REJECTED')
   AND ("type" NOT IN ('Person', 'Technology', 'Skill', 'Language', 'Preference', 'Exclusion', 'Goal', 'Learning', 'Plan', 'PlanOutcome')
     OR ("refEntityType" IS NOT NULL AND "refEntityType" <> 'AgentPlan'));
-UPDATE "KnowledgeEvent" SET "processedAt" = now(), "error" = 'descartado: dominio de empleo retirado'
+-- Los planes cancelados arriba, igual que los proyecta la aplicación: el nodo y su
+-- resultado quedan obsoletos, y el valor refleja el estado final (salvo si lo
+-- corrigió la persona).
+UPDATE "KnowledgeNode" n SET "value" = n."value" || jsonb_build_object(
+  'status', p."status"::text,
+  'finishedAt', to_char(p."finishedAt", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+  'steps', COALESCE((
+    SELECT jsonb_agg(jsonb_build_object('order', s."order", 'subagentType', s."subagentType", 'status', s."status"::text) ORDER BY s."order")
+    FROM "AgentPlanStep" s WHERE s."planId" = p."id"), '[]'::jsonb))
+FROM "AgentPlan" p
+WHERE n."type" = 'Plan' AND n."refEntityType" = 'AgentPlan' AND n."refEntityId" = p."id" AND n."curatedAt" IS NULL
+  AND p."error" = 'cancelado al retirar el dominio de empleo';
+UPDATE "KnowledgeEdge" SET "status" = 'OBSOLETE', "updatedAt" = (now() AT TIME ZONE 'UTC')
+WHERE "relation" = 'PRODUCED' AND "status" <> 'OBSOLETE' AND "fromId" IN (
+  SELECT n."id" FROM "KnowledgeNode" n JOIN "AgentPlan" p ON p."id" = n."refEntityId"
+  WHERE n."type" = 'Plan' AND n."refEntityType" = 'AgentPlan' AND p."error" = 'cancelado al retirar el dominio de empleo');
+UPDATE "KnowledgeNode" n SET "status" = 'OBSOLETE', "validTo" = (now() AT TIME ZONE 'UTC'), "updatedAt" = (now() AT TIME ZONE 'UTC')
+FROM "AgentPlan" p
+WHERE n."refEntityType" = 'AgentPlan' AND n."refEntityId" = p."id" AND n."status" NOT IN ('OBSOLETE', 'REJECTED')
+  AND p."error" = 'cancelado al retirar el dominio de empleo';
+UPDATE "KnowledgeEvent" SET "processedAt" = (now() AT TIME ZONE 'UTC'), "error" = 'descartado: dominio de empleo retirado'
 WHERE "processedAt" IS NULL AND "type" NOT IN ('PLAN_CHANGED', 'KNOWLEDGE_PROPOSED');
 
 -- Avisos de tipos que desaparecen del enum.
