@@ -2,7 +2,7 @@ import type { AuditService } from '../../../core/audit/audit.service.js';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import type { Who } from '../../../core/context/identity.js';
 import type { TenantDb } from '../../../core/prisma/tenant-db.js';
-import { AGENT_SESSION_PREFIX } from '../../assistant/proposals/agent-session.js';
+import { PLAN_SESSION_PREFIX } from '../../assistant/proposals/agent-session.js';
 import { proposalAction, type ProposalContext } from '../../assistant/proposals/proposal-actions.js';
 import { proposalHash, PROPOSAL_TTL_MS } from '../../assistant/proposals/proposals.service.js';
 
@@ -20,7 +20,7 @@ export async function createOutOfScopeProposals(
 ) {
   const { db, audit } = deps;
   const log = deps.log ?? (() => undefined);
-  const sessionId = `${AGENT_SESSION_PREFIX}plan:${planId}`;
+  const sessionId = `${PLAN_SESSION_PREFIX}${planId}`;
   const ctx: ProposalContext = { db, who: { ...who, permissions: new Set() }, sessionId, fromAgentRun: true };
   const created: string[] = [];
   let total = await db.run(who.tenantId, (tx) => tx.actionProposal.count({ where: { sessionId } }));
@@ -71,6 +71,7 @@ export async function createOutOfScopeProposals(
         userId: who.userId,
         actorType: 'AGENT',
         actorId: 'plan-orchestrator',
+        sessionId,
         action: 'assistant.proposal.created',
         entityType: 'ActionProposal',
         entityId: proposal.id,

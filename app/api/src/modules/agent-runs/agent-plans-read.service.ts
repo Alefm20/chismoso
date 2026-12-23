@@ -1,6 +1,8 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { requirePerson, visiblePlans, type Viewer } from '../../core/context/identity.js';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { visiblePlans, type Viewer } from '../../core/context/identity.js';
+import type { RequestCtx } from '../../core/context/request-context.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
+import { conversationFor } from '../assistant/conversation.js';
 import { bareToolName } from '../assistant/runtime/mcp-tool-name.js';
 import type { ListAgentPlansQuery } from './agent-plans.schemas.js';
 
@@ -106,23 +108,11 @@ export function planView(p: any, detail = true) {
 
 @Injectable()
 export class AgentPlansReadService {
-  private readonly logger = new Logger(AgentPlansReadService.name);
-
   constructor(private readonly db: TenantDb) {}
 
-  // El ámbito del plan es el de la conversación, si es de esta persona; si no, «agent».
-  async scopeFor(viewer: Viewer, sessionId?: string): Promise<{ scope: string; sessionId?: string }> {
-    if (!sessionId) return { scope: 'agent' };
-    try {
-      const session = await this.db.run(viewer.tenantId, (tx) =>
-        tx.assistantSession.findFirst({ where: { id: sessionId, userId: requirePerson(viewer) }, select: { scope: true } }),
-      );
-      if (session) return { scope: session.scope, sessionId };
-      this.logger.warn(`scopeFor: la sesión ${sessionId} no existe; el plan usa el ámbito «agent»`);
-    } catch (err) {
-      this.logger.warn(`scopeFor: error de BD al leer la sesión ${sessionId}: ${err instanceof Error ? err.message : String(err)}`);
-    }
-    return { scope: 'agent' };
+  // El ámbito del plan es el de la conversación desde la que se pide.
+  scopeFor(ctx: RequestCtx, sessionId?: string): Promise<{ scope: string; sessionId?: string }> {
+    return conversationFor(this.db, ctx, sessionId);
   }
 
   async list(viewer: Viewer, q: ListAgentPlansQuery) {

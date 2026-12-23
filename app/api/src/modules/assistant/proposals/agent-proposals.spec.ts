@@ -6,7 +6,7 @@ import { proposalHash, ProposalsService, PROPOSAL_TTL_MS } from './proposals.ser
 import { PROPOSAL_ACTIONS } from './proposal-actions.js';
 import { fakeTenantDb, PERSON, viewer, WHO } from '../../../core/prisma/fake-tenant-db.js';
 
-const ME = viewer('ia.aprobar');
+const ME = viewer('ia.usar', 'ia.aprobar');
 
 const ITEM = '00000000-0000-4000-8000-0000000000c1';
 const OTHER = '00000000-0000-4000-8000-0000000000d1';
@@ -18,6 +18,7 @@ const sug = (type: string, refs: Record<string, string> = {}) => ({ type, title:
 const demo = {
   effects: true,
   suggestedByAgent: true,
+  permission: 'ia.usar',
   schema: z.object({ itemId: z.string().uuid() }).strict(),
   prepare: vi.fn(async (p: { itemId: string }) => ({ summary: `Hacer algo con ${p.itemId}`, risk: 'write' as const })),
   execute: vi.fn(async (_p: unknown, _ctx: { fromAgentRun?: boolean }) => ({ ok: true })),
@@ -121,8 +122,9 @@ describe('createAgentProposals', () => {
 
 describe('ProposalsService.confirm · parada de emergencia (AC14)', () => {
   function build(tool: string, params: Record<string, unknown>, extra: Record<string, unknown> = {}, stopped = true) {
-    const row = { id: 'p1', status: 'PENDING', tool, params, hash: proposalHash(tool, params), expiresAt: new Date(Date.now() + 1e6), result: null, summary: 's', sessionId: null, ...extra };
+    const row = { id: 'p1', userId: PERSON, status: 'PENDING', tool, params, hash: proposalHash(tool, params), expiresAt: new Date(Date.now() + 1e6), result: null, summary: 's', sessionId: null, ...extra };
     const prisma = {
+      $queryRaw: vi.fn().mockResolvedValue([]),
       actionProposal: {
         findFirst: vi.fn().mockResolvedValue(row),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -131,7 +133,7 @@ describe('ProposalsService.confirm · parada de emergencia (AC14)', () => {
     };
     const settings = { assertEffectsAllowed: stopped ? vi.fn().mockRejectedValue(new ForbiddenException({ reason: 'kill_switch' })) : vi.fn().mockResolvedValue(undefined) };
     const cancel = vi.fn().mockResolvedValue({});
-    const svc = new ProposalsService(fakeTenantDb(prisma), { record: vi.fn() } as never, settings as never, undefined, { get: () => ({ cancel }) } as never);
+    const svc = new ProposalsService(fakeTenantDb(prisma), { record: vi.fn() } as never, settings as never, {} as never, undefined, { get: () => ({ cancel }) } as never);
     return { svc, prisma, settings, cancel };
   }
 

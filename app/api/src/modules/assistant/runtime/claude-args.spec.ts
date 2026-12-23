@@ -159,7 +159,7 @@ describe('buildClaudeArgs', () => {
 
 describe('buildClaudeEnv', () => {
   it('sin MCP no pasa PLUGIN_CLIENT_KEY', () => {
-    const env = buildClaudeEnv({ PATH: '/bin', PLUGIN_CLIENT_KEY: 'secret' }, { apiUrl: 'http://x', mcp: false });
+    const env = buildClaudeEnv({ PATH: '/bin', PLUGIN_CLIENT_KEY: 'secret' }, { apiUrl: 'http://x', agentToken: null });
     expect(env.PLUGIN_CLIENT_KEY).toBeUndefined();
   });
 
@@ -177,7 +177,7 @@ describe('buildClaudeEnv', () => {
         ANTHROPIC_API_KEY: 'sk',
         OTRA_CLAVE: 'a',
       },
-      { apiUrl: 'http://127.0.0.1:4000' },
+      { apiUrl: 'http://127.0.0.1:4000', agentToken: 'tok' },
     );
     expect(env).toEqual({
       PATH: '/bin',
@@ -185,7 +185,10 @@ describe('buildClaudeEnv', () => {
       LANG: 'es_ES.UTF-8',
       CHISMOSO_API_URL: 'http://127.0.0.1:4000',
       PLUGIN_CLIENT_KEY: 'secret-key',
+      CHISMOSO_AGENT_TOKEN: 'tok',
+      ANTHROPIC_API_KEY: 'sk',
       CLAUDE_CODE_DISABLE_ATTACHMENTS: '1',
+      CLAUDE_CODE_MCP_ALLOWLIST_ENV: '1',
     });
   });
 });

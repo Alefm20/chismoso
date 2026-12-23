@@ -22,9 +22,13 @@ import {
   type NeighborsQuery,
 } from './knowledge.schemas.js';
 import { KnowledgeService } from './knowledge.service.js';
+import { visibleNodes } from './visibility.js';
 import { SkipAuditTx } from '../../core/audit/audit.interceptor.js';
+import { TenantDb } from '../../core/prisma/tenant-db.js';
+import { conversationFor } from '../assistant/conversation.js';
 import { AuditService } from '../../core/audit/audit.service.js';
-import { RequirePermission } from '../../core/auth/decorators.js';
+import { RequirePermission, WebOnly } from '../../core/auth/decorators.js';
+import { viewerOf } from '../../core/context/identity.js';
 import { Ctx, tenantOf, type RequestCtx } from '../../core/context/request-context.js';
 
 // Curar y reconstruir es cosa de la persona desde el dashboard (RULE-016):
@@ -43,19 +47,21 @@ export class KnowledgeController {
     private readonly contextBuilder: ContextBuilder,
     private readonly ledger: KnowledgeLedger,
     private readonly audit: AuditService,
+    private readonly db: TenantDb,
   ) {}
 
   @Get('overview')
+  @WebOnly()
   @RequirePermission('cerebro.ver')
   overview(@Ctx() ctx: RequestCtx) {
-    return this.query.overview(tenantOf(ctx));
+    return this.query.overview(viewerOf(ctx));
   }
 
   /** Memoria compacta para el agente (knowledge_context); `focus` añade lo relacionado. */
   @Get('context')
   @RequirePermission('cerebro.ver')
   context(@Ctx() ctx: RequestCtx, @Query(new ZodValidationPipe(contextQuerySchema)) q: ContextQuery) {
-    return this.contextBuilder.build(tenantOf(ctx), { focus: q.focus });
+    return this.contextBuilder.build(viewerOf(ctx), { focus: q.focus });
   }
 
   /** propose_knowledge: solo el agente (plugin); todo queda PENDING (RULE-016). */
@@ -65,6 +71,7 @@ export class KnowledgeController {
   @ApiBody({ schema: zodBodySchema(proposeKnowledgeSchema) })
   async propose(@Ctx() ctx: RequestCtx, @Body(new ZodValidationPipe(proposeKnowledgeSchema)) body: ProposeKnowledgeInput, @Req() req: Request) {
     if (req.client !== 'plugin') throw new ForbiddenException('solo el agente propone conocimiento');
+    await conversationFor(this.db, ctx);
     const who = { tenantId: tenantOf(ctx), userId: ctx.userId };
     const results = await this.knowledge.propose(body, { kind: 'AGENT', id: 'assistant', ...who });
     for (const r of results) {
@@ -81,22 +88,24 @@ export class KnowledgeController {
   @Get('nodes')
   @RequirePermission('cerebro.ver')
   list(@Ctx() ctx: RequestCtx, @Query(new ZodValidationPipe(listNodesQuerySchema)) q: ListNodesQuery) {
-    return this.query.list(tenantOf(ctx), q);
+    return this.query.list(viewerOf(ctx), q);
   }
 
   @Get('nodes/:id')
+  @WebOnly()
   @RequirePermission('cerebro.ver')
   detail(@Ctx() ctx: RequestCtx, @Param('id', ParseUUIDPipe) id: string) {
-    return this.query.detail(tenantOf(ctx), id);
+    return this.query.detail(viewerOf(ctx), id);
   }
 
   @Get('nodes/:id/neighbors')
   @RequirePermission('cerebro.ver')
   neighbors(@Ctx() ctx: RequestCtx, @Param('id', ParseUUIDPipe) id: string, @Query(new ZodValidationPipe(neighborsQuerySchema)) q: NeighborsQuery) {
-    return this.query.neighbors(tenantOf(ctx), id, q);
+    return this.query.neighbors(viewerOf(ctx), id, q);
   }
 
   @Patch('nodes/:id')
+  @WebOnly()
   @RequirePermission('cerebro.editar')
   @SkipAuditTx()
   @ApiBody({ schema: zodBodySchema(curateNodeSchema) })
@@ -111,28 +120,36 @@ export class KnowledgeController {
       body.decision === 'CORRECT'
         ? { decision: 'CORRECT' as const, label: body.label, value: body.value as Prisma.InputJsonValue | undefined }
         : body;
-    return this.knowledge.curate(id, input, { kind: 'PERSON', tenantId: tenantOf(ctx), userId: ctx.userId });
+    return this.knowledge.curate(id, input, { kind: 'PERSON', tenantId: tenantOf(ctx), userId: ctx.userId }, visibleNodes(viewerOf(ctx)));
   }
 
   /** Reconstruye el cerebro desde lo que Chismoso ya sabe (idempotente). */
   @Post('project')
+  @WebOnly()
   @RequirePermission('cerebro.editar')
   @SkipAuditTx()
   async project(@Ctx() ctx: RequestCtx, @Req() req: Request) {
     assertWeb(req.client);
     const tenantId = tenantOf(ctx);
-    const result = await this.projector.projectAll(tenantId);
+    const viewer = viewerOf(ctx);
+    const before = await this.query.counts(viewer);
+    const { obsoleted } = await this.projector.projectAll(tenantId);
+    const after = await this.query.counts(viewer);
+    // Lo que se reconstruye son planes: los recuentos, solo de lo que ve quien lo pide, y
+    // ninguno en la auditoría, que la ve más gente.
+    const result = { nodes: after.nodes - before.nodes, edges: after.edges - before.edges, obsoleted: ctx.permissions.has('ia.aprobar') ? obsoleted : 0 };
     await this.audit.record({
       tenantId, userId: ctx.userId, actorType: 'PERSON', actorId: ctx.userId,
-      action: 'knowledge.projected', entityType: 'KnowledgeNode', entityId: 'all', after: { ...result },
+      action: 'knowledge.projected', entityType: 'KnowledgeNode', entityId: 'all',
     });
     return result;
   }
 
   @Get('export')
+  @WebOnly()
   @RequirePermission('cerebro.ver')
   @Header('Content-Disposition', 'attachment; filename="chismoso-brain.json"')
   export(@Ctx() ctx: RequestCtx) {
-    return this.query.export(tenantOf(ctx));
+    return this.query.export(viewerOf(ctx));
   }
 }

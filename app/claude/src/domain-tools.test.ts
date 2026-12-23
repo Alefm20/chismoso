@@ -30,7 +30,7 @@ vi.mock('./ops-tools.js', () => ({ registerOpsTools: probe('ops') }));
 vi.mock('./agents-tools.js', () => ({ registerAgentsTools: probe('agents') }));
 
 const DOMAINS = ['agents', 'catalog', 'collection', 'fx', 'iam', 'market', 'ops', 'recipes', 'store', 'study'];
-const api = new ApiClient({ baseUrl: 'http://api.test', clientKey: 'k', fetchFn: async () => Response.json({}) });
+const api = new ApiClient({ baseUrl: 'http://api.test', clientKey: 'k', agentToken: 'token-de-prueba', fetchFn: async () => Response.json({}) });
 
 async function connect(allowedTools: Set<string> | null) {
   calls.length = 0;

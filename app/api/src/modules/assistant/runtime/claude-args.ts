@@ -1,5 +1,6 @@
 import { assertNoExternal, type ToolDef } from '../tools/tool-catalog.js';
 import { scopeDef, scopeSkills, toolsForScope, type SessionScope } from '../scopes/scope-registry.js';
+import { READER_DENYLIST } from '../../collection/reader/safe-reader.js';
 import { MCP_SERVER_NAME } from './mcp-tool-name.js';
 import { skillId, skillPluginDirs, type SkillName } from '../scopes/scope-skills.js';
 
@@ -41,11 +42,20 @@ export function scopeTooling(scope: SessionScope, skillsAvailable: boolean, over
 // internas de Claude Code. `design`, `plugin-authoring` y `doctor` sobreviven a
 // disableBundledSkills y se apagan por nombre. Las reglas `Skill(...)` de
 // --allowedTools no restringen: lo que limita las skills es qué se carga.
-const ISOLATION_SETTINGS = JSON.stringify({
+const ISOLATION_SETTINGS = {
   autoMemoryEnabled: false,
   disableBundledSkills: true,
   skillOverrides: { design: 'off', 'plugin-authoring': 'off', doctor: 'off' },
-});
+};
+
+// WebFetch no pasa por nuestro lector (safe-reader): los sitios cuyos términos prohíben
+// la lectura automática se deniegan aquí por dominio, y una regla deny gana a cualquier
+// allow. `*.` delante cubre subdominios a cualquier nivel; al final, `*` es una sola
+// etiqueta, y por eso van `.com` y `.com.do`. Exige Claude Code 2.1.172 o posterior.
+const DENIED_FETCHES = [
+  ...READER_DENYLIST.suffixes.flatMap((s) => [s, `*.${s}`]),
+  ...READER_DENYLIST.labels.flatMap((l) => [`${l}.*`, `*.${l}.*`, `${l}.*.*`, `*.${l}.*.*`]),
+].map((domain) => `WebFetch(domain:${domain})`);
 
 export interface ClaudeArgsInput {
   // No se pone en argv: va por stdin (ver claude-spawner). Un mensaje que
@@ -73,7 +83,8 @@ export function buildClaudeArgs(input: ClaudeArgsInput): string[] {
   const tooling = scopeTooling(input.scope, Boolean(input.pluginDir), input.tooling);
   // Los valores secretos del MCP se resuelven por expansión de variables de
   // entorno de Claude: la clave del plugin nunca aparece en argv (visible en
-  // ps). CHISMOSO_TOOLS no es secreto: el servidor MCP solo registra esas tools
+  // ps). El token dice por quién actúa el plugin; el resto del entorno de Claude no
+  // le llega (CLAUDE_CODE_MCP_ALLOWLIST_ENV). CHISMOSO_TOOLS no es secreto: el servidor MCP solo registra esas tools
   // (sus definiciones no ocupan contexto en cada petición).
   const mcpConfig = {
     mcpServers: {
@@ -83,6 +94,8 @@ export function buildClaudeArgs(input: ClaudeArgsInput): string[] {
         env: {
           API_URL: '${CHISMOSO_API_URL}',
           PLUGIN_CLIENT_KEY: '${PLUGIN_CLIENT_KEY}',
+          CHISMOSO_AGENT_TOKEN: '${CHISMOSO_AGENT_TOKEN}',
+          ANTHROPIC_API_KEY: '',
           CHISMOSO_TOOLS: tooling.mcp.join(','),
           ...(input.sessionId ? { CHISMOSO_SESSION_ID: input.sessionId } : {}),
         },
@@ -110,7 +123,7 @@ export function buildClaudeArgs(input: ClaudeArgsInput): string[] {
     '--setting-sources',
     '',
     '--settings',
-    ISOLATION_SETTINGS,
+    JSON.stringify({ ...ISOLATION_SETTINGS, ...(tooling.builtin.includes('WebFetch') ? { permissions: { deny: DENIED_FETCHES } } : {}) }),
     '--tools',
     tooling.builtin.join(','),
     '--allowedTools',
@@ -130,15 +143,14 @@ export function buildClaudeArgs(input: ClaudeArgsInput): string[] {
   return args;
 }
 
-// Lista blanca: lo justo para que `claude` funcione con la suscripción del
-// usuario (HOME para sus credenciales) y para que el MCP llame a la API.
-// No pasa DATABASE_URL, claves web ni ANTHROPIC_API_KEY
-// (DEC-041: suscripción, no API key).
+// Lista blanca: lo justo para que `claude` funcione y para que el MCP llame a la API.
+// Con ANTHROPIC_API_KEY usa la clave de la empresa; sin ella, la suscripción del
+// usuario (HOME para sus credenciales). No pasa DATABASE_URL ni otras claves.
 const PASSTHROUGH = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR', 'TERM', 'CLAUDE_CONFIG_DIR'];
 
 export function buildClaudeEnv(
   source: NodeJS.ProcessEnv,
-  opts: { apiUrl: string; /** Sin servidor MCP no hace falta la clave del plugin. */ mcp?: boolean },
+  opts: { apiUrl: string; /** Identidad con la que actúa el plugin. Null: la ejecución va sin plugin. */ agentToken: string | null },
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const key of Object.keys(source)) {
@@ -151,6 +163,23 @@ export function buildClaudeEnv(
   // `@ruta` en un mensaje (o en la memoria) adjuntaría ficheros del equipo aun
   // sin tools: así llega como texto.
   env.CLAUDE_CODE_DISABLE_ATTACHMENTS = '1';
-  if (opts.mcp !== false && source.PLUGIN_CLIENT_KEY) env.PLUGIN_CLIENT_KEY = source.PLUGIN_CLIENT_KEY;
+  // El plugin recibe solo lo que dice su configuración, no el entorno de Claude.
+  env.CLAUDE_CODE_MCP_ALLOWLIST_ENV = '1';
+  if (source.ANTHROPIC_API_KEY) env.ANTHROPIC_API_KEY = source.ANTHROPIC_API_KEY;
+  if (opts.agentToken) {
+    env.CHISMOSO_AGENT_TOKEN = opts.agentToken;
+    if (source.PLUGIN_CLIENT_KEY) env.PLUGIN_CLIENT_KEY = source.PLUGIN_CLIENT_KEY;
+  }
   return env;
+}
+
+const SECRET_ENV = ['CHISMOSO_AGENT_TOKEN', 'ANTHROPIC_API_KEY', 'PLUGIN_CLIENT_KEY'];
+
+/**
+ * Tapa los secretos del proceso en lo que escribe. Se aplica a toda su salida antes de
+ * interpretarla: de ahí salen los eventos, los mensajes guardados, los errores y el registro.
+ */
+export function hideSecrets(env: Record<string, string>): (text: string) => string {
+  const secrets = SECRET_ENV.map((key) => env[key]).filter(Boolean);
+  return (text) => secrets.reduce((t, secret) => t.replaceAll(secret, '[oculto]'), text);
 }

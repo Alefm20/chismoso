@@ -43,6 +43,13 @@ describe('AuditInterceptor', () => {
     );
   });
 
+  it('lo que escribe el asistente queda a su nombre, con la persona y la conversación', async () => {
+    const agent = { userId: 'u-1', tenantId: TENANT, roleId: 'r', permissions: new Set(), ip: null, client: 'plugin', agent: { sessionId: 's-1', scope: 'agent' } };
+    const { audit, interceptor, context } = setup('POST', agent);
+    await lastValueFrom(interceptor.intercept(context, { handle: () => of({}) }));
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ actorType: 'AGENT', origin: 'ASISTENTE', userId: 'u-1', sessionId: 's-1' }), expect.anything());
+  });
+
   it('una escritura que falla no deja AuditEvent', async () => {
     const { audit, interceptor, context } = setup('PATCH');
     const next: CallHandler = { handle: () => throwError(() => new Error('falla')) };

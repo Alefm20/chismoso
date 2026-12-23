@@ -4,8 +4,8 @@ import type { ToolDef } from './tool-def.js';
 // Las de memoria y planes están en todas las pantallas.
 export const GENERAL_TOOLS: readonly ToolDef[] = [
   { id: 'system_health', risk: 'read', summary: 'comprueba que la API responde', acceptance: false, permission: null },
-  { id: 'knowledge_context', risk: 'read', summary: 'consulta la memoria de Chismoso (qué sabe de la persona)', acceptance: false, permission: 'ia.usar' },
-  { id: 'knowledge_neighbors', risk: 'read', summary: 'recorre las relaciones de un nodo de la memoria', acceptance: false, permission: 'ia.usar' },
+  { id: 'knowledge_context', risk: 'read', summary: 'consulta la memoria de Chismoso (qué sabe de la persona)', acceptance: false, permission: 'cerebro.ver' },
+  { id: 'knowledge_neighbors', risk: 'read', summary: 'recorre las relaciones de un nodo de la memoria', acceptance: false, permission: 'cerebro.ver' },
   { id: 'propose_knowledge', risk: 'write', summary: 'propone un dato para la memoria (queda pendiente hasta que la persona lo confirme)', acceptance: false, permission: 'ia.usar' },
   // Planes con subagentes (S4): solo crea un AgentPlan PROPOSED; nada empieza hasta que la persona lo aprueba en la tarjeta.
   { id: 'propose_plan', risk: 'write', summary: 'propone un plan de trabajo en segundo plano con subagentes (la persona lo aprueba en una tarjeta; nada empieza antes)', acceptance: false, permission: 'ia.usar' },
