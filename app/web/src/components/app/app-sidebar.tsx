@@ -5,17 +5,9 @@ import { motion } from "motion/react"
 import {
   BellIcon,
   BotIcon,
-  BriefcaseBusinessIcon,
-  CalendarCheckIcon,
-  ClipboardCheckIcon,
   LayoutGridIcon,
-  MapPinIcon,
-  MessageSquareIcon,
-  SearchIcon,
   SettingsIcon,
   SparklesIcon,
-  UserIcon,
-  UsersIcon,
 } from "lucide-animated"
 
 import { SidebarPillGroup } from "@/components/app/sidebar-pill-group"
@@ -25,19 +17,8 @@ const resumenItem = [
   { label: "Resumen", icon: <LayoutGridIcon size={22} />, href: "/" },
 ]
 
-const operationItems = [
-  { label: "Oportunidades", icon: <ClipboardCheckIcon size={22} />, href: "/opportunities" },
-  { label: "Empresas", icon: <BriefcaseBusinessIcon size={22} />, href: "/companies" },
-  { label: "Mapa", icon: <MapPinIcon size={22} />, href: "/map" },
-  { label: "Candidaturas", icon: <UsersIcon size={22} />, href: "/applications" },
-  { label: "Entrevistas", icon: <CalendarCheckIcon size={22} />, href: "/interviews" },
-  { label: "Comunicaciones", icon: <MessageSquareIcon size={22} />, href: "/communications" },
-  { label: "Perfil", icon: <UserIcon size={22} />, href: "/profile" },
-]
-
 const controlItems = [
   { label: "Asistente", icon: <SparklesIcon size={22} />, href: "/assistant" },
-  { label: "Centro de búsqueda", icon: <SearchIcon size={22} />, href: "/search" },
   { label: "Centro del agente", icon: <BotIcon size={22} />, href: "/agent" },
   { label: "Notificaciones", icon: <BellIcon size={22} />, href: "/notifications" },
   { label: "Configuración", icon: <SettingsIcon size={22} />, href: "/settings" },
@@ -56,11 +37,6 @@ function AppSidebar() {
         <SidebarPillGroup
           layoutId="sidebar-resumen-active"
           items={resumenItem}
-          onHoverChange={setExpanded}
-        />
-        <SidebarPillGroup
-          layoutId="sidebar-operacion-active"
-          items={operationItems}
           onHoverChange={setExpanded}
         />
         <SidebarPillGroup

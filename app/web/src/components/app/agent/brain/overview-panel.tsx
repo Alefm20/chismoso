@@ -167,7 +167,7 @@ export function OverviewPanel({ overview, onOpenNode, onRebuilt }: OverviewPanel
     return (
       <div className="space-y-3 rounded-lg border border-dashed border-border p-6 text-center">
         <p className="text-sm text-muted-foreground">
-          El cerebro todavía está vacío. Se llenará a medida que completes tu perfil y uses la
+          El cerebro todavía está vacío. Se llenará a medida que uses la
           aplicación, o puedes reconstruirlo ahora.
         </p>
         <div className="flex justify-center">{actions}</div>

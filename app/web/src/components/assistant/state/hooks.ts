@@ -3,8 +3,8 @@
 // Lógica de las piezas del chat: la interfaz solo pinta lo que devuelven.
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import type { AssistantCompanyCard, AssistantKnowledgeCard, AssistantSessionSummary } from "@/lib/api/assistant-types";
-import { addProposedCompany, listAssistantSessions } from "@/server-actions/assistant";
+import type { AssistantKnowledgeCard, AssistantSessionSummary } from "@/lib/api/assistant-types";
+import { listAssistantSessions } from "@/server-actions/assistant";
 import { curateKnowledgeNode } from "@/server-actions/knowledge";
 import { useAssistant } from "./assistant-provider";
 import { useComposer } from "./composer-context";
@@ -89,21 +89,4 @@ export function useKnowledgeDecision(card: AssistantKnowledgeCard, itemId: strin
     });
   }
   return { pending, decide };
-}
-
-export function useAddCompany(card: AssistantCompanyCard, itemId: string, index: number) {
-  const a = useAssistant();
-  const [pending, startTransition] = useTransition();
-  function add() {
-    startTransition(async () => {
-      const result = await addProposedCompany(card);
-      if (result.error !== null) {
-        toast.error(`No se pudo añadir: ${result.error}`);
-        return;
-      }
-      a.markCompanyAdded(itemId, index, result.data);
-      toast.success(`${card.name} añadida a Empresas`);
-    });
-  }
-  return { pending, add };
 }

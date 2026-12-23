@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useSyncExternalStore } from "react"
 import { useTheme } from "next-themes"
 import { motion } from "motion/react"
 import { flushSync } from "react-dom"
@@ -50,10 +50,12 @@ function runThemeWipe(direction: "down" | "up", apply: () => void) {
     .catch(() => {})
 }
 
+const subscribeNever = () => () => {}
+
 /** Two standalone pills (sun/moon) with a sliding active indicator; picking one sweeps the whole app's theme top-to-bottom or bottom-to-top. */
 export function ThemeModeSwitch() {
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => setMounted(true), [])
+  // El servidor no conoce el tema: false al hidratar y true justo después.
+  const mounted = useSyncExternalStore(subscribeNever, () => true, () => false)
 
   const { resolvedTheme, setTheme } = useTheme()
   const isDark = mounted && resolvedTheme === "dark"
