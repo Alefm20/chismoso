@@ -58,7 +58,7 @@ export const PLAN_TABLE: Record<string, PlanRow> = {
     skills: ['revisar-tiodomin'],
   },
   users: { dir: 'users', paths: ['/settings/users', '/settings/roles'], own: ['list_users'], skills: [] },
-  audit: { dir: 'audit', paths: ['/audit'], own: ['search_audit'], skills: [] },
+  audit: { dir: 'audit', paths: ['/audit'], own: ['search_audit', 'list_users'], skills: [] },
 };
 
 /** Tools generales: las tienen todas las pantallas. */
