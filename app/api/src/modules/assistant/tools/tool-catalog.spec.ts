@@ -1,3 +1,4 @@
+import { PROPOSAL_ACTIONS } from '../proposals/proposal-actions.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TOOL_CATALOG, assertNoExternal, toolDef } from './tool-catalog.js';
