@@ -98,6 +98,23 @@ describe('sitios vetados en la web', () => {
     for (const s of [...READER_DENYLIST.suffixes, ...READER_DENYLIST.labels]) expect(p, s).toContain(s);
   });
 
+  it('con web: buscar poco, precios solo de la receta y nada nuestro en una búsqueda', () => {
+    for (const { key, web } of SCOPES) {
+      const p = buildSystemPrompt(key, true);
+      if (!web) {
+        expect(p, key).not.toMatch(/límite diario de búsquedas/);
+        continue;
+      }
+      expect(p, key).toMatch(/solo cuando haga falta.*límite diario de búsquedas/);
+      expect(p, key).toMatch(/precio nunca sale de una búsqueda ni de WebFetch/);
+      expect(p, key).toMatch(/solo datos públicos: nunca nuestros productos con su precio, notas ni nombres de personas/);
+      expect(p, key).not.toMatch(/no puedes buscar en la web|no buscas en la web/);
+      // Solo nombra las tools de la receta donde están.
+      if (key === 'study') expect(p).not.toContain('read_page');
+      else expect(p, key).toMatch(/`read_page` y `test_recipe`/);
+    }
+  });
+
   it('sin web no gasta tokens en ello', () => {
     expect(buildSystemPrompt('summary')).not.toMatch(/LinkedIn/i);
   });

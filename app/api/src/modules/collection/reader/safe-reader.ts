@@ -26,8 +26,10 @@ const ROBOTS_CACHE_TTL_MS = 60 * 60 * 1000;
 // Lista de denegación (configurable aquí): dominios cuyos términos prohíben
 // la lectura automática. `labels` deniega cualquier host con esa etiqueta (google.es,
 // maps.google.com, es.indeed.com…); `suffixes` deniega el dominio y sus subdominios.
+// Revolico: la persona decidió no leerlo por Internet hasta tener permiso; sus anuncios
+// solo entran por Excel, que no pasa por aquí.
 export const READER_DENYLIST = {
-  labels: ['google', 'glassdoor', 'indeed'],
+  labels: ['google', 'glassdoor', 'indeed', 'revolico'],
   suffixes: [
     'linkedin.com',
     'facebook.com',

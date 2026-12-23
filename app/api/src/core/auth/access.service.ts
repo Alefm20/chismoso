@@ -4,7 +4,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { RequestCtx } from '../context/request-context.js';
 import { PrismaService, type TenantTx } from '../prisma/prisma.service.js';
-import { AGENT_SESSION_PREFIX, agentTokenSecret, PLAN_SESSION_PREFIX, readAgentToken, signAgentToken, type AgentClaims } from './agent-token.js';
+import { AGENT_SESSION_PREFIX, agentTokenSecret, PLAN_SESSION_PREFIX, readAgentToken, readSearchToken, signAgentToken, signSearchToken, type AgentClaims } from './agent-token.js';
 import type { ClientName } from './client-key.guard.js';
 import { loadRole } from './role-permissions.js';
 
@@ -75,9 +75,15 @@ export class AccessService {
     return signAgentToken({ userId, tenantId, roleId, sv, ...run }, this.secret, ttlMs);
   }
 
-  /** La persona del token, con sus permisos de ahora; null si el token ya no vale. */
-  async fromAgentToken(token: string): Promise<{ access: Access; claims: AgentClaims } | null> {
-    const claims = await readAgentToken(token, this.secret);
+  /** Igual, pero solo sirve para contar búsquedas en Internet. */
+  signSearchToken(access: Access, run: { sessionId: string; scope: string; runId: string }, ttlMs: number): Promise<string> {
+    const { userId, tenantId, roleId, sessionVersion: sv } = access;
+    return signSearchToken({ userId, tenantId, roleId, sv, ...run }, this.secret, ttlMs);
+  }
+
+  /** La persona del token, con sus permisos de ahora; null si el token ya no vale. `search`: admite también el de solo contar búsquedas. */
+  async fromAgentToken(token: string, { search = false } = {}): Promise<{ access: Access; claims: AgentClaims } | null> {
+    const claims = (await readAgentToken(token, this.secret)) ?? (search ? await readSearchToken(token, this.secret) : null);
     const access = claims && (await this.load(claims, 'plugin'));
     if (!claims || !access || access.sessionVersion !== claims.sv || access.roleId !== claims.roleId) return null;
     const running = await this.prisma.withTenant(claims.tenantId, (tx) => isRunning(tx, claims));

@@ -119,6 +119,7 @@ describe('Recetas: escribir, probar, aprobar y reparar (e2e)', () => {
     await call('post', '/channels/web', cookieB).send({ url: `https://${host}` }).expect(201);
     for (const url of ['http://127.0.0.1/x', 'http://localhost:5432', 'http://169.254.169.254/', 'ftp://tienda.example', 'http://[::1]/']) expect(code(await call('post', '/channels/web').send({ url }).expect(422)), url).toBe('BAD_URL');
     expect(code(await call('post', '/channels/web').send({ url: 'https://www.facebook.com/tienda' }).expect(422))).toBe('DENIED_SITE');
+    expect(code(await call('post', '/channels/web').send({ url: 'https://www.revolico.com/energia' }).expect(422))).toBe('DENIED_SITE');
     await call('post', '/channels/web', reader).send({ url: 'https://otra.example' }).expect(403);
     const other = await owner.competitor.create({ data: { tenantId: b, name: 'Ajena' } });
     await call('post', '/channels/web').send({ url: 'https://otra.example', competitorId: other.id }).expect(404);
