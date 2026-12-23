@@ -96,6 +96,25 @@ it.each([
   expect(drawnErrorStatus(html, detail)).toBe(status);
 });
 
+describe('un titular que solo puede ser un bloqueo cuenta aunque haya más texto', () => {
+  const text = 'You don\'t have permission to access this server. '.repeat(10);
+  it.each([
+    [`<title>Access Denied</title><h1>Access Denied</h1><p>${text}</p>`, 403],
+    [`<h1>Acceso denegado</h1><p>${text}</p>`, 403],
+    [`<h1>Rate limit exceeded</h1><p>${text}</p>`, 429],
+    [`<title>Too Many Requests | Tienda</title><p>${text}</p>`, 429],
+    [`<h1>Demasiadas solicitudes.</h1><p>${text}</p>`, 429],
+  ])('%s → %i', (html, status) => {
+    expect(drawnErrorStatus(html, listing)).toBe(status);
+    expect(drawnErrorStatus(html, detail)).toBe(status);
+  });
+
+  it('no lo es si la frase es parte de un nombre', () => {
+    const html = `<h1>Póster Access Denied 50x70</h1><p>Agotado. ${text}</p>`;
+    expect(drawnErrorStatus(html, detail)).toBeUndefined();
+  });
+});
+
 describe('N7 · el HTML hostil no ocupa el proceso', () => {
   const many = '<b></b>'.repeat(139_000);
   it.each([

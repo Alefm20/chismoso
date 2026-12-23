@@ -433,14 +433,26 @@ describe('N1 · productos a medio dibujar', () => {
       ...Object.fromEntries(ids.map((id) => [`/p/${id}`, page(id)])),
     });
 
-  it.each([
-    [
-      'carcasa con h1',
-      '<title>Mi Tienda</title><h1>Mi Tienda</h1><div id="app"></div>',
-    ],
-    ['límite de visitas', '<h1>Rate limit exceeded</h1>'],
-  ])('fichas con %s: ninguna se guarda, incompleta', async (_name, page) => {
-    await drawAll(() => page);
+  it('fichas con límite de visitas: se para en la primera', async () => {
+    await drawAll(() => '<h1>Rate limit exceeded</h1>');
+    const web = await store();
+    const { items, stats, errors, pages } = await runRecipe(
+      cards('browser'),
+      web.deps,
+    );
+    expect(items).toEqual([]);
+    expect(stats.complete).toBe(false);
+    expect(codes(errors)).toContain('BLOCKED');
+    expect(pages.map((p) => p.url)).toEqual([
+      `${SITE}/moviles`,
+      `${SITE}/p/P1`,
+    ]);
+  });
+
+  it('fichas con carcasa con h1: ninguna se guarda, incompleta', async () => {
+    await drawAll(
+      () => '<title>Mi Tienda</title><h1>Mi Tienda</h1><div id="app"></div>',
+    );
     const web = await store();
     const { items, skipped, stats, errors } = await runRecipe(
       cards('browser', 5),

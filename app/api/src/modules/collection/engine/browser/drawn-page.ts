@@ -34,6 +34,16 @@ const CODE_LAST = new RegExp(
   `^(?:http(?: status)?|(?:http )?error(?: code)?)[\\s:#]*(?:http )?${CODE}\\b`,
 );
 
+// Titulares que solo puede escribir quien bloquea: valen sin código y con más
+// texto debajo. «Prohibido» no está: también es el nombre de un perfume.
+const BLOCK_HEADINGS: [RegExp, number][] = [
+  [/^(?:access denied|acceso denegado)[.!]?$/, 403],
+  [
+    /^(?:too many requests|rate limit(?:ed| exceeded)|demasiad[ao]s (?:solicitudes|peticiones))[.!]?$/,
+    429,
+  ],
+];
+
 /**
  * Maxun no dice el estado HTTP de lo que dibuja: si la tienda le contesta con
  * una página de error 403, 429 o 5xx, solo se sabe leyéndola. Una página que
@@ -48,7 +58,7 @@ export function drawnErrorStatus(
     const $ = loadHtml(html);
     if ($('*').length > MAX_ELEMENTS) return undefined;
     const status =
-      headings($).map(codeIn).find(Boolean) ?? loneReason($.root()[0]);
+      headings($).map(statusIn).find(Boolean) ?? loneReason($.root()[0]);
     return status && !offersProduct($, recipe) ? status : undefined;
   } catch {
     return undefined; // ilegible: el motor lo anota al interpretarla
@@ -99,9 +109,10 @@ function textOf(
   return parts.join(' ').toLowerCase();
 }
 
-function codeIn(text: string): number | undefined {
+function statusIn(text: string): number | undefined {
   const code = (CODE_FIRST.exec(text) ?? CODE_LAST.exec(text))?.[1];
-  return code ? Number(code) : undefined;
+  if (code) return Number(code);
+  return BLOCK_HEADINGS.find(([heading]) => heading.test(text))?.[1];
 }
 
 /**
