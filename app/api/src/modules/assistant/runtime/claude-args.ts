@@ -1,6 +1,7 @@
 import { assertNoExternal, type ToolDef } from '../tools/tool-catalog.js';
 import { scopeDef, scopeSkills, toolsForScope } from '../scopes/scope-registry.js';
 import type { ScopeKey } from '../scopes/scope-keys.js';
+import { MCP_SERVER_NAME } from './mcp-tool-name.js';
 import { skillId, skillPluginDirs, type SkillName } from '../scopes/scope-skills.js';
 
 // Construcción de argv/env para `claude -p` (DEC-041, DEC-020). Funciones
@@ -10,7 +11,7 @@ import { skillId, skillPluginDirs, type SkillName } from '../scopes/scope-skills
 // y puede consultar la web donde el ámbito lo pide. Nada de Bash/Edit/Write;
 // nunca envía.
 export interface ScopeTooling {
-  /** ids de las tools MCP de findwork que ve este ámbito. */
+  /** ids de las tools MCP de chismoso que ve este ámbito. */
   mcp: string[];
   /** Tools integradas de Claude Code (WebSearch, WebFetch, Skill). */
   builtin: string[];
@@ -34,7 +35,7 @@ export function scopeTooling(scope: ScopeKey, skillsAvailable: boolean, override
   const builtin = [...web, ...(available.length ? ['Skill'] : [])];
   // En --allowedTools nunca `Skill` a secas: una regla por skill del ámbito.
   const skills = available.map((s) => `Skill(${skillId(s)})`);
-  return { mcp, builtin, allowed: [...mcp.map((t) => `mcp__findwork__${t}`), ...web, ...skills] };
+  return { mcp, builtin, allowed: [...mcp.map((t) => `mcp__${MCP_SERVER_NAME}__${t}`), ...web, ...skills] };
 }
 
 // Aislamiento de la máquina de la persona: sin memoria automática ni skills
@@ -77,7 +78,7 @@ export function buildClaudeArgs(input: ClaudeArgsInput): string[] {
   // (sus definiciones no ocupan contexto en cada petición).
   const mcpConfig = {
     mcpServers: {
-      findwork: {
+      [MCP_SERVER_NAME]: {
         command: process.execPath,
         args: [input.mcpServerPath],
         env: {
@@ -103,7 +104,7 @@ export function buildClaudeArgs(input: ClaudeArgsInput): string[] {
     // cwd, entorno y git status pasan del prompt de sistema al primer mensaje:
     // el prefijo cacheado queda idéntico entre sesiones.
     '--exclude-dynamic-system-prompt-sections',
-    // Sin tools MCP no se monta findwork; --strict-mcp-config impide cargar otros.
+    // Sin tools MCP no se monta el servidor MCP; --strict-mcp-config impide cargar otros.
     ...(tooling.mcp.length ? ['--mcp-config', JSON.stringify(mcpConfig)] : []),
     '--strict-mcp-config',
     // Ni ajustes de usuario/proyecto/local: fuera sus skills, plugins y hooks.
@@ -138,7 +139,7 @@ const PASSTHROUGH = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR
 
 export function buildClaudeEnv(
   source: NodeJS.ProcessEnv,
-  opts: { apiUrl: string; /** Sin MCP findwork no hace falta la clave del plugin. */ mcp?: boolean },
+  opts: { apiUrl: string; /** Sin servidor MCP no hace falta la clave del plugin. */ mcp?: boolean },
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const key of Object.keys(source)) {

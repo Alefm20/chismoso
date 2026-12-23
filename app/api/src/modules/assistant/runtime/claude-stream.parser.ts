@@ -1,3 +1,5 @@
+import { bareToolName } from './mcp-tool-name.js';
+
 // Traduce las líneas de `claude -p --output-format stream-json --verbose
 // --include-partial-messages` a eventos normalizados para el SSE del chat.
 
@@ -39,7 +41,6 @@ export type AssistantEvent =
   | { type: 'error'; message: string };
 
 const SUMMARY_MAX = 300;
-const MCP_PREFIX = /^mcp__findwork__/;
 
 const clip = (s: string) => (s.length > SUMMARY_MAX ? `${s.slice(0, SUMMARY_MAX)}…` : s);
 
@@ -230,7 +231,7 @@ export class ClaudeStreamParser {
             events.push({ type: 'text', delta: block.text });
           } else if (block.type === 'tool_use') {
             const id = (str(block.id) ?? '');
-            const name = (str(block.name) ?? '').replace(MCP_PREFIX, '');
+            const name = bareToolName(str(block.name) ?? '');
             this.toolNames.set(id, name);
             const url = name === 'WebFetch' ? str((block.input as Json | undefined)?.url) : undefined;
             if (url && HTTP_URL.test(url)) this.fetchUrls.set(id, url);

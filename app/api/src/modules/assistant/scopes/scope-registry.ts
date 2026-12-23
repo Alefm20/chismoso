@@ -7,7 +7,7 @@ export interface ScopeDef {
   key: ScopeKey;
   label: string;
   // Rutas del dashboard que resuelven a este ámbito. Coincide la ruta exacta
-  // o un subnivel (`/profile` cubre `/profile/stack`); `/` solo coincide exacta.
+  // o un subnivel (`/products` cubre `/products/123`); `/` solo coincide exacta.
   paths: readonly string[];
   // Una frase: qué puede hacer el asistente aquí. Va al prompt del ámbito.
   purpose: string;

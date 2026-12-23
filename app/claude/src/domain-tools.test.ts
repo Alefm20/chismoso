@@ -10,11 +10,14 @@ import { createServer } from './server.js';
 // Cada dominio registra sus tools en src/<dominio>-tools.ts. Aquí se sustituye cada
 // registro por uno que da de alta una tool de prueba: así se comprueba que server.ts
 // los llama a todos y que el filtro por ámbito también les llega.
-const seen = vi.hoisted(() => ({ calls: [] as { domain: string; args: unknown[] }[] }));
-const probe = (domain: string) => (...args: unknown[]) => {
-  seen.calls.push({ domain, args });
-  (args[0] as McpServer).registerTool(`probe_${domain}`, { description: domain, inputSchema: z.object({}) }, async () => ({ content: [] }));
-};
+const { calls, probe } = vi.hoisted(() => {
+  const calls: { domain: string; args: unknown[] }[] = [];
+  const probe = (domain: string) => (...args: unknown[]) => {
+    calls.push({ domain, args });
+    (args[0] as McpServer).registerTool(`probe_${domain}`, { description: domain, inputSchema: z.object({}) }, async () => ({ content: [] }));
+  };
+  return { calls, probe };
+});
 vi.mock('./catalog-tools.js', () => ({ registerCatalogTools: probe('catalog') }));
 vi.mock('./fx-tools.js', () => ({ registerFxTools: probe('fx') }));
 vi.mock('./market-tools.js', () => ({ registerMarketTools: probe('market') }));
@@ -30,7 +33,7 @@ const DOMAINS = ['agents', 'catalog', 'collection', 'fx', 'iam', 'market', 'ops'
 const api = new ApiClient({ baseUrl: 'http://api.test', clientKey: 'k', fetchFn: async () => Response.json({}) });
 
 async function connect(allowedTools: Set<string> | null) {
-  seen.calls.length = 0;
+  calls.length = 0;
   const [clientT, serverT] = InMemoryTransport.createLinkedPair();
   await createServer(api, { allowedTools, sessionId: 's1' }).connect(serverT);
   const client = new Client({ name: 'test', version: '0' });
@@ -46,8 +49,8 @@ describe('tools por dominio', () => {
 
   it('el servidor llama a todos con (server, api, helpers, opts)', async () => {
     const client = await connect(null);
-    expect(seen.calls.map((c) => c.domain).sort()).toEqual(DOMAINS);
-    for (const { args } of seen.calls) {
+    expect(calls.map((c) => c.domain).sort()).toEqual(DOMAINS);
+    for (const { args } of calls) {
       expect(args[1]).toBe(api);
       expect(args[2]).toEqual({ ok: expect.any(Function), fail: expect.any(Function) });
       expect(args[3]).toEqual({ sessionId: 's1' });

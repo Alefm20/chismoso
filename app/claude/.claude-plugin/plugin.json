@@ -1,5 +1,5 @@
 {
-  "name": "findwork",
+  "name": "chismoso",
   "version": "0.1.0",
-  "description": "Herramientas de FindWork para Claude Code: opera solo a través de findwork-api; no puede aprobar ni enviar."
+  "description": "Herramientas de Chismoso para Claude Code: opera solo a través de su API; no puede aprobar ni enviar."
 }
