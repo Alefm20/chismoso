@@ -63,3 +63,57 @@ describe('página de error dibujada por el navegador', () => {
     expect(drawnErrorStatus(ld, jsonLd)).toBeUndefined();
   });
 });
+
+describe('N3 · una frase sin código solo cuenta si es casi todo lo que hay', () => {
+  it.each([
+    ['<title>Forbidden</title><h1>Forbidden</h1><a href="/">Volver</a>', 403],
+    ['<body><p>Prohibido.</p></body>', 403],
+    ['<h2>Servicio no disponible</h2>', 503],
+  ])('%s → %i', (html, status) => {
+    expect(drawnErrorStatus(html, detail)).toBe(status);
+  });
+
+  const menu = '<a href="/x">Perfumes de mujer</a>'.repeat(20);
+  it.each([
+    '<title>Prohibido | Tienda</title><h1>Prohibido</h1><p>Perfume. Agotado</p>',
+    '<h1>Prohibido</h1><p>Agotado</p>',
+    '<h1>Router X</h1><h2>Servicio no disponible</h2><p>Agotado</p>',
+    '<title>Prohibido | Tienda</title><div id="app"></div>',
+    `<h1>Prohibido</h1>${menu}`,
+  ])('no lo es: %s', (html) => {
+    expect(drawnErrorStatus(html, detail)).toBeUndefined();
+  });
+});
+
+it.each([
+  ['<title>HTTP Status 403 – Forbidden</title>', 403],
+  ['<h1>HTTP Status 403 – Forbidden</h1><p>Apache Tomcat</p>', 403],
+  ['<h1>HTTP 429</h1>', 429],
+  ['<h1>Error code 429</h1>', 429],
+  ['<title>Tienda | Error code: 503</title>', 503],
+])('N6 · %s → %i', (html, status) => {
+  expect(drawnErrorStatus(html, listing)).toBe(status);
+  expect(drawnErrorStatus(html, detail)).toBe(status);
+});
+
+describe('N7 · el HTML hostil no ocupa el proceso', () => {
+  const many = '<b></b>'.repeat(139_000);
+  it.each([
+    ['h1 sin cerrar', '<h1>'.repeat(500) + many],
+    [
+      'h1 sin cerrar tras un error',
+      '<h1>Error 429' + '<h1>'.repeat(500) + many,
+    ],
+    [
+      'contenedores sin cerrar tras un error',
+      '<h1>Error 429</h1>' +
+        '<i class="card">'.repeat(900) +
+        many.slice(0, 63_000),
+    ],
+  ])('%s', (_name, html) => {
+    const startedAt = performance.now();
+    for (const recipe of [listing, detail]) drawnErrorStatus(html, recipe);
+    // Dos lecturas: unas décimas de segundo; sin tope eran varios segundos.
+    expect(performance.now() - startedAt).toBeLessThan(2500);
+  });
+});
