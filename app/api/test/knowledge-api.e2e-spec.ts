@@ -4,7 +4,7 @@ import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { KnowledgeService } from '../src/modules/knowledge/knowledge.service.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
-import { ownerSession } from './helpers/owner-session.js';
+import { letPluginIntoProvisionalRoutes, ownerSession } from './helpers/owner-session.js';
 import { purgeAudit } from './helpers/purge-audit.js';
 
 // S4 · API del cerebro: resumen, listado, ficha, vecindario con layout,
@@ -33,6 +33,7 @@ describe('Knowledge API (e2e)', () => {
     app = moduleRef.createNestApplication();
     await app.init();
     session = await ownerSession();
+    letPluginIntoProvisionalRoutes();
     prisma = app.get(PrismaService);
     knowledge = app.get(KnowledgeService);
     await cleanup();

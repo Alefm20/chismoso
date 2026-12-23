@@ -35,11 +35,25 @@ export class PrismaService
    */
   async withTenant<T>(tenantId: string, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
     if (!UUID_RE.test(tenantId)) throw new Error('withTenant: tenantId no es un uuid válido');
-    return this.$transaction(async (tx) => {
-      await tx.$executeRawUnsafe(`SET LOCAL ROLE ${APP_DB_ROLE}`);
-      await tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
+    return this.withAppRole(async (tx) => {
+      await this.setTenant(tx, tenantId);
       return fn(tx);
     });
+  }
+
+  /**
+   * Transacción con el rol de la app y sin empresa, para lo que una persona hace con
+   * su cuenta. Antes de tocar datos de una empresa hay que fijarla (`setTenant`).
+   */
+  async withAppRole<T>(fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+    return this.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`SET LOCAL ROLE ${APP_DB_ROLE}`);
+      return fn(tx);
+    });
+  }
+
+  async setTenant(tx: TenantTx, tenantId: string): Promise<void> {
+    await tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
   }
 
   async onModuleDestroy() {

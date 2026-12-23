@@ -11,11 +11,13 @@ import type { TenantTx } from '../prisma/prisma.service.js';
 
 export type RequestCtx = {
   userId: string;
+  /** Versión de sesión con la que entró la petición. */
+  sessionVersion: number;
   /** Empresa activa, ya comprobada; null si tiene varias y no dijo cuál. */
   tenantId: string | null;
   roleId: string | null;
   permissions: ReadonlySet<string>;
-  /** Rol plantilla Dueño en la empresa principal (rutas @ProvisionalOwner, hasta S2-D). */
+  /** Rol plantilla Dueño en la empresa principal, desde la web (rutas @ProvisionalOwner, hasta S2-D). */
   ownerOfPrincipal: boolean;
   /** Desde dónde llega: la web o el plugin del asistente. */
   client: ClientName;

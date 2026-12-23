@@ -4,7 +4,7 @@ import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
 import { planData, stepData } from './helpers/plan-data.js';
-import { ownerSession } from './helpers/owner-session.js';
+import { letPluginIntoProvisionalRoutes, ownerSession } from './helpers/owner-session.js';
 import { purgeAudit } from './helpers/purge-audit.js';
 
 // El agente propone; solo la persona (clave web) ejecuta. DEC-075, REQ-003.
@@ -39,6 +39,7 @@ describe('Propuestas de acción del asistente (e2e)', () => {
     app = moduleRef.createNestApplication();
     await app.init();
     session = await ownerSession();
+    letPluginIntoProvisionalRoutes();
     prisma = app.get(PrismaService);
     await cleanup();
   });

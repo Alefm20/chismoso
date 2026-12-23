@@ -1,19 +1,22 @@
 // Rutas de la sesión y del tenant activo: /me, /tenant, /users,
 // /roles y /permissions. Cada ruta declara su permiso (PermissionRegistry).
-import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import { ApiBody, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type { z } from 'zod';
 import { Audit } from '../audit/audit.interceptor.js';
-import { RequirePermission, SessionOnly } from '../auth/decorators.js';
+import { AuthService } from '../auth/auth.service.js';
+import { RequirePermission, SessionOnly, WebOnly } from '../auth/decorators.js';
 import { zodBodySchema } from '../common/zod-openapi.js';
 import { AppZodPipe } from '../common/zod-validation.pipe.js';
 import { Ctx, type RequestCtx } from '../context/request-context.js';
 import {
+  ChangePasswordSchema,
   CreatedInvitationSchema,
   CreateRoleSchema,
   InviteSchema,
   MeSchema,
   OkSchema,
+  PasswordChangedSchema,
   PasswordResetLinkSchema,
   PermissionsSchema,
   RoleSchema,
@@ -24,20 +27,35 @@ import {
   UpdateTenantSchema,
   UsersSchema,
 } from './iam.schemas.js';
-import { IamService } from './iam.service.js';
+import { IamService, RESET_LINK_ACTION } from './iam.service.js';
 
 const MemberChangeSchema = zodBodySchema(UpdateMemberSchema);
 
 @ApiTags('me')
 @Controller('me')
 export class MeController {
-  constructor(private readonly iam: IamService) {}
+  constructor(
+    private readonly iam: IamService,
+    private readonly auth: AuthService,
+  ) {}
 
   @Get()
   @SessionOnly()
   @ApiOkResponse({ schema: zodBodySchema(MeSchema) })
   me(@Ctx() ctx: RequestCtx) {
     return this.iam.me(ctx);
+  }
+
+  // Cierra todas las sesiones, también esta: la web renueva su cookie con la
+  // sessionVersion de la respuesta.
+  @Post('password')
+  @HttpCode(200)
+  @SessionOnly()
+  @WebOnly()
+  @ApiBody({ schema: zodBodySchema(ChangePasswordSchema) })
+  @ApiOkResponse({ schema: zodBodySchema(PasswordChangedSchema) })
+  async changePassword(@Ctx() ctx: RequestCtx, @Body(new AppZodPipe(ChangePasswordSchema)) body: z.infer<typeof ChangePasswordSchema>) {
+    return { ok: true as const, sessionVersion: await this.auth.changePassword(ctx, body.currentPassword, body.newPassword, body.ip) };
   }
 }
 
@@ -84,6 +102,14 @@ export class UsersController {
     return this.iam.invite(ctx, body.email, body.roleId);
   }
 
+  @Delete('invitations/:id')
+  @RequirePermission('usuarios.gestionar')
+  @Audit('usuarios.retirar_invitacion', 'invitation')
+  @ApiOkResponse({ schema: zodBodySchema(OkSchema) })
+  revokeInvitation(@Ctx() ctx: RequestCtx, @Param('id') id: string) {
+    return this.iam.revokeInvitation(ctx, id);
+  }
+
   @Patch(':id')
   @RequirePermission('usuarios.gestionar')
   @Audit('usuarios.editar', 'membership')
@@ -95,7 +121,7 @@ export class UsersController {
 
   @Post(':id/password-reset')
   @RequirePermission('usuarios.gestionar')
-  @Audit('usuarios.enlace_recuperacion', 'user')
+  @Audit(RESET_LINK_ACTION, 'user')
   @ApiCreatedResponse({ schema: zodBodySchema(PasswordResetLinkSchema) })
   passwordReset(@Ctx() ctx: RequestCtx, @Param('id') id: string) {
     return this.iam.passwordResetLink(ctx, id);
