@@ -34,6 +34,11 @@ describe('parseRatesCsv', () => {
   it('con comas, 1.234 es 1.234', () => {
     expect(parseRatesCsv('fecha,desde,hasta,tasa\n2026-12-01,EUR,USD,1.234')[0]).toMatchObject({ ok: true, rate: '1.234' });
   });
+  it('el CUP nunca es el origen: la fila explica cómo cargarla', () => {
+    const rows = parseRatesCsv('fecha,desde,hasta,tasa\n2026-12-01,cup,USD,0.0033\n2026-12-01,USD,CUP,300');
+    expect(rows[0]).toMatchObject({ ok: false, errorCode: 'FX_CUP_ORIGIN', error: expect.stringContaining('USD→CUP') });
+    expect(rows[1].ok).toBe(true);
+  });
   it('los separadores vacíos al final y las columnas con cabecera propia no molestan', () => {
     expect(parseRatesCsv('fecha,desde,hasta,tasa\n2026-12-01,USD,CUP,300,,')[0]).toMatchObject({ ok: true, rate: '300' });
     expect(parseRatesCsv('fecha,desde,hasta,tasa,nota\n2026-12-01,USD,CUP,300.5,cierre')[0]).toMatchObject({ ok: true, rate: '300.5' });

@@ -18,6 +18,8 @@ describe('Tasas de cambio /fx (integración)', () => {
   const principalUsers: string[] = [];
   const S1 = `TEST1-${randomUUID().slice(0, 6)}`;
   const S2 = `TEST2-${randomUUID().slice(0, 6)}`;
+  /** Para los casos de sentido, fechas y carreras: cada test usa sus propios pares. */
+  const S3 = `TEST3-${randomUUID().slice(0, 6)}`;
   let principal: string;
   let clientA: string;
   let clientB: string;
@@ -30,7 +32,7 @@ describe('Tasas de cambio /fx (integración)', () => {
   beforeAll(async () => {
     app = await bootApi();
     owner = await createOwnerPrisma();
-    await owner.exchangeRateSeries.createMany({ data: [{ key: S1, name: 'Serie test 1' }, { key: S2, name: 'Serie test 2' }] });
+    await owner.exchangeRateSeries.createMany({ data: [{ key: S1, name: 'Serie test 1' }, { key: S2, name: 'Serie test 2' }, { key: S3, name: 'Serie test 3' }] });
     const p = await owner.tenant.findFirstOrThrow({ where: { isPrincipal: true } });
     const a = await createTenant(owner, 'FXA');
     const b = await createTenant(owner, 'FXB');
@@ -53,14 +55,21 @@ describe('Tasas de cambio /fx (integración)', () => {
     await cleanupTenants(tenants, emails);
     if (principalUsers.length > 0) await cleanupUsers(principalUsers);
     if (owner) {
-      await owner.exchangeRate.deleteMany({ where: { series: { key: { in: [S1, S2] } } } });
-      await owner.exchangeRateSeries.deleteMany({ where: { key: { in: [S1, S2] } } });
+      await owner.exchangeRate.deleteMany({ where: { series: { key: { in: [S1, S2, S3] } } } });
+      await owner.exchangeRateSeries.deleteMany({ where: { key: { in: [S1, S2, S3] } } });
       await owner.$disconnect();
     }
     await app?.close();
   });
 
   const postRate = (cookie: string, tenant: string, body: object) => api().post('/fx/rates').set('Cookie', cookie).set('X-Tenant-Id', tenant).send(body);
+
+  const postImport = (seriesKey: string, lines: string[], dryRun: boolean) =>
+    api().post('/fx/rates/import').set('Cookie', pCookie).set('X-Tenant-Id', principal).send({ seriesKey, content: ['fecha,desde,hasta,tasa', ...lines].join('\n'), dryRun });
+  const storedPairs = async (a: string, b: string) => {
+    const found = await owner.exchangeRate.findMany({ where: { series: { key: S3 }, from: { in: [a, b] }, to: { in: [a, b] } }, orderBy: { date: 'asc' } });
+    return found.map((r) => `${r.from}→${r.to}`);
+  };
 
   it('el principal carga tasas (con AuditEvent) y convert usa la vigente', async () => {
     const r1 = await postRate(pCookie, principal, { seriesKey: S1, from: 'usd', to: 'CUP', date: '2026-12-01', rate: '300' });
@@ -276,6 +285,51 @@ describe('Tasas de cambio /fx (integración)', () => {
     const res = await Promise.all(Array.from({ length: 4 }, () => postRate(pCookie, principal, body)));
     expect(res.map((r) => r.status).sort((a, b) => a - b)).toEqual([201, 409, 409, 409]);
     for (const r of res.filter((x) => x.status === 409)) expect(r.body.error.code).toBe('FX_RATE_EXISTS');
+  });
+
+  it('el CUP nunca es el origen, ni en el alta ni en la importación', async () => {
+    const res = await postRate(pCookie, principal, { seriesKey: S3, from: 'cup', to: 'USD', date: '2026-12-01', rate: '0.0033' });
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatchObject({ code: 'FX_CUP_ORIGIN', message: expect.stringContaining('USD→CUP') });
+    for (const dryRun of [true, false]) {
+      const imp = await postImport(S3, ['2026-12-01,CUP,USD,0.0033'], dryRun);
+      expect(imp.body).toMatchObject({ created: 0, errors: 1, rows: [{ status: 'ERROR', errorCode: 'FX_CUP_ORIGIN' }] });
+    }
+    expect(await storedPairs('CUP', 'USD')).toEqual([]);
+  });
+
+  it('un par sin CUP se guarda en un solo sentido: el de la serie', async () => {
+    await postRate(pCookie, principal, { seriesKey: S3, from: 'EUR', to: 'USD', date: '2026-12-01', rate: '1.08' }).expect(201);
+    const res = await postRate(pCookie, principal, { seriesKey: S3, from: 'USD', to: 'EUR', date: '2026-12-02', rate: '0.92' });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatchObject({ code: 'FX_OPPOSITE_DIRECTION', message: expect.stringContaining('EUR→USD') });
+    for (const dryRun of [true, false]) {
+      const imp = await postImport(S3, ['2026-12-03,USD,EUR,0.92', '2026-12-03,EUR,USD,1.09'], dryRun);
+      expect(imp.body.rows).toMatchObject([{ status: 'ERROR', errorCode: 'FX_OPPOSITE_DIRECTION' }, { status: 'NUEVA', errorCode: null }]);
+    }
+    expect(await storedPairs('EUR', 'USD')).toEqual(['EUR→USD', 'EUR→USD']);
+    // Otra serie decide su propio sentido.
+    await postRate(pCookie, principal, { seriesKey: S2, from: 'USD', to: 'EUR', date: '2026-12-02', rate: '0.92' }).expect(201);
+  });
+
+  it('los dos sentidos en el mismo archivo: ninguno se guarda, porque no se sabe cuál es el bueno', async () => {
+    for (const dryRun of [true, false]) {
+      const imp = await postImport(S3, ['2026-12-01,GBP,USD,1.25', '2026-12-02,USD,GBP,0.8', '2026-12-01,CAD,USD,0.7'], dryRun);
+      expect(imp.body.rows).toMatchObject([{ errorCode: 'FX_OPPOSITE_DIRECTION' }, { errorCode: 'FX_OPPOSITE_DIRECTION' }, { status: 'NUEVA' }]);
+    }
+    expect(await storedPairs('GBP', 'USD')).toEqual([]);
+  });
+
+  it('sentidos contrarios a la vez, por alta o por importación: solo entra uno', async () => {
+    const altas = await Promise.all([
+      postRate(pCookie, principal, { seriesKey: S3, from: 'CHF', to: 'USD', date: '2026-12-01', rate: '1.12' }),
+      postRate(pCookie, principal, { seriesKey: S3, from: 'USD', to: 'CHF', date: '2026-12-02', rate: '0.89' }),
+    ]);
+    expect(altas.map((r) => r.status).sort((a, b) => a - b)).toEqual([201, 409]);
+    expect(await storedPairs('CHF', 'USD')).toHaveLength(1);
+    const cargas = await Promise.all([postImport(S3, ['2026-12-01,JPY,USD,0.0066'], false), postImport(S3, ['2026-12-02,USD,JPY,150'], false)]);
+    expect(cargas.map((r) => r.body.created as number).sort((a, b) => a - b)).toEqual([0, 1]);
+    expect(await storedPairs('JPY', 'USD')).toHaveLength(1);
   });
 
   it('GET /fx/today usa la zona del tenant', async () => {

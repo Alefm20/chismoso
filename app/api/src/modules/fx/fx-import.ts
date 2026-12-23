@@ -5,6 +5,7 @@
 import { unprocessable } from '../../core/errors/app-error.js';
 import { cellValue, ImportFileError, loadXlsx, type Scalar } from '../../core/files/xlsx.js';
 import { isDay } from './exchange-rate.service.js';
+import { cupOriginError, type RuleError } from './fx-rules.js';
 import type { ImportRow } from './fx.schemas.js';
 
 export const MAX_ROWS = 5000;
@@ -14,7 +15,6 @@ export const MAX_ROWS = 5000;
 const AMBIGUOUS_RATE = /^[1-9]\d{0,2}[.,]\d{3}$/;
 
 export type ParsedRow = Omit<ImportRow, 'status'> & { ok: boolean };
-type RowError = [code: string, message: string];
 
 const filled = (cells: string[]) => cells.filter((c) => c.trim() !== '').length;
 
@@ -62,7 +62,7 @@ function parseRateCells(headerCells: string[], body: BodyRow[], { csv, decimalCo
     const from = get('from').toUpperCase();
     const to = get('to').toUpperCase();
     const rate = decimalComma ? get('rate').replace(',', '.') : get('rate');
-    const error = ((): RowError | null => {
+    const error = ((): RuleError | null => {
       // Una coma decimal en un CSV separado por comas parte la tasa en dos celdas: 300,5 se leería 300.
       // La segunda condición cubre «300,5,» cuando la cabecera tiene una columna más, como nota.
       if (filled(cells) > filled(headerCells) || (csv && cells.length > headerCells.length && filled(cells) > REQUIRED.length)) {
@@ -71,6 +71,8 @@ function parseRateCells(headerCells: string[], body: BodyRow[], { csv, decimalCo
       if (!isDay(date)) return ['FX_INVALID_DATE', 'Fecha no válida (YYYY-MM-DD)'];
       if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) return ['FX_INVALID_CURRENCY', 'Moneda no válida (código ISO de 3 letras)'];
       if (from === to) return ['FX_SAME_CURRENCY', 'Las monedas deben ser distintas'];
+      const cup = cupOriginError(from, to);
+      if (cup) return cup;
       if (decimalComma && AMBIGUOUS_RATE.test(get('rate'))) return ['FX_AMBIGUOUS_RATE', 'Tasa ambigua: escribe 1234 o 1,2340 para distinguir miles de decimales'];
       if (!csv && !numeric?.has(header.indexOf('rate')) && AMBIGUOUS_RATE.test(rate)) {
         return ['FX_AMBIGUOUS_RATE', 'Tasa ambigua: la celda es texto. Conviértela en número o escribe 1234 o 1.2340 para distinguir miles de decimales'];

@@ -12,6 +12,7 @@ import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { DEFAULT_TZ, ExchangeRateService, fromDay, toDay, todayIn } from './exchange-rate.service.js';
 import { asGlobalAdmin } from '../../core/context/global-admin.js';
 import { parseRatesFile, type ParsedRow } from './fx-import.js';
+import { cupOriginError, oppositeError } from './fx-rules.js';
 import { USAGES, type CreateRateSchema, type ImportRatesSchema, type ImportRow, type RatesQuerySchema } from './fx.schemas.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -38,6 +39,14 @@ export class FxService {
   private async assertPrincipal(tx: TenantTx, tenantId: string) {
     const t = await tx.tenant.findUnique({ where: { id: tenantId }, select: { isPrincipal: true } });
     if (!t?.isPrincipal) throw forbidden('FX_PRINCIPAL_ONLY', 'Solo la empresa principal registra tasas; la tuya elige qué serie usa');
+  }
+
+  /**
+   * Pone en fila las escrituras de una serie hasta el final de la transacción. Va
+   * ANTES de leer sus tasas: así cada carga ve las que confirmó la anterior.
+   */
+  private async lockSeries(tx: TenantTx, seriesId: string) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`tasas:${seriesId}`}, 0))`;
   }
 
   /** Hoy en la zona de negocio del tenant (tenant.timezone, por defecto America/Havana). */
@@ -95,11 +104,18 @@ export class FxService {
   async createRate(tenantId: string, input: z.infer<typeof CreateRateSchema>) {
     return this.db.run(tenantId, async (tx) => {
       await this.assertPrincipal(tx, tenantId);
+      const cup = cupOriginError(input.from, input.to);
+      if (cup) throw unprocessable(...cup);
       const series = await this.seriesOr422(tx, input.seriesKey);
+      await this.lockSeries(tx, series.id);
       const date = toDay(input.date);
       const dup = await tx.exchangeRate.findUnique({ where: { seriesId_from_to_date: { seriesId: series.id, from: input.from, to: input.to, date } } });
       if (dup) throw conflict('FX_RATE_EXISTS', `Ya hay una tasa ${input.from}→${input.to} de ${series.key} para ${input.date}; corrígela`);
-      // Carrera con otra alta simultánea: la clave única decide y respondemos igual que el pre-chequeo.
+      if (input.to !== 'CUP') {
+        const opposite = await tx.exchangeRate.findFirst({ where: { seriesId: series.id, from: input.to, to: input.from, archivedAt: null }, select: { id: true } });
+        if (opposite) throw conflict(...oppositeError(series.key, input.from, input.to));
+      }
+      // Si algo escribiera sin el bloqueo de la serie, la clave única decide y respondemos igual que el pre-chequeo.
       const row = await asGlobalAdmin(tx, (t) => t.exchangeRate
         .create({ data: { seriesId: series.id, from: input.from, to: input.to, date, rate: input.rate }, include: { series: { select: { key: true } } } })
         .catch((e: unknown) => {
@@ -137,12 +153,21 @@ export class FxService {
     return new Set(found.map((r) => `${r.from}|${r.to}|${fromDay(r.date)}`));
   }
 
+  /** Sentidos («EUR|USD») en los que la serie ya tiene tasas. */
+  private async storedDirections(tx: TenantTx, seriesId: string): Promise<Set<string>> {
+    const found = await tx.exchangeRate.groupBy({ by: ['from', 'to'], where: { seriesId, archivedAt: null } });
+    return new Set(found.map((r) => `${r.from}|${r.to}`));
+  }
+
   async importRates(tenantId: string, input: z.infer<typeof ImportRatesSchema>) {
     const parsed = await parseRatesFile(input.format, input.content);
     return this.db.run(tenantId, async (tx) => {
       await this.assertPrincipal(tx, tenantId);
       const series = await this.seriesOr422(tx, input.seriesKey);
+      if (!input.dryRun) await this.lockSeries(tx, series.id);
       const existing = await this.existingKeys(tx, series.id, parsed);
+      const stored = await this.storedDirections(tx, series.id);
+      const inFile = new Set(parsed.filter((p) => p.ok).map((p) => `${p.from}|${p.to}`));
       const seen = new Set<string>();
       const rows: ImportRow[] = [];
       for (const p of parsed) {
@@ -151,7 +176,18 @@ export class FxService {
           rows.push({ ...rest, status: 'ERROR' });
           continue;
         }
-        const k = `${p.from}|${p.to}|${p.date}`;
+        const own = `${p.from}|${p.to}`;
+        const opposite = `${p.to}|${p.from}`;
+        if (p.to !== 'CUP' && stored.has(opposite)) {
+          const [errorCode, error] = oppositeError(series.key, p.from!, p.to!);
+          rows.push({ ...rest, status: 'ERROR', errorCode, error });
+          continue;
+        }
+        if (inFile.has(opposite) && !stored.has(own)) {
+          rows.push({ ...rest, status: 'ERROR', errorCode: 'FX_OPPOSITE_DIRECTION', error: `El archivo trae ${p.from}→${p.to} y ${p.to}→${p.from}: deja un solo sentido` });
+          continue;
+        }
+        const k = `${own}|${p.date}`;
         if (seen.has(k)) {
           rows.push({ ...rest, status: 'ERROR', errorCode: 'FX_DUPLICATE_ROW', error: 'Fila repetida en el archivo' });
           continue;
