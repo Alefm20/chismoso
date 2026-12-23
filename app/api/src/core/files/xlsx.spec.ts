@@ -76,10 +76,17 @@ describe('libros pequeños que piden mucho trabajo', () => {
     ['celdas combinadas', { after: `<mergeCells count="1"><mergeCell ref="${ALL}"/></mergeCells>` }],
     ['validación de datos', { after: `<dataValidations count="1"><dataValidation type="whole" sqref="${ALL}"><formula1>1</formula1></dataValidation></dataValidations>` }],
     ['columnas', { before: '<cols><col min="1" max="999999999" width="9"/></cols>' }],
+    ['nombres definidos', { names: '<definedNames><definedName name="todo">Hoja!$A$1:$XFD$1048576</definedName></definedNames>' }],
   ])('no recorre un rango enorme de %s', async (_, extra) => {
     const buf = rawXlsx(ROWS, extra);
     expect(buf.length).toBeLessThan(2048);
     const wb = await loadXlsx(buf);
+    expect(wb.worksheets[0].getCell('B2').value).toBe('P1');
+  }, 5000);
+
+  it('rechaza un identificador de hoja que Excel no usa: recorrerlo bloquearía la API', async () => {
+    await expect(loadXlsx(rawXlsx(ROWS, { sheetId: 4294967290 }))).rejects.toMatchObject({ code: 'IMPORT_INVALID_FILE' });
+    const wb = await loadXlsx(rawXlsx(ROWS, { sheetId: 65534 }));
     expect(wb.worksheets[0].getCell('B2').value).toBe('P1');
   }, 5000);
 });

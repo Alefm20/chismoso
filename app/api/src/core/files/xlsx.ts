@@ -8,6 +8,8 @@ import ExcelJS from 'exceljs';
 /** 5.000 filas de 20 columnas ocupan unos 5 MB; con 40 MB exceljs bloquea la API 3 s y pide 900 MB. */
 export const MAX_XLSX_UNCOMPRESSED = 20 * 1024 * 1024;
 export const MAX_XLSX_ENTRIES = 2000;
+/** El mayor que admite Excel. */
+const MAX_SHEET_ID = 65534;
 
 /**
  * Partes de la hoja que exceljs no debe leer. Recorre celda a celda los rangos de
@@ -104,10 +106,28 @@ export function assertSafeZip(buf: Buffer, limits = { maxUncompressed: MAX_XLSX_
   if (entries !== total) throw invalid();
 }
 
+/**
+ * Libro que descarta lo peligroso entre la lectura del XML y su volcado: exceljs
+ * recorre celda a celda los rangos de los nombres definidos (no se usan) y usa el
+ * identificador de hoja como posición de una lista. `ignoreNodes` no llega a esa parte.
+ */
+function safeWorkbook(): ExcelJS.Workbook {
+  const wb = new ExcelJS.Workbook();
+  const base = ExcelJS.Workbook.prototype as object;
+  Object.defineProperty(wb, 'model', {
+    get: () => Reflect.get(base, 'model', wb) as unknown,
+    set: (model: { worksheets: { id: number }[] }) => {
+      if (model.worksheets.some((ws) => ws.id > MAX_SHEET_ID)) throw new Error('Identificador de hoja fuera de rango');
+      Reflect.set(base, 'model', { ...model, definedNames: [] }, wb);
+    },
+  });
+  return wb;
+}
+
 /** Abre un .xlsx tras comprobarlo; lanza ImportFileError con código estable. */
 export async function loadXlsx(buffer: Buffer): Promise<ExcelJS.Workbook> {
   assertSafeZip(buffer);
-  const wb = new ExcelJS.Workbook();
+  const wb = safeWorkbook();
   try {
     await wb.xlsx.load(buffer as unknown as ArrayBuffer, { ignoreNodes: IGNORED_SHEET_NODES });
   } catch {
