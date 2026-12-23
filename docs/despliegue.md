@@ -1,9 +1,18 @@
 # Desplegar Chismoso en un servidor
 
-Los datos de esta guía son de ejemplo: `chismoso.example.com`, `persona@example.com`.
+Esta guía es para quien administra el servidor. No hace falta conocer el proyecto: basta con saber abrir una terminal en el servidor y editar un archivo de texto.
 
-> **Estado.** Esta configuración todavía no se ha arrancado con Docker. Los puntos marcados
-> **PENDIENTE** los cierran otros encargos; hasta entonces no la uses en producción.
+Chismoso es una aplicación web para vigilar precios de la competencia. Se instala en un solo servidor con Docker. Todas las órdenes se ejecutan **en la carpeta del proyecto**, la que contiene `docker-compose.yml`. Los datos de los ejemplos son inventados: `chismoso.example.com`, `persona@example.com`.
+
+| Quiero… | Apartado |
+|---|---|
+| Instalarlo por primera vez | «Primera instalación» |
+| Poner una versión nueva | «Actualizar» |
+| Deshacer una actualización | «Volver a la versión anterior» |
+| Guardar o recuperar los datos | «Copias» y «Restaurar una copia» |
+| Entender un fallo | «Si algo no arranca» |
+
+> **Qué está probado.** En Docker Desktop (Mac con procesador ARM): construir, arrancar, entrar por HTTPS, redes, copias y restauración. **Sin probar todavía**: un servidor Linux real, procesadores Intel o AMD, un dominio con certificado público y Maxun. Haz primero el paso 6 de la instalación, que lo prueba sin abrirlo a Internet.
 
 ## Qué se instala
 
@@ -12,7 +21,7 @@ Los datos de esta guía son de ejemplo: `chismoso.example.com`, `persona@example
 | `caddy` | Recibe a los navegadores y pone el certificado HTTPS | 80 y 443 |
 | `web` | Las pantallas | No |
 | `api` | Datos y asistente | No |
-| `worker` | Tareas en segundo plano | No |
+| `worker` | Tareas en segundo plano: leer tiendas, tasas, avisos | No |
 | `postgres` | Base de datos, PostgreSQL 18 | No |
 | `copias` | Copia cifrada diaria, guarda 14 días | No |
 | `migracion`, `rol-api` | Preparan la base y terminan | No |
@@ -22,16 +31,19 @@ Los datos de esta guía son de ejemplo: `chismoso.example.com`, `persona@example
 ## Qué hace falta
 
 - Un servidor Linux con Docker Engine 28 o posterior y Docker Compose 2.24.4 o posterior (`docker compose version`). Con una versión anterior no uses esta guía: la clave de las copias y el archivo de desarrollo dependen de ella.
-- 4 GB de memoria y 20 GB de disco libres; 8 GB o más si activas Maxun. Son estimaciones: revísalas con `docker stats`.
+- 8 GB de memoria y 30 GB de disco libres; 12 GB de memoria o más si activas Maxun. Los límites de los contenedores suman unos 6 GB, aunque lo normal es gastar bastante menos: míralo con `docker stats`. El que más puede crecer es `worker`, que lee hasta 3 tiendas a la vez.
 - Un nombre de dominio que apunte a la dirección del servidor.
 - Los puertos 80 y 443 abiertos. Ningún otro, salvo el de SSH.
-- La clave de la API de Claude de la empresa.
+- La clave de la API de Claude de la empresa. Sin ella todo funciona menos el asistente.
+- `git` y `openssl`, que casi todos los servidores ya traen.
 
 ## Primera instalación
 
-1. Entra en la carpeta del proyecto, en el servidor, y crea el archivo de configuración:
+1. Descarga el proyecto (la dirección te la da quien lo desarrolla), entra en su carpeta y crea el archivo de configuración:
 
    ```bash
+   git clone <dirección del repositorio> chismoso
+   cd chismoso
    cp infra/.env.example .env
    chmod 600 .env
    ```
@@ -42,7 +54,16 @@ Los datos de esta guía son de ejemplo: `chismoso.example.com`, `persona@example
    openssl rand -hex 32
    ```
 
-3. Guarda `BACKUP_KEY` también **fuera del servidor**, en un gestor de contraseñas. Sin ella las copias no se pueden abrir.
+   Opcionales, y se pueden añadir después (cambia `.env` y ejecuta `docker compose up -d`):
+
+   | Para… | Variables |
+   |---|---|
+   | Que funcione el asistente | `ANTHROPIC_API_KEY` |
+   | Guardar contactos de la competencia, cifrados | `CONTACTS_ENC_KEY` y `CONTACTS_HMAC_KEY`, las dos y distintas, cada una de `openssl rand -base64 32` |
+   | Leer la tienda TioDomin | `TIODOMIN_BASE_URL` y `TIODOMIN_BASE_CURRENCY`; `TIODOMIN_USER` y `TIODOMIN_PASSWORD`, juntas |
+   | Leer tiendas que necesitan navegador | `MAXUN_*`, en `infra/maxun/README.md` |
+
+3. Guarda `BACKUP_KEY` (y `CONTACTS_ENC_KEY`, si la usas) también **fuera del servidor**, en un gestor de contraseñas. Sin `BACKUP_KEY` las copias no se pueden abrir, y sin `CONTACTS_ENC_KEY` no se pueden leer los contactos.
 
 4. Comprueba la configuración. Si falta algo, dice qué:
 
@@ -80,7 +101,7 @@ Los datos de esta guía son de ejemplo: `chismoso.example.com`, `persona@example
    docker compose ps -a
    ```
 
-8. Crea la persona dueña. Los datos se dan solo a esta orden y no se guardan en `.env`:
+8. Crea la primera cuenta, la de la persona dueña. Las demás las invita ella desde la aplicación. La contraseña debe tener entre 8 y 200 caracteres. Los datos se dan solo a esta orden y no se guardan en `.env`:
 
    ```bash
    export SEED_OWNER_EMAIL=persona@example.com
@@ -91,28 +112,77 @@ Los datos de esta guía son de ejemplo: `chismoso.example.com`, `persona@example
 
    Usa un correo y una contraseña propios del servidor, nunca los de las pruebas en local.
 
-9. Abre `https://chismoso.example.com` y entra.
+   Debe terminar con «Semilla aplicada: empresa ingenius». Si la cuenta ya existía, no cambia su contraseña.
+
+9. Abre `https://chismoso.example.com` y entra. En Configuración, invita a las demás personas.
 
 ## Actualizar
 
-1. Haz una copia antes:
+Mientras se sustituyen los contenedores, la aplicación deja de responder unos minutos.
+
+1. Haz una copia y apunta su nombre. Debe terminar con «Copia creada»:
 
    ```bash
    docker compose exec copias bash /opt/backup/backup.sh
    ```
 
-2. Trae la versión nueva del código y arranca. Las migraciones se aplican solas antes que la API:
+2. Guarda la versión que funciona, por si hay que volver. Apunta lo que muestra la primera orden:
 
    ```bash
+   git rev-parse --short HEAD
+   for i in api web migraciones; do docker tag "chismoso-$i:local" "chismoso-$i:anterior"; done
+   ```
+
+3. Trae la versión nueva y constrúyela. La aplicación sigue en marcha mientras tanto:
+
+   ```bash
+   git pull --ff-only
    docker compose build
+   ```
+
+4. Mira si `infra/.env.example` trae variables nuevas y añádelas a `.env`:
+
+   ```bash
+   diff <(grep -oE '^[A-Z_]+=' infra/.env.example | sort) <(grep -oE '^[A-Z_]+=' .env | sort)
+   ```
+
+   Las líneas que empiezan por `<` faltan en tu `.env`. Solo salen nombres, nunca valores.
+
+5. Arranca. Los cambios en la base se aplican solos antes que la API:
+
+   ```bash
    docker compose up -d
    ```
 
-3. Carga los permisos nuevos que traiga la versión. No cambia a las personas ni sus contraseñas:
+6. Carga los permisos nuevos que traiga la versión. No cambia a las personas ni sus contraseñas:
 
    ```bash
    docker compose run --rm migracion npm run db:seed
    ```
+
+7. Comprueba que todo sale como «healthy» y entra en la aplicación:
+
+   ```bash
+   docker compose ps -a
+   ```
+
+## Volver a la versión anterior
+
+Sirve si la versión nueva falla. Empieza por el caso 1.
+
+**Caso 1. Solo el programa.** No se pierde ningún dato. Cambia el identificador por el que apuntaste en el paso 2 de «Actualizar»:
+
+```bash
+git checkout 1a2b3c4
+ETIQUETA=anterior docker compose up -d
+docker compose ps -a
+```
+
+Los cambios que la versión nueva hizo en la base se quedan. Normalmente la anterior los ignora, pero no siempre: si da errores, pasa al caso 2.
+
+**Caso 2. También los datos.** Se pierde lo que se haya guardado desde la copia. Con la versión anterior ya puesta, sigue «Restaurar una copia» con la que hiciste antes de actualizar. En su paso 4 arranca con `ETIQUETA=anterior docker compose up -d`.
+
+Mientras estés en la versión anterior, pon `ETIQUETA=anterior` delante de cada `docker compose up` y `docker compose run`. Para volver a la rama normal cuando haya una versión corregida: borra esa línea si la pusiste en `.env`, ejecuta `git checkout main` y repite «Actualizar» desde el paso 3.
 
 ## Si algo no arranca
 
@@ -123,11 +193,23 @@ docker compose logs migracion rol-api
 ```
 
 - **`rol-api`: «No existe el rol chismoso_api: aplica antes las migraciones».** `migracion` no ha creado los roles: mira su registro y comprueba que el código incluye la migración de roles.
-- **`rol-api`: «Cannot find module … ensure-api-role.mjs».** El código es anterior a ese script (S2-A). Actualízalo y repite `docker compose build`.
+- **`rol-api`: «Cannot find module … ensure-api-role.mjs».** Las imágenes son de una versión muy antigua: repite `docker compose build`.
+- **`api` se reinicia y su registro dice «Contactos: …».** `CONTACTS_ENC_KEY` y `CONTACTS_HMAC_KEY` van las dos, distintas, cada una de `openssl rand -base64 32`; o vacías las dos.
+- **«AUTH_SECRET falta o tiene menos de 32 caracteres».** Genera otra con `openssl rand -hex 32`.
 - **No hay certificado.** Revisa que el dominio apunte al servidor y que los puertos 80 y 443 estén abiertos: `docker compose logs caddy`.
-- **El chat no responde.** Revisa `ANTHROPIC_API_KEY`. La entrega de esa clave llega con S5-A; con una versión anterior el asistente no funciona en el servidor.
+- **El chat no responde.** Revisa que `ANTHROPIC_API_KEY` esté en `.env` y que `ASSISTANT_ENABLED` no sea `false`.
+- **Una lectura de tienda falla siempre y las demás no.** Puede haberse quedado sin memoria. Mira `docker stats` mientras lee.
 
 No compartas la salida de `docker compose config` ni de `docker inspect`: contienen las contraseñas.
+
+## Parar y arrancar
+
+```bash
+docker compose stop
+docker compose up -d
+```
+
+No se pierde nada: ni datos, ni archivos, ni sesiones abiertas. Si había una copia en marcha, la parada la espera (hasta 2 minutos). Al reiniciar el servidor, los servicios arrancan solos, salvo los que hayas parado tú.
 
 ## Copias
 
@@ -271,7 +353,17 @@ docker compose --profile maxun up -d
 
 ## Probar en tu equipo
 
-Con `DOMINIO=localhost` en `.env`. Todo queda solo en `127.0.0.1`, y el navegador avisa del certificado porque es propio:
+**Comprobarlo todo con una sola orden.** Con Docker en marcha y 10 GB de disco libres:
+
+```bash
+bash infra/probar.sh
+```
+
+Construye, arranca, entra, revisa redes, memoria, copias y registros, para, actualiza y vuelve atrás. Tarda unos 20 minutos la primera vez. Termina con «Todo bien» o con el número de fallos. Usa claves inventadas y un proyecto aparte, `chismoso-prueba`: no toca una instalación que ya tengas ni otros proyectos, y al acabar borra lo suyo. Quedan las imágenes `chismoso-*:prueba` y la caché; para quitar la caché, `docker buildx rm chismoso-prueba`.
+
+Si se cortó a medias, quita los restos con `bash infra/probar.sh --limpiar`.
+
+**Usarlo a mano.** Con `DOMINIO=localhost` en `.env`. Todo queda solo en `127.0.0.1`, y el navegador avisa del certificado porque es propio:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
