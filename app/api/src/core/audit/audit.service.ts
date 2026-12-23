@@ -2,13 +2,13 @@ import { Injectable } from '@nestjs/common';
 import type { AuditActorType, AuditOrigin } from '../../generated/prisma/enums.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { requestScope } from '../context/request-context.js';
-import { PrismaService, type TenantTx } from '../prisma/prisma.service.js';
+import type { TenantTx } from '../prisma/prisma.service.js';
 import { TenantDb } from '../prisma/tenant-db.js';
 
 type Json = Prisma.InputJsonValue | null;
 
 export interface RecordAuditEventInput {
-  /** Sin ella: la de la petición en curso o, en los trabajadores, la principal. */
+  /** Sin ella, la de la petición en curso. Los trabajadores la dicen siempre. */
   tenantId?: string;
   actorType: AuditActorType;
   actorId?: string;
@@ -55,17 +55,15 @@ const json = (v: Json | undefined) => (v === null || v === undefined ? undefined
 // (además lo impide un trigger en la base).
 @Injectable()
 export class AuditService {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly db: TenantDb,
-  ) {}
+  constructor(private readonly db: TenantDb) {}
 
   /** Con `tx`, en la misma transacción que la escritura auditada. */
   async record(input: RecordAuditEventInput, tx?: TenantTx) {
     const ctx = requestScope.getStore();
-    const tenantId = input.tenantId ?? ctx?.tenantId ?? undefined;
+    const tenantId = input.tenantId ?? ctx?.tenantId;
+    if (!tenantId) throw new Error(`Auditoría sin empresa: ${input.action}`);
     const data = {
-      ...(tenantId ? { tenantId } : {}),
+      tenantId,
       actorType: input.actorType,
       actorId: input.actorId,
       userId: input.userId !== undefined ? input.userId : (ctx?.userId ?? null),
@@ -78,8 +76,7 @@ export class AuditService {
       ip: input.ip !== undefined ? input.ip : (ctx?.ip ?? null),
     };
     if (tx) return tx.auditEvent.create({ data });
-    if (tenantId) return this.db.run(tenantId, (t) => t.auditEvent.create({ data }));
-    return this.prisma.auditEvent.create({ data });
+    return this.db.run(tenantId, (t) => t.auditEvent.create({ data }));
   }
 
   private originOf(actorType: AuditActorType, client: 'web' | 'plugin' | undefined): AuditOrigin | null {
@@ -88,11 +85,10 @@ export class AuditService {
     return client === 'web' ? 'WEB' : null;
   }
 
-  async listForEntity(entityType: string, entityId: string) {
-    return this.prisma.auditEvent.findMany({
-      where: { entityType, entityId },
-      orderBy: { occurredAt: 'desc' },
-    });
+  async listForEntity(tenantId: string, entityType: string, entityId: string) {
+    return this.db.run(tenantId, (tx) =>
+      tx.auditEvent.findMany({ where: { entityType, entityId }, orderBy: { occurredAt: 'desc' } }),
+    );
   }
 
   async list(tenantId: string, q: AuditQuery) {

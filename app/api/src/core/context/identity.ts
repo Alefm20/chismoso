@@ -1,0 +1,25 @@
+// Por quién se trabaja. En la API sale de la petición; en los trabajadores, del
+// registro que procesan (objetivo, plan, evento), nunca de un valor fijo.
+import { tenantOf, type RequestCtx } from './request-context.js';
+
+/** Empresa y persona responsable. Sin persona: lo hace el sistema para la empresa. */
+export type Who = { tenantId: string; userId: string | null };
+
+/** Además, sus permisos: deciden qué registros de otras personas puede ver. */
+export type Viewer = Who & { permissions: ReadonlySet<string> };
+
+/** Persona de una ruta con @RequirePermission. */
+export const viewerOf = (ctx: RequestCtx): Viewer & { userId: string } => ({
+  tenantId: tenantOf(ctx),
+  userId: ctx.userId,
+  permissions: ctx.permissions,
+});
+
+/**
+ * Filtro de planes: cada persona ve los suyos; quien puede aprobar, los de toda su
+ * empresa (la empresa la pone siempre RLS).
+ */
+export const visiblePlans = (v: Viewer) => (v.permissions.has('ia.aprobar') ? {} : { userId: v.userId });
+
+/** Filtro de objetivos: los propios; quien configura la IA, los de toda su empresa. */
+export const visibleGoals = (v: Viewer) => (v.permissions.has('ia.configurar') ? {} : { userId: v.userId });
