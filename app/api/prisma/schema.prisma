@@ -1474,7 +1474,7 @@ model OfferPriceHistory {
   amount     Decimal   @db.Decimal(18, 4)
   currency   String    @db.Char(3)
   amountUsd  Decimal?  @map("amount_usd") @db.Decimal(18, 4)
-  rate       Decimal?  @db.Decimal(18, 4)
+  rate       Decimal?  @db.Decimal(28, 10)
   // Fecha y serie de la tasa aplicada.
   rateDate   DateTime? @map("rate_date") @db.Date
   rateSeries String?   @map("rate_series")
@@ -1568,6 +1568,13 @@ enum StoreSyncStatus {
   FALLIDA
 }
 
+// Hasta dónde llegó una lectura. Con PARCIAL no se deduce nada de una ausencia.
+enum StoreReadState {
+  COMPLETA
+  PARCIAL
+  SIN_CONFIGURAR
+}
+
 // Conexión con la tienda. Las credenciales viven en el entorno, nunca aquí.
 model StoreConnection {
   id         String                @id @default(uuid()) @db.Uuid
@@ -1588,17 +1595,20 @@ model StoreConnection {
 }
 
 model StoreSyncRun {
-  id           String          @id @default(uuid()) @db.Uuid
-  tenantId     String          @map("tenant_id") @db.Uuid
-  connectionId String          @map("connection_id") @db.Uuid
-  startedAt    DateTime        @default(now()) @map("started_at")
-  endedAt      DateTime?       @map("ended_at")
+  id             String          @id @default(uuid()) @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
+  connectionId   String          @map("connection_id") @db.Uuid
+  startedAt      DateTime        @default(now()) @map("started_at")
+  endedAt        DateTime?       @map("ended_at")
   // Sin dos EN_CURSO por conexión: índice único parcial en SQL.
-  status       StoreSyncStatus @default(EN_CURSO)
-  productsSeen Int             @default(0) @map("products_seen")
-  errors       Json            @default("[]")
-  createdAt    DateTime        @default(now()) @map("created_at")
-  updatedAt    DateTime        @updatedAt @map("updated_at")
+  status         StoreSyncStatus @default(EN_CURSO)
+  productsSeen   Int             @default(0) @map("products_seen")
+  // Van aparte: es normal leer el catálogo entero y las existencias a medias.
+  catalogState   StoreReadState? @map("catalog_state")
+  inventoryState StoreReadState? @map("inventory_state")
+  errors         Json            @default("[]")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
 
   tenant     Tenant                 @relation(fields: [tenantId], references: [id])
   connection StoreConnection        @relation(fields: [connectionId], references: [id])
@@ -1610,23 +1620,28 @@ model StoreSyncRun {
 }
 
 model StoreProduct {
-  id               String   @id @default(uuid()) @db.Uuid
-  tenantId         String   @map("tenant_id") @db.Uuid
-  connectionId     String   @map("connection_id") @db.Uuid
-  externalId       String   @map("external_id")
+  id               String    @id @default(uuid()) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  connectionId     String    @map("connection_id") @db.Uuid
+  externalId       String    @map("external_id")
   // Producto padre en la tienda, si es una variante.
-  parentExternalId String?  @map("parent_external_id")
+  parentExternalId String?   @map("parent_external_id")
   slug             String?
   sku              String?
   name             String
   brand            String?
   category         String?
+  // Todas las que da la tienda; `category` es la principal.
+  categories       String[]  @default([])
+  hasVariants      Boolean   @default(false) @map("has_variants")
+  // La tienda lo tiene, pero no lo enseña. null = visible.
+  hiddenAt         DateTime? @map("hidden_at")
   // Nuestro producto; null = sin unir.
-  tenantProductId  String?  @map("tenant_product_id") @db.Uuid
-  firstSeenAt      DateTime @default(now()) @map("first_seen_at")
-  lastSeenAt       DateTime @default(now()) @map("last_seen_at")
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  tenantProductId  String?   @map("tenant_product_id") @db.Uuid
+  firstSeenAt      DateTime  @default(now()) @map("first_seen_at")
+  lastSeenAt       DateTime  @default(now()) @map("last_seen_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
   tenant        Tenant                 @relation(fields: [tenantId], references: [id])
   connection    StoreConnection        @relation(fields: [connectionId], references: [id])
@@ -1641,21 +1656,33 @@ model StoreProduct {
 
 // Foto diaria de un producto de la tienda.
 model StoreProductSnapshot {
-  id             String   @id @default(uuid()) @db.Uuid
-  tenantId       String   @map("tenant_id") @db.Uuid
-  storeProductId String   @map("store_product_id") @db.Uuid
-  syncRunId      String?  @map("sync_run_id") @db.Uuid
-  day            DateTime @db.Date
-  price          Decimal? @db.Decimal(18, 4)
-  salePrice      Decimal? @map("sale_price") @db.Decimal(18, 4)
-  currency       String?  @db.Char(3)
-  priceUsd       Decimal? @map("price_usd") @db.Decimal(18, 4)
-  salePriceUsd   Decimal? @map("sale_price_usd") @db.Decimal(18, 4)
-  rate           Decimal? @db.Decimal(18, 4)
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  storeProductId String    @map("store_product_id") @db.Uuid
+  syncRunId      String?   @map("sync_run_id") @db.Uuid
+  day            DateTime  @db.Date
+  price          Decimal?  @db.Decimal(18, 4)
+  salePrice      Decimal?  @map("sale_price") @db.Decimal(18, 4)
+  currency       String?   @db.Char(3)
+  priceUsd       Decimal?  @map("price_usd") @db.Decimal(18, 4)
+  salePriceUsd   Decimal?  @map("sale_price_usd") @db.Decimal(18, 4)
+  // Rango de precios de las variantes; null = precio único.
+  priceFrom      Decimal?  @map("price_from") @db.Decimal(18, 4)
+  priceTo        Decimal?  @map("price_to") @db.Decimal(18, 4)
+  priceFromUsd   Decimal?  @map("price_from_usd") @db.Decimal(18, 4)
+  priceToUsd     Decimal?  @map("price_to_usd") @db.Decimal(18, 4)
+  rate           Decimal?  @db.Decimal(28, 10)
+  // Fecha y serie de la tasa aplicada.
+  rateDate       DateTime? @map("rate_date") @db.Date
+  rateSeries     String?   @map("rate_series")
+  // Si se puede comprar: lo único que se sabe de las existencias sin cuenta.
+  available      Boolean?
+  // Avisos de la lectura: por qué falta un dato o cuál es dudoso.
+  warnings       String[]  @default([])
   // null = la tienda no lo informa (hace falta cuenta).
-  stock          Decimal? @db.Decimal(18, 4)
-  sold           Decimal? @db.Decimal(18, 4)
-  createdAt      DateTime @default(now()) @map("created_at")
+  stock          Decimal?  @db.Decimal(18, 4)
+  sold           Decimal?  @db.Decimal(18, 4)
+  createdAt      DateTime  @default(now()) @map("created_at")
 
   tenant       Tenant        @relation(fields: [tenantId], references: [id])
   storeProduct StoreProduct  @relation(fields: [storeProductId], references: [id])
