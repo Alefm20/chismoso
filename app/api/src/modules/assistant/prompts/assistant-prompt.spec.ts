@@ -20,7 +20,7 @@ describe('prompt por ámbito', () => {
   it('solo lista las tools del ámbito', () => {
     const p = buildSystemPrompt('rates');
     expect(p).toContain('- knowledge_context:');
-    expect(p).toContain('- propose_plan:');
+    expect(p).toContain('- list_active_plans:');
     expect(p).not.toContain('- system_health:');
     expect(buildSystemPrompt('settings')).toContain('- system_health:');
   });
