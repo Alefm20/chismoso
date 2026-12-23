@@ -17,7 +17,7 @@ function recorder(respond: (c: Call) => Response) {
 }
 
 async function connect(fetchFn: typeof fetch, opts: { sessionId?: string; allowedTools?: Set<string> } = {}) {
-  const api = new ApiClient({ baseUrl: 'http://api.test', clientKey: 'k', fetchFn });
+  const api = new ApiClient({ baseUrl: 'http://api.test', clientKey: 'k', agentToken: 'token-de-prueba', fetchFn });
   const [clientT, serverT] = InMemoryTransport.createLinkedPair();
   await createServer(api, opts).connect(serverT);
   const client = new Client({ name: 'test', version: '0' });

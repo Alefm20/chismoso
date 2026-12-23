@@ -5,7 +5,7 @@ import { ApiClient } from './api-client.js';
 import { createServer } from './server.js';
 
 async function connect(fetchFn: typeof fetch) {
-  const api = new ApiClient({ baseUrl: 'http://api.test', clientKey: 'k', fetchFn });
+  const api = new ApiClient({ baseUrl: 'http://api.test', clientKey: 'k', agentToken: 'token-de-prueba', fetchFn });
   const [clientT, serverT] = InMemoryTransport.createLinkedPair();
   await createServer(api).connect(serverT);
   const client = new Client({ name: 'test', version: '0' });
