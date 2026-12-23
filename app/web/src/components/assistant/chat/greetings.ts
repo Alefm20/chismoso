@@ -7,17 +7,11 @@ import { useEffect, useSyncExternalStore } from "react";
 // desaparece (primer mensaje enviado o salir de /assistant).
 
 export const HEADLINES = [
-  "¿Qué buscamos hoy?",
-  "¿Qué empresa investigamos?",
-  "¿Hacia dónde va tu próximo trabajo?",
-  "¿Preparamos tu CV para una oferta?",
-  "¿A quién le podrías construir una app?",
-  "¿Qué oferta revisamos juntos?",
-  "¿Buscamos empresas que usen tu stack?",
-  "¿Qué negocio necesita una automatización?",
-  "¿Exploramos empleadores en tu zona?",
+  "¿Qué hacemos hoy?",
   "¿Por dónde empezamos hoy?",
-  "¿Qué clientes salimos a buscar?",
+  "¿Qué quieres averiguar?",
+  "¿Preparamos un plan?",
+  "¿Qué revisamos juntos?",
   "¿Cuál es tu siguiente paso?",
 ] as const;
 

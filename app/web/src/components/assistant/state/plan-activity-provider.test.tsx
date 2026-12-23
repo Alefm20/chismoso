@@ -31,7 +31,7 @@ class FakeEventSource {
 }
 
 const running: AgentPlanActivity = {
-  steps: [{ planId: PLAN_ID, planTitle: "Plan", order: 1, wave: 1, subagentType: "buscador-empleo", title: "Paso", status: "RUNNING", startedAt: "2026-12-15T10:00:00Z" }],
+  steps: [{ planId: PLAN_ID, planTitle: "Plan", order: 1, wave: 1, subagentType: "investigador-web", title: "Paso", status: "RUNNING", startedAt: "2026-12-15T10:00:00Z" }],
   plans: [{ id: PLAN_ID, title: "Plan", status: "RUNNING", startedAt: "2026-12-15T10:00:00Z", approvedAt: null }],
 };
 let activity: AgentPlanActivity = running;

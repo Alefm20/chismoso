@@ -1,6 +1,7 @@
 import { TEST_BACKGROUND_SKILL, TEST_SKILL } from '../scopes/test-skills.js';
 import { UNTITLED_SESSION, buildSystemPrompt, titleFromMessage, withMemory } from './assistant-prompt.js';
 import { SCOPES } from '../scopes/scope-registry.js';
+import { READER_DENYLIST } from '../../collection/reader/safe-reader.js';
 
 describe('buildSystemPrompt (S5: skills)', () => {
   it('nombra las skills del ámbito por su id, nunca las de segundo plano', () => {
@@ -87,5 +88,37 @@ describe('titleFromMessage', () => {
     expect(titleFromMessage('  Hola\nsegunda  ')).toBe('Hola');
     expect(titleFromMessage('x'.repeat(100)).length).toBe(60);
     expect(titleFromMessage('   ')).toBe(UNTITLED_SESSION);
+  });
+});
+
+describe('sitios vetados en la web', () => {
+  it('con web nombra LinkedIn y todos los sitios que el lector tiene vetados', () => {
+    const p = buildSystemPrompt('all');
+    expect(p).toMatch(/Nunca abras ni uses LinkedIn/);
+    for (const s of [...READER_DENYLIST.suffixes, ...READER_DENYLIST.labels]) expect(p, s).toContain(s);
+  });
+
+  it('sin web no gasta tokens en ello', () => {
+    expect(buildSystemPrompt('summary')).not.toMatch(/LinkedIn/i);
+  });
+});
+
+describe('planes en segundo plano', () => {
+  it('sin ninguna skill con plan.md no nombra propose_plan y dice que todavía no puede', () => {
+    for (const s of SCOPES) {
+      const p = buildSystemPrompt(s.key);
+      expect(p, s.key).not.toContain('propose_plan');
+      expect(p, s.key).toMatch(/todavía no puedes crear planes/i);
+      expect(p, s.key).not.toMatch(/\{\{\w+\}\}/);
+    }
+  });
+
+  it('con plan.md, solo las pantallas que tienen la tool explican cómo usarla', () => {
+    for (const s of SCOPES) {
+      const p = buildSystemPrompt(s.key, true, true);
+      expect(p, s.key).not.toMatch(/todavía no puedes crear planes/i);
+      expect(p.includes('propose_plan'), s.key).toBe(['all', 'agent'].includes(s.key));
+      expect(p, s.key).not.toMatch(/\{\{\w+\}\}/);
+    }
   });
 });

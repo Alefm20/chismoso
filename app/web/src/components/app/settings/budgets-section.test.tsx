@@ -8,7 +8,7 @@ vi.mock("sonner", () => ({ toast }))
 
 const { BudgetsSection } = await import("./budgets-section")
 
-const budgets = { claudeRunsPerDay: 10, tokensPerDay: 100000, draftsPerDay: 5, searchesPerDay: 20 }
+const budgets = { claudeRunsPerDay: 10, tokensPerDay: 100000, searchesPerDay: 20 }
 
 afterEach(() => {
   cleanup()
@@ -18,7 +18,7 @@ afterEach(() => {
 describe("BudgetsSection", () => {
   it("rechaza en el cliente un presupuesto negativo sin llamar a la action", async () => {
     render(<BudgetsSection budgets={budgets} />)
-    fireEvent.change(screen.getByLabelText("Borradores al día"), { target: { value: "-1" } })
+    fireEvent.change(screen.getByLabelText("Tokens al día"), { target: { value: "-1" } })
     expect(screen.getByText("Debe ser un entero mayor o igual que 0.")).toBeTruthy()
     const form = screen.getByRole("button", { name: "Guardar presupuestos" }).closest("form")!
     await act(async () => {

@@ -1,5 +1,6 @@
 import { TEST_SKILL, testSkillsSource } from './test-skills.js';
 import { SCOPES, scopeDef, scopeViews } from './scope-registry.js';
+import * as registry from './scope-registry.js';
 import { SCOPE_KEYS } from './scope-keys.js';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -53,5 +54,22 @@ describe('scope registry', () => {
     writeFileSync(join(root, 'skills', TEST_SKILL, 'SKILL.md'), '---\nname: x\n---\n\ndescription: texto del cuerpo\n');
     expect(skillView(root, TEST_SKILL).description).toBe('');
     rmSync(root, { recursive: true, force: true });
+  });
+});
+
+describe('ámbito de una sesión guardada', () => {
+  it('uno retirado cae en el de menos permisos y sin web, nunca en `all`', () => {
+    for (const old of ['profile', 'companies', '', 'constructor']) {
+      const key = registry.sessionScope(old);
+      expect(key, old).toBe('summary');
+    }
+    const { web, skills } = registry.scopeDef('summary');
+    expect([web, skills]).toEqual([false, []]);
+    const fewest = Math.min(...registry.SCOPES.map((s) => registry.toolsForScope(s.key).length));
+    expect(registry.toolsForScope('summary')).toHaveLength(fewest);
+  });
+
+  it('los vigentes se respetan, también `all`', () => {
+    for (const s of registry.SCOPES) expect(registry.sessionScope(s.key)).toBe(s.key);
   });
 });

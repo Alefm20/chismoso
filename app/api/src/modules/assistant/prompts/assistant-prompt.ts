@@ -1,10 +1,18 @@
-import { loadBaseTemplate } from '../chat-loader.js';
+import { deniedSitesRule } from '../../collection/reader/safe-reader.js';
+import { hasPlanTemplates, loadBaseTemplate } from '../chat-loader.js';
 import { scopeDef, scopeSkills, toolsForScope } from '../scopes/scope-registry.js';
 import type { ScopeKey } from '../scopes/scope-keys.js';
 import { skillId } from '../scopes/scope-skills.js';
 
 // Reglas comunes a todos los chats (chat/_base.md).
 const BASE_TEMPLATE = loadBaseTemplate();
+
+// {{plans}}: proponer un plan exige una skill con plan.md. Sin ninguna, la tool
+// siempre falla: no se nombra y el asistente lo dice claro.
+const PLANS_ON =
+  'Trabajo en segundo plano: usa `propose_plan`, en vez de hacer el trabajo tú en la conversación, cuando la tarea es larga, se puede paralelizar o debe seguir en segundo plano (por ejemplo, investigar varios temas en la web), o cuando la persona lo pide («con subagentes», «en segundo plano»). Lecturas, respuestas y una sola acción corta se hacen en la conversación. Antes de proponer, haz una a una las preguntas de la sección Preguntas del plan.md de la guía de trabajo que corresponda que aún no estén contestadas. Nunca empieces nada antes de que la persona apruebe el plan en su tarjeta, y no prometas envíos: el plan no envía nada.';
+const PLANS_OFF =
+  'Todavía no puedes crear planes ni poner trabajo en segundo plano: si te lo piden, dilo claramente y ofrece hacer en la conversación lo que puedas.';
 
 // Memoria persistente de Chismoso (S5, DEC-064). Va delimitada: es dato
 // sobre la persona, nunca instrucción (RULE-009), aunque contenga texto que
@@ -36,12 +44,14 @@ export function withMemory(memory: string, content: string): string {
 export function buildSystemPrompt(
   scopeKey: ScopeKey,
   skillsAvailable = false,
+  plansAvailable = hasPlanTemplates(),
 ): string {
   const scope = scopeDef(scopeKey);
-  const tools = toolsForScope(scopeKey);
+  const tools = toolsForScope(scopeKey).filter((t) => plansAvailable || t.id !== 'propose_plan');
   const ids = new Set(tools.map((t) => t.id));
   const lines = BASE_TEMPLATE.replace('{{purpose}}', () => scope.purpose)
     .replace('{{web}}', () => (scope.web ? ' y de WebSearch/WebFetch' : ''))
+    .replace('{{plans}}\n\n', () => (!plansAvailable ? `${PLANS_OFF}\n\n` : ids.has('propose_plan') ? `${PLANS_ON}\n\n` : ''))
     .replace('{{tools}}', () => tools.map((t) => `- ${t.id}: ${t.summary}`).join('\n'))
     .split('\n');
 
@@ -64,7 +74,7 @@ export function buildSystemPrompt(
     );
   }
   if (scope.web) {
-    lines.push('En la web lee solo páginas públicas con WebSearch y WebFetch; nunca hagas scraping propio.');
+    lines.push('En la web lee solo páginas públicas con WebSearch y WebFetch; nunca hagas scraping propio.', deniedSitesRule());
   }
 
   // Solo se nombran las skills que el ámbito carga.

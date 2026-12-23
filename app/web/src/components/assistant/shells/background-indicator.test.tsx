@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 const activity: AgentPlanActivity = {
   steps: [
-    { planId: "p1", planTitle: "Plan uno", order: 1, wave: 1, subagentType: "buscador-empleo", title: "Buscar ofertas", status: "RUNNING", startedAt: new Date(Date.now() - 65_000).toISOString() },
+    { planId: "p1", planTitle: "Plan uno", order: 1, wave: 1, subagentType: "redactor-informe", title: "Buscar datos", status: "RUNNING", startedAt: new Date(Date.now() - 65_000).toISOString() },
     { planId: "p2", planTitle: "Plan dos", order: 2, wave: 1, subagentType: "investigador-web", title: "Investigar", status: "QUEUED", startedAt: null },
   ],
   plans: [
@@ -28,8 +28,8 @@ describe("BackgroundIndicatorView", () => {
     const onOpen = vi.fn();
     render(<BackgroundIndicatorView activity={activity} onOpenPlan={onOpen} />);
     fireEvent.click(screen.getByRole("button", { name: /En segundo plano/ }));
-    expect(screen.getByText("Buscador de empleo")).toBeTruthy();
-    expect(screen.getByText("Buscar ofertas")).toBeTruthy();
+    expect(screen.getByText("Redactor informe")).toBeTruthy();
+    expect(screen.getByText("Buscar datos")).toBeTruthy();
     expect(screen.getByText("Plan: Plan uno")).toBeTruthy();
     expect(screen.getByText(/1 min/)).toBeTruthy();
     expect(screen.getByText("En cola")).toBeTruthy();

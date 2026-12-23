@@ -1,5 +1,5 @@
 import { toolDef, type ToolDef } from '../tools/tool-catalog.js';
-import type { ScopeKey } from './scope-keys.js';
+import { SCOPE_KEYS, type ScopeKey } from './scope-keys.js';
 import { skillView, type SkillName, type SkillView } from './scope-skills.js';
 import { loadChats } from '../chat-loader.js';
 
@@ -35,6 +35,14 @@ const BY_KEY = new Map(SCOPES.map((s) => [s.key, s]));
 
 export function scopeDef(key: ScopeKey): ScopeDef {
   return BY_KEY.get(key) as ScopeDef;
+}
+
+// Ámbito para una sesión cuyo ámbito guardado ya no existe: solo lectura y sin web.
+const FALLBACK_SCOPE: ScopeKey = 'summary';
+
+/** Ámbito con el que corre una sesión guardada. Uno retirado nunca gana permisos. */
+export function sessionScope(stored: string): ScopeKey {
+  return (SCOPE_KEYS as readonly string[]).includes(stored) ? (stored as ScopeKey) : FALLBACK_SCOPE;
 }
 
 /**

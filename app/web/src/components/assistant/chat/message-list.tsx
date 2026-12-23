@@ -1,7 +1,6 @@
 "use client";
 
 import { BlockRenderer } from "../cards/block-renderer";
-import { CompanyCard } from "../cards/company-card";
 import { KnowledgeCard } from "../cards/knowledge-card";
 import { formatUsage, modelLabel, toolLabel } from "@/lib/api/assistant-types";
 import { useAssistant } from "../state/assistant-provider";
@@ -13,9 +12,9 @@ import { ToolGroup } from "../ui/tool-step";
 
 // Ejemplos mientras la API no ha dado los del ámbito.
 export const SUGGESTIONS = [
-  "Busco clientes para apps o automatizaciones en Valencia",
-  "Empresas donde trabajar como desarrollador full-stack en remoto",
-  "Ofertas de empleo de React y Node.js",
+  "¿Qué sabes de mí?",
+  "¿Qué está pendiente de que lo apruebe?",
+  "¿Qué planes hay en marcha?",
 ];
 
 type ToolItem = Extract<ChatItem, { kind: "tool" }>;
@@ -80,14 +79,6 @@ function ChatRow({ item, streaming }: { item: ChatRowItem; streaming: boolean })
         <ToolGroup
           steps={item.tools.map((t) => ({ id: t.id, label: toolLabel[t.name] ?? t.name, done: t.done, isError: t.isError }))}
         />
-      );
-    case "companies":
-      return (
-        <ul className="ml-10 grid gap-2" aria-label="Empresas">
-          {item.companies.map((c, i) => (
-            <CompanyCard key={`${c.name}-${i}`} card={c} itemId={item.id} index={i} />
-          ))}
-        </ul>
       );
     case "knowledge":
       return (

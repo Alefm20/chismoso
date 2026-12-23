@@ -4,14 +4,12 @@ import { revalidatePath } from "next/cache";
 import { api, unwrap, ApiError } from "@/lib/api/client";
 import type { paths } from "@/lib/api/schema";
 import type {
-  AssistantCompanyCard,
   AssistantSession,
   AssistantScopes,
   AssistantSessionSummary,
   AssistantStatus,
   AssistantSuggestions,
 } from "@/lib/api/assistant-types";
-import type { CompanyRelationship } from "@/lib/api/company-types";
 import type { ProposalBlockData } from "@/lib/api/assistant-types";
 
 type Result<T> = { data: T; error: null } | { data: null; error: string };
@@ -88,7 +86,7 @@ export async function createAssistantSession(opts?: {
 
 // Propuestas del asistente: la persona confirma o rechaza desde la tarjeta del
 // chat. Confirmar ejecuta la acción en la API con la clave web (el agente no
-// puede). Tras confirmar se revalida Perfil, donde suelen verse los cambios.
+// puede). Tras confirmar se revalida el Centro del agente, donde se ven los cambios.
 export async function confirmProposal(
   id: string,
 ): Promise<Result<ProposalBlockData>> {
@@ -99,7 +97,7 @@ export async function confirmProposal(
       }),
     ),
   );
-  if (result.error === null) revalidatePath("/profile");
+  if (result.error === null) revalidatePath("/agent");
   return result;
 }
 
@@ -138,41 +136,4 @@ export async function cancelAssistantRun(
   // 404: ya no había nada en marcha; para la persona es lo mismo.
   if (res.response.ok || res.response.status === 404) return { error: null };
   return { error: res.response.statusText || "No se pudo detener" };
-}
-
-// «Añadir a empresas» desde una tarjeta que el asistente solo propuso: la
-// persona confirma; la API reconcilia por dominio/nombre (sin duplicar).
-export async function addProposedCompany(
-  card: AssistantCompanyCard,
-): Promise<Result<{ targetId: string; companyId: string }>> {
-  const relationship: CompanyRelationship =
-    card.relationship === "EMPLOYER" || card.relationship === "BOTH"
-      ? card.relationship
-      : "CLIENT";
-  const result = await attempt(async () =>
-    unwrap<{ id: string; companyId: string }>(
-      await api.POST("/company-targets", {
-        body: {
-          company: {
-            name: card.name,
-            website: card.website,
-            city: card.city,
-            country: card.country,
-            industry: card.industry,
-          },
-          relationship,
-          reason: card.reason,
-          path: "ASSISTANT",
-          discoveredBy: "ASSISTANT",
-          priority: 0,
-        },
-      }),
-    ),
-  );
-  if (result.error !== null) return result;
-  revalidatePath("/companies");
-  return {
-    data: { targetId: result.data.id, companyId: result.data.companyId },
-    error: null,
-  };
 }

@@ -5,8 +5,8 @@ import { resolveHelp } from "./resolve-help"
 const entry = (title: string): ScreenHelp => ({ title, summary: "", sections: [] })
 const dict = {
   "/": entry("Resumen"),
-  "/profile": entry("Perfil"),
-  "/profile/stack": entry("Stack"),
+  "/settings": entry("Ajustes"),
+  "/settings/roles": entry("Roles"),
   "/agent": entry("Agente"),
 }
 const general = entry("General")
@@ -18,9 +18,9 @@ describe("resolveHelp", () => {
   })
 
   it("subruta: gana el prefijo más largo", () => {
-    expect(resolveHelp("/profile/stack", dict, general).title).toBe("Stack")
-    expect(resolveHelp("/profile/stack/extra", dict, general).title).toBe("Stack")
-    expect(resolveHelp("/profile/otra", dict, general).title).toBe("Perfil")
+    expect(resolveHelp("/settings/roles", dict, general).title).toBe("Roles")
+    expect(resolveHelp("/settings/roles/extra", dict, general).title).toBe("Roles")
+    expect(resolveHelp("/settings/otra", dict, general).title).toBe("Ajustes")
   })
 
   it("ignora barra final, query y hash", () => {

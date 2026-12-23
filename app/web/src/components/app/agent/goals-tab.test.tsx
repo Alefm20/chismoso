@@ -14,13 +14,11 @@ vi.mock("@/server-actions/agent-goals", () => ({
 
 const goal = (status: AgentGoal["status"], id: string = status): AgentGoal => ({
   id,
-  kind: "JOBS",
   title: `Objetivo ${status}`,
   description: null,
   targetCount: 5,
   progressCount: 2,
   status,
-  searchDefinitionIds: [],
   createdAt: "2026-11-27T10:00:00Z",
   updatedAt: "2026-11-27T10:00:00Z",
   stoppedAt: null,
@@ -37,7 +35,7 @@ function row(title: string) {
 
 describe("GoalsTab", () => {
   it("muestra los botones según el estado", () => {
-    render(<GoalsTab goals={[goal("ACTIVE"), goal("PAUSED"), goal("STOPPED"), goal("COMPLETED")]} searches={[]} />)
+    render(<GoalsTab goals={[goal("ACTIVE"), goal("PAUSED"), goal("STOPPED"), goal("COMPLETED")]} />)
     const a = row("Objetivo ACTIVE")
     expect(a.getByRole("button", { name: "Pausar" })).toBeTruthy()
     expect(a.queryByRole("button", { name: "Reanudar" })).toBeNull()
@@ -53,13 +51,13 @@ describe("GoalsTab", () => {
   })
 
   it("pausar llama a la action con el id", async () => {
-    render(<GoalsTab goals={[goal("ACTIVE", "g1")]} searches={[]} />)
+    render(<GoalsTab goals={[goal("ACTIVE", "g1")]} />)
     fireEvent.click(screen.getByRole("button", { name: "Pausar" }))
     await waitFor(() => expect(actions.pauseGoal).toHaveBeenCalledWith("g1"))
   })
 
   it("detener pide confirmación antes de llamar a la action", async () => {
-    render(<GoalsTab goals={[goal("ACTIVE", "g1")]} searches={[]} />)
+    render(<GoalsTab goals={[goal("ACTIVE", "g1")]} />)
     fireEvent.click(screen.getByRole("button", { name: "Detener" }))
     expect(actions.stopGoal).not.toHaveBeenCalled()
     fireEvent.click(await screen.findByRole("button", { name: "Confirmar detener" }))
@@ -67,26 +65,22 @@ describe("GoalsTab", () => {
   })
 
   it("cancelar la confirmación no detiene", async () => {
-    render(<GoalsTab goals={[goal("ACTIVE", "g1")]} searches={[]} />)
+    render(<GoalsTab goals={[goal("ACTIVE", "g1")]} />)
     fireEvent.click(screen.getByRole("button", { name: "Detener" }))
     fireEvent.click(await screen.findByRole("button", { name: "Cancelar" }))
     expect(actions.stopGoal).not.toHaveBeenCalled()
   })
 
-  it("el formulario crea el objetivo con las búsquedas elegidas", async () => {
-    render(<GoalsTab goals={[]} searches={[{ id: "s1", name: "Backend Madrid" }]} />)
-    fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "CLIENT" } })
-    fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Tres clientes" } })
+  it("el formulario crea el objetivo con su meta", async () => {
+    render(<GoalsTab goals={[]} />)
+    fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Tres informes" } })
     fireEvent.change(screen.getByLabelText("Meta (opcional)"), { target: { value: "3" } })
-    fireEvent.click(screen.getByLabelText("Backend Madrid"))
     fireEvent.click(screen.getByRole("button", { name: "Crear objetivo" }))
     await waitFor(() =>
       expect(actions.createGoal).toHaveBeenCalledWith({
-        kind: "CLIENT",
-        title: "Tres clientes",
+        title: "Tres informes",
         description: undefined,
         targetCount: 3,
-        searchDefinitionIds: ["s1"],
       }),
     )
   })

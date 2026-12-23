@@ -16,29 +16,29 @@ const scope = (key: string, paths: string[]): AssistantScopeInfo => ({
 const scopes = [
   scope("all", ["/assistant"]),
   scope("summary", ["/"]),
-  scope("profile", ["/profile"]),
-  scope("companies", ["/companies", "/map"]),
+  scope("agent", ["/agent", "/notifications"]),
+  scope("settings", ["/settings"]),
 ];
 
 describe("resolveScope", () => {
   it("coincide la ruta exacta y los subniveles", () => {
-    expect(resolveScope("/profile", scopes)).toBe("profile");
-    expect(resolveScope("/profile/stack", scopes)).toBe("profile");
-    expect(resolveScope("/map", scopes)).toBe("companies");
+    expect(resolveScope("/settings", scopes)).toBe("settings");
+    expect(resolveScope("/settings/roles", scopes)).toBe("settings");
+    expect(resolveScope("/notifications", scopes)).toBe("agent");
   });
 
   it("`/` solo coincide exacta, no es prefijo de todo", () => {
     expect(resolveScope("/", scopes)).toBe("summary");
-    expect(resolveScope("/settings", scopes)).toBe("all");
+    expect(resolveScope("/design-system", scopes)).toBe("all");
   });
 
-  it("no confunde prefijos parciales (/profiles no es /profile)", () => {
-    expect(resolveScope("/profiles", scopes)).toBe("all");
+  it("no confunde prefijos parciales (/settingsx no es /settings)", () => {
+    expect(resolveScope("/settingsx", scopes)).toBe("all");
   });
 
   it("sin ruta o sin datos cae en `all`", () => {
     expect(resolveScope(null, scopes)).toBe("all");
-    expect(resolveScope("/profile", [])).toBe("all");
+    expect(resolveScope("/settings", [])).toBe("all");
   });
 });
 

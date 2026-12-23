@@ -71,6 +71,27 @@ describe('Knowledge service (e2e)', () => {
     expect(again.label).toBe('No trabajar con WordPress');
   });
 
+  it('lo que quedó obsoleto sin que lo decidiera la persona se puede volver a proponer; lo que ella marcó obsoleto, no', async () => {
+    const me = await knowledge.upsertNode({ type: 'Person', key: 'me', label: 'Yo', status: 'CONFIRMED', origin: 'SYSTEM' }, system);
+    const old = (label: string) => ({ type: 'Technology' as const, key: label, label: 'Antiguo', status: 'CONFIRMED' as const, origin: 'DOCUMENT' as const, refEntityType: 'Retirada', refEntityId: '1' });
+    const auto = await knowledge.upsertNode(old('kgt-auto'), system);
+    await knowledge.upsertEdge({ fromId: me.id, toId: auto.id, relation: 'USES_TECHNOLOGY', status: 'CONFIRMED', origin: 'DOCUMENT' }, system);
+    await prisma.knowledgeNode.update({ where: { id: auto.id }, data: { status: 'OBSOLETE', validTo: new Date() } });
+    const byPerson = await knowledge.upsertNode(old('kgt-mano'), system);
+    await knowledge.curate(byPerson.id, { decision: 'OBSOLETE' }, person);
+
+    const [a, b] = await knowledge.propose({ items: [{ type: 'Technology', label: 'kgt-auto' }, { type: 'Technology', label: 'kgt-mano' }] }, agent);
+    expect(a).toMatchObject({ id: auto.id, status: 'PENDING', known: false });
+    expect(b).toMatchObject({ id: byPerson.id, status: 'OBSOLETE', known: true });
+    expect(await prisma.knowledgeNode.findUniqueOrThrow({ where: { id: auto.id } })).toMatchObject({
+      label: 'kgt-auto', origin: 'AGENT', validTo: null, refEntityType: null, refEntityId: null,
+    });
+    // La relación con la persona vuelve a estar sin confirmar: no entra como hecho en la memoria.
+    expect((await prisma.knowledgeEdge.findFirstOrThrow({ where: { fromId: me.id, toId: auto.id } })).status).toBe('PENDING');
+    const audit = await prisma.auditEvent.findFirst({ where: { entityId: auto.id, action: 'knowledge.node.reproposed' } });
+    expect(audit?.actorType).toBe('AGENT');
+  });
+
   it('curate: confirmar, corregir y marcar obsoleto dejan before/after en auditoría', async () => {
     const node = await knowledge.upsertNode(
       { type: 'Preference', key: 'kgt-modalidad', label: 'Híbrido', status: 'INFERRED', origin: 'AGENT' },

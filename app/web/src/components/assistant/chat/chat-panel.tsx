@@ -92,7 +92,7 @@ export function ChatPanel({
             >
               <HeroGreeting compact={compact} />
               <p className={cn("max-w-sm text-muted-foreground", compact ? "text-xs" : "text-sm")}>
-                Empresas, ofertas o tu perfil: te propongo y tú decides. Nunca contacto a nadie por ti.
+                Memoria, planes y avisos: te propongo y tú decides.
               </p>
             </motion.div>
           ) : (
