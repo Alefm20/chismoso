@@ -182,6 +182,17 @@ describe('Quién decide lo que propone el asistente (integración)', () => {
     }
   });
 
+  it('status=PENDING no trae las caducadas, ni a quien la pidió ni a quien aprueba', async () => {
+    const [old, live] = [await propose(vera), await propose(vera)];
+    await owner.actionProposal.update({ where: { id: old.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    for (const p of [vera, ana]) {
+      const pending = (await list(p, '?status=PENDING')).map((x) => x.id);
+      expect(pending).toContain(live.id);
+      expect(pending).not.toContain(old.id);
+    }
+    expect((await list(vera)).find((p) => p.id === old.id)).toMatchObject({ canConfirm: false, canReject: false });
+  });
+
   it('el Resumen de quien aprueba cuenta las pendientes de la empresa; el de los demás, las suyas', async () => {
     await owner.actionProposal.deleteMany({ where: { tenantId } });
     await propose(vera);

@@ -204,11 +204,12 @@ export class ProposalsService {
     return this.view(viewer, row);
   }
 
+  /** Una caducada sigue PENDING en la base hasta que alguien intenta confirmarla: no cuenta como pendiente. */
   async list(viewer: Viewer, status?: string) {
     requirePerson(viewer);
     return this.db.run(viewer.tenantId, async (tx) => {
       const rows = await tx.actionProposal.findMany({
-        where: { AND: [visibleProposals(viewer), ...(status ? [{ status: status as never }] : [])] },
+        where: { AND: [visibleProposals(viewer), ...(status ? [{ status: status as never }] : []), ...(status === 'PENDING' ? [{ expiresAt: { gt: new Date() } }] : [])] },
         orderBy: { createdAt: 'desc' },
         take: 100,
       });
