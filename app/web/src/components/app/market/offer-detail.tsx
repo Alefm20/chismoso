@@ -267,7 +267,7 @@ function Loaded({ offerId, onChanged }: { offerId: string; onChanged?: () => Pro
           <XIcon aria-hidden />
         </SheetClose>
       </SheetHeader>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-6">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-6 *:shrink-0">
         {query.error ? (
           <ErrorState title="No se pudo abrir la oferta" description={query.error} onRetry={() => void query.reload()} retrying={query.loading} />
         ) : !query.data ? (
