@@ -575,6 +575,43 @@ describe("AssistantWidget", () => {
     expect(screen.getByRole("button", { name: "Nueva aquí" })).toBeTruthy();
   });
 
+  describe("nota de una conversación de otra pantalla", () => {
+    const openSaved = async (scope: string) => {
+      nav.pathname = "/settings";
+      vi.mocked(actions.getAssistantSession).mockResolvedValueOnce({
+        data: { id: "s6", title: "Charla guardada", status: "IDLE", createdAt: "", updatedAt: "", context: {}, claudeSessionId: null, scope, model: null, messages: [] },
+        error: null,
+      });
+      window.localStorage.setItem("findwork.assistant.sessionId", "s6");
+      setup();
+      fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+      await screen.findByText("Charla guardada");
+    };
+
+    it("si la pantalla ya no existe, dice que solo se consulta y ofrece abrir una nueva", async () => {
+      await openSaved("retirada");
+      expect(
+        await screen.findByText(
+          "Esta conversación es de una pantalla que ya no existe: aquí solo puedes consultar la memoria y los planes.",
+        ),
+      ).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Nueva aquí" })).toBeTruthy();
+      expect(screen.queryByText(/retirada|conserva sus herramientas/)).toBeNull();
+    });
+
+    it("si la pantalla existe, da su nombre", async () => {
+      await openSaved("agent");
+      expect(await screen.findByText(/es de «Centro del agente» y conserva sus herramientas/)).toBeTruthy();
+    });
+
+    it("sin la lista de pantallas no dice nada: no se sabe si existe", async () => {
+      vi.mocked(actions.getAssistantScopes).mockResolvedValueOnce({ data: { scopes: [], models: [], defaultModel: "" }, error: null });
+      await openSaved("agent");
+      expect(screen.queryByText(/Esta conversación es de/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Nueva aquí" })).toBeNull();
+    });
+  });
+
   it("elimina una conversación del historial con confirmación en un modal", async () => {
     vi.mocked(actions.listAssistantSessions).mockResolvedValueOnce({
       data: [
