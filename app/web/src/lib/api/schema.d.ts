@@ -6837,8 +6837,9 @@ export interface operations {
                             brand: string;
                             model: string;
                             market: string;
-                            /** @description Decimal(18,4) como texto */
+                            /** @description Cuántas unidades de `comparableUnit` trae; null: no se sabe y no hay precio por medida */
                             comparableQty: string | null;
+                            /** @description La medida con la que se compara: una batería va por USD/kWh y un panel por USD/W */
                             comparableUnit: string;
                         };
                         current: {
@@ -7265,6 +7266,7 @@ export interface operations {
                 q?: string;
                 linked?: "true" | "false";
                 presence?: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                stock?: "CON_EXISTENCIAS" | "SIN_EXISTENCIAS" | "SIN_CONFIRMAR";
                 productId?: string;
                 page?: number;
                 pageSize?: number;

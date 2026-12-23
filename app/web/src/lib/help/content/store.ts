@@ -18,6 +18,7 @@ export const storeHelp: ScreenHelp = {
       actions: [
         { label: "Unir", detail: "Di cuál de tus productos es cada uno de TioDomin. Los que tienen el mismo SKU se unen solos." },
         { label: "Separar", detail: "Deshace la unión. La lectura diaria no lo volverá a unir sola." },
+        { label: "Filtrar por existencias", detail: "«Sin confirmar» son las que la tienda no dice o las que no son seguras. No se cuentan como agotadas." },
         { label: "Ver la evolución", detail: "Pulsa una fila. También está en la ficha de tu producto, en «En TioDomin»." },
       ],
     },

@@ -212,6 +212,10 @@ describe('Emparejar (integración)', () => {
     };
     const found = await timed(`sugerir ${N} ofertas contra ${N} productos`, () => post('/matches/suggest', {}, comprasB, B).expect(201));
     expect(found.r.body).toEqual({ offers: N, created: N, removed: 0 });
+    // Con las sugerencias ya puestas y las estadísticas sin actualizar, repetirlo pasaba de 15 s.
+    const again = await timed('sugerir otra vez', () => post('/matches/suggest', {}, comprasB, B).expect(201));
+    expect(again.r.body).toEqual({ offers: N, created: 0, removed: 0 });
+    expect(again.ms).toBeLessThan(5000);
     const first = await timed('primera página de la cola', () => queue('pageSize=100', comprasB, B));
     const last = await timed('última página de la cola', () => queue('pageSize=100&page=50', comprasB, B));
     expect(first.r.total).toBe(N);
