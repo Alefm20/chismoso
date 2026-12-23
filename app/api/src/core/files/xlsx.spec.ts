@@ -44,8 +44,8 @@ describe('protección contra bombas zip', () => {
     await expect(loadXlsx(buf)).resolves.toBeDefined();
   });
 
-  it('rechaza más de 50 MB descomprimidos declarados (IMPORT_TOO_LARGE) sin descomprimir', async () => {
-    const bomb = fakeZip(3, 20 * 1024 * 1024);
+  it('rechaza más de 20 MB descomprimidos declarados (IMPORT_TOO_LARGE) sin descomprimir', async () => {
+    const bomb = fakeZip(3, 7 * 1024 * 1024);
     expect(bomb.length).toBeLessThan(1024);
     expect(() => assertSafeZip(bomb)).toThrow(expect.objectContaining({ code: 'IMPORT_TOO_LARGE' }));
     await expect(loadXlsx(bomb)).rejects.toMatchObject({ code: 'IMPORT_TOO_LARGE' });
