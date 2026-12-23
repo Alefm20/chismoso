@@ -7,9 +7,13 @@ import { describe, expect, it } from 'vitest';
 const root = new URL('../', import.meta.url);
 const json = (path: string) => JSON.parse(readFileSync(new URL(path, root), 'utf8')) as { name: string };
 // Sin los .gitkeep que conservan en git las carpetas vacías.
-const list = (path: string) => readdirSync(new URL(path, root)).filter((name) => !name.startsWith('.')).sort();
+const list = (path: string) => readdirSync(new URL(path, root)).filter((name) => name !== '.gitkeep').sort();
 
 describe('plugins de skills por área', () => {
+  it('el plugin principal conserva su nombre', () => {
+    expect(json('.claude-plugin/plugin.json').name).toBe('findwork');
+  });
+
   it('solo existen las áreas mercado y segundo-plano, con su nombre y sin MCP propio', () => {
     const areas = list('plugins/');
     expect(areas).toEqual(['mercado', 'segundo-plano']);

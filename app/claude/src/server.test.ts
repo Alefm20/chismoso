@@ -67,6 +67,14 @@ describe('knowledge tools', () => {
     expect(textOf(r)).toMatch(/aún no tiene memoria/);
   });
 
+  it('knowledge_context devuelve como isError el error de la API', async () => {
+    const { fetchFn } = recorder(() => Response.json({ message: 'foco no válido' }, { status: 400 }));
+    const client = await connect(fetchFn);
+    const r = await client.callTool({ name: 'knowledge_context', arguments: { focus: 'x' } });
+    expect(r.isError).toBe(true);
+    expect(textOf(r)).toBe('No se pudo leer la memoria: API 400 on GET /knowledge/context?focus=x: foco no válido');
+  });
+
   it('knowledge_neighbors busca por texto y resume las relaciones', async () => {
     const { calls, fetchFn } = recorder((c) =>
       c.url.pathname === '/knowledge/nodes'
