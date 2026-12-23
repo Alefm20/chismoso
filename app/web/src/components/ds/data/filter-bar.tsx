@@ -10,8 +10,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 export type FilterOption = { value: string; label: string }
-/** `allLabel`: cómo se dice «sin filtrar» («Todas» para una serie); por defecto, «Todos». */
-export type SelectFilter = { id: string; label: string; allLabel?: string; options: FilterOption[] }
+/**
+ * `allLabel`: cómo se dice «sin filtrar» («Todas» para una serie); por defecto, «Todos».
+ * `clears`: los filtros que se vacían al cambiar este, porque sus opciones dependen de él.
+ */
+export type SelectFilter = { id: string; label: string; allLabel?: string; options: FilterOption[]; clears?: readonly string[] }
 export type FilterValues = { q: string } & Record<string, string>
 
 const ALL = "__all__"
@@ -62,7 +65,7 @@ export function FilterBar({
             key={s.id}
             value={values[s.id] || ALL}
             items={[{ value: ALL, label: `${s.label}: ${(s.allLabel ?? "Todos").toLowerCase()}` }, ...s.options.map((o) => ({ value: o.value, label: `${s.label}: ${o.label}` }))]}
-            onValueChange={(next) => onChange({ ...values, [s.id]: next === ALL || !next ? "" : (next as string) })}
+            onValueChange={(next) => onChange({ ...values, ...Object.fromEntries((s.clears ?? []).map((id) => [id, ""])), [s.id]: next === ALL || !next ? "" : (next as string) })}
           >
             <SelectTrigger aria-labelledby={`${baseId}-${s.id}`} className="h-9">
               <SelectValue id={`${baseId}-${s.id}`} />

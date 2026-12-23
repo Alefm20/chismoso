@@ -3,7 +3,7 @@
 // de cada fila, antes de confirmar. Lee el CSV aquí (`validate`) o deja que lo lea el
 // servidor (`read`), que es la única forma de admitir .xlsx.
 
-import { useRef, useState, type ComponentProps } from "react"
+import { useRef, useState, type ComponentProps, type ReactNode } from "react"
 import { FileWarningIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -82,6 +82,7 @@ export function FileImport({
   hint,
   labels = LABELS,
   maxPreview = 20,
+  details,
 }: {
   columns: readonly (string | ImportColumn)[]
   /**
@@ -95,6 +96,8 @@ export function FileImport({
   labels?: ImportLabels
   /** Filas por página de la vista previa. */
   maxPreview?: number
+  /** Con la vista previa a la vista, entre el resumen y la tabla: qué se leyó, opciones… */
+  details?: ReactNode
 } & Reader) {
   const columns = rawColumns.map((c): ImportColumn => (typeof c === "string" ? { key: c, label: c } : c))
   const [fileName, setFileName] = useState<string | null>(null)
@@ -176,6 +179,7 @@ export function FileImport({
             {skipped > 0 && <Badge variant="outline">{count(skipped, labels.skipped)}</Badge>}
             {withErrors > 0 && <Badge variant="destructive">{withErrors} con errores</Badge>}
           </p>
+          {details}
           <Table aria-label="Vista previa de la importación" containerClassName="max-h-80">
             <TableHeader>
               <TableRow>
