@@ -15,12 +15,12 @@ description: Prepara un estudio de un mercado (qué se ofrece más, quién lo of
 - Para qué lo quiere, solo si pide un informe: decide qué destacar.
 
 ## Pasos
-1. `get_market_study`: cobertura primero. Cuántas ofertas, de cuántas competencias, de qué fechas y cuántas quedaron fuera.
+1. `get_market_study`: cobertura primero. Cuántas ofertas, de cuántas competencias, de qué fechas, cuántas quedaron fuera y el reparto por competencia. Sin `market` da todos y sus claves.
 2. `get_most_offered`: qué se repite más y quién lo ofrece. Más anuncios no es más ventas.
 3. `get_trends`: usa la mediana que devuelve. No calcules tendencias propias.
 4. `compare_product_market` para nuestra posición, solo en los productos nuestros que ya aparecen en el estudio, 5 como mucho.
-5. `search_competitors` si hace falta decir quién es alguien.
-6. Contexto público: solo si lo piden o si una cifra llama la atención. Con web en este chat, 6 consultas como mucho. Sin web, o con varios mercados, propón un plan con `propose_plan` y el plan.md de esta skill. En las búsquedas van el mercado y Cuba, nunca nuestras cifras, productos ni conclusiones.
+5. Quién lo ofrece: el reparto del paso 1. Lo que no tiene competencia asignada se dice como «sin identificar».
+6. Contexto público: solo si lo piden o si una cifra llama la atención. Este chat no busca en la web: propón un plan con `propose_plan` y el plan.md de esta skill, y espera a que la persona lo apruebe. En las búsquedas van el mercado y Cuba, nunca nuestras cifras, productos ni conclusiones.
 7. Escribe separando tres cosas: **Dato** (cifra guardada), **Contexto** (página, con dirección y fecha) e **Hipótesis** (lo que tú deduces). Que dos cosas pasen a la vez no prueba que una cause la otra.
 8. Enseña el informe entero en el chat. Si la persona quiere guardarlo, `save_market_report`: crea una tarjeta y no queda guardado hasta que alguien la confirma. Si `waitsFor` es «approver», di que le llega a quien puede aprobar.
 
@@ -28,7 +28,7 @@ description: Prepara un estudio de un mercado (qué se ofrece más, quién lo of
 - «Datos insuficientes» o menos de 3 ofertas: escríbelo tal cual en esa parte. No la rellenes con la web ni con memoria.
 - Sin datos del mercado: dilo y explica qué falta: competencias, lecturas o emparejar ofertas.
 - Una parte falla: entrega el resto y di cuál falta.
-- Sin tasa: precios en su moneda y sin total en USD.
+- Ofertas sin tasa (`withoutUsd`): no entran en las cifras. Di cuántas son.
 - La web contradice las cifras guardadas: enseña las dos con su fecha. No elijas por la persona.
 - Falta una tool: el rol de la persona no la permite. Sigue con lo demás y dilo.
 
