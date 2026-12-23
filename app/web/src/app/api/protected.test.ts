@@ -1,21 +1,17 @@
 // @vitest-environment node
-import { readdirSync, statSync } from "node:fs"
-import { join, relative } from "node:path"
+import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { sourceFiles, SRC } from "@/lib/session/source-files.test-data"
 import { TEST_SECRET } from "@/lib/session/session.test-data"
 
-// Recorre src/app/api: un route handler nuevo entra aquí solo. Si responde algo que
-// no sea 401 sin sesión, o llama a la API, falla.
+// Recorre src entero: un route handler nuevo entra aquí solo, esté donde esté. Si responde
+// algo que no sea 401 sin sesión, o llama a la API, falla.
 
-function routeFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const full = join(dir, name)
-    if (statSync(full).isDirectory()) return routeFiles(full)
-    return /^route\.(ts|tsx|js|mjs)$/.test(name) ? [full] : []
-  })
-}
+/** Los únicos sin sesión: los de Auth.js (tienen su propio test al lado). */
+const PUBLIC_HANDLERS = ["app/auth/[...nextauth]/route.ts"]
 const METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const
-const files = routeFiles(__dirname)
+const all = sourceFiles().filter((f) => /(^|\/)route\.[cm]?[jt]sx?$/.test(f))
+const files = all.filter((f) => !PUBLIC_HANDLERS.includes(f))
 
 beforeEach(() => {
   vi.stubEnv("AUTH_SECRET", TEST_SECRET)
@@ -26,13 +22,16 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-describe("route handlers del dashboard", () => {
-  it("se encuentran los archivos", () => expect(files.length).toBeGreaterThanOrEqual(11))
+describe("route handlers", () => {
+  it("se encuentran los archivos", () => {
+    expect(files.length).toBeGreaterThanOrEqual(10)
+    expect(all).toEqual(expect.arrayContaining(PUBLIC_HANDLERS))
+  })
 
-  it.each(files.map((f) => [relative(__dirname, f), f]))("%s exige sesión en todos sus métodos", async (_name, file) => {
+  it.each(files)("%s exige sesión en todos sus métodos", async (file) => {
     const fetchMock = vi.fn(async () => Response.json({ secreto: true }))
     vi.stubGlobal("fetch", fetchMock)
-    const mod = (await import(file)) as Record<string, (req: Request, ctx: unknown) => Promise<Response>>
+    const mod = (await import(join(SRC, file))) as Record<string, (req: Request, ctx: unknown) => Promise<Response>>
     const methods = METHODS.filter((m) => m in mod)
     expect(methods.length).toBeGreaterThan(0)
     for (const method of methods) {
