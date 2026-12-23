@@ -1,6 +1,7 @@
 import { recipeSchema } from '../recipe/recipe.schema.js';
 import type {
   CollectedItem,
+  PageReader,
   PageResult,
   Recipe,
   RunDeps,
@@ -14,6 +15,11 @@ import {
   parseWebUrl,
   sameSite,
 } from '../recipe/site-url.js';
+import { createBrowserReader } from './browser/browser-reader.js';
+import {
+  browserStatus,
+  BrowserUnavailableError,
+} from './browser/maxun-client.js';
 import { buildItem, type Link, resolveLink } from './build-item.js';
 import { Collected } from './collected.js';
 import { cssValues, htmlUnits, loadHtml, pageUnit } from './extract-html.js';
@@ -25,7 +31,7 @@ import {
   valuesAt,
 } from './extract-json-api.js';
 import { jsonLdPageUnit, jsonLdUnits } from './extract-jsonld.js';
-import { PageVisitor, StopRun } from './page-visitor.js';
+import { isChallengePage, PageVisitor, StopRun } from './page-visitor.js';
 import { nextLink, nextParamUrl, parseSitemap } from './pagination.js';
 
 /**
@@ -92,7 +98,9 @@ class RecipeRun {
     deps: RunDeps,
   ) {
     this.now = deps.now ?? Date.now;
-    this.visitor = new PageVisitor(recipe, deps, this.now);
+    const reader =
+      recipe.method === 'browser' ? this.browserReader(deps) : deps.reader;
+    this.visitor = new PageVisitor(recipe, { ...deps, reader }, this.now);
     for (const { url } of [
       ...recipe.categories,
       ...recipe.entryUrls.map((url) => ({ url })),
@@ -175,14 +183,7 @@ class RecipeRun {
 
   private async crawl(starts: { url: string; categoryKey: string | null }[]) {
     const { method, pagination } = this.recipe;
-    if (method === 'browser') {
-      this.visitor.report(
-        'UNAVAILABLE',
-        'método navegador no disponible todavía',
-        null,
-      );
-      throw new StopRun('UNAVAILABLE');
-    }
+    if (method === 'browser') await this.requireBrowser();
     if (pagination.type === 'sitemap') {
       await this.crawlSitemap(pagination.url, pagination.pathPrefix);
       this.pending = [];
@@ -193,6 +194,40 @@ class RecipeRun {
       await this.crawlListing(start.url, start.categoryKey);
       this.pending.shift();
     }
+  }
+
+  /** Se comprueba antes de visitar la tienda. */
+  private async requireBrowser() {
+    const status = await browserStatus();
+    if (status === 'CONECTADO') return;
+    this.visitor.report(
+      'UNAVAILABLE',
+      status === 'SIN_CONFIGURAR'
+        ? 'método navegador no disponible: faltan MAXUN_API_URL y MAXUN_API_KEY o no son válidas'
+        : 'método navegador no disponible: Maxun no responde o rechaza la clave',
+      null,
+    );
+    throw new StopRun('UNAVAILABLE');
+  }
+
+  /** Si Maxun cae a mitad se corta: no es un fallo de la tienda. */
+  private browserReader(deps: RunDeps): PageReader {
+    const browser = createBrowserReader({
+      ...deps,
+      delayMs: this.recipe.limits.delayMs,
+      isChallenge: isChallengePage,
+    });
+    return {
+      readPage: async (url) => {
+        try {
+          return await browser.readPage(url);
+        } catch (err) {
+          if (!(err instanceof BrowserUnavailableError)) throw err;
+          this.visitor.report('UNAVAILABLE', err.message, url);
+          throw new StopRun('UNAVAILABLE');
+        }
+      },
+    };
   }
 
   /** Un fallo al interpretar una página se anota y no pierde lo anterior. */
