@@ -1,6 +1,13 @@
-import { compareDecimals, currenciesIn } from '../collection/engine/normalize.js';
+import {
+  compareDecimals,
+  currenciesIn,
+} from '../collection/engine/normalize.js';
 import type { StoreItem, StoreWarning } from './store.gateway.js';
-import { formattedAmount, formattedPrice, readAmount } from './tiodomin.money.js';
+import {
+  formattedAmount,
+  formattedPrice,
+  readAmount,
+} from './tiodomin.money.js';
 
 // Los importes numéricos vienen en la moneda base, sin decirlo; los textos, en
 // la de la sesión. Comparar unos con otros descubre una moneda inesperada, y el

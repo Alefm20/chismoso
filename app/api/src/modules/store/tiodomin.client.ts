@@ -32,6 +32,14 @@ const TIMEOUT_MS = 30_000;
 const MAX_BYTES = 5_000_000;
 // Cada login crea una sesión sin caducidad y cinco fallos bloquean la cuenta.
 const LOGIN_COOLDOWN_MS = 60 * 60 * 1000;
+/** Respuestas del login que rechazan la cuenta; Laravel usa la 422. */
+const REJECTED_LOGIN = [401, 403, 422];
+/** Fallos del login que no son de la cuenta: se dan tal cual. */
+const NOT_ABOUT_LOGIN: StoreIssueCode[] = [
+  'CANCELLED',
+  'RATE_LIMITED',
+  'NETWORK',
+];
 
 const MESSAGES: Partial<Record<StoreIssueCode, string>> = {
   CANCELLED: 'lectura cancelada',
@@ -62,6 +70,7 @@ export class StoreReadError extends Error {
 
 export interface TioDominClientDeps {
   sleep?: (ms: number, signal?: AbortSignal) => Promise<unknown>;
+  /** Reloj en milisegundos; por defecto, uno que nunca retrocede. */
   now?: () => number;
   /** Pausa entre peticiones; por debajo de un segundo se ignora. */
   minIntervalMs?: number;
@@ -117,7 +126,7 @@ export function createTioDominClient(
 ) {
   const origin = storeOrigin(config.baseUrl);
   const { account } = config;
-  const now = deps.now ?? Date.now;
+  const now = deps.now ?? (() => performance.now());
   const sleep =
     deps.sleep ??
     ((ms: number, signal?: AbortSignal) => wait(ms, undefined, { signal }));
@@ -133,11 +142,25 @@ export function createTioDominClient(
   let token: string | undefined;
   let loginBlock: { until: number; code: StoreIssueCode } | undefined;
 
-  /** Una operación detrás de otra; el fallo de una no afecta a la siguiente. */
-  function inTurn<T>(operation: () => Promise<T>): Promise<T> {
+  /**
+   * Una operación detrás de otra; el fallo de una no afecta a la siguiente. Al
+   * cancelar se responde ya; si aún no había empezado, no llega a pedir nada.
+   */
+  function inTurn<T>(
+    operation: () => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T> {
     const result = queue.then(operation);
     queue = result.catch(() => undefined);
-    return result;
+    if (!signal) return result;
+    return new Promise<T>((resolve, reject) => {
+      const cancel = () => reject(new StoreReadError('CANCELLED'));
+      if (signal.aborted) cancel();
+      signal.addEventListener('abort', cancel, { once: true });
+      void result
+        .then(resolve, reject)
+        .finally(() => signal.removeEventListener('abort', cancel));
+    });
   }
 
   async function send<S extends z.ZodType>(
@@ -169,7 +192,10 @@ export function createTioDominClient(
           ...(bearer && { Authorization: `Bearer ${bearer}` }),
         },
         body: login
-          ? JSON.stringify({ email: account?.user, password: account?.password })
+          ? JSON.stringify({
+              email: account?.user,
+              password: account?.password,
+            })
           : undefined,
         signal: signal
           ? AbortSignal.any([signal, timeout.signal])
@@ -215,8 +241,10 @@ export function createTioDominClient(
       return token;
     } catch (error) {
       const { code, status } = error as StoreReadError;
-      if (code === 'CANCELLED') throw error;
-      throw blockLogin('LOGIN_FAILED', status);
+      if (NOT_ABOUT_LOGIN.includes(code)) throw error;
+      throw REJECTED_LOGIN.includes(status ?? 0)
+        ? blockLogin('LOGIN_FAILED', status)
+        : new StoreReadError('LOGIN_FAILED', status);
     }
   }
 
@@ -259,41 +287,48 @@ export function createTioDominClient(
     hasAccount: account !== null,
 
     listProducts: (page: number, signal?: AbortSignal) =>
-      inTurn(async () =>
-        samePage(
-          await send(PRODUCTS, listPageSchema, {
-            query: pageQuery(page),
-            signal,
-          }),
-          page,
-        ),
+      inTurn(
+        async () =>
+          samePage(
+            await send(PRODUCTS, listPageSchema, {
+              query: pageQuery(page),
+              signal,
+            }),
+            page,
+          ),
+        signal,
       ),
 
     showProduct: (slug: string, signal?: AbortSignal) =>
       inTurn(async () => {
         if (!isSafeSlug(slug)) throw new StoreReadError('INVALID_RESPONSE');
         const path = `${PRODUCTS}/${encodeURIComponent(slug)}`;
-        return send(path, detailSchema, { signal, notFound: hiddenDetailSchema });
-      }),
+        return send(path, detailSchema, {
+          signal,
+          notFound: hiddenDetailSchema,
+        });
+      }, signal),
 
     listSlugs: (signal?: AbortSignal) =>
-      inTurn(() => send(SLUGS, slugsSchema, { signal })),
+      inTurn(() => send(SLUGS, slugsSchema, { signal }), signal),
 
     listBrands: (signal?: AbortSignal) =>
-      inTurn(() => send(BRANDS, brandsSchema, { signal })),
+      inTurn(() => send(BRANDS, brandsSchema, { signal }), signal),
 
     listDepartments: (signal?: AbortSignal) =>
-      inTurn(() => send(DEPARTMENTS, departmentsSchema, { signal })),
+      inTurn(() => send(DEPARTMENTS, departmentsSchema, { signal }), signal),
 
     listAccountProducts: (page: number, signal?: AbortSignal) =>
-      inTurn(async () =>
-        samePage(
-          await sendWithAccount(ACCOUNT_PRODUCTS, accountPageSchema, {
-            query: pageQuery(page),
-            signal,
-          }),
-          page,
-        ),
+      inTurn(
+        async () =>
+          samePage(
+            await sendWithAccount(ACCOUNT_PRODUCTS, accountPageSchema, {
+              query: pageQuery(page),
+              signal,
+            }),
+            page,
+          ),
+        signal,
       ),
   };
 }

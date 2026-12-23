@@ -97,13 +97,31 @@ describe('cliente de TioDomin: sesión', () => {
     expect(store.requests).toHaveLength(4);
   });
 
-  it.each([401, 422, 302, 500])('un login fallido (%i) no se reintenta', async (status) => {
+  it.each([401, 403, 422])('un login con credenciales rechazadas (%i) no se reintenta', async (status) => {
     const { store, client } = await setup({
       '/api/login': (req, res) => reply(res, status, { message: `mal: ${req.body}` }),
     });
     for (let i = 0; i < 3; i++)
       await expect(client.listAccountProducts(1)).rejects.toMatchObject({ code: 'LOGIN_FAILED' });
     expect(store.requests).toHaveLength(1);
+  });
+
+  it.each<[string, Handler, string]>([
+    ['un 500', (_, res) => reply(res, 500, {}), 'LOGIN_FAILED'],
+    ['una redirección', (_, res) => reply(res, 302, ''), 'LOGIN_FAILED'],
+    ['un corte de red', (_, res) => res.destroy(), 'NETWORK'],
+    ['un 429', (_, res) => reply(res, 429, {}), 'RATE_LIMITED'],
+  ])('%s en el login no bloquea el siguiente intento', async (_name, fail, code) => {
+    let failing = true;
+    const { store, client } = await setup({
+      '/api/login': (req, res) => (failing ? fail(req, res) : reply(res, 200, sample.login('t'))),
+      '/api/products': accountList,
+    });
+    await expect(client.listAccountProducts(1)).rejects.toMatchObject({ code });
+    // Cada llamada hace un intento, no varios.
+    expect(store.requests).toHaveLength(1);
+    failing = false;
+    expect((await client.listAccountProducts(1)).total).toBe(1);
   });
 
   it('una hora después de un login fallido se puede volver a probar', async () => {
@@ -266,6 +284,44 @@ describe('cliente de TioDomin: lectura prudente', () => {
     await expect(during.client.listDepartments(AbortSignal.timeout(50))).rejects.toMatchObject({ code: 'CANCELLED' });
     // Una petición cancelada no bloquea las siguientes.
     await expect(during.client.listProducts(1)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});
+
+describe('cliente de TioDomin: cola y reloj', () => {
+  it('cancelar una petición en cola responde ya, y no llega a salir', async () => {
+    let answer = () => {};
+    const { store, client } = await setup({
+      '/api/public/products': (req, res) => void (answer = () => products(req, res)),
+      '/api/departments': (_, res) => reply(res, 200, sample.departments()),
+    });
+    const first = client.listProducts(1);
+    let firstDone = false;
+    void first.then(() => (firstDone = true));
+    await vi.waitFor(() => expect(store.requests).toHaveLength(1));
+    const queued = client.listBrands(AbortSignal.timeout(20)).catch((e: unknown) => e);
+    const outcome = await Promise.race([queued, new Promise((done) => setTimeout(done, 1000, 'sigue en cola'))]);
+    expect(outcome).toMatchObject({ code: 'CANCELLED' });
+    expect(firstDone).toBe(false);
+    answer();
+    await first;
+    await client.listDepartments();
+    expect(store.paths()).toEqual(['GET /api/public/products', 'GET /api/departments']);
+  });
+
+  it('si el reloj del equipo retrocede, la pausa no crece', async () => {
+    const pauses: number[] = [];
+    const start = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      const { client } = await setup({ '/api/public/products': products }, { sleep: async (ms) => void pauses.push(ms) });
+      await client.listProducts(1);
+      clock.mockReturnValue(start - 3_600_000);
+      await client.listProducts(1);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(pauses).toHaveLength(1);
+    expect(pauses[0]).toBeLessThanOrEqual(1100);
   });
 });
 

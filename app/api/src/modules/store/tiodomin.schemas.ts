@@ -108,7 +108,11 @@ export const detailSchema = z
         categories: categories.catch([]),
         products: z.array(z.unknown()).optional(),
       }),
-      show_mask: z.object({ price: text, old_price: text, disponibility: stock }),
+      show_mask: z.object({
+        price: text,
+        old_price: text,
+        disponibility: stock,
+      }),
     }),
   })
   .transform(({ data: { product: raw, show_mask: mask } }) => ({
@@ -173,7 +177,11 @@ const flatten = (nodes: Department[], parent: string | null): StoreCategory[] =>
   nodes
     .filter((node) => node.id > 0) // -1 es «Todas»
     .flatMap((node) => [
-      { externalId: String(node.id), name: node.label, parentExternalId: parent },
+      {
+        externalId: String(node.id),
+        name: node.label,
+        parentExternalId: parent,
+      },
       ...flatten(node.children, String(node.id)),
     ]);
 export const departmentsSchema = z

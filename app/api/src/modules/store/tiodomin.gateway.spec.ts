@@ -467,6 +467,33 @@ describe('catálogo de la tienda: lectura parcial', () => {
     expect(codes(reading)).toEqual(['inventory:RATE_LIMITED', 'detail:RATE_LIMITED']);
   });
 
+  it.each<[string, Handler, string]>([
+    ['un 429', (_, res) => reply(res, 429, {}), 'RATE_LIMITED'],
+    ['un corte', (_, res) => res.destroy(), 'NETWORK'],
+  ])('%s en el login para toda la lectura', async (_name, fail, code) => {
+    const { store, gateway } = await shop({
+      slugs: ['producto-1', 'a', 'b', 'c'],
+      withAccount: true,
+      routes: { '/api/login': fail },
+    });
+    const reading = await gateway.readCatalog();
+    expect(reading).toMatchObject({ catalog: 'PARTIAL', inventory: 'PARTIAL', hiddenSlugs: [] });
+    expect(codes(reading)).toEqual([`inventory:${code}`, `detail:${code}`]);
+    expect(store.paths().at(-1)).toBe('POST /api/login');
+  });
+
+  it('el tope de tiempo no depende del reloj del equipo', async () => {
+    const { gateway } = await shop({ pages: three });
+    const start = Date.now();
+    let calls = 0;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => start + calls++ * 3_600_000);
+    try {
+      expect(await gateway.readCatalog()).toMatchObject({ catalog: 'COMPLETE' });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('topes de páginas, fichas y tiempo', async () => {
     const pages = await shop({ pages: three, options: { maxPages: 2 } });
     expect(codes(await pages.gateway.readCatalog())).toEqual(['list:PAGE_LIMIT']);

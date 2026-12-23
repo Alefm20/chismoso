@@ -40,6 +40,7 @@ export interface TioDominGatewayOptions {
   /** Fichas que se piden, como mucho, para completar la lista. */
   maxDetails?: number;
   maxDurationMs?: number;
+  /** Reloj en milisegundos; por defecto, uno que nunca retrocede. */
   now?: () => number;
 }
 
@@ -91,7 +92,7 @@ class CatalogRead {
     private readonly options: TioDominGatewayOptions,
     private readonly signal?: AbortSignal,
   ) {
-    this.now = options.now ?? Date.now;
+    this.now = options.now ?? (() => performance.now());
     this.deadline = this.now() + (options.maxDurationMs ?? MAX_DURATION_MS);
   }
 
@@ -99,7 +100,8 @@ class CatalogRead {
     const listRead = await this.readList();
     // Sin llegar al final de la lista, casi todos los slugs «faltarían».
     const slugs = listRead ? await this.readSlugs() : [];
-    const inventoryRead = this.client.hasAccount && (await this.readInventory());
+    const inventoryRead =
+      this.client.hasAccount && (await this.readInventory());
     await this.readMissing(slugs);
 
     const items = this.items();
