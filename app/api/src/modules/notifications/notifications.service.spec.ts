@@ -1,63 +1,85 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
+import { fakeTenantDb, WHO } from '../../core/prisma/fake-tenant-db.js';
 import { NotificationsService } from './notifications.service.js';
 
 function fakes(createImpl?: () => Promise<unknown>) {
   const prisma = {
     notification: {
-      create: vi.fn().mockImplementation(createImpl ?? ((a: { data: unknown }) => Promise.resolve({ id: 'n1', ...(a.data as object) }))),
+      createManyAndReturn: vi.fn().mockImplementation(createImpl ?? ((a: { data: object[] }) => Promise.resolve(a.data.map((d) => ({ id: 'n1', ...d }))))),
       findMany: vi.fn().mockResolvedValue([]),
-      findUnique: vi.fn().mockResolvedValue(null),
+      findFirst: vi.fn().mockResolvedValue({ id: 'n1', readAt: null }),
       count: vi.fn().mockResolvedValue(4),
-      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
+    notificationRead: { createMany: vi.fn().mockImplementation(({ data }: { data: unknown[] }) => Promise.resolve({ count: data.length })) },
   };
   const audit = { record: vi.fn().mockResolvedValue({}) };
-  return { prisma, audit, service: new NotificationsService(prisma as never, audit as never) };
+  return { prisma, audit, service: new NotificationsService(fakeTenantDb(prisma), audit as never) };
 }
+const mine = { OR: [{ userId: WHO.userId }, { userId: null }] };
 
 describe('NotificationsService', () => {
-  it('crea la notificación', async () => {
+  it('avisa a la persona o, sin persona, a toda la empresa', async () => {
     const { service } = fakes();
-    const n = await service.notify({ kind: 'RUN_FAILED', title: 'Falló' });
-    expect(n).toMatchObject({ kind: 'RUN_FAILED' });
+    expect(await service.notify(WHO, { kind: 'RUN_FAILED', title: 'Falló' })).toMatchObject({ kind: 'RUN_FAILED', userId: WHO.userId });
+    expect(await service.notify({ ...WHO, userId: null }, { kind: 'RUN_FAILED', title: 'Falló' })).toMatchObject({ userId: null });
   });
 
-  it('dedupeKey repetida no duplica ni lanza', async () => {
-    const { service } = fakes(() => Promise.reject(Object.assign(new Error('dup'), { code: 'P2002' })));
-    await expect(service.notify({ kind: 'BUDGET_EXHAUSTED', title: 'x', dedupeKey: 'budget:2026-11-27' })).resolves.toBeNull();
+  it('dedupeKey repetida no duplica ni provoca un error en la base', async () => {
+    const { service, prisma } = fakes(() => Promise.resolve([]));
+    await expect(service.notify(WHO, { kind: 'BUDGET_EXHAUSTED', title: 'x', dedupeKey: 'budget:2026-11-27' })).resolves.toBeNull();
+    expect(prisma.notification.createManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates: true }));
   });
 
   it('un fallo de base de datos no rompe a quien notifica', async () => {
     const { service } = fakes(() => Promise.reject(new Error('db down')));
-    await expect(service.notify({ kind: 'RUN_FAILED', title: 'x' })).resolves.toBeNull();
+    await expect(service.notify(WHO, { kind: 'RUN_FAILED', title: 'x' })).resolves.toBeNull();
   });
 
-  it('lista no leídas con tope de 200', async () => {
+  it('lista las no leídas por la persona, con tope de 200', async () => {
     const { service, prisma } = fakes();
-    await service.list({ unreadOnly: true, limit: 9999 });
-    expect(prisma.notification.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { readAt: null }, take: 200 }));
+    await service.list(WHO, { unreadOnly: true, limit: 9999 });
+    expect(prisma.notification.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { ...mine, readAt: null, reads: { none: { userId: WHO.userId } } }, take: 200 }),
+    );
+  });
+
+  it('readAt es la lectura de quien pregunta y no se exponen las marcas', async () => {
+    const { service, prisma } = fakes();
+    const readAt = new Date();
+    prisma.notification.findMany.mockResolvedValue([{ id: 'n1', readAt: null, reads: [{ readAt }] }, { id: 'n2', readAt: null, reads: [] }]);
+    expect(await service.list(WHO)).toEqual([{ id: 'n1', readAt }, { id: 'n2', readAt: null }]);
   });
 
   it('cuenta las no leídas', async () => {
-    expect(await fakes().service.unreadCount()).toEqual({ unread: 4 });
+    expect(await fakes().service.unreadCount(WHO)).toEqual({ unread: 4 });
   });
 
-  it('solo web marca como leídas; id inexistente da 404', async () => {
+  it('marcar es solo añadir la lectura de la persona', async () => {
     const { service, prisma } = fakes();
-    await expect(service.markRead('n1', 'plugin')).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(service.markAllRead('plugin')).rejects.toBeInstanceOf(ForbiddenException);
-    prisma.notification.updateMany.mockResolvedValueOnce({ count: 0 });
-    await expect(service.markRead('missing', 'web')).rejects.toBeInstanceOf(NotFoundException);
+    prisma.notification.findMany.mockResolvedValue([{ id: 'n1' }, { id: 'n2' }]);
+    await service.markRead(WHO, 'n1', 'web');
+    expect(prisma.notificationRead.createMany).toHaveBeenCalledWith({ data: [{ notificationId: 'n1', ...WHO }], skipDuplicates: true });
+    expect(await service.markAllRead(WHO, 'web')).toEqual({ marked: 2 });
+  });
+
+  it('solo web marca como leídas; un aviso que no ve da 404', async () => {
+    const { service, prisma } = fakes();
+    await expect(service.markRead(WHO, 'n1', 'plugin')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.markAllRead(WHO, 'plugin')).rejects.toBeInstanceOf(ForbiddenException);
+    prisma.notification.findFirst.mockResolvedValueOnce(null);
+    await expect(service.markRead(WHO, 'missing', 'web')).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.notificationRead.createMany).not.toHaveBeenCalled();
   });
 
   it('marcar leídas queda auditado; el intento del plugin también', async () => {
-    const { service, audit } = fakes();
-    await service.markRead('n1', 'web');
-    await service.markAllRead('web');
-    await expect(service.markRead('n1', 'plugin')).rejects.toBeInstanceOf(ForbiddenException);
-    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'notification.read', entityId: 'n1' }));
-    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'notification.read_all' }));
+    const { service, audit, prisma } = fakes();
+    prisma.notification.findMany.mockResolvedValue([{ id: 'n1' }]);
+    await service.markRead(WHO, 'n1', 'web');
+    await service.markAllRead(WHO, 'web');
+    await expect(service.markRead(WHO, 'n1', 'plugin')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'notification.read', entityId: 'n1', ...WHO }), expect.anything());
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'notification.read_all' }), expect.anything());
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'notification.read_denied', actorType: 'AGENT' }));
   });
 });
