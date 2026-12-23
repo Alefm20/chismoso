@@ -1,6 +1,7 @@
 import type { AuditService } from '../../../core/audit/audit.service.js';
+import type { Who } from '../../../core/context/identity.js';
 import type { Prisma } from '../../../generated/prisma/client.js';
-import type { PrismaService } from '../../../core/prisma/prisma.service.js';
+import type { TenantDb } from '../../../core/prisma/tenant-db.js';
 import { AGENT_SESSION_PREFIX } from './agent-session.js';
 import { proposalAction, type ProposalContext } from './proposal-actions.js';
 import { proposalHash, PROPOSAL_TTL_MS } from './proposals.service.js';
@@ -23,7 +24,7 @@ export function suggestionToProposal(s: SuggestionLike): { tool: string; params:
 }
 
 export interface AgentProposalDeps {
-  prisma: PrismaService;
+  db: TenantDb;
   audit: AuditService;
 }
 
@@ -33,8 +34,10 @@ export interface AgentProposalResult {
   created: boolean;
 }
 
-export async function createAgentProposals(deps: AgentProposalDeps, runId: string, suggestions: SuggestionLike[]): Promise<AgentProposalResult[]> {
-  const { prisma, audit } = deps;
+/** `who`: la persona del objetivo; las propuestas son suyas y solo ella las decide. */
+export async function createAgentProposals(deps: AgentProposalDeps, who: Who, runId: string, suggestions: SuggestionLike[]): Promise<AgentProposalResult[]> {
+  const { db, audit } = deps;
+  const ctx: ProposalContext = { db, who: { ...who, permissions: new Set() } };
   const out: AgentProposalResult[] = [];
   for (const [index, suggestion] of suggestions.entries()) {
     const mapped = suggestionToProposal(suggestion);
@@ -45,35 +48,43 @@ export async function createAgentProposals(deps: AgentProposalDeps, runId: strin
     const hash = proposalHash(mapped.tool, parsed.data);
     const now = new Date();
     // Deduplicación: la misma acción (tool+params) no se propone dos veces mientras esté pendiente y vigente.
-    const existing = await prisma.actionProposal.findFirst({ where: { hash, status: 'PENDING', expiresAt: { gt: now } }, select: { id: true } });
+    const existing = await db.run(who.tenantId, (tx) =>
+      tx.actionProposal.findFirst({ where: { hash, userId: who.userId, status: 'PENDING', expiresAt: { gt: now } }, select: { id: true } }),
+    );
     if (existing) {
       out.push({ index, proposalId: existing.id, created: false });
       continue;
     }
     let prepared;
     try {
-      prepared = await action.prepare(parsed.data, { prisma } as ProposalContext);
+      prepared = await action.prepare(parsed.data, ctx);
     } catch {
       continue; // el dato ya no existe o no vale: sin propuesta, la sugerencia sigue visible
     }
-    const row = await prisma.actionProposal.create({
-      data: {
-        sessionId: `${AGENT_SESSION_PREFIX}${runId}`,
-        tool: mapped.tool,
-        params: parsed.data as Prisma.InputJsonValue,
-        summary: prepared.summary,
-        risk: prepared.risk,
-        hash,
-        expiresAt: new Date(now.getTime() + PROPOSAL_TTL_MS),
-      },
-    });
-    await audit.record({
-      actorType: 'AGENT',
-      actorId: 'agent-runner',
-      action: 'assistant.proposal.created',
-      entityType: 'ActionProposal',
-      entityId: row.id,
-      after: { tool: row.tool, summary: row.summary, risk: row.risk, runId, origin: 'AGENT' },
+    const row = await db.run(who.tenantId, async (tx) => {
+      const created = await tx.actionProposal.create({
+        data: {
+          userId: who.userId,
+          sessionId: `${AGENT_SESSION_PREFIX}${runId}`,
+          tool: mapped.tool,
+          params: parsed.data as Prisma.InputJsonValue,
+          summary: prepared.summary,
+          risk: prepared.risk,
+          hash,
+          expiresAt: new Date(now.getTime() + PROPOSAL_TTL_MS),
+        },
+      });
+      await audit.record({
+        tenantId: who.tenantId,
+        userId: who.userId,
+        actorType: 'AGENT',
+        actorId: 'agent-runner',
+        action: 'assistant.proposal.created',
+        entityType: 'ActionProposal',
+        entityId: created.id,
+        after: { tool: created.tool, risk: created.risk, runId, origin: 'AGENT' },
+      }, tx);
+      return created;
     });
     // Sin notificación por propuesta: el run emite una sola, agregada (agent-runs.service).
     out.push({ index, proposalId: row.id, created: true });

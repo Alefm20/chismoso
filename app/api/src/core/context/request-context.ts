@@ -17,8 +17,6 @@ export type RequestCtx = {
   tenantId: string | null;
   roleId: string | null;
   permissions: ReadonlySet<string>;
-  /** Rol plantilla Dueño en la empresa principal, desde la web (rutas @ProvisionalOwner, hasta S2-D). */
-  ownerOfPrincipal: boolean;
   /** Desde dónde llega: la web o el plugin del asistente. */
   client: ClientName;
   ip: string | null;

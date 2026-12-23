@@ -1,13 +1,13 @@
 // Auditoría automática: cada POST, PUT, PATCH y DELETE con éxito de una ruta con
 // @RequirePermission deja un AuditEvent (persona, origen, acción, antes y
 // después) en la MISMA transacción que la escritura. Si el handler falla, la
-// transacción se deshace y no queda nada. Las rutas @ProvisionalOwner y las que
-// llevan @SkipAuditTx auditan por su cuenta: algunas duran minutos (SSE).
+// transacción se deshace y no queda nada. Las que llevan @SkipAuditTx auditan por
+// su cuenta: algunas duran minutos (SSE).
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { from, lastValueFrom, Observable } from 'rxjs';
 import type { Prisma } from '../../generated/prisma/client.js';
-import { PROVISIONAL_OWNER, REQUIRED_PERMISSION, SESSION_ONLY } from '../auth/decorators.js';
+import { SESSION_ONLY } from '../auth/decorators.js';
 import { requestScope, writeScope, type AuditDraft, type CtxRequest } from '../context/request-context.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from './audit.service.js';
@@ -76,8 +76,6 @@ export class AuditInterceptor implements NestInterceptor {
 
   private auditsItself(context: ExecutionContext): boolean {
     const handler = context.getHandler();
-    if (this.reflector.get<boolean>(SKIP_AUDIT_TX, handler) || this.reflector.get<boolean>(SESSION_ONLY, handler)) return true;
-    if (this.reflector.get<string>(REQUIRED_PERMISSION, handler)) return false;
-    return this.reflector.getAllAndOverride<boolean>(PROVISIONAL_OWNER, [handler, context.getClass()]) === true;
+    return this.reflector.get<boolean>(SKIP_AUDIT_TX, handler) === true || this.reflector.get<boolean>(SESSION_ONLY, handler) === true;
   }
 }
