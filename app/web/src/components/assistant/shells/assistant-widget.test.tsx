@@ -407,6 +407,18 @@ describe("AssistantWidget", () => {
     });
   });
 
+  it("el chat vacío dice lo que esta persona puede hacer aquí, según la API", async () => {
+    nav.pathname = "/agent";
+    const { data } = (await actions.getAssistantScopes()) as { data: { scopes: { key: string; tools: string[] }[] } };
+    vi.mocked(actions.getAssistantScopes).mockResolvedValueOnce({
+      data: { ...data, scopes: data.scopes.map((s) => (s.key === "agent" ? { ...s, tools: ["list_active_plans", "get_plan_status", "propose_algo_nuevo"] } : s)) },
+      error: null,
+    } as never);
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    expect(await screen.findByText(/En «Centro del agente» puedo contarte cómo van los planes y proponer cambios\./)).toBeTruthy();
+  });
+
   it("el selector de modelo muestra el de por defecto y el elegido viaja con el mensaje", async () => {
     nav.pathname = "/agent";
     const fetchMock = vi.fn<typeof fetch>(
@@ -554,7 +566,9 @@ describe("AssistantWidget", () => {
     window.localStorage.clear();
     await sendFirst("añade NestJS");
     fireEvent.click(await screen.findByRole("button", { name: /Usó 1 herramienta · 1 con error/ }));
-    await screen.findByText(/tool_de_prueba/);
+    // Una herramienta que la web aún no conoce no enseña su nombre interno.
+    await screen.findByText(/Consultando datos/);
+    expect(screen.queryByText(/tool_de_prueba/)).toBeNull();
     expect(nav.refresh).not.toHaveBeenCalled();
   });
 
