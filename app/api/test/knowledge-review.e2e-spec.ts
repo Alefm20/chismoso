@@ -8,7 +8,7 @@ import { KnowledgeProjector } from '../src/modules/knowledge/knowledge.projector
 import { KnowledgeService } from '../src/modules/knowledge/knowledge.service.js';
 import { planData } from './helpers/plan-data.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
-import { principalTenantId } from './helpers/owner-session.js';
+import { ownerSession, principalTenantId } from './helpers/owner-session.js';
 import { createOwnerPrisma, testDbUrl } from './db/helpers.js';
 import { purgeAudit } from './helpers/purge-audit.js';
 
@@ -24,7 +24,8 @@ describe('Knowledge review regressions (e2e)', () => {
   let projector: KnowledgeProjector;
   let ledger: KnowledgeLedger;
   const person = { kind: 'PERSON' as const, id: 'web', tenantId: '', userId: null };
-  const agent = { kind: 'AGENT' as const, id: 'assistant', tenantId: '', userId: null };
+  const agent = { kind: 'AGENT' as const, id: 'assistant', tenantId: '', userId: '' };
+  let session: Awaited<ReturnType<typeof ownerSession>>;
   const system = { kind: 'SYSTEM' as const, tenantId: '', userId: null };
 
   async function wipe() {
@@ -47,23 +48,26 @@ describe('Knowledge review regressions (e2e)', () => {
     builder = app.get(ContextBuilder);
     projector = app.get(KnowledgeProjector);
     ledger = app.get(KnowledgeLedger);
+    session = await ownerSession();
+    agent.userId = session.user.id;
     await wipe();
   });
 
   afterAll(async () => {
     await wipe();
+    await session.cleanup();
     await app.close();
     await prisma.$disconnect();
   });
 
   it('proponer → confirmar → aparece como confirmado en la memoria del agente', async () => {
     const [item] = await knowledge.propose({ items: [{ type: 'Exclusion', label: 'WordPress' }] }, agent);
-    expect((await builder.build(tenantId)).text).toMatch(/Sin confirmar[^\n]*\n- Exclusion: WordPress/);
+    expect((await builder.build(agent)).text).toMatch(/Sin confirmar[^\n]*\n- Exclusion: WordPress/);
 
     await knowledge.curate(item.id, { decision: 'CONFIRM' }, person);
     const edge = await prisma.knowledgeEdge.findFirstOrThrow({ where: { toId: item.id } });
     expect(edge.status).toBe('CONFIRMED');
-    const { text } = await builder.build(tenantId);
+    const { text } = await builder.build(agent);
     expect(text).toContain('Evitar: WordPress');
     expect(text).not.toMatch(/Sin confirmar/);
   });

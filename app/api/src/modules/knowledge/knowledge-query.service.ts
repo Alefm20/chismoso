@@ -82,8 +82,10 @@ export class KnowledgeQueryService {
     };
   }
 
-  async list(tenantId: string, q: ListNodesQuery) {
+  /** `visible`: qué nodos puede ver quien pregunta (el asistente, menos que la pantalla). */
+  async list(tenantId: string, q: ListNodesQuery, visible: Prisma.KnowledgeNodeWhereInput = {}) {
     const where: Prisma.KnowledgeNodeWhereInput = {
+      ...visible,
       ...(q.type ? { type: q.type } : {}),
       ...(q.status ? { status: q.status } : {}),
       ...(q.layer ? { layer: q.layer } : {}),
@@ -133,8 +135,8 @@ export class KnowledgeQueryService {
    * Vecindario de 1–2 saltos con layout radial calculado aquí, para que la
    * web solo dibuje. Recorrido en anchura (2 consultas como mucho).
    */
-  async neighbors(tenantId: string, id: string, q: NeighborsQuery) {
-    const center = await this.db.run(tenantId, (tx) => tx.knowledgeNode.findUnique({ where: { id }, select: NODE_SUMMARY }));
+  async neighbors(tenantId: string, id: string, q: NeighborsQuery, visible: Prisma.KnowledgeNodeWhereInput = {}) {
+    const center = await this.db.run(tenantId, (tx) => tx.knowledgeNode.findFirst({ where: { id, ...visible }, select: NODE_SUMMARY }));
     if (!center) throw new NotFoundException('nodo no encontrado');
     const hidden: KnowledgeStatus[] = q.includeRejected ? [] : ['REJECTED'];
 
@@ -149,8 +151,8 @@ export class KnowledgeQueryService {
           where: {
             OR: [{ fromId: { in: frontier } }, { toId: { in: frontier } }],
             status: { notIn: hidden },
-            from: { status: { notIn: hidden } },
-            to: { status: { notIn: hidden } },
+            from: { status: { notIn: hidden }, ...visible },
+            to: { status: { notIn: hidden }, ...visible },
           },
           orderBy: { updatedAt: 'desc' },
           take: q.limit * 3,
@@ -203,11 +205,11 @@ export class KnowledgeQueryService {
         const a = angle.get(n) ?? 0;
         return { ...byId.get(n)!, depth, x: Math.round(Math.cos(a) * radius[depth]), y: Math.round(Math.sin(a) * radius[depth]) };
       });
-    const visible = new Set(nodes.map((n) => n.id));
+    const shown = new Set(nodes.map((n) => n.id));
     return {
       center: id,
       nodes,
-      edges: [...edges.values()].filter((e) => visible.has(e.fromId) && visible.has(e.toId)),
+      edges: [...edges.values()].filter((e) => shown.has(e.fromId) && shown.has(e.toId)),
       truncated: depthOf.size >= q.limit,
     };
   }
