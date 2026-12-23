@@ -109,9 +109,28 @@ describe('mergePhoto: otra lectura el mismo día', () => {
 
   it('un 0 dudoso no pisa unas existencias ciertas; uno cierto, sí', () => {
     const doubtful = photo({ stock: '0', warnings: ['STOCK_ZERO_UNCERTAIN'] });
-    expect(mergePhoto(photo(), doubtful)).toMatchObject({ stock: '7.0000', warnings: [] });
+    expect(mergePhoto(photo(), doubtful)).toMatchObject({ stock: '7.0000', warnings: ['STOCK_FROM_EARLIER_READ'] });
     expect(mergePhoto(photo(), photo({ stock: '0' })).stock).toBe('0.0000');
     expect(mergePhoto(doubtful, doubtful)).toEqual(doubtful);
+  });
+
+  it('agotado entre dos lecturas: conserva las existencias de antes, pero lo dice', () => {
+    const soldOut = photo({ available: false, stock: '0', sold: '47', warnings: ['STOCK_ZERO_UNCERTAIN'] });
+    const kept = mergePhoto(photo(), soldOut);
+    expect(kept).toMatchObject({ available: false, stock: '7.0000', sold: '47.0000', warnings: ['STOCK_FROM_EARLIER_READ'] });
+    // Otra lectura igual no lo repite, y una con existencias ciertas lo quita.
+    expect(mergePhoto(kept, soldOut)).toEqual(kept);
+    expect(mergePhoto(kept, photo({ stock: '3' }))).toMatchObject({ stock: '3.0000', warnings: [] });
+  });
+
+  it('sin inventario y no disponible: lo mismo; disponible, sin aviso', () => {
+    const noAccount = { stock: null, sold: null };
+    expect(mergePhoto(photo(), photo({ ...noAccount, available: false }))).toMatchObject({
+      available: false,
+      stock: '7.0000',
+      warnings: ['STOCK_FROM_EARLIER_READ'],
+    });
+    expect(mergePhoto(photo(), photo({ ...noAccount, available: true })).warnings).toEqual([]);
   });
 
   it('una lectura mejor completa la anterior y quita sus avisos', () => {

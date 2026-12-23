@@ -21,11 +21,18 @@ export interface Photo {
   warnings: string[];
 }
 
+/**
+ * Las existencias son de una lectura anterior del mismo día, y la última apunta a
+ * que ya no quedan, sin poder asegurarlo.
+ */
+export const STOCK_KEPT_WARNING = 'STOCK_FROM_EARLIER_READ';
+
 const STOCK_WARNINGS: string[] = [
   'STOCK_ZERO_UNCERTAIN',
   'VARIANT_STOCK_UNKNOWN',
   'STOCK_INVALID',
-] satisfies StoreWarning[];
+  STOCK_KEPT_WARNING,
+] satisfies (StoreWarning | typeof STOCK_KEPT_WARNING)[];
 const SOLD_WARNINGS: string[] = ['SOLD_INVALID'] satisfies StoreWarning[];
 const isPriceWarning = (warning: string) =>
   !STOCK_WARNINGS.includes(warning) && !SOLD_WARNINGS.includes(warning);
@@ -65,7 +72,15 @@ export function photoOf(item: StoreItem): Photo {
  */
 export function mergePhoto(before: Photo, next: Photo): Photo {
   const price = knowsLessPrice(before, next) ? before : next;
-  const stock = knowsLessStock(before, next) ? before : next;
+  const keepsStock = knowsLessStock(before, next);
+  const stock = keepsStock ? before : next;
+  const stockWarnings = new Set(
+    stock.warnings.filter((w) => STOCK_WARNINGS.includes(w)),
+  );
+  // Un 0 dudoso y `available: false` salen del mismo cálculo de la tienda: no
+  // bastan para dar por bueno el 0, pero sí para no callarlo.
+  if (keepsStock && (isDoubtfulZero(next) || next.available === false))
+    stockWarnings.add(STOCK_KEPT_WARNING);
   const sold = next.sold === null && before.sold !== null ? before : next;
   return {
     currency: price.currency,
@@ -78,7 +93,7 @@ export function mergePhoto(before: Photo, next: Photo): Photo {
     sold: sold.sold,
     warnings: [
       ...price.warnings.filter(isPriceWarning),
-      ...stock.warnings.filter((w) => STOCK_WARNINGS.includes(w)),
+      ...stockWarnings,
       ...sold.warnings.filter((w) => SOLD_WARNINGS.includes(w)),
     ],
   };
@@ -101,10 +116,13 @@ function knowsLessPrice(before: Photo, next: Photo): boolean {
 
 function knowsLessStock(before: Photo, next: Photo): boolean {
   if (before.stock === null) return false;
-  const doubtful = (photo: Photo) =>
-    photo.warnings.includes('STOCK_ZERO_UNCERTAIN');
-  return next.stock === null || (doubtful(next) && !doubtful(before));
+  return (
+    next.stock === null || (isDoubtfulZero(next) && !isDoubtfulZero(before))
+  );
 }
+
+const isDoubtfulZero = (photo: Photo) =>
+  photo.warnings.includes('STOCK_ZERO_UNCERTAIN');
 
 export const SOLD_NOTES = [
   'PRIMERA_FOTO',
