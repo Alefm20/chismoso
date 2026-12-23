@@ -87,4 +87,13 @@ describe('Seed idempotente (integración)', () => {
       [...readOnly, 'catalogo.editar', 'competidores.editar', 'contactos.ver', 'ia.usar', 'ofertas.editar', 'tasas.editar'].sort(),
     );
   });
+
+  it('REQ-097: invitar personas es usuarios.gestionar y solo lo tiene el rol dueno', async () => {
+    const permission = await prisma.permission.findUniqueOrThrow({
+      where: { key: 'usuarios.gestionar' },
+      include: { roles: { where: { role: { tenantId: null, isTemplate: true, key: { in: ['dueno', 'compras', 'ventas', 'solo-lectura'] } } }, include: { role: true } } },
+    });
+    expect(permission.description).toMatch(/Invitar/);
+    expect(permission.roles.map((r) => r.role.key)).toEqual(['dueno']);
+  });
 });

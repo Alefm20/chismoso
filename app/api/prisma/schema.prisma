@@ -297,9 +297,6 @@ model KnowledgeNode {
   tenant Tenant @relation(fields: [tenantId], references: [id])
   user   User?  @relation(fields: [userId], references: [id], onDelete: Restrict)
 
-  // Provisional: el código actual busca por (type, key). Sobra cuando S2-D pase
-  // a (tenantId, type, key); mientras exista, dos empresas no pueden repetir clave.
-  @@unique([type, key])
   @@unique([tenantId, type, key])
   @@index([status])
   @@index([layer])
@@ -358,6 +355,9 @@ model KnowledgeEvent {
 
 enum AgentGoalKind {
   CLIENT
+  VIGILAR_PRECIOS
+  INFORME_SEMANAL
+  REPARAR_CANALES
 }
 
 enum AgentGoalStatus {
@@ -639,6 +639,9 @@ enum NotificationKind {
   BUDGET_EXHAUSTED
   GOAL_COMPLETED
   KILL_SWITCH
+  CHANNEL_BROKEN
+  RECIPE_PENDING
+  PRICE_CHANGED
 }
 
 enum NotificationSeverity {
@@ -1190,11 +1193,14 @@ model Competitor {
   updatedAt  DateTime       @updatedAt @map("updated_at")
   archivedAt DateTime?      @map("archived_at")
 
-  tenant     Tenant              @relation(fields: [tenantId], references: [id])
-  contacts   CompetitorContact[]
-  offers     Offer[]
-  dailyStats MarketDailyStat[]
+  tenant         Tenant              @relation(fields: [tenantId], references: [id])
+  contacts       CompetitorContact[]
+  offers         Offer[]
+  sourceChannels SourceChannel[]
+  dailyStats     MarketDailyStat[]
 
+  // Destino del enlace de source_channel, que incluye la empresa.
+  @@unique([tenantId, id])
   @@index([tenantId])
   @@map("competitor")
 }
@@ -1225,6 +1231,8 @@ model CompetitorContact {
 model SourceChannel {
   id             String              @id @default(uuid()) @db.Uuid
   tenantId       String              @map("tenant_id") @db.Uuid
+  // Competencia a la que pertenece; null = compraventa o sin asignar.
+  competitorId   String?             @map("competitor_id") @db.Uuid
   name           String
   baseUrl        String              @map("base_url")
   // Ámbito dentro del mismo sitio (sección, búsqueda…); "" = sitio entero.
@@ -1248,12 +1256,15 @@ model SourceChannel {
   archivedAt     DateTime?           @map("archived_at")
 
   tenant     Tenant      @relation(fields: [tenantId], references: [id])
+  // Con la empresa en la clave: la base rechaza la competencia de otra.
+  competitor Competitor? @relation(fields: [tenantId, competitorId], references: [tenantId, id], onDelete: Restrict)
   strategies Strategy[]
   runs       ScrapeRun[]
   offers     Offer[]
 
   @@unique([tenantId, baseUrl, scopeKey])
   @@index([tenantId])
+  @@index([tenantId, competitorId])
   @@map("source_channel")
 }
 

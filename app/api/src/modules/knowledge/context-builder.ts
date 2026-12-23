@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { KnowledgeStatus } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../core/prisma/prisma.service.js';
+import { currentTenantId } from '../../core/prisma/tenant-db.js';
 import { PERSON_KEY } from './knowledge.catalog.js';
 
 // Presupuesto del bloque de memoria (~2k tokens). Cada sección tiene su
@@ -41,7 +42,7 @@ export class ContextBuilder {
   async build(opts: { focus?: string; budget?: number } = {}): Promise<BuiltContext> {
     const budget = opts.budget ?? MEMORY_BUDGET_CHARS;
     const me = await this.prisma.knowledgeNode.findUnique({
-      where: { type_key: { type: 'Person', key: PERSON_KEY } },
+      where: { tenantId_type_key: { tenantId: await currentTenantId(this.prisma), type: 'Person', key: PERSON_KEY } },
       select: { id: true },
     });
     const nodeIds: string[] = [];

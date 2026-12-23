@@ -1,6 +1,8 @@
 import { Client } from 'pg';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
 import { PrismaService } from '../../src/core/prisma/prisma.service.js';
+import { AuditService } from '../../src/core/audit/audit.service.js';
+import { KnowledgeService } from '../../src/modules/knowledge/knowledge.service.js';
 import { TenantDb } from '../../src/core/prisma/tenant-db.js';
 import {
   cleanupTenants, createOwnerPrisma, createPg, createPrisma, createTenantWithData, migrateTestDb,
@@ -78,6 +80,53 @@ describe('Row Level Security por tenant (integración)', () => {
       });
     }
     await expect(db.run(a.tenant.id, (tx) => tx.backgroundTask.create({ data: task }))).rejects.toThrow(/Unique constraint/);
+  });
+
+  it('REQ-040: dos empresas guardan el mismo nodo del cerebro (type + key) sin chocar ni verse', async () => {
+    const db = new TenantDb(prisma);
+    const node = { type: 'Person' as const, key: 'me', status: 'CONFIRMED' as const, origin: 'SYSTEM' as const };
+    // El servicio real, con la transacción de cada empresa como cliente.
+    const save = (tenantId: string, label: string) =>
+      db.run(tenantId, (tx) => {
+        const client = tx as unknown as PrismaService;
+        return new KnowledgeService(client, new AuditService(client, db)).upsertNode({ ...node, label }, { kind: 'SYSTEM' });
+      });
+    const inA = await save(a.tenant.id, 'Yo en A');
+    const inB = await save(b.tenant.id, 'Yo en B');
+    expect(inB.id).not.toBe(inA.id);
+    expect((await save(a.tenant.id, 'Yo en A, otra vez')).id).toBe(inA.id);
+    for (const [tenantId, id] of [[a.tenant.id, inA.id], [b.tenant.id, inB.id]]) {
+      const seen = await db.run(tenantId, (tx) => tx.knowledgeNode.findMany({ where: { type: 'Person', key: 'me' } }));
+      expect(seen.map((n) => n.id)).toEqual([id]);
+    }
+    await expect(
+      db.run(a.tenant.id, (tx) => tx.knowledgeNode.create({ data: { ...node, label: 'Repetido', layer: 'SEMANTIC' } })),
+    ).rejects.toThrow(/Unique constraint/);
+  });
+
+  it('REQ-040: un canal se enlaza a una competencia de su empresa, nunca a la de otra', async () => {
+    const db = new TenantDb(prisma);
+    const rival = await db.run(a.tenant.id, (tx) => tx.competitor.create({ data: { tenantId: a.tenant.id, name: 'Rival A' } }));
+    const link = (tenantId: string, channelId: string) =>
+      db.run(tenantId, (tx) =>
+        tx.sourceChannel.update({ where: { id: channelId }, data: { competitorId: rival.id }, include: { competitor: true } }),
+      );
+    expect((await link(a.tenant.id, a.channel.id)).competitor?.name).toBe('Rival A');
+    await expect(link(b.tenant.id, b.channel.id)).rejects.toThrow(/foreign key/i);
+    const free = await owner.sourceChannel.findUniqueOrThrow({ where: { id: b.channel.id } });
+    expect(free.competitorId).toBeNull();
+  });
+
+  it('REQ-040: existen los tipos de agente y de aviso que usan los encargos siguientes', async () => {
+    const db = new TenantDb(prisma);
+    await db.run(a.tenant.id, async (tx) => {
+      for (const kind of ['VIGILAR_PRECIOS', 'INFORME_SEMANAL', 'REPARAR_CANALES'] as const) {
+        expect((await tx.agentGoal.create({ data: { kind, title: kind } })).kind).toBe(kind);
+      }
+      for (const kind of ['CHANNEL_BROKEN', 'RECIPE_PENDING', 'PRICE_CHANGED'] as const) {
+        expect((await tx.notification.create({ data: { kind, title: kind } })).kind).toBe(kind);
+      }
+    });
   });
 
   it('REQ-039 REQ-040: SQL directo con el rol de la app y app.tenant_id = A no ve filas de B y no inserta en B', async () => {
