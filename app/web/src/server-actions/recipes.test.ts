@@ -15,8 +15,8 @@ beforeEach(() => {
   vi.stubEnv("AUTH_SECRET", TEST_SECRET)
   calls.length = 0
   answers = {}
-  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-    const key = `${init.method ?? "GET"} ${new URL(url).pathname.replace(/^.*?(?=\/(channels|pages|strategies))/, "")}`
+  vi.stubGlobal("fetch", async (req: Request) => {
+    const key = `${req.method} ${new URL(req.url).pathname.replace(/^.*?(?=\/(channels|pages|strategies))/, "")}`
     calls.push(key)
     return (answers[key] ?? error(404, "NOT_FOUND"))()
   })

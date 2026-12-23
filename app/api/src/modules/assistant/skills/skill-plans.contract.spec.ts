@@ -8,9 +8,10 @@ import { ALL_SKILLS } from '../scopes/scope-skills.js';
 const dir = dirname(fileURLToPath(import.meta.url));
 
 describe('skills de la API', () => {
-  it('cada carpeta de skills/ está en el catálogo y al revés', () => {
+  // Las carpetas sin registrar son las que aún esperan alguna tool: skill-readiness.contract.spec.ts.
+  it('cada skill del catálogo tiene su carpeta', () => {
     const folders = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
-    expect(folders.sort()).toEqual([...ALL_SKILLS].sort());
+    expect(ALL_SKILLS.filter((s) => !folders.includes(s))).toEqual([]);
   });
 
   it('todo plan.md es válido y de su skill', () => {

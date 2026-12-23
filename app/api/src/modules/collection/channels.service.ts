@@ -3,15 +3,18 @@ import { Injectable } from '@nestjs/common';
 import type { z } from 'zod';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { tenantOf, type RequestCtx } from '../../core/context/request-context.js';
-import { conflict, notFound } from '../../core/errors/app-error.js';
+import { AppError, conflict, notFound } from '../../core/errors/app-error.js';
 import { assertUuid } from '../../core/iam/iam.service.js';
 import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { DEFAULT_TZ, toDay, todayIn } from '../fx/exchange-rate.service.js';
 import { channelInclude, channelView } from '../market/market-views.js';
 import { nextReading } from './channel-health.js';
-import type { UpdateChannelSchema } from './collection.schemas.js';
+import { readableUrl } from './authoring/page-reader.service.js';
+import type { CreateWebChannelSchema, UpdateChannelSchema } from './collection.schemas.js';
+import { siteKey } from './recipe/site-url.js';
 import { taskKey } from './run-state.js';
+import { siteOf } from './runs.service.js';
 import { APPROVED, READABLE } from './strategies.service.js';
 
 const include = {
@@ -35,6 +38,30 @@ export class ChannelsService {
   async get(ctx: RequestCtx, id: string) {
     assertUuid(id);
     return this.db.run(tenantOf(ctx), (tx) => this.detail(tx, ctx, id));
+  }
+
+  /** Un canal por sitio y empresa. Nace en borrador: no se lee nada hasta aprobar una receta. */
+  async create(ctx: RequestCtx, input: z.infer<typeof CreateWebChannelSchema>) {
+    const tenantId = tenantOf(ctx);
+    const url = readableUrl(input.url);
+    const site = siteKey(url);
+    return this.db.run(tenantId, async (tx) => {
+      // De una en una por empresa: dos altas a la vez no crean el mismo sitio con y sin «www.».
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`source_channel:${tenantId}`}, 0))`;
+      if (input.competitorId && !(await tx.competitor.count({ where: { id: input.competitorId, archivedAt: null } }))) throw notFound('Competencia no encontrada');
+      // También los archivados: conservan su dirección.
+      const same = (await tx.sourceChannel.findMany({ where: { scopeKey: '' }, select: { id: true, baseUrl: true, archivedAt: true } })).find((c) => siteOf(c.baseUrl) === site);
+      if (same) throw new AppError(409, 'CHANNEL_EXISTS', `Ya hay un canal de ese sitio${same.archivedAt ? ', archivado' : ''}`, { channelId: same.id });
+      const created = await tx.sourceChannel.create({
+        data: {
+          tenantId, name: input.name ?? site, baseUrl: url.origin, type: input.type, status: 'BORRADOR', competitorId: input.competitorId ?? null,
+          currency: input.currency ?? null, dailyHour: input.dailyHour, startUrls: [url.toString()],
+        },
+      });
+      const view = await this.detail(tx, ctx, created.id);
+      this.db.describe({ entityId: created.id, before: null, after: { name: view.name, baseUrl: created.baseUrl, type: created.type, competitorId: created.competitorId, dailyHour: created.dailyHour } });
+      return view;
+    });
   }
 
   /** Pausar corta también la lectura que esté en marcha: el trabajador lo ve en unos segundos. */

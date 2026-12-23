@@ -286,6 +286,25 @@ describe('Recogida diaria (e2e)', () => {
     expect((await offers(c.id)).map((o) => [o.externalId, o.currentPrice?.toFixed(0)])).toEqual([['X', '1'], ['Y', '2'], ['Z', '3']]);
   }, 60_000);
 
+  it('otro producto en la dirección que dejó uno que sigue en la web no se queda con su oferta', async () => {
+    const c = await channel([{ sku: 'A', path: '/p/x', price: '100 USD' }]);
+    await readOn(1);
+    const { id } = await offer(c.id, 'A');
+    c.shop.products = [{ sku: 'N', path: '/p/x', price: '7 USD' }, { sku: 'A', path: '/p/nueva', price: '100 USD' }];
+    await readOn(2);
+    expect((await offers(c.id)).map((o) => [o.externalId, o.currentPrice?.toFixed(0)])).toEqual([['A', '100'], ['N', '7']]);
+    expect((await offer(c.id, 'A')).id).toBe(id);
+    expect(await history(c.id)).toHaveLength(2);
+  }, 60_000);
+
+  it('una dirección que hoy comparten varios no dice cuál de ellos era la oferta anterior', async () => {
+    const c = await channel([{ sku: 'X', path: '/p/x', price: '1 USD' }]);
+    await readOn(1);
+    c.shop.products = [{ sku: 'Y', path: '/p/x', price: '2 USD' }, { sku: 'Z', path: '/p/x', price: '3 USD' }];
+    await readOn(2);
+    expect((await offers(c.id)).map((o) => [o.externalId, o.currentPrice?.toFixed(0)])).toEqual([['X', '1'], ['Y', '2'], ['Z', '3']]);
+  }, 60_000);
+
   it('sin precio: conserva el último, no sube lastSeenAt y degrada el canal', async () => {
     const c = await channel(products('A', 'B'));
     await readOn(1);
@@ -386,6 +405,34 @@ describe('Recogida diaria (e2e)', () => {
     expect(await history(c.id)).toHaveLength(2);
   }, 120_000);
 
+  it('el trabajador que perdió la lectura no escribe mientras otro la está haciendo', async () => {
+    const c = await channel(products('A'));
+    c.shop.hold = true;
+    worker.clock = twin.clock = () => noon(1);
+    // Sin latido, como un proceso congelado: no se entera de que la perdió.
+    worker.watchMs = 1e8;
+    try {
+      await worker.tick();
+      await held(c.host);
+      const [run] = await runs(c.id);
+      await owner.$executeRaw`UPDATE background_task SET "updatedAt" = now() - interval '10 minutes' WHERE "idempotencyKey" = ${`collection:${run.id}`}`;
+      await twin.tick();
+      await held(c.host, 2);
+      const [late, current] = site.held.get(c.host)!;
+      late.writeHead(200, { 'content-type': 'text/html' }).end('<title>x</title><div class="card" data-id="Z"><a href="/z">Z</a><b>1 USD</b></div>');
+      await worker.drain();
+      expect(await offers(c.id)).toHaveLength(0);
+      expect(await runs(c.id)).toMatchObject([{ id: run.id, status: 'EN_CURSO' }]);
+      expect(await task(run.id)).toMatchObject({ status: 'RUNNING', attempts: 2 });
+      current.writeHead(200, { 'content-type': 'text/html' }).end('<title>x</title><div class="card" data-id="A"><a href="/p/A">A</a><b>100 USD</b></div>');
+      await twin.drain();
+      expect(await runs(c.id)).toMatchObject([{ id: run.id, status: 'COMPLETADA' }]);
+      expect((await offers(c.id)).map((o) => o.externalId)).toEqual(['A']);
+    } finally {
+      worker.watchMs = 200;
+    }
+  }, 120_000);
+
   it('una ejecución perdida de otro día se cierra y la de hoy se hace', async () => {
     const c = await channel(products('A'));
     const old = await owner.scrapeRun.create({ data: { tenantId: a, channelId: c.id, startedAt: noon(1), scheduledFor: new Date(`${day(1)}T00:00:00Z`) } });
@@ -444,6 +491,24 @@ describe('Recogida diaria (e2e)', () => {
     expect(await get(`/runs/${third.id}`)).toMatchObject({ status: 'CANCELADA', errors: [{ code: 'CHANNEL_CHANGED' }] });
     expect((await fresh(c.id)).status).toBe('PAUSADO');
   }, 120_000);
+
+  it('pausar justo antes de que termine la lectura no reactiva el canal', async () => {
+    const c = await channel(products('A'));
+    c.shop.hold = true;
+    worker.clock = () => noon(1);
+    worker.watchMs = 1e8;
+    try {
+      await worker.tick();
+      await held(c.host);
+      await call('patch', `/channels/${c.id}`).send({ status: 'PAUSADO' }).expect(200);
+      site.held.get(c.host)![0].writeHead(200, { 'content-type': 'text/html' }).end('<title>x</title><div class="card" data-id="A"><a href="/p/A">A</a><b>100 USD</b></div>');
+      await worker.drain();
+    } finally {
+      worker.watchMs = 200;
+    }
+    expect(await runs(c.id)).toMatchObject([{ status: 'COMPLETADA' }]);
+    expect(await fresh(c.id)).toMatchObject({ status: 'PAUSADO', health: 'OK' });
+  }, 60_000);
 
   it('al cerrar el trabajador, la lectura vuelve a la cola', async () => {
     const c = await channel(products('A'));

@@ -14,22 +14,26 @@ export function checkImportFile(file: { name: string; size: number }): string | 
   return null
 }
 
-/** Paso 1: la API lee el archivo y dice qué pasará con cada fila. No guarda productos. */
-export async function previewImport(file: File): Promise<ImportPreview> {
+/** Sube un Excel a una de nuestras rutas y devuelve su vista previa. No guarda nada. */
+export async function uploadExcel<T>(url: "/api/products/import" | "/api/offers/import", file: File, fields: Record<string, string> = {}): Promise<T> {
   const problem = checkImportFile(file)
   if (problem) throw new ApiError(0, problem)
   const body = new FormData()
+  for (const [name, value] of Object.entries(fields)) body.append(name, value)
   body.append("file", file)
   let res: Response
   try {
-    res = await fetch("/api/products/import", { method: "POST", body })
+    res = await fetch(url, { method: "POST", body })
   } catch {
     throw new ApiError(0, "No hay conexión con Chismoso. Prueba otra vez.")
   }
   const json: unknown = await res.json().catch(() => null)
   if (!res.ok) throw toApiError(res.status, json, "No se pudo leer el archivo. Prueba otra vez.")
-  return json as ImportPreview
+  return json as T
 }
+
+/** Paso 1: la API lee el archivo y dice qué pasará con cada fila. No guarda productos. */
+export const previewImport = (file: File) => uploadExcel<ImportPreview>("/api/products/import", file)
 
 /** Así marca la API un producto que ya está. Si cambiara el texto, la fila saldría como error: tampoco se importa. */
 const EXISTS = "El SKU ya existe en tu catálogo"

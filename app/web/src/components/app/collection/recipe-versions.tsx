@@ -1,9 +1,9 @@
 "use client"
 // Cómo se lee una web: la versión que espera aprobación con su muestra, la que está en uso y las
 // anteriores. Nada se lee hasta que una persona aprueba viendo la muestra.
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
-import { BotIcon, CheckIcon, FlaskConicalIcon, HistoryIcon, Loader2Icon, LockIcon } from "lucide-react"
+import { BookOpenTextIcon, BotIcon, CheckIcon, FlaskConicalIcon, HistoryIcon, Loader2Icon, LockIcon } from "lucide-react"
 import { toast } from "sonner"
 import { CUBA, plural } from "@/components/app/market/market-utils"
 import { SelectField } from "@/components/ds/forms/fields"
@@ -18,18 +18,18 @@ import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useApiQuery } from "@/hooks/use-api-query"
+import { useReloadWhile } from "@/hooks/use-reload-while"
 import { errorMessage, unwrapAction } from "@/lib/api/api-errors"
 import type { ReadingChannel, RecipeVersion } from "@/lib/api/recipe-types"
 import { formatZonedDateTime } from "@/lib/date"
-import { approveVersion, getReading, restoreVersion, testVersion } from "@/server-actions/recipes"
+import { approveVersion, getReading, getVersionRecipe, restoreVersion, testVersion } from "@/server-actions/recipes"
 import { useReadingAssistant } from "./ask-assistant"
+import { HOUR_OPTIONS, hourText } from "./collection-labels"
 import { RecipeSample } from "./recipe-sample"
 import { approvalBlocks, compareSamples, isBlockedSite, pendingVersion } from "./recipe-utils"
+import { RecipeView } from "./recipe-view"
 
-const POLL_MS = 5000
 export const DEFAULT_HOUR = 6
-export const HOUR_OPTIONS = Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${String(h).padStart(2, "0")}:00` }))
-const hourText = (h: number) => HOUR_OPTIONS[h].label
 const day = (iso: string) => formatZonedDateTime(iso, CUBA)
 const STATUS_LABEL: Record<RecipeVersion["status"], string> = { BORRADOR: "Borrador", PROPUESTA: "Espera aprobación", APROBADA: "Aprobada", RETIRADA: "Retirada" }
 
@@ -82,6 +82,32 @@ function Comparison({ active, next }: { active: RecipeVersion; next: RecipeVersi
         {common === 0 ? "Las dos muestras no tienen productos en común." : changes.length === 0 ? `${plural(common, "producto coincide", "productos coinciden")} y ninguno cambia de precio.` : "Un precio distinto puede ser un cambio de la tienda o un fallo de lectura: compruébalo en su enlace."}
       </p>
     </section>
+  )
+}
+
+/** Cómo se leería con esta versión. Se pide al abrirlo: la lista no trae la receta. */
+function HowItReads({ version: v, channel }: { version: RecipeVersion; channel: ReadingChannel }) {
+  const [json, setJson] = useState<{ value: unknown } | null>(null)
+  const [loading, setLoading] = useState(false)
+  async function toggle() {
+    if (json) return setJson(null)
+    setLoading(true)
+    try {
+      setJson({ value: unwrapAction(await getVersionRecipe(v.id)).json })
+    } catch (err) {
+      toast.error(errorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <Button variant="outline" size="sm" className="w-fit" aria-expanded={json !== null} disabled={loading} onClick={() => void toggle()}>
+        <BookOpenTextIcon aria-hidden />
+        {loading ? "Abriendo…" : json ? "Ocultar cómo la leería" : "Ver cómo la leería"}
+      </Button>
+      {json && <RecipeView json={json.value} dailyHour={channel.dailyHour} />}
+    </div>
   )
 }
 
@@ -156,6 +182,7 @@ function Pending({ version: v, active, channel, onDone }: { version: RecipeVersi
       )}
       {test && <RecipeSample test={test} />}
       {test && active && <Comparison active={active} next={v} />}
+      <HowItReads version={v} channel={channel} />
       {!v.testing && blockedSite && (
         <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
           Esta web no permite la lectura automática o la bloquea. Chismoso lo respeta y no la lee: puedes anotar sus precios a mano en Ofertas.
@@ -186,9 +213,10 @@ function Pending({ version: v, active, channel, onDone }: { version: RecipeVersi
 
 function AskButton({ channel, repair, label }: { channel: ReadingChannel; repair?: number; label: string }) {
   const assistant = useReadingAssistant()
-  if (!assistant.allowed || assistant.running) return null
+  const url = channel.baseUrl
+  if (!assistant.allowed || assistant.running || !url) return null
   return (
-    <Button variant="outline" onClick={() => void assistant.ask({ channelId: channel.id, url: channel.baseUrl, repair })}>
+    <Button variant="outline" onClick={() => void assistant.ask({ channelId: channel.id, url, repair })}>
       <BotIcon aria-hidden />
       {label}
     </Button>
@@ -271,13 +299,7 @@ function Reading({ channelId, onChanged }: { channelId: string; onChanged?: () =
   // Se espera algo del asistente (también de otra persona) o de la prueba.
   const waiting = running || versions.length === 0 || versions.some((v) => v.testing)
   const failed = query.error !== null
-  useEffect(() => {
-    if (!waiting || failed) return
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void reload()
-    }, POLL_MS)
-    return () => window.clearInterval(timer)
-  }, [waiting, failed, reload])
+  useReloadWhile(waiting && !failed, reload)
 
   if (query.status === 403) return <NoPermission />
   if (!query.data) {

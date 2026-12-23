@@ -1,157 +1,186 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { pickOption } from "@/components/ds/forms/pick-option.test-data"
 import { PermissionsProvider } from "@/components/ds/permissions/permissions"
-import type { RecipeTest, RecipeVersion, SampleItem } from "@/lib/api/recipe-types"
+import { absencesText, groupErrors } from "./collection-labels"
+import { readRecipe } from "./recipe-reader"
 
-const actions = vi.hoisted(() => Object.fromEntries(["checkWeb", "createReadingChannel", "getReading", "testVersion", "approveVersion", "restoreVersion"].map((n) => [n, vi.fn()])))
-vi.mock("@/server-actions/recipes", () => actions)
-const market = vi.hoisted(() => ({ createCompetitor: vi.fn() }))
-vi.mock("@/server-actions/market", () => market)
-const assistant = vi.hoisted(() => ({ running: false, enabled: true, error: null, setOpen: vi.fn(), start: vi.fn(async () => true) }))
-vi.mock("@/components/assistant/state/assistant-provider", () => ({ useOptionalAssistant: () => assistant }))
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+const actions = vi.hoisted(() => Object.fromEntries(["listCollectionChannels", "getCollectionChannel", "updateCollectionChannel", "listRuns", "requestRun", "cancelRun"].map((n) => [n, vi.fn()])))
+vi.mock("@/server-actions/collection", () => actions)
+const recipes = vi.hoisted(() => ({ getReading: vi.fn(async () => ({ data: null, error: "Sin datos", status: 500 })) }))
+vi.mock("@/server-actions/recipes", () => recipes)
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+vi.mock("sonner", () => ({ toast }))
+const router = vi.hoisted(() => ({ push: vi.fn() }))
+vi.mock("next/navigation", () => ({ useRouter: () => router, useParams: () => ({ channelId: "c1" }), useSearchParams: () => new URLSearchParams() }))
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} })
+Element.prototype.scrollIntoView ??= () => {}
 
-const { AddCompetitorFlow } = await import("./add-competitor-flow")
-const { RecipeVersions } = await import("./recipe-versions")
+const { ChannelsScreen } = await import("./channels-screen")
+const { ChannelDetail } = await import("./channel-detail")
+const { CompetitorHealth } = await import("./competitor-health")
 
 const ok = <T,>(data: T) => ({ data, error: null })
-const item = (n: number, over: Partial<SampleItem> = {}): SampleItem => ({ url: `https://demo.example/p/${n}`, title: `Panel ${n}`, price: "10.00", currency: "USD", sku: null, brand: null, available: true, category: null, problems: [], ...over })
-const sampleTest = (sample: SampleItem[], over: Partial<RecipeTest> = {}): RecipeTest => ({
-  id: "t1", createdAt: "2026-12-23T12:00:00.000Z", passed: true, problems: [], errors: [], sample, found: sample.length, withTitle: sample.length, withPrice: sample.length, withErrors: 0, skipped: 0, pagesRead: 2, stopReason: "COMPLETED", complete: true, seconds: 9, ...over,
-})
-const GOOD = sampleTest([1, 2, 3, 4, 5].map((n) => item(n)))
-const version = (n: number, over: Partial<RecipeVersion> = {}): RecipeVersion => ({
-  id: `s${n}`, channel: { id: "h1", name: "Tienda Demo" }, version: n, status: "PROPUESTA", isActive: false, createdBy: "AGENTE", reason: null, parentVersion: null, createdAt: "2026-12-23T12:00:00.000Z", approvedBy: null, approvedAt: null,
-  canApprove: true, canRestore: false, testing: null, testError: null, lastTest: GOOD, ...over,
-})
-const CHANNEL = { id: "h1", name: "Tienda Demo", baseUrl: "https://demo.example/", status: "BORRADOR", health: null, dailyHour: 7 }
-const reading = (...versions: RecipeVersion[]) => actions.getReading.mockResolvedValue(ok({ channel: CHANNEL, versions }))
+const fail = (error: string, code: string, status = 409) => ({ data: null, error, code, status, fieldErrors: {}, details: {} })
 
-const VER = ["canales.ver", "estrategias.ver"]
-const TODO = [...VER, "canales.gestionar", "estrategias.aprobar", "competidores.editar", "ia.usar"]
-const show = (ui: React.ReactNode, permissions = TODO) => render(<PermissionsProvider permissions={permissions}>{ui}</PermissionsProvider>)
+const RECIPE = {
+  version: 2,
+  method: "html",
+  entryUrls: ["https://demo.example/tienda"],
+  categories: [{ name: "Paneles", url: "https://demo.example/paneles", categoryKey: "energia/paneles" }],
+  pagination: { type: "next-link", path: "a.next" },
+  item: { path: ".product", link: { from: "css", path: "a" }, detail: false },
+  fields: { title: { from: "css", path: "h2.nombre" }, price: { from: "css", path: ".price" }, currency: { from: "constant", path: "USD" } },
+  validation: { required: ["title", "price"], minItems: 12, priceRange: { min: "1", max: "9000.50" } },
+  limits: { delayMs: 2500, maxPages: 40, maxMinutes: 20 },
+}
+const LAST = { id: "r1", status: "COMPLETADA", queued: false, startedAt: "2026-12-23T11:00:00.000Z", endedAt: "2026-12-23T11:05:00.000Z", itemsExtracted: 48, itemsWithoutPrice: 2 }
+const CHANNEL = {
+  id: "c1", name: "Tienda Demo", type: "COMPETIDOR", baseUrl: "https://demo.example", status: "ACTIVO", health: "DEGRADADO", competitorId: "k1", offerCount: 48,
+  dailyHour: 6, method: "HTML", recipeVersion: 2, nextRunAt: "2099-12-24T11:00:00.000Z", lastRun: LAST, lastSuccessAt: LAST.endedAt,
+  recipe: { version: 2, json: RECIPE, approvedBy: "3f0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22", approvedAt: "2026-12-20T15:00:00.000Z" },
+}
+const MANUAL = { ...CHANNEL, id: "c2", name: "WhatsApp", type: "MANUAL", baseUrl: null, health: null, dailyHour: null, recipeVersion: null, nextRunAt: null, lastRun: null, competitorId: null, recipe: null }
+const FAILED = {
+  id: "r2", channel: { id: "c1", name: "Tienda Demo" }, status: "FALLIDA", queued: false, scheduledFor: "2026-12-22", requestedBy: null, startedAt: "2026-12-22T11:00:00.000Z", endedAt: "2026-12-22T11:01:00.000Z",
+  recipeVersion: 2, pagesVisited: 3, itemsExtracted: 0, itemsWithoutPrice: 0,
+  summary: { stopReason: "BLOCKED", complete: false, health: "ROTO", newOffers: 0, priceChanges: 0, absences: { counted: false, reason: "INCOMPLETE", absent: 0, retired: 0 } },
+  errors: [{ code: "BLOCKED", message: "El sitio bloquea la lectura", url: "https://demo.example/paneles", status: 403 }],
+}
+const ALL = ["canales.ver", "canales.gestionar", "estrategias.ver", "ejecuciones.ver", "ejecuciones.lanzar"]
+const show = (ui: React.ReactNode, permissions = ALL) => render(<PermissionsProvider permissions={permissions}>{ui}</PermissionsProvider>)
 const press = (el: HTMLElement) => act(async () => void fireEvent.click(el))
-const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 
 beforeEach(() => {
-  assistant.running = false
-  assistant.start.mockResolvedValue(true)
-  actions.checkWeb.mockResolvedValue(ok({ host: "demo.example", title: "Tienda Demo", hasPrices: true }))
-  actions.createReadingChannel.mockResolvedValue(ok(CHANNEL))
-  actions.approveVersion.mockResolvedValue(ok(version(1, { isActive: true })))
-  market.createCompetitor.mockResolvedValue(ok({ id: "c1" }))
+  actions.listCollectionChannels.mockResolvedValue(ok([CHANNEL, MANUAL]))
+  actions.getCollectionChannel.mockResolvedValue(ok(CHANNEL))
+  actions.listRuns.mockResolvedValue(ok({ items: [FAILED], total: 1, page: 1, pageSize: 25 }))
+  actions.updateCollectionChannel.mockResolvedValue(ok(CHANNEL))
+  actions.requestRun.mockResolvedValue(ok(FAILED))
 })
 afterEach(() => {
   cleanup()
   vi.resetAllMocks()
 })
 
-describe("agregar una competencia con su web", () => {
-  const onAdded = vi.fn()
-  async function fill(permissions = TODO) {
-    show(<AddCompetitorFlow trigger={<button>Abrir</button>} onAdded={onAdded} />, permissions)
-    await press(screen.getByText("Abrir"))
-    type("Nombre", "Tienda Demo")
-    type("Web", "https://demo.example/")
-  }
-  const send = () => press(screen.getByRole("button", { name: "Agregar" }))
-
-  it("crea la competencia y su canal, y encarga la receta sin pedir que se active", async () => {
-    await fill()
-    type("Qué te interesa de lo que vende", "paneles, inversores")
-    await send()
-    await waitFor(() => expect(onAdded).toHaveBeenCalledWith({ competitorId: "c1", channel: CHANNEL }))
-    expect(market.createCompetitor).toHaveBeenCalledWith({ name: "Tienda Demo", website: "https://demo.example/", categories: ["paneles", "inversores"] })
-    expect(actions.createReadingChannel).toHaveBeenCalledWith({ url: "https://demo.example/", name: "Tienda Demo", competitorId: "c1", dailyHour: 6 })
-    const [scope, message] = assistant.start.mock.calls[0] as unknown as [string, string]
-    expect(scope).toBe("collection")
-    expect(message).toContain("canal h1")
-    expect(message).toMatch(/No la actives/)
-    expect(actions.approveVersion).not.toHaveBeenCalled()
+describe("lista de canales", () => {
+  it("enseña salud, próxima y última lectura en hora de Cuba, y al principio solo los que se leen solos", async () => {
+    show(<ChannelsScreen />)
+    const row = (await screen.findByText("Tienda Demo")).closest("tr")!
+    for (const text of ["Se lee con fallos", "24 dic 2099, 06:00", "23 dic 2026, 06:05", "Terminada", "48"]) expect(within(row).getByText(text)).toBeTruthy()
+    expect(screen.queryByText("WhatsApp")).toBeNull()
+    fireEvent.click(row)
+    expect(router.push).toHaveBeenCalledWith("/collection/c1")
   })
 
-  it("si la web bloquea o no lo permite se dice, no se crea nada y no se vuelve a intentar", async () => {
-    actions.checkWeb.mockResolvedValue({ data: null, error: "Esta web bloquea la lectura automática", code: "BLOCKED", status: 422 })
-    await fill()
-    await act(async () => void fireEvent.blur(screen.getByLabelText("Web")))
-    await send()
-    await send()
-    expect(await screen.findByText("Esta web bloquea la lectura automática")).toBeTruthy()
-    expect(actions.checkWeb).toHaveBeenCalledTimes(1)
-    expect(market.createCompetitor).not.toHaveBeenCalled()
-    expect(document.body.textContent).not.toMatch(/proxy|navegador|de otra forma/i)
+  it("los anotados a mano salen al pedirlos", async () => {
+    show(<ChannelsScreen />)
+    await screen.findByText("Tienda Demo")
+    await pickOption(/^Canales/, "Anotados a mano")
+    expect(await screen.findByText("WhatsApp")).toBeTruthy()
+    expect(screen.queryByText("Tienda Demo")).toBeNull()
   })
 
-  it("si falla el canal, al repetir no se duplica la competencia", async () => {
-    actions.createReadingChannel.mockResolvedValueOnce({ data: null, error: "Algo ha fallado", code: null, status: 500 })
-    await fill()
-    await send()
-    expect(await screen.findByText(/La competencia sí se ha creado/)).toBeTruthy()
-    await send()
-    await waitFor(() => expect(onAdded).toHaveBeenCalled())
-    expect(market.createCompetitor).toHaveBeenCalledTimes(1)
-  })
-
-  it("sin permiso para gestionar canales no sale", () => {
-    show(<AddCompetitorFlow trigger={<button>Abrir</button>} onAdded={onAdded} />, [...VER, "competidores.editar"])
-    expect(screen.queryByText("Abrir")).toBeNull()
+  it("sin canales, sin permiso y con un fallo lo dice", async () => {
+    actions.listCollectionChannels.mockResolvedValueOnce(ok([]))
+    show(<ChannelsScreen />)
+    expect(await screen.findByText(/Todavía no hay ninguna web que se lea sola/)).toBeTruthy()
+    cleanup()
+    actions.listCollectionChannels.mockResolvedValueOnce(fail("No", "FORBIDDEN", 403))
+    show(<ChannelsScreen />)
+    expect(await screen.findByText("No tienes permiso para ver esto")).toBeTruthy()
+    cleanup()
+    actions.listCollectionChannels.mockResolvedValueOnce(fail("Algo ha fallado", "INTERNAL_ERROR", 500))
+    show(<ChannelsScreen />)
+    expect(await screen.findByRole("button", { name: "Reintentar" })).toBeTruthy()
   })
 })
 
-describe("la muestra y su aprobación", () => {
-  it("se aprueba la prueba que se está viendo, con su hora", async () => {
-    reading(version(1))
-    show(<RecipeVersions channelId="h1" />)
-    expect(await screen.findByText("Panel 1")).toBeTruthy()
-    await press(screen.getByRole("button", { name: "Aprobar" }))
-    expect(actions.approveVersion).not.toHaveBeenCalled()
-    await press(within(screen.getByRole("dialog")).getByRole("button", { name: "Aprobar" }))
-    expect(actions.approveVersion).toHaveBeenCalledWith("s1", "t1", 7)
+describe("ficha de un canal", () => {
+  it("leer ahora la pide; si la API no deja, dice por qué", async () => {
+    show(<ChannelDetail />)
+    await press(await screen.findByRole("button", { name: "Leer ahora" }))
+    expect(actions.requestRun).toHaveBeenCalledWith("c1")
+    expect(toast.success).toHaveBeenCalled()
+    actions.requestRun.mockResolvedValueOnce(fail("Esa web ya bloqueó una lectura hoy. Prueba mañana.", "SITE_BLOCKED_TODAY"))
+    await press(screen.getByRole("button", { name: "Leer ahora" }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Esa web ya bloqueó una lectura hoy. Prueba mañana."))
   })
 
-  it("quien no puede aprobar no ve el botón y sabe quién puede", async () => {
-    reading(version(1))
-    show(<RecipeVersions channelId="h1" />, VER)
-    expect(await screen.findByText(/rol Dueño/)).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Aprobar" })).toBeNull()
-    expect(screen.queryByRole("button", { name: /Probar/ })).toBeNull()
+  it("con una lectura en marcha no se pide otra", async () => {
+    actions.getCollectionChannel.mockResolvedValue(ok({ ...CHANNEL, lastRun: { ...LAST, status: "EN_CURSO", endedAt: null } }))
+    show(<ChannelDetail />)
+    expect(((await screen.findByRole("button", { name: "Ya se está leyendo" })) as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it("con precios que faltan en más del 10 % explica el fallo y no deja aprobar, aunque la API lo permita", async () => {
-    reading(version(1, { lastTest: sampleTest([item(1, { price: null, problems: [{ field: "price", code: "AMBIGUOUS" }] }), item(2), item(3)]) }))
-    show(<RecipeVersions channelId="h1" />)
-    expect(await screen.findByText("Todavía no se puede aprobar")).toBeTruthy()
-    expect(screen.getByRole("list", { name: "Fallos por campo" }).textContent).toMatch(/Precio: falla en 1 de 3.*punto o la coma/)
-    expect(screen.queryByRole("button", { name: "Aprobar" })).toBeNull()
+  it("pausar se confirma; reanudar, no", async () => {
+    show(<ChannelDetail />)
+    await press(await screen.findByRole("button", { name: "Pausar" }))
+    expect(actions.updateCollectionChannel).not.toHaveBeenCalled()
+    actions.getCollectionChannel.mockResolvedValue(ok({ ...CHANNEL, status: "PAUSADO", nextRunAt: null }))
+    await press(within(screen.getByRole("dialog")).getByRole("button", { name: "Pausar" }))
+    expect(actions.updateCollectionChannel).toHaveBeenCalledWith("c1", { status: "PAUSADO" })
+    expect(screen.queryByRole("button", { name: "Leer ahora" })).toBeNull()
+    await press(await screen.findByRole("button", { name: "Reanudar" }))
+    expect(actions.updateCollectionChannel).toHaveBeenLastCalledWith("c1", { status: "ACTIVO" })
   })
 
-  it("mientras se prueba no se puede aprobar", async () => {
-    reading(version(1, { testing: "EN_CURSO" }))
-    show(<RecipeVersions channelId="h1" />)
-    expect(await screen.findByText(/Leyendo unos cuantos productos/)).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Aprobar" })).toBeNull()
+  it("con canales.ver solo se mira", async () => {
+    show(<ChannelDetail />, ["canales.ver"])
+    await screen.findByRole("heading", { level: 1, name: "Tienda Demo" })
+    expect(screen.queryByRole("button", { name: /Leer ahora|Pausar|Cambiar la hora/ })).toBeNull()
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Resumen"])
+    expect(actions.listRuns).not.toHaveBeenCalled()
   })
 
-  it("una web que bloquea lo dice y no ofrece insistir", async () => {
-    reading(version(1, { status: "BORRADOR", canApprove: false, lastTest: sampleTest([], { passed: false, stopReason: "BLOCKED", problems: ["Bloqueada"] }) }))
-    show(<RecipeVersions channelId="h1" />)
-    expect(await screen.findByText(/no permite la lectura automática o la bloquea/)).toBeTruthy()
-    for (const name of [/Aprobar/, /Probar/, /asistente/]) expect(screen.queryByRole("button", { name })).toBeNull()
+  it("una lectura fallida explica qué pasó, sin códigos", async () => {
+    show(<ChannelDetail />)
+    await press(await screen.findByRole("tab", { name: "Lecturas" }))
+    await press((await screen.findByText("El sitio bloquea la lectura")).closest("tr")!)
+    const dialog = await screen.findByRole("dialog")
+    for (const text of [/El sitio bloquea la lectura \(403\)/, /se vuelve a probar mañana/, /La web no dejó seguir leyendo/, /lo que falta no cuenta como agotado/]) expect(within(dialog).getByText(text)).toBeTruthy()
+    expect(dialog.textContent).not.toMatch(/BLOCKED|INCOMPLETE|FALLIDA/)
   })
 
-  it("al reparar compara con la versión en uso, y se puede volver a una anterior", async () => {
-    reading(
-      version(3, { lastTest: sampleTest([item(1, { price: "12.00" }), item(2)], { id: "t3" }) }),
-      version(2, { status: "APROBADA", isActive: true, canApprove: false, approvedAt: "2026-12-20T12:00:00.000Z" }),
-      version(1, { status: "RETIRADA", canApprove: false, canRestore: true, approvedAt: "2026-12-10T12:00:00.000Z" }),
-    )
-    actions.restoreVersion.mockResolvedValue(ok(version(1)))
-    show(<RecipeVersions channelId="h1" />)
-    const compared = (await screen.findByRole("region", { name: /Comparación/ })).textContent!.replace(/\u00a0/g, " ")
-    expect(compared).toMatch(/Panel 1.*10\.00 USD.*12\.00 USD/)
-    await press(screen.getByRole("button", { name: "Volver a la versión 1" }))
-    await press(within(screen.getByRole("dialog")).getByRole("button", { name: "Volver a esta" }))
-    expect(actions.restoreVersion).toHaveBeenCalledWith("s1")
+  it("la receta se lee en palabras; el JSON solo al pedirlo", async () => {
+    const { container } = show(<ChannelDetail />)
+    await press(await screen.findByRole("tab", { name: "Cómo se lee" }))
+    for (const text of [/lo que se ve en sus páginas/, /siempre «USD»/, /página siguiente hasta que no hay más/, "2.5 segundos", "40 páginas o 20 minutos", "12 o más"]) expect(await screen.findByText(text)).toBeTruthy()
+    expect(screen.getByRole("link", { name: /Paneles/ }).getAttribute("href")).toBe("https://demo.example/paneles")
+    expect(container.textContent).not.toMatch(/h2\.nombre|entryUrls|3f0c8a8e/)
+    await press(screen.getByRole("button", { name: "Ver detalle técnico" }))
+    expect(screen.getByLabelText("Receta en JSON").textContent).toContain("h2.nombre")
+  })
+})
+
+describe("bloque para la ficha de una competencia", () => {
+  it("solo sus canales, y nada sin permiso", async () => {
+    actions.listCollectionChannels.mockResolvedValue(ok([CHANNEL, { ...CHANNEL, id: "c9", name: "Otra", competitorId: "k9" }]))
+    show(<CompetitorHealth competitorId="k1" />)
+    expect((await screen.findByRole("link", { name: "Tienda Demo" })).getAttribute("href")).toBe("/collection/c1")
+    expect(screen.queryByText("Otra")).toBeNull()
+    cleanup()
+    actions.listCollectionChannels.mockClear()
+    const { container } = show(<CompetitorHealth competitorId="k1" />, ["competidores.ver"])
+    expect(container.textContent).toBe("")
+    expect(actions.listCollectionChannels).not.toHaveBeenCalled()
+  })
+})
+
+describe("textos", () => {
+  it("los fallos iguales salen juntos, con las páginas sin repetir", () => {
+    const http = (url: string, status: number) => ({ code: "HTTP", message: "La página respondió con un error", url, status })
+    const groups = groupErrors([http("https://demo.example/a", 404), http("https://demo.example/b", 404), http("https://demo.example/a", 404), http("https://demo.example/c", 503)])
+    expect(groups.map((g) => [g.message, g.count, g.urls.length])).toEqual([["La página respondió con un error (404)", 3, 2], ["La página respondió con un error (503)", 1, 1]])
+    expect(groups[0].hint).not.toBe(groups[1].hint)
+  })
+
+  it("un código desconocido no se enseña", () => {
+    expect(groupErrors([{ code: "NUEVO", message: "Texto de la API", url: null }])[0]).toMatchObject({ message: "Texto de la API", hint: null })
+    expect(absencesText({ counted: false, reason: "NUEVO", absent: 0, retired: 0 })).not.toContain("NUEVO")
+  })
+
+  it.each([null, "texto", [], {}, { ...RECIPE, method: "otro" }, { ...RECIPE, entryUrls: [], categories: [] }, { ...RECIPE, fields: null }])("una receta que no se entiende no se explica a medias (%#)", (json) => {
+    expect(readRecipe(json)).toBeNull()
   })
 })

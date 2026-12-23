@@ -13,7 +13,8 @@ import { createCompetitor } from "@/server-actions/market"
 import { checkWeb, createReadingChannel } from "@/server-actions/recipes"
 import { splitList } from "@/components/app/market/market-utils"
 import { useReadingAssistant } from "./ask-assistant"
-import { DEFAULT_HOUR, HOUR_OPTIONS } from "./recipe-versions"
+import { HOUR_OPTIONS } from "./collection-labels"
+import { DEFAULT_HOUR } from "./recipe-versions"
 
 /** La web ha dicho que no: repetir no cambia nada y no se intenta de otra forma. */
 const FINAL = ["ROBOTS", "BLOCKED", "DENIED_SITE", "SITE_BLOCKED_TODAY"]

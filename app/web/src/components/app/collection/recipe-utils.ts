@@ -1,8 +1,8 @@
 // Reglas de la muestra: qué falta, si se puede aprobar y qué cambia entre dos versiones.
 import { webAddress } from "@/components/ds/market/source-link"
-import type { RecipeField, RecipeTest, RecipeVersion, SampleItem } from "@/lib/api/recipe-types"
+import type { RecipeTest, RecipeVersion, SampleItem } from "@/lib/api/recipe-types"
 
-export const FIELD_LABEL: Record<RecipeField | "link", string> = {
+export const FIELD_LABEL: Record<"title" | "price" | "currency" | "link" | "sku" | "brand" | "availability" | "condition" | "seller", string> = {
   title: "Nombre", price: "Precio", currency: "Moneda", link: "Enlace", sku: "Referencia", brand: "Marca", availability: "Disponibilidad", condition: "Estado", seller: "Vendedor",
 }
 
@@ -23,7 +23,9 @@ export const errorText = (code: string) => ERROR_TEXT[code] ?? "no se pudo leer 
 export function isMissing(item: SampleItem, field: keyof typeof FIELD_LABEL): boolean {
   if (field === "link") return !webAddress(item.url)
   if (field === "availability") return item.available === null
-  return !item[field as "price"]?.trim()
+  // La muestra no trae estos dos: solo se sabe de sus fallos.
+  if (field === "condition" || field === "seller") return false
+  return !item[field]?.trim()
 }
 export const fieldErrors = (item: SampleItem, field: string) => item.problems.filter((e) => e.field === field)
 
