@@ -60,7 +60,6 @@ const ARGS: Record<string, unknown[]> = {
   updateOffer: [ID, { price: "10", currency: "USD" }],
   readSeller: [ID],
   getProductMarket: [ID],
-<<<<<<< HEAD
   checkWeb: ["https://demo.example/"],
   createReadingChannel: [{ url: "https://demo.example/" }],
   getReading: [ID],
@@ -82,7 +81,6 @@ const ARGS: Record<string, unknown[]> = {
   getStoreHistory: [ID, 30],
   linkStoreProduct: [ID, ID],
   unlinkStoreProduct: [ID],
-=======
   getStudyOverview: [{}],
   getMostOffered: [{}],
   getStudyTrends: [{}],
@@ -90,7 +88,6 @@ const ARGS: Record<string, unknown[]> = {
   getStudyPosition: [ID],
   listStudyReports: [{}],
   getStudyReport: [ID],
->>>>>>> slice/s11-b-web-estudio-de-mercado
   createGoal: [{ title: "Prueba" }],
   pauseGoal: [ID],
   resumeGoal: [ID],
