@@ -2,6 +2,9 @@
 // número con dos decimales. Toda cifra lleva su día y cuántas ofertas la forman.
 import { z } from 'zod';
 import { NO_CONTROL } from '../catalog/attribute-schema.js';
+import { isDay } from '../fx/exchange-rate.service.js';
+import { isWebUrl } from '../market/market.schemas.js';
+import { maskPhones } from '../market/phone-mask.js';
 
 const Usd = z.string().describe('USD, Decimal(18,4) como texto').nullable();
 const UnitUsd = z.string().describe('USD por unidad de medida, 6 decimales, como texto').nullable();
@@ -18,7 +21,11 @@ const Filters = {
 const Limit = z.coerce.number().int().min(1).max(100).default(20);
 
 export const OverviewQuerySchema = z.object(Filters);
-export const MostOfferedQuerySchema = z.object({ ...Filters, limit: Limit });
+export const MostOfferedQuerySchema = z.object({
+  ...Filters,
+  q: z.string().trim().min(1).max(100).regex(...NO_CONTROL).optional().describe('Palabras de la marca o el modelo; `rank` sigue siendo el puesto entre todos'),
+  limit: Limit,
+});
 export const TrendsQuerySchema = z.object({ ...Filters, productId: z.uuid().optional().describe('Id del producto maestro'), limit: Limit });
 export const ShareQuerySchema = z.object({ ...Filters, limit: Limit });
 
@@ -137,6 +144,20 @@ export const PositionSchema = z.object({
 export const FigureSchema = z.object({ label: z.string().trim().min(1).max(200), value: z.string().trim().min(1).max(60), unit: z.string().trim().max(30).nullable().default(null), day: Day, offers: Count.min(0).nullable().default(null) });
 export const SourceSchema = z.object({ title: z.string().trim().min(1).max(200), url: z.string().nullable().default(null), date: Day });
 export const ReportsQuerySchema = z.object({ market: Filters.market, page: z.coerce.number().int().min(1).max(10_000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25) });
+const PlainText = (max: number) => z.string().trim().min(1).max(max).regex(/^[\P{Cc}\n\t]*$/u, 'Sin caracteres de control').overwrite((v) => maskPhones(v));
+/** Lo que se guarda al confirmar un informe. */
+export const CreateReportSchema = z
+  .object({
+    title: PlainText(200),
+    body: PlainText(20_000),
+    market: z.string().trim().min(1).max(50).nullable(),
+    periodFrom: Day.refine(isDay, 'fecha no válida: AAAA-MM-DD'),
+    periodTo: Day.refine(isDay, 'fecha no válida: AAAA-MM-DD'),
+    figures: z.array(z.object({ label: PlainText(200), value: PlainText(60), unit: PlainText(30).nullable().default(null), day: Day.refine(isDay, 'fecha no válida: AAAA-MM-DD'), offers: Count.min(0).nullable().default(null) }).strict()).max(50),
+    sources: z.array(z.object({ title: PlainText(200), url: z.string().trim().max(500).refine(isWebUrl, 'dirección no válida: http o https').nullable().default(null), date: Day.refine(isDay, 'fecha no válida: AAAA-MM-DD') }).strict()).max(30),
+  })
+  .strict()
+  .refine((r) => r.periodFrom <= r.periodTo, { path: ['periodTo'], message: 'el periodo acaba antes de empezar' });
 const ReportSummarySchema = z.object({
   id: z.string(), title: z.string(), market: MarketRef.nullable().describe('null: todos los mercados'), periodFrom: Day, periodTo: Day,
   createdBy: z.string(), author: z.string().nullable(), createdAt: z.string(),

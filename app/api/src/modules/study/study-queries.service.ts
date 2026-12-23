@@ -24,6 +24,8 @@ const SERIES_DAYS = 30;
 
 const marketRef = (m: MarketRef) => ({ key: m.key, name: m.name });
 const categoryRef = (c: CategoryRef) => ({ id: c.id, name: c.name, path: c.path });
+/** Para buscar sin que importen acentos ni mayúsculas. */
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const distinct = (offers: readonly Counted[], key: (o: Counted) => string | null) => groupBy(offers, key).size;
 const seen = (offers: readonly Counted[]) => {
   const days = offers.map((o) => o.lastSeenOn).sort();
@@ -140,18 +142,24 @@ export class StudyQueries {
   mostOffered(ctx: RequestCtx, q: z.infer<typeof MostOfferedQuerySchema>) {
     return this.open(ctx, q, async (l) => {
       const { counted } = l.view;
-      const ranked = this.ranked(l.view);
-      const page = ranked.slice(0, q.limit);
-      const products = await this.products(l.tx, l.tree, page.map(([id]) => id));
+      const all = this.ranked(l.view).map(([id, list], i) => ({ id, list, rank: i + 1 }));
+      const words = plain(q.q ?? '').split(/\s+/).filter(Boolean);
+      const products = await this.products(l.tx, l.tree, (words.length > 0 ? all : all.slice(0, q.limit)).map((p) => p.id));
+      const matches = (id: string) => {
+        const { brand, model } = products.get(id)!.ref;
+        const name = plain(`${brand} ${model}`);
+        return words.every((w) => name.includes(w));
+      };
+      const ranked = words.length > 0 ? all.filter((p) => matches(p.id)) : all;
       return {
         ...this.asked(l),
         offers: counted.length,
         withoutProduct: counted.filter((o) => !o.masterId).length,
         excluded: await this.excluded(l),
         total: ranked.length,
-        items: page.map(([id, list], i) => {
+        items: ranked.slice(0, q.limit).map(({ id, list, rank }) => {
           const p = products.get(id)!;
-          return { rank: i + 1, product: p.ref, pct: percent(list.length, counted.length), ...productFigures(list, p.unit) };
+          return { rank, product: p.ref, pct: percent(list.length, counted.length), ...productFigures(list, p.unit) };
         }),
       };
     });

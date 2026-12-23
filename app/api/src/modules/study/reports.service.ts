@@ -4,12 +4,12 @@ import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { type RequestCtx, tenantOf } from '../../core/context/request-context.js';
-import { notFound } from '../../core/errors/app-error.js';
+import { notFound, unprocessable } from '../../core/errors/app-error.js';
 import { assertUuid } from '../../core/iam/iam.service.js';
 import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
-import { fromDay } from '../fx/exchange-rate.service.js';
-import { FigureSchema, type ReportsQuerySchema, SourceSchema } from './study.schemas.js';
+import { fromDay, toDay } from '../fx/exchange-rate.service.js';
+import { type CreateReportSchema, FigureSchema, type ReportsQuerySchema, SourceSchema } from './study.schemas.js';
 
 const include = { market: { select: { key: true, name: true } } } satisfies Prisma.MarketReportInclude;
 type Row = Prisma.MarketReportGetPayload<{ include: typeof include }>;
@@ -29,6 +29,24 @@ const listOf = <T>(schema: z.ZodType<T>, value: unknown): T[] => (Array.isArray(
 @Injectable()
 export class ReportsService {
   constructor(private readonly db: TenantDb) {}
+
+  /**
+   * Solo desde una propuesta confirmada. El texto lo escribió el asistente; `userId` es
+   * quien lo confirma.
+   */
+  create(tenantId: string, userId: string, input: z.infer<typeof CreateReportSchema>) {
+    return this.db.run(tenantId, async (tx) => {
+      const market = input.market === null ? null : await tx.market.findUnique({ where: { key: input.market }, select: { id: true, name: true } });
+      if (input.market !== null && !market) throw unprocessable('MARKET_INVALID', 'Ese mercado no existe');
+      const { title, body, figures, sources, periodFrom, periodTo } = input;
+      const row = await tx.marketReport.create({
+        data: { tenantId, userId, marketId: market?.id ?? null, title, body, figures, sources, periodFrom: toDay(periodFrom), periodTo: toDay(periodTo), createdBy: 'AGENTE' },
+        select: { id: true },
+      });
+      this.db.describe({ entityId: row.id, after: { market: input.market, periodFrom, periodTo, figures: figures.length, sources: sources.length } });
+      return { id: row.id, marketName: market?.name ?? null };
+    });
+  }
 
   list(ctx: RequestCtx, q: z.infer<typeof ReportsQuerySchema>) {
     return this.db.run(tenantOf(ctx), async (tx) => {
