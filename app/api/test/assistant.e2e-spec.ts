@@ -20,6 +20,7 @@ import { SummaryService } from '../src/modules/summary/summary.service.js';
 import { CLAUDE_SPAWNER, type ClaudeChild, type ClaudeSpawner } from '../src/modules/assistant/runtime/claude-spawner.js';
 import { agentSession } from './helpers/agent-session.js';
 import { ownerSession } from './helpers/owner-session.js';
+import { until } from './helpers/sse.js';
 import { purgeAudit } from './helpers/purge-audit.js';
 
 // Slice S4 (DEC-042/DEC-041): chat del asistente. El subproceso `claude -p`
@@ -492,7 +493,7 @@ describe('Assistant (e2e)', () => {
     behaviour = () => undefined;
     const id = await newSession();
     const pending = http().post(`/assistant/sessions/${id}/messages`).set('x-client-key', webKey()).send({ content: 'x' }).then((r) => r);
-    await new Promise((r) => setTimeout(r, 100));
+    await until(() => calls.length === 1, 'arranca Claude');
     app.get(AssistantService).onModuleDestroy();
     await pending;
     expect(calls[0].child.signals).toContain('SIGKILL');
