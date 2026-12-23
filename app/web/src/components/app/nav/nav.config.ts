@@ -67,7 +67,7 @@ export function activeHref(pathname: string | null): string | null {
 
 export const NAV: readonly NavItem[] = [
   { scope: "summary", group: "Inicio", label: "Resumen", href: "/", icon: LayoutGridIcon, permission: null, ready: true },
-  { scope: "notifications", group: "Inicio", label: "Notificaciones", href: "/notifications", icon: BellIcon, permission: null, ready: true },
+  { scope: "notifications", group: "Inicio", label: "Notificaciones", href: "/notifications", icon: BellIcon, permission: "avisos.ver", ready: true },
 
   { scope: "study", group: "Mercado", label: "Estudio de mercado", href: "/market", icon: ChartLineIcon, permission: "estudio.ver", ready: false },
   { scope: "competitors", group: "Mercado", label: "Competencias", href: "/competitors", icon: TelescopeIcon, permission: "competidores.ver", ready: false },

@@ -1033,7 +1033,10 @@ export interface operations {
                 limit?: number;
                 offset?: number;
             };
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1050,7 +1053,10 @@ export interface operations {
     AgentPlansController_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1101,7 +1107,10 @@ export interface operations {
     AgentPlansController_activity: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1118,7 +1127,10 @@ export interface operations {
     AgentPlansController_allEvents: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1135,7 +1147,10 @@ export interface operations {
     AgentPlansController_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1154,7 +1169,10 @@ export interface operations {
     AgentPlansController_approve: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1179,7 +1197,10 @@ export interface operations {
     AgentPlansController_cancel: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1198,7 +1219,10 @@ export interface operations {
     AgentPlansController_planEvents: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1217,7 +1241,10 @@ export interface operations {
     AgentPlansController_reject: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1238,7 +1265,10 @@ export interface operations {
             query?: {
                 goalId?: string;
             };
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1255,7 +1285,10 @@ export interface operations {
     AgentRunsController_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1274,7 +1307,10 @@ export interface operations {
     AgentRunsController_decide: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
                 index: number;
@@ -1301,7 +1337,10 @@ export interface operations {
     ProposalsController_list: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1318,7 +1357,10 @@ export interface operations {
     ProposalsController_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1347,7 +1389,10 @@ export interface operations {
     ProposalsController_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1366,7 +1411,10 @@ export interface operations {
     ProposalsController_confirm: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1385,7 +1433,10 @@ export interface operations {
     ProposalsController_reject: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1404,7 +1455,10 @@ export interface operations {
     AssistantController_scopes: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1421,7 +1475,10 @@ export interface operations {
     AssistantController_list: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1438,7 +1495,10 @@ export interface operations {
     AssistantController_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1468,7 +1528,10 @@ export interface operations {
     AssistantController_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1487,7 +1550,10 @@ export interface operations {
     AssistantController_remove: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1506,7 +1572,10 @@ export interface operations {
     AssistantController_attach: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1525,7 +1594,10 @@ export interface operations {
     AssistantController_send: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1553,7 +1625,10 @@ export interface operations {
     AssistantController_cancel: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1572,7 +1647,10 @@ export interface operations {
     AssistantController_status: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1591,7 +1669,10 @@ export interface operations {
             query?: {
                 scope?: "all" | "summary" | "notifications" | "study" | "competitors" | "offers" | "matching" | "products" | "collection" | "rates" | "agent" | "settings" | "store" | "users" | "audit";
             };
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1843,7 +1924,10 @@ export interface operations {
     GoalsController_list: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1860,7 +1944,10 @@ export interface operations {
     GoalsController_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1887,7 +1974,10 @@ export interface operations {
     GoalsController_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1906,7 +1996,10 @@ export interface operations {
     GoalsController_pause: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1925,7 +2018,10 @@ export interface operations {
     GoalsController_resume: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1944,7 +2040,10 @@ export interface operations {
     GoalsController_stop: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1980,7 +2079,10 @@ export interface operations {
     KnowledgeController_context: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1997,7 +2099,10 @@ export interface operations {
     KnowledgeController_export: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2014,7 +2119,10 @@ export interface operations {
     KnowledgeController_list: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2031,7 +2139,10 @@ export interface operations {
     KnowledgeController_detail: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -2050,7 +2161,10 @@ export interface operations {
     KnowledgeController_curate: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -2089,7 +2203,10 @@ export interface operations {
     KnowledgeController_neighbors: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -2108,7 +2225,10 @@ export interface operations {
     KnowledgeController_overview: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2125,7 +2245,10 @@ export interface operations {
     KnowledgeController_project: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2142,7 +2265,10 @@ export interface operations {
     KnowledgeController_propose: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2251,7 +2377,10 @@ export interface operations {
                 unread?: boolean;
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2268,7 +2397,10 @@ export interface operations {
     NotificationsController_markAllRead: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2285,7 +2417,10 @@ export interface operations {
     NotificationsController_unreadCount: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2302,7 +2437,10 @@ export interface operations {
     NotificationsController_markRead: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path: {
                 id: string;
             };
@@ -2388,7 +2526,7 @@ export interface operations {
             content: {
                 "application/json": {
                     name: string;
-                    permissions: ("empresa.ver" | "empresa.editar" | "usuarios.ver" | "usuarios.gestionar" | "roles.ver" | "roles.gestionar" | "auditoria.ver" | "catalogo.ver" | "catalogo.editar" | "catalogo.maestro" | "tasas.ver" | "tasas.editar" | "competidores.ver" | "competidores.editar" | "contactos.ver" | "ofertas.ver" | "ofertas.editar" | "canales.ver" | "canales.gestionar" | "estrategias.ver" | "estrategias.aprobar" | "ejecuciones.ver" | "ejecuciones.lanzar" | "tienda.ver" | "tienda.configurar" | "estudio.ver" | "ia.usar" | "ia.aprobar" | "ia.configurar")[];
+                    permissions: ("empresa.ver" | "empresa.editar" | "usuarios.ver" | "usuarios.gestionar" | "roles.ver" | "roles.gestionar" | "auditoria.ver" | "catalogo.ver" | "catalogo.editar" | "catalogo.maestro" | "tasas.ver" | "tasas.editar" | "competidores.ver" | "competidores.editar" | "contactos.ver" | "ofertas.ver" | "ofertas.editar" | "canales.ver" | "canales.gestionar" | "estrategias.ver" | "estrategias.aprobar" | "ejecuciones.ver" | "ejecuciones.lanzar" | "tienda.ver" | "tienda.configurar" | "estudio.ver" | "avisos.ver" | "cerebro.ver" | "cerebro.editar" | "ia.usar" | "ia.aprobar" | "ia.configurar")[];
                 };
             };
         };
@@ -2453,7 +2591,7 @@ export interface operations {
             content: {
                 "application/json": {
                     name?: string;
-                    permissions?: ("empresa.ver" | "empresa.editar" | "usuarios.ver" | "usuarios.gestionar" | "roles.ver" | "roles.gestionar" | "auditoria.ver" | "catalogo.ver" | "catalogo.editar" | "catalogo.maestro" | "tasas.ver" | "tasas.editar" | "competidores.ver" | "competidores.editar" | "contactos.ver" | "ofertas.ver" | "ofertas.editar" | "canales.ver" | "canales.gestionar" | "estrategias.ver" | "estrategias.aprobar" | "ejecuciones.ver" | "ejecuciones.lanzar" | "tienda.ver" | "tienda.configurar" | "estudio.ver" | "ia.usar" | "ia.aprobar" | "ia.configurar")[];
+                    permissions?: ("empresa.ver" | "empresa.editar" | "usuarios.ver" | "usuarios.gestionar" | "roles.ver" | "roles.gestionar" | "auditoria.ver" | "catalogo.ver" | "catalogo.editar" | "catalogo.maestro" | "tasas.ver" | "tasas.editar" | "competidores.ver" | "competidores.editar" | "contactos.ver" | "ofertas.ver" | "ofertas.editar" | "canales.ver" | "canales.gestionar" | "estrategias.ver" | "estrategias.aprobar" | "ejecuciones.ver" | "ejecuciones.lanzar" | "tienda.ver" | "tienda.configurar" | "estudio.ver" | "avisos.ver" | "cerebro.ver" | "cerebro.editar" | "ia.usar" | "ia.aprobar" | "ia.configurar")[];
                 };
             };
         };
@@ -2480,7 +2618,10 @@ export interface operations {
             query?: {
                 period?: unknown;
             };
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2497,7 +2638,10 @@ export interface operations {
     SystemSettingsController_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2514,7 +2658,10 @@ export interface operations {
     SystemSettingsController_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2567,7 +2714,10 @@ export interface operations {
     SystemSettingsController_killSwitch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2592,7 +2742,10 @@ export interface operations {
             query: {
                 status: string;
             };
-            header?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };

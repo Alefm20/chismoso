@@ -1633,7 +1633,8 @@ model StoreProduct {
   category         String?
   // Todas las que da la tienda; `category` es la principal.
   categories       String[]  @default([])
-  hasVariants      Boolean   @default(false) @map("has_variants")
+  // null = la tienda no permite saberlo.
+  hasVariants      Boolean?  @map("has_variants")
   // La tienda lo tiene, pero no lo enseña. null = visible.
   hiddenAt         DateTime? @map("hidden_at")
   // Nuestro producto; null = sin unir.

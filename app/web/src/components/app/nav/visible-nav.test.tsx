@@ -15,8 +15,8 @@ const show = (permissions: string[]) => {
 describe("menú según los permisos", () => {
   it("oculta las pantallas sin permiso y los grupos que se quedan vacíos", () => {
     const { links, groups } = show(["catalogo.ver", "usuarios.ver"])
-    expect(links).toEqual(["/", "/notifications", "/products", "/settings/users"])
+    expect(links).toEqual(["/", "/products", "/settings/users"])
     expect(groups).toEqual(["Inicio", "Nuestra tienda", "Ajustes"])
   })
-  it("sin permisos quedan solo las que ve cualquiera", () => expect(show([]).links).toEqual(["/", "/notifications"]))
+  it("sin permisos quedan solo las que ve cualquiera", () => expect(show([]).links).toEqual(["/"]))
 })

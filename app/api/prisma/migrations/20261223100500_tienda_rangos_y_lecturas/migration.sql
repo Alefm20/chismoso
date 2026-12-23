@@ -6,7 +6,7 @@ ALTER TABLE "store_sync_run" ADD COLUMN     "catalog_state" "StoreReadState",
 ADD COLUMN     "inventory_state" "StoreReadState";
 
 ALTER TABLE "store_product" ADD COLUMN     "categories" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
-ADD COLUMN     "has_variants" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "has_variants" BOOLEAN,
 ADD COLUMN     "hidden_at" TIMESTAMP(3);
 
 ALTER TABLE "store_product_snapshot" ADD COLUMN     "available" BOOLEAN,

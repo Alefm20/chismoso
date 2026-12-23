@@ -57,7 +57,7 @@ describe('Huecos del esquema y reglas de datos (integración)', () => {
     ['store_product_snapshot', 'price_from', 'numeric(18,4)'], ['store_product_snapshot', 'price_to', 'numeric(18,4)'],
     ['store_product_snapshot', 'price_from_usd', 'numeric(18,4)'], ['store_product_snapshot', 'price_to_usd', 'numeric(18,4)'],
     ['store_product_snapshot', 'available', 'boolean'], ['store_product_snapshot', 'warnings', 'text[]', true],
-    ['store_product', 'has_variants', 'boolean', true], ['store_product', 'categories', 'text[]', true],
+    ['store_product', 'has_variants', 'boolean'], ['store_product', 'categories', 'text[]', true],
     ['store_product', 'hidden_at', 'timestamp(3) without time zone'],
     ['store_sync_run', 'catalog_state', '"StoreReadState"'], ['store_sync_run', 'inventory_state', '"StoreReadState"'],
     ['notification', 'count', 'integer', true], ['notification', 'last_at', 'timestamp(3) without time zone'],
