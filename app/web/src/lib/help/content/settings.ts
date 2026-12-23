@@ -3,7 +3,7 @@ import type { ScreenHelp } from "../help-types"
 // app/(app)/settings/page.tsx · components/app/settings/*
 export const settingsHelp: ScreenHelp = {
   title: "Configuración",
-  summary: "Qué puede hacer el agente solo: políticas de autonomía, presupuestos diarios y parada de emergencia.",
+  summary: "Qué puede hacer el agente solo: políticas de autonomía, presupuestos diarios y parada de emergencia. Y si está listo el lector con navegador.",
   sections: [
     {
       title: "Autonomía",
@@ -18,6 +18,11 @@ export const settingsHelp: ScreenHelp = {
     {
       title: "Parada de emergencia",
       actions: [{ label: "Activar", detail: "Detiene todo el trabajo en segundo plano y bloquea las confirmaciones con efectos hasta que la desactives. No borra nada." }],
+    },
+    {
+      title: "Lector con navegador",
+      description: "Es opcional: solo lo necesitan las tiendas que enseñan sus precios al abrirlas en un navegador.",
+      actions: [{ label: "Comprobar otra vez", detail: "Dice si está conectado, sin configurar o caído. Se instala en el servidor, no desde aquí." }],
     },
   ],
   tips: [

@@ -1,8 +1,11 @@
 // Reglas puras de las recetas que se escriben: qué exige un borrador además del esquema,
 // cuándo una prueba es correcta y qué versión exacta se probó.
 import { createHash } from 'node:crypto';
+import { readsDetailPages } from '../recipe/recipe.schema.js';
 import type { Recipe } from '../recipe/recipe.types.js';
-import type { RecipeReading } from '../run-result.schema.js';
+import { identityUrl } from '../recipe/site-url.js';
+import { siteLink } from '../run-errors.js';
+import type { ReadItem, RecipeReading } from '../run-result.schema.js';
 
 export const SAMPLE_SIZE = 20;
 /** Páginas de una prueba: el listado y las fichas de la muestra, con margen. */
@@ -10,7 +13,8 @@ export const TEST_PAGES = 25;
 const TEST_MINUTES = 2;
 /** Una prueba cortada por sus topes debe enseñar al menos esto para saber si acierta. */
 const MIN_SAMPLE = 5;
-const MIN_PRICED = 0.7;
+/** DOC-040: no se aprueba si a más de uno de cada diez le falta precio, moneda o enlace. */
+const MAX_INCOMPLETE = 0.1;
 const MIN_TITLED = 0.9;
 
 function stable(value: unknown): string {
@@ -46,7 +50,13 @@ export const testRecipe = (recipe: Recipe): Recipe => ({
 export type TestMetrics = {
   found: number;
   withTitle: number;
+  /** Con precio y moneda. */
   withPrice: number;
+  withLink: number;
+  /** Les falta precio, moneda o enlace. */
+  incomplete: number;
+  /** Lo mismo, solo en la muestra que ve quien aprueba. */
+  sampleIncomplete: number;
   withErrors: number;
   skipped: number;
   pagesRead: number;
@@ -56,11 +66,23 @@ export type TestMetrics = {
   seconds: number;
 };
 
-export function metricsOf({ items, stats, skipped }: RecipeReading, channelCurrency: string | null): TestMetrics {
+/** Enlace propio del producto. Sin él, el motor pone la dirección del listado: no lleva a ninguna ficha. */
+export function ownLink(item: ReadItem, recipe: Recipe, siteUrl: string): string | null {
+  if (!readsDetailPages(recipe) && identityUrl(new URL(item.url)) === identityUrl(new URL(item.sourceUrl))) return null;
+  return siteLink(item.url, siteUrl);
+}
+
+export function metricsOf({ items, stats, skipped }: RecipeReading, recipe: Recipe, siteUrl: string, channelCurrency: string | null): TestMetrics {
+  const priced = (i: ReadItem) => i.price !== null && Boolean(i.currency ?? channelCurrency);
+  const linked = (i: ReadItem) => ownLink(i, recipe, siteUrl) !== null;
+  const incomplete = (i: ReadItem) => !priced(i) || !linked(i);
   return {
     found: items.length,
     withTitle: items.filter((i) => i.title?.trim()).length,
-    withPrice: items.filter((i) => i.price !== null && (i.currency ?? channelCurrency)).length,
+    withPrice: items.filter(priced).length,
+    withLink: items.filter(linked).length,
+    incomplete: items.filter(incomplete).length,
+    sampleIncomplete: items.slice(0, SAMPLE_SIZE).filter(incomplete).length,
     withErrors: stats.itemsWithErrors,
     skipped: skipped.length,
     pagesRead: stats.pagesRead,
@@ -88,6 +110,10 @@ export function testProblems(m: TestMetrics, recipe: Pick<Recipe, 'validation'>)
   const expected = cut ? Math.min(MIN_SAMPLE, minItems) : minItems;
   if (m.found < expected) problems.push(`Se leyeron ${m.found} productos y se esperaban al menos ${expected}`);
   if (m.withTitle < m.found * MIN_TITLED) problems.push(`Solo ${m.withTitle} de ${m.found} productos tienen nombre`);
-  if (m.withPrice < m.found * MIN_PRICED) problems.push(`Solo ${m.withPrice} de ${m.found} productos tienen precio y moneda`);
+  if (m.incomplete > m.found * MAX_INCOMPLETE) {
+    problems.push(`A ${m.incomplete} de ${m.found} productos les falta precio, moneda o enlace (con precio y moneda, ${m.withPrice}; con enlace, ${m.withLink}): el máximo es el 10 %`);
+  } else if (m.sampleIncomplete > Math.min(m.found, SAMPLE_SIZE) * MAX_INCOMPLETE) {
+    problems.push(`En la muestra, a ${m.sampleIncomplete} de ${Math.min(m.found, SAMPLE_SIZE)} productos les falta precio, moneda o enlace: el máximo es el 10 %`);
+  }
   return problems;
 }

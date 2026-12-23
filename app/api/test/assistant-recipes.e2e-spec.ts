@@ -57,13 +57,15 @@ describe('El asistente propone recetas (integración)', () => {
     await propose('activate_recipe', { strategyId: s.id }).expect(409);
     const test = () =>
       owner.recipeTest.create({
-        data: { tenantId: a, strategyId: s.id, sample: [{ title: 'Panel', price: '120', currency: 'USD' }], metrics: { found: 8, withPrice: 7, problems: [], errors: [] }, recipeHash: recipeHash(json), passed: true, createdBy: 'AGENTE' },
+        data: { tenantId: a, strategyId: s.id, sample: [{ title: 'Panel', price: '120', currency: 'USD', url: `https://${HOST}/p/1` }, { title: 'Cable', price: null, currency: null, url: `https://${HOST}/p/2` }], metrics: { found: 8, withPrice: 7, problems: [], errors: [] }, recipeHash: recipeHash(json), passed: true, createdBy: 'AGENTE' },
       });
     await test();
     await propose('activate_recipe', { strategyId: s.id }, foreign).expect(404);
     const old = (await propose('activate_recipe', { strategyId: s.id }).expect(201)).body as Json;
     expect(old.summary).toContain('8 productos, 7 con precio');
     expect(old.summary).toContain('«Panel» 120 USD');
+    expect(old.summary).toContain('fallan 1 de 2');
+    expect(old.summary).toContain('ficha del canal');
 
     // Se volvió a probar: lo que se enseñó ya no es lo que se activaría.
     await test();

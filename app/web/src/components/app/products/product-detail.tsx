@@ -12,6 +12,7 @@ import { LoadingState } from "@/components/ds/states/loading-state"
 import { NoPermission } from "@/components/ds/states/no-permission"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ProductStore } from "@/components/app/store/product-store"
 import { useApiQuery } from "@/hooks/use-api-query"
 import { errorMessage, unwrapAction } from "@/lib/api/api-errors"
 import type { Market, Product, ProductModel } from "@/lib/api/catalog-types"
@@ -141,6 +142,7 @@ export function ProductDetail() {
       tabs={[
         { id: "data", label: "Datos", content: <Data product={product} model={model} market={market} /> },
         ...(can("ofertas.ver") ? [{ id: "market", label: "Mercado", content: <ProductMarket product={product} model={model} /> }] : []),
+        ...(can("tienda.ver") ? [{ id: "store", label: "En TioDomin", content: <ProductStore productId={product.id} /> }] : []),
       ]}
     />
   )

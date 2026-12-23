@@ -27,6 +27,7 @@ export function DetailScreen({
   description,
   actions,
   tabs,
+  defaultTab,
 }: {
   backHref: string
   backLabel: string
@@ -34,12 +35,14 @@ export function DetailScreen({
   description?: ReactNode
   actions?: ReactNode
   tabs: readonly DetailTab[]
+  /** La que sale abierta; si no existe, la primera. */
+  defaultTab?: string | null
 }) {
   return (
     <div className="flex flex-col gap-4">
       <BackLink href={backHref} label={backLabel} />
       <PageHeader title={title} description={description} actions={actions} />
-      <Tabs defaultValue={tabs[0]?.id}>
+      <Tabs defaultValue={(tabs.find((t) => t.id === defaultTab) ?? tabs[0])?.id}>
         <TabsList aria-label={`Secciones de ${title}`}>
           {tabs.map((t) => (
             <TabsTrigger key={t.id} value={t.id}>

@@ -2,7 +2,7 @@
 // Lo que el navegador recuerda de una persona: la conversación abierta y lo que estaba
 // escribiendo. Lleva su dueño: si entra otra (aunque la anterior no saliera: sesión
 // caducada, otra pestaña) se borra antes de leer nada.
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { writeStoredSessionId } from "@/lib/api/assistant-types"
 
 const OWNER_KEY = "chismoso.persona"
@@ -56,15 +56,32 @@ export function forgetDraft(text: string) {
   if (String(storedDraft()?.text ?? "").trim() === text.trim()) safely(() => sessionStorage.removeItem(DRAFT_KEY), undefined)
 }
 
+/** Hay otra persona apuntada, o ninguna. Sin almacenamiento no se sabe: no se da por cambiada. */
+const changedFrom = (userId: string) => safely(() => localStorage.getItem(OWNER_KEY) !== userId, false)
+
+/** Carga completa de la página: lo único que vacía la memoria de la pestaña. */
+export const reloadPage = { now: () => window.location.reload() }
+
+/** En esta carga de la página se ha abierto la app de alguien. */
+let appOpened = false
+
 /**
  * En el marco de la app: apunta quién usa el navegador y, si otra pestaña cambia de
  * persona o sale, recarga esta. Así no se queda en pantalla nada de la anterior.
  */
 export function useBrowserPerson(userId: string) {
+  // Next guarda oculta la pantalla de la que se sale: al volver a ella los efectos se
+  // repiten, pero las referencias siguen. Entonces no se apunta a nadie: se comprueba.
+  const claimed = useRef<string | null>(null)
   useEffect(() => {
-    claimBrowser(userId)
+    appOpened = true
     const check = () => {
-      if (!isBrowserOf(userId)) window.location.reload()
+      if (changedFrom(userId)) reloadPage.now()
+    }
+    if (claimed.current === userId) check()
+    else {
+      claimed.current = userId
+      claimBrowser(userId)
     }
     const onStorage = (e: StorageEvent) => {
       if (e.key === OWNER_KEY || e.key === null) check()
@@ -80,4 +97,15 @@ export function useBrowserPerson(userId: string) {
       window.removeEventListener("pageshow", onPageShow)
     }
   }, [userId])
+}
+
+/**
+ * En las pantallas de acceso. Sin sesión, una acción o un enlace traen aquí sin carga
+ * completa, y la pantalla de la persona anterior sigue oculta en la pestaña, con sus
+ * mensajes, aunque después entre otra. Se recarga para que no quede nada.
+ */
+export function useFreshPage() {
+  useEffect(() => {
+    if (appOpened) reloadPage.now()
+  }, [])
 }

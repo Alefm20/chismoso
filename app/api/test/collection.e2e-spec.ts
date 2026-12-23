@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { type INestApplication, Logger } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
+import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { ABSENT_DAYS_LIMIT } from '../src/modules/collection/channel-health.js';
@@ -11,8 +12,9 @@ import { PersistItems } from '../src/modules/collection/persist-items.js';
 import { RecipeProcessError, RecipeReader } from '../src/modules/collection/recipe-process.js';
 import { RunWorker } from '../src/modules/collection/run.worker.js';
 import { WorkerModule } from '../src/worker.module.js';
-import { bootApi, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient } from './auth/helpers.js';
+import { bootApi, createMember, createTenant, sessionCookie, templateRoleId, webClient } from './auth/helpers.js';
 import { cleanupTenants, createOwnerPrisma } from './db/helpers.js';
+import { agentSession } from './helpers/agent-session.js';
 import { localSites, type Product, siteRecipe, testProcess } from './helpers/collection-site.js';
 import { ensurePgBoss } from './helpers/pgboss.js';
 import { routeAccess } from './helpers/route-access.js';
@@ -286,6 +288,25 @@ describe('Recogida diaria (e2e)', () => {
     expect((await offers(c.id)).map((o) => [o.externalId, o.currentPrice?.toFixed(0)])).toEqual([['X', '1'], ['Y', '2'], ['Z', '3']]);
   }, 60_000);
 
+  it('otro producto en la dirección que dejó uno que sigue en la web no se queda con su oferta', async () => {
+    const c = await channel([{ sku: 'A', path: '/p/x', price: '100 USD' }]);
+    await readOn(1);
+    const { id } = await offer(c.id, 'A');
+    c.shop.products = [{ sku: 'N', path: '/p/x', price: '7 USD' }, { sku: 'A', path: '/p/nueva', price: '100 USD' }];
+    await readOn(2);
+    expect((await offers(c.id)).map((o) => [o.externalId, o.currentPrice?.toFixed(0)])).toEqual([['A', '100'], ['N', '7']]);
+    expect((await offer(c.id, 'A')).id).toBe(id);
+    expect(await history(c.id)).toHaveLength(2);
+  }, 60_000);
+
+  it('una dirección que hoy comparten varios no dice cuál de ellos era la oferta anterior', async () => {
+    const c = await channel([{ sku: 'X', path: '/p/x', price: '1 USD' }]);
+    await readOn(1);
+    c.shop.products = [{ sku: 'Y', path: '/p/x', price: '2 USD' }, { sku: 'Z', path: '/p/x', price: '3 USD' }];
+    await readOn(2);
+    expect((await offers(c.id)).map((o) => [o.externalId, o.currentPrice?.toFixed(0)])).toEqual([['X', '1'], ['Y', '2'], ['Z', '3']]);
+  }, 60_000);
+
   it('sin precio: conserva el último, no sube lastSeenAt y degrada el canal', async () => {
     const c = await channel(products('A', 'B'));
     await readOn(1);
@@ -386,6 +407,34 @@ describe('Recogida diaria (e2e)', () => {
     expect(await history(c.id)).toHaveLength(2);
   }, 120_000);
 
+  it('el trabajador que perdió la lectura no escribe mientras otro la está haciendo', async () => {
+    const c = await channel(products('A'));
+    c.shop.hold = true;
+    worker.clock = twin.clock = () => noon(1);
+    // Sin latido, como un proceso congelado: no se entera de que la perdió.
+    worker.watchMs = 1e8;
+    try {
+      await worker.tick();
+      await held(c.host);
+      const [run] = await runs(c.id);
+      await owner.$executeRaw`UPDATE background_task SET "updatedAt" = now() - interval '10 minutes' WHERE "idempotencyKey" = ${`collection:${run.id}`}`;
+      await twin.tick();
+      await held(c.host, 2);
+      const [late, current] = site.held.get(c.host)!;
+      late.writeHead(200, { 'content-type': 'text/html' }).end('<title>x</title><div class="card" data-id="Z"><a href="/z">Z</a><b>1 USD</b></div>');
+      await worker.drain();
+      expect(await offers(c.id)).toHaveLength(0);
+      expect(await runs(c.id)).toMatchObject([{ id: run.id, status: 'EN_CURSO' }]);
+      expect(await task(run.id)).toMatchObject({ status: 'RUNNING', attempts: 2 });
+      current.writeHead(200, { 'content-type': 'text/html' }).end('<title>x</title><div class="card" data-id="A"><a href="/p/A">A</a><b>100 USD</b></div>');
+      await twin.drain();
+      expect(await runs(c.id)).toMatchObject([{ id: run.id, status: 'COMPLETADA' }]);
+      expect((await offers(c.id)).map((o) => o.externalId)).toEqual(['A']);
+    } finally {
+      worker.watchMs = 200;
+    }
+  }, 120_000);
+
   it('una ejecución perdida de otro día se cierra y la de hoy se hace', async () => {
     const c = await channel(products('A'));
     const old = await owner.scrapeRun.create({ data: { tenantId: a, channelId: c.id, startedAt: noon(1), scheduledFor: new Date(`${day(1)}T00:00:00Z`) } });
@@ -445,6 +494,24 @@ describe('Recogida diaria (e2e)', () => {
     expect((await fresh(c.id)).status).toBe('PAUSADO');
   }, 120_000);
 
+  it('pausar justo antes de que termine la lectura no reactiva el canal', async () => {
+    const c = await channel(products('A'));
+    c.shop.hold = true;
+    worker.clock = () => noon(1);
+    worker.watchMs = 1e8;
+    try {
+      await worker.tick();
+      await held(c.host);
+      await call('patch', `/channels/${c.id}`).send({ status: 'PAUSADO' }).expect(200);
+      site.held.get(c.host)![0].writeHead(200, { 'content-type': 'text/html' }).end('<title>x</title><div class="card" data-id="A"><a href="/p/A">A</a><b>100 USD</b></div>');
+      await worker.drain();
+    } finally {
+      worker.watchMs = 200;
+    }
+    expect(await runs(c.id)).toMatchObject([{ status: 'COMPLETADA' }]);
+    expect(await fresh(c.id)).toMatchObject({ status: 'PAUSADO', health: 'OK' });
+  }, 60_000);
+
   it('al cerrar el trabajador, la lectura vuelve a la cola', async () => {
     const c = await channel(products('A'));
     c.shop.hold = true;
@@ -480,7 +547,9 @@ describe('Recogida diaria (e2e)', () => {
     expect(await get('/runs', cookieB)).toMatchObject({ items: [], total: 0 });
     await call('get', '/runs/no-es-un-id').expect(404);
     // El plugin puede mirar, no lanzar.
-    await call('post', `/channels/${c.id}/runs`).set('x-client-key', pluginKey()).expect(403);
+    const { headers } = await agentSession(owner, { id: personA }, a, { scope: 'collection' });
+    await request(app.getHttpServer()).get(`/channels/${c.id}`).set(headers).expect(200);
+    await request(app.getHttpServer()).post(`/channels/${c.id}/runs`).set(headers).expect(403);
   }, 60_000);
 
   it('GET /channels y su ficha: próxima lectura, última, salud y receta', async () => {
