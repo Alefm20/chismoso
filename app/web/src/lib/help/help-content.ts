@@ -41,7 +41,7 @@ export const HELP_CONTENT: Record<string, ScreenHelp> = Object.fromEntries(NAV.m
 
 /** Ayuda general: rutas sin entrada propia. */
 export const GENERAL_HELP: ScreenHelp = {
-  title: "FindWork",
+  title: "Chismoso",
   summary:
     "Un asistente con memoria que trabaja con planes, te propone qué hacer y no ejecuta nada importante sin tu aprobación.",
   sections: [

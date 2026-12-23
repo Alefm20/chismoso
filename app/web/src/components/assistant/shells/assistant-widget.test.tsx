@@ -344,7 +344,7 @@ describe("AssistantWidget", () => {
     setup();
     fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
     expect(
-      screen.getByRole("dialog", { name: "Asistente de FindWork" }),
+      screen.getByRole("dialog", { name: "Asistente de Chismoso" }),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Empezar/ })).toBeNull();
     // Mismo hero que la página: titular variado y el fondo de ondas.
@@ -463,7 +463,7 @@ describe("AssistantWidget", () => {
     type("/");
     fireEvent.keyDown(box, { key: "Escape" });
     expect(screen.queryByRole("listbox", { name: "Skills" })).toBeNull();
-    expect(screen.getByRole("dialog", { name: "Asistente de FindWork" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Asistente de Chismoso" })).toBeTruthy();
     type("/zzz");
     expect(screen.getByText("Ninguna skill coincide.")).toBeTruthy();
   });
@@ -676,7 +676,7 @@ describe("AssistantWidget", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Fijar el chat a la derecha" }));
     });
-    expect(screen.getByRole("complementary", { name: "Asistente de FindWork" })).toBeTruthy();
+    expect(screen.getByRole("complementary", { name: "Asistente de Chismoso" })).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getAllByRole("textbox")).toHaveLength(1);
     expect(box().value).toBe("a medias");

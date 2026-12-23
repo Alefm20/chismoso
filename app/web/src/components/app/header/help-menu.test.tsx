@@ -13,7 +13,7 @@ vi.mock("@/lib/help/help-content", () => ({
       related: [{ label: "Notificaciones", href: "/notifications" }],
     },
   },
-  GENERAL_HELP: { title: "FindWork", summary: "General.", sections: [] },
+  GENERAL_HELP: { title: "Chismoso", summary: "General.", sections: [] },
 }))
 
 const { HelpMenu } = await import("./help-menu")
@@ -49,9 +49,9 @@ describe("HelpMenu", () => {
     pathname = "/desconocida"
     render(<HelpMenu />)
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Ayuda: FindWork" }))
+      fireEvent.click(screen.getByRole("button", { name: "Ayuda: Chismoso" }))
     })
-    expect(await screen.findByRole("heading", { name: "FindWork" })).toBeTruthy()
+    expect(await screen.findByRole("heading", { name: "Chismoso" })).toBeTruthy()
     pathname = "/agent"
   })
 })
