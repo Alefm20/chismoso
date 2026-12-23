@@ -1,11 +1,15 @@
 {
   "tools": [
+    "compare_product_market",
     "convert_amount",
+    "get_market_study",
+    "get_most_offered",
     "get_plan_status",
     "get_plan_step_log",
     "get_product",
     "get_rate",
     "get_summary",
+    "get_trends",
     "knowledge_context",
     "knowledge_neighbors",
     "list_active_plans",
@@ -19,8 +23,14 @@
     "propose_product",
     "propose_product_update",
     "propose_rate",
+    "propose_recipe_activation",
+    "propose_web_channel",
+    "read_page",
+    "save_market_report",
+    "save_recipe_draft",
     "search_audit",
     "search_products",
-    "system_health"
+    "system_health",
+    "test_recipe"
   ]
 }
