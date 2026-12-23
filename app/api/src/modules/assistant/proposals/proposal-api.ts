@@ -17,6 +17,8 @@ export interface ProposalApi {
    * `action` y `entityType` son los de su @Audit. Una dentro de otra comparten transacción.
    */
   write<T>(action: string, entityType: string, fn: (tx: TenantTx) => Promise<T>): Promise<T>;
+  /** Todas las escrituras de `fn` en una transacción: si falla, no queda ninguna. */
+  together<T>(fn: () => Promise<T>): Promise<T>;
   /** Ejecuta `fn` en una transacción que siempre se deshace: valida y calcula, y no guarda nada. */
   rehearse<T>(fn: () => Promise<T>): Promise<T>;
 }
@@ -60,6 +62,7 @@ export function proposalApi(deps: { db: TenantDb; audit: AuditService; service: 
         );
         return result;
       }),
+    together: (fn) => inTx(fn),
     async rehearse<T>(fn: () => Promise<T>): Promise<T> {
       try {
         return await inTx<T>(async () => {
