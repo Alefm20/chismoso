@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import type { SummaryActivityItem } from "@/lib/api/summary-types"
-import { attentionConfig, describeActivity, relativeTime } from "./summary-format"
+import { actorLabel, attentionConfig, describeActivity, relativeTime } from "./summary-format"
 
 const ACTIONS = [
   ...["proposed", "approved", "rejected", "started", "done", "failed", "cancelled", "needs_attention"].map((a) => `agent_plan.${a}`),
@@ -43,6 +43,15 @@ describe("attentionConfig", () => {
   it("un aviso desconocido se muestra igualmente", () => {
     expect(attentionConfig("algo_nuevo").text(2)).toBe("algo nuevo: 2")
     expect(attentionConfig("algo_nuevo").href).toBe("/agent")
+  })
+})
+
+describe("actorLabel", () => {
+  it("«Tú» solo si lo hizo quien mira", () => {
+    expect(actorLabel(item({ actorId: "ana" }), "ana")).toBe("Tú")
+    expect(actorLabel(item({ actorId: "luis" }), "ana")).toBe("Otra persona")
+    expect(actorLabel(item({ actorId: null }), "ana")).toBe("Una persona")
+    expect(actorLabel(item({ actorType: "AGENT", actorId: "ana" }), "ana")).toBe("El asistente")
   })
 })
 

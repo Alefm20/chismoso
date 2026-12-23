@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import { unstable_rethrow } from "next/navigation"
 import { ApiError, getApi, unwrap } from "@/lib/api/client"
+import { getMe } from "@/lib/session/server"
 import type { Summary } from "@/lib/api/summary-types"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -11,8 +12,10 @@ import { PageGuard } from "@/components/app/access/page-guard"
 // Datos del Resumen en una sola petición ligera (GET /summary).
 async function SummaryData() {
   let summary: Summary
+  let myId: string
   try {
     summary = unwrap<Summary>(await (await getApi()).GET("/summary"))
+    myId = (await getMe()).user.id
   } catch (err) {
     unstable_rethrow(err)
     if (err instanceof ApiError && err.status === 403) {
@@ -29,7 +32,7 @@ async function SummaryData() {
   return (
     <div className="space-y-6">
       <AttentionPanel attention={summary.attention} />
-      <RecentActivity activity={summary.activity} />
+      <RecentActivity activity={summary.activity} myId={myId} />
     </div>
   )
 }

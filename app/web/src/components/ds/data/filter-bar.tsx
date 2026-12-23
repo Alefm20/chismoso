@@ -7,9 +7,10 @@ import { SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 
-export type FilterOption = { value: string; label: string }
+/** `group`: título bajo el que sale la opción; las del mismo grupo van seguidas. */
+export type FilterOption = { value: string; label: string; group?: string }
 /**
  * `allLabel`: cómo se dice «sin filtrar» («Todas» para una serie); por defecto, «Todos».
  * `clears`: los filtros que se vacían al cambiar este, porque sus opciones dependen de él.
@@ -18,6 +19,12 @@ export type SelectFilter = { id: string; label: string; allLabel?: string; optio
 export type FilterValues = { q: string } & Record<string, string>
 
 const ALL = "__all__"
+
+function byGroup(options: FilterOption[]): [string, FilterOption[]][] {
+  const groups = new Map<string, FilterOption[]>()
+  for (const o of options) groups.set(o.group ?? "", [...(groups.get(o.group ?? "") ?? []), o])
+  return [...groups]
+}
 
 export function FilterBar({
   values,
@@ -72,11 +79,21 @@ export function FilterBar({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL}>{s.allLabel ?? "Todos"}</SelectItem>
-              {s.options.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
+              {byGroup(s.options).map(([group, options]) => {
+                const items = options.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))
+                return group ? (
+                  <SelectGroup key={group}>
+                    <SelectLabel>{group}</SelectLabel>
+                    {items}
+                  </SelectGroup>
+                ) : (
+                  items
+                )
+              })}
             </SelectContent>
           </Select>
         ))}
