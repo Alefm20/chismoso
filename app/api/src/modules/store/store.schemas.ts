@@ -34,7 +34,14 @@ export const StatusSchema = z.object({
   lastRun: RunSchema.nullable(),
   /** Día de la primera foto. */
   historySince: Day.nullable(),
-  products: z.object({ total: z.number().int(), unlinked: z.number().int() }),
+  products: z.object({
+    total: z.number().int(),
+    unlinked: z.number().int(),
+    /** De los que están sin unir, los que se parecen a uno nuestro y esperan a que una persona decida. */
+    pending: z.number().int(),
+    /** Productos nuestros que creó la última lectura; null si falló o no se sabe. */
+    createdLastRun: z.number().int().nullable(),
+  }),
 });
 
 export const PhotoSchema = z.object({
@@ -99,6 +106,8 @@ export const StoreProductSchema = z.object({
   product: z.object({ id: z.string(), sku: z.string(), name: z.string(), archived: z.boolean() }).nullable(),
   /** Solo sin unir: la confirma una persona con PUT …/link. */
   suggestion: z.object({ id: z.string(), sku: z.string(), name: z.string(), reason: z.enum(['SKU', 'NOMBRE']), score: z.number() }).nullable(),
+  /** La lectura no lo creó porque se parece a este nuestro. Es el mismo: PUT …/link. Es otro: POST …/product. */
+  pending: z.object({ id: z.string(), sku: z.string(), name: z.string(), archived: z.boolean() }).nullable(),
   latest: PhotoSchema.nullable(),
 });
 
@@ -109,6 +118,8 @@ export const ProductsQuerySchema = z.object({
   linked: z.enum(['true', 'false']).optional(),
   presence: z.enum(PRESENCES).optional(),
   stock: z.enum(STOCK_STATES).optional().describe('Existencias en la última lectura guardada. SIN_CONFIRMAR: no se sabe o es dudoso; nunca cuenta como 0'),
+  /** Solo los que esperan a que una persona diga si son uno de los nuestros. */
+  pending: z.enum(['true']).optional(),
   /** Los de la tienda unidos a este producto nuestro. */
   productId: z.uuid().optional(),
   page: z.coerce.number().int().min(1).max(100_000).default(1),

@@ -2,6 +2,7 @@ import { Module, type Provider } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { SystemSettingsModule } from '../../core/system-settings/system-settings.module.js';
 import { FxModule } from '../fx/fx.module.js';
+import { OwnProductsService } from './own-products.service.js';
 import { STORE_GATEWAY, STORE_SETTINGS, readStoreSetup } from './store.settings.js';
 import { StoreController } from './store.controller.js';
 import { StoreProductsService } from './store-products.service.js';
@@ -22,7 +23,7 @@ const settings: Provider = {
 @Module({
   imports: [SystemSettingsModule, FxModule],
   controllers: [StoreController],
-  providers: [settings, StoreSyncService, StoreProductsService],
+  providers: [settings, OwnProductsService, StoreSyncService, StoreProductsService],
   exports: [StoreSyncService, StoreProductsService],
 })
 export class StoreModule {}
@@ -42,6 +43,7 @@ export class StoreModule {}
         return tiodomin && createTioDominGateway(createTioDominClient(tiodomin), { currency: tiodomin.currency });
       },
     },
+    OwnProductsService,
     StoreSyncService,
     StoreSyncWorker,
   ],

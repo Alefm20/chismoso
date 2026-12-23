@@ -12766,6 +12766,55 @@
                             ],
                             "additionalProperties": false
                           },
+                          "store": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "presence": {
+                                "type": "string",
+                                "enum": [
+                                  "VISIBLE",
+                                  "OCULTO",
+                                  "SIN_CONFIRMAR",
+                                  "RETIRADO"
+                                ]
+                              },
+                              "day": {
+                                "nullable": true,
+                                "description": "Día de la última lectura, YYYY-MM-DD",
+                                "type": "string"
+                              },
+                              "stock": {
+                                "type": "object",
+                                "properties": {
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "HAY",
+                                      "NO_HAY",
+                                      "SIN_CONFIRMAR"
+                                    ]
+                                  },
+                                  "quantity": {
+                                    "nullable": true,
+                                    "type": "string",
+                                    "description": "Decimal(18,4) como texto"
+                                  }
+                                },
+                                "required": [
+                                  "state",
+                                  "quantity"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "presence",
+                              "day",
+                              "stock"
+                            ],
+                            "additionalProperties": false
+                          },
                           "archivedAt": {
                             "nullable": true,
                             "type": "string"
@@ -12777,6 +12826,7 @@
                           "name",
                           "stockOnHand",
                           "master",
+                          "store",
                           "archivedAt"
                         ],
                         "additionalProperties": false
@@ -12934,6 +12984,55 @@
                       ],
                       "additionalProperties": false
                     },
+                    "store": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "presence": {
+                          "type": "string",
+                          "enum": [
+                            "VISIBLE",
+                            "OCULTO",
+                            "SIN_CONFIRMAR",
+                            "RETIRADO"
+                          ]
+                        },
+                        "day": {
+                          "nullable": true,
+                          "description": "Día de la última lectura, YYYY-MM-DD",
+                          "type": "string"
+                        },
+                        "stock": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "HAY",
+                                "NO_HAY",
+                                "SIN_CONFIRMAR"
+                              ]
+                            },
+                            "quantity": {
+                              "nullable": true,
+                              "type": "string",
+                              "description": "Decimal(18,4) como texto"
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "quantity"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "presence",
+                        "day",
+                        "stock"
+                      ],
+                      "additionalProperties": false
+                    },
                     "archivedAt": {
                       "nullable": true,
                       "type": "string"
@@ -12945,6 +13044,7 @@
                     "name",
                     "stockOnHand",
                     "master",
+                    "store",
                     "archivedAt"
                   ],
                   "additionalProperties": false
@@ -13325,6 +13425,55 @@
                       ],
                       "additionalProperties": false
                     },
+                    "store": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "presence": {
+                          "type": "string",
+                          "enum": [
+                            "VISIBLE",
+                            "OCULTO",
+                            "SIN_CONFIRMAR",
+                            "RETIRADO"
+                          ]
+                        },
+                        "day": {
+                          "nullable": true,
+                          "description": "Día de la última lectura, YYYY-MM-DD",
+                          "type": "string"
+                        },
+                        "stock": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "HAY",
+                                "NO_HAY",
+                                "SIN_CONFIRMAR"
+                              ]
+                            },
+                            "quantity": {
+                              "nullable": true,
+                              "type": "string",
+                              "description": "Decimal(18,4) como texto"
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "quantity"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "presence",
+                        "day",
+                        "stock"
+                      ],
+                      "additionalProperties": false
+                    },
                     "archivedAt": {
                       "nullable": true,
                       "type": "string"
@@ -13336,6 +13485,7 @@
                     "name",
                     "stockOnHand",
                     "master",
+                    "store",
                     "archivedAt"
                   ],
                   "additionalProperties": false
@@ -13476,6 +13626,55 @@
                       ],
                       "additionalProperties": false
                     },
+                    "store": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "presence": {
+                          "type": "string",
+                          "enum": [
+                            "VISIBLE",
+                            "OCULTO",
+                            "SIN_CONFIRMAR",
+                            "RETIRADO"
+                          ]
+                        },
+                        "day": {
+                          "nullable": true,
+                          "description": "Día de la última lectura, YYYY-MM-DD",
+                          "type": "string"
+                        },
+                        "stock": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "HAY",
+                                "NO_HAY",
+                                "SIN_CONFIRMAR"
+                              ]
+                            },
+                            "quantity": {
+                              "nullable": true,
+                              "type": "string",
+                              "description": "Decimal(18,4) como texto"
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "quantity"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "presence",
+                        "day",
+                        "stock"
+                      ],
+                      "additionalProperties": false
+                    },
                     "archivedAt": {
                       "nullable": true,
                       "type": "string"
@@ -13487,6 +13686,7 @@
                     "name",
                     "stockOnHand",
                     "master",
+                    "store",
                     "archivedAt"
                   ],
                   "additionalProperties": false
@@ -15150,6 +15350,17 @@
             }
           },
           {
+            "name": "pending",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            }
+          },
+          {
             "name": "productId",
             "required": false,
             "in": "query",
@@ -15322,6 +15533,31 @@
                             ],
                             "additionalProperties": false
                           },
+                          "pending": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "sku": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "archived": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "sku",
+                              "name",
+                              "archived"
+                            ],
+                            "additionalProperties": false
+                          },
                           "latest": {
                             "nullable": true,
                             "type": "object",
@@ -15469,6 +15705,7 @@
                           "lastSeenAt",
                           "product",
                           "suggestion",
+                          "pending",
                           "latest"
                         ],
                         "additionalProperties": false
@@ -15675,6 +15912,31 @@
                           ],
                           "additionalProperties": false
                         },
+                        "pending": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "sku": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "archived": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "sku",
+                            "name",
+                            "archived"
+                          ],
+                          "additionalProperties": false
+                        },
                         "latest": {
                           "nullable": true,
                           "type": "object",
@@ -15822,6 +16084,7 @@
                         "lastSeenAt",
                         "product",
                         "suggestion",
+                        "pending",
                         "latest"
                       ],
                       "additionalProperties": false
@@ -16149,6 +16412,31 @@
                       ],
                       "additionalProperties": false
                     },
+                    "pending": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "sku": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "archived": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "sku",
+                        "name",
+                        "archived"
+                      ],
+                      "additionalProperties": false
+                    },
                     "latest": {
                       "nullable": true,
                       "type": "object",
@@ -16296,6 +16584,7 @@
                     "lastSeenAt",
                     "product",
                     "suggestion",
+                    "pending",
                     "latest"
                   ],
                   "additionalProperties": false
@@ -16461,6 +16750,31 @@
                       ],
                       "additionalProperties": false
                     },
+                    "pending": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "sku": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "archived": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "sku",
+                        "name",
+                        "archived"
+                      ],
+                      "additionalProperties": false
+                    },
                     "latest": {
                       "nullable": true,
                       "type": "object",
@@ -16608,6 +16922,347 @@
                     "lastSeenAt",
                     "product",
                     "suggestion",
+                    "pending",
+                    "latest"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "store"
+        ],
+        "x-permission": "tienda.configurar"
+      }
+    },
+    "/store/products/{id}/product": {
+      "post": {
+        "operationId": "StoreController_createProduct",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "externalId": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "product",
+                        "combo"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "slug": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "sku": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "brand": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "categories": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "hasVariants": {
+                      "nullable": true,
+                      "type": "boolean"
+                    },
+                    "presence": {
+                      "type": "string",
+                      "enum": [
+                        "VISIBLE",
+                        "OCULTO",
+                        "SIN_CONFIRMAR",
+                        "RETIRADO"
+                      ]
+                    },
+                    "hiddenAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "description": "ISO 8601"
+                    },
+                    "firstSeenAt": {
+                      "type": "string",
+                      "description": "ISO 8601"
+                    },
+                    "lastSeenAt": {
+                      "type": "string",
+                      "description": "ISO 8601"
+                    },
+                    "product": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "sku": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "archived": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "sku",
+                        "name",
+                        "archived"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "suggestion": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "sku": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "SKU",
+                            "NOMBRE"
+                          ]
+                        },
+                        "score": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "sku",
+                        "name",
+                        "reason",
+                        "score"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "pending": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "sku": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "archived": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "sku",
+                        "name",
+                        "archived"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "latest": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "day": {
+                          "type": "string",
+                          "description": "YYYY-MM-DD, día de Cuba"
+                        },
+                        "readAt": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "ISO 8601"
+                        },
+                        "currency": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "price": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "salePrice": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "priceFrom": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "priceTo": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "priceUsd": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "salePriceUsd": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "priceFromUsd": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "priceToUsd": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "rate": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "rateDate": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "YYYY-MM-DD, día de Cuba"
+                        },
+                        "rateSeries": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "available": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "stock": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "sold": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "soldInDay": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "soldNote": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "PRIMERA_FOTO",
+                            "HUECO_DE_DIAS",
+                            "SIN_DATO",
+                            "ACUMULADO_BAJA"
+                          ]
+                        },
+                        "warnings": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "day",
+                        "readAt",
+                        "currency",
+                        "price",
+                        "salePrice",
+                        "priceFrom",
+                        "priceTo",
+                        "priceUsd",
+                        "salePriceUsd",
+                        "priceFromUsd",
+                        "priceToUsd",
+                        "rate",
+                        "rateDate",
+                        "rateSeries",
+                        "available",
+                        "stock",
+                        "sold",
+                        "soldInDay",
+                        "soldNote",
+                        "warnings"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "externalId",
+                    "kind",
+                    "name",
+                    "slug",
+                    "sku",
+                    "brand",
+                    "categories",
+                    "hasVariants",
+                    "presence",
+                    "hiddenAt",
+                    "firstSeenAt",
+                    "lastSeenAt",
+                    "product",
+                    "suggestion",
+                    "pending",
                     "latest"
                   ],
                   "additionalProperties": false
@@ -16870,11 +17525,24 @@
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
+                        },
+                        "pending": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "createdLastRun": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
                         "total",
-                        "unlinked"
+                        "unlinked",
+                        "pending",
+                        "createdLastRun"
                       ],
                       "additionalProperties": false
                     }

@@ -65,6 +65,7 @@ const EXPECTED: Record<string, string> = {
   'GET /store/status': 'tienda.ver',
   'POST /store/sync': 'tienda.configurar',
   'PUT /store/products/{id}/link': 'tienda.configurar',
+  'POST /store/products/{id}/product': 'tienda.configurar',
   'DELETE /store/products/{id}/link': 'tienda.configurar',
   'GET /summary': 'empresa.ver',
   'GET /system-settings': 'ia.usar',

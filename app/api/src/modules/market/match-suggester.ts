@@ -42,7 +42,7 @@ const compact = (s: string) => normalize(s.normalize('NFKC')).replace(/ /g, '');
 
 // ---------- Medidas ----------
 type Unit = 'W' | 'kWh' | 'V' | 'A' | 'm' | 'mm2' | 'páginas';
-type Measures = Partial<Record<Unit, number[]>>;
+export type Measures = Partial<Record<Unit, number[]>>;
 const UNITS: [pattern: string, unit: Unit, factor: number][] = [
   ['kwp?', 'W', 1000], ['wp?|watts?', 'W', 1], ['kwh', 'kWh', 1], ['wh', 'kWh', 0.001], ['v(?:dc|ac|cc|ca)?|volts?|voltios?', 'V', 1], ['a|amp|amperios?', 'A', 1],
   ['mm2?', 'mm2', 1], ['m|mts?|metros?', 'm', 1], ['pags?|paginas?|copias', 'páginas', 1],
@@ -67,6 +67,14 @@ export function textMeasures(text: string): Measures {
   }
   return out;
 }
+
+/** El texto sin sus medidas, para buscar códigos. Los amperios se quedan: «12A» también es un modelo de tóner. */
+export const withoutMeasures = (text: string): string =>
+  plain(text).replace(MEASURE, (whole: string, _digits: string, written: string) => (UNIT_OF.find((u) => u.whole.test(written))!.unit === 'A' ? whole : ' '));
+
+/** Los dos textos dan la misma clase de medida y ninguna coincide: 450 W y 550 W. */
+export const measuresDiffer = (a: Measures, b: Measures): boolean =>
+  (Object.keys(a) as Unit[]).some((unit) => b[unit] !== undefined && !a[unit]!.some((x) => b[unit]!.some((y) => equalMeasure(unit, x, y))));
 
 function masterMeasures(attributes: unknown): { unit: Unit; value: number }[] {
   if (!attributes || typeof attributes !== 'object') return [];

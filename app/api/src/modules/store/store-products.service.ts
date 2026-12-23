@@ -1,5 +1,5 @@
 // Productos de la tienda ya guardados: listado, evolución y unión con los
-// nuestros. No llama a la tienda ni crea productos.
+// nuestros. No llama a la tienda.
 import { Injectable } from '@nestjs/common';
 import type { z } from 'zod';
 import { Prisma } from '../../generated/prisma/client.js';
@@ -8,13 +8,14 @@ import { assertUuid } from '../../core/iam/iam.service.js';
 import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { DEFAULT_TZ, fromDay, toDay, todayIn } from '../fx/exchange-rate.service.js';
-import type { HistoryQuerySchema, PhotoSchema, PRESENCES, ProductsQuerySchema, STOCK_STATES, StoreProductSchema } from './store.schemas.js';
+import { OwnProductsService, type PendingProduct } from './own-products.service.js';
+import { type Presence, presenceOf, type Reads, readsOf } from './store-side.js';
+import type { HistoryQuerySchema, PhotoSchema, ProductsQuerySchema, STOCK_STATES, StoreProductSchema } from './store.schemas.js';
 import { NO_CONNECTION, StoreSyncService } from './store-sync.service.js';
 import { DOUBTFUL_STOCK_WARNINGS, soldInDay } from './store-snapshot.js';
 
 export type StorePhoto = z.infer<typeof PhotoSchema>;
 export type StoreProductView = z.infer<typeof StoreProductSchema>;
-type Presence = (typeof PRESENCES)[number];
 type Suggestion = NonNullable<StoreProductView['suggestion']>;
 
 /** Por debajo, dos nombres se parecen por casualidad. */
@@ -28,12 +29,6 @@ const include = {
 } satisfies Prisma.StoreProductInclude;
 type ProductRow = Prisma.StoreProductGetPayload<{ include: typeof include }>;
 type PhotoRow = ProductRow['snapshots'][number];
-
-/** Cuándo empezaron la última lectura terminada y la última con catálogo completo. */
-interface Reads {
-  last: Date | null;
-  complete: Date | null;
-}
 
 const text = (value: Prisma.Decimal | null) => value?.toFixed(4) ?? null;
 
@@ -62,13 +57,6 @@ function photoView(row: PhotoRow, previous: PhotoRow | null): StorePhoto {
   };
 }
 
-function presenceOf(p: { externalId: string; hiddenAt: Date | null; lastSeenAt: Date }, reads: Reads): Presence {
-  if (p.hiddenAt) return 'OCULTO';
-  if (!reads.last || p.lastSeenAt >= reads.last) return 'VISIBLE';
-  const isCombo = p.externalId.startsWith('combo:');
-  return !isCombo && reads.complete && p.lastSeenAt < reads.complete ? 'RETIRADO' : 'SIN_CONFIRMAR';
-}
-
 /** El mismo criterio que `presenceOf`, para filtrar en la base. */
 function presenceWhere(presence: Presence, { last, complete }: Reads): Prisma.StoreProductWhereInput {
   if (presence === 'OCULTO') return { hiddenAt: { not: null } };
@@ -85,12 +73,14 @@ export class StoreProductsService {
   constructor(
     private readonly db: TenantDb,
     private readonly sync: StoreSyncService,
+    private readonly own: OwnProductsService,
   ) {}
 
   list(tenantId: string, q: z.infer<typeof ProductsQuerySchema>) {
     return this.db.run(tenantId, async (tx) => {
       const connectionId = await this.connectionId(tx);
-      const reads = await this.reads(tx, connectionId);
+      const reads = await readsOf(tx, connectionId);
+      const pending = await this.own.pending(tx, connectionId);
       const words = (q.q ?? '').split(/\s+/).filter(Boolean).slice(0, 8);
       const where: Prisma.StoreProductWhereInput = {
         connectionId,
@@ -98,6 +88,7 @@ export class StoreProductsService {
         AND: [
           q.productId ? { tenantProductId: q.productId } : {},
           q.presence ? presenceWhere(q.presence, reads) : {},
+          q.pending ? { id: { in: [...pending.keys()] } } : {},
           q.stock ? { id: { in: await this.idsWithStock(tx, connectionId, q.stock) } } : {},
           ...words.map((word) => {
             const contains = { contains: word.replace(/[\\%_]/g, (c) => `\\${c}`), mode: 'insensitive' as const };
@@ -114,7 +105,7 @@ export class StoreProductsService {
       });
       const suggestions = await this.suggest(tx, rows);
       return {
-        items: rows.map((row) => this.view(row, reads, suggestions)),
+        items: rows.map((row) => this.view(row, reads, suggestions, pending)),
         total: await tx.storeProduct.count({ where }),
         page: q.page,
         pageSize: q.pageSize,
@@ -138,14 +129,25 @@ export class StoreProductsService {
   link(tenantId: string, id: string, productId: string) {
     return this.db.run(tenantId, async (tx) => {
       const before = await this.find(tx, id);
+      // Decir que es el mismo que uno archivado vale: lo une, y sigue archivado.
+      const asked = (await this.own.pending(tx, before.connectionId)).get(id)?.id === productId;
       // Una clave ajena no mira la empresa: se comprueba aquí, con RLS.
-      const product = await tx.tenantProduct.findFirst({ where: { id: productId, archivedAt: null }, select: { id: true } });
+      const product = await tx.tenantProduct.findFirst({ where: { id: productId, ...(asked ? {} : { archivedAt: null }) }, select: { id: true } });
       if (!product) throw notFound('Producto no encontrado');
       return this.setLink(tx, before, product.id);
     });
   }
 
-  /** Separa; la lectura diaria ya no vuelve a unirlo sola (ver `linkBySku`). */
+  /** No es ninguno de los nuestros: lo crea en Productos y lo une. */
+  createProduct(tenantId: string, id: string) {
+    return this.db.run(tenantId, async (tx) => {
+      const product = await this.own.createFrom(tx, tenantId, assertUuid(id));
+      this.db.describe({ entityType: 'tenant_product', entityId: product.id, before: null, after: { sku: product.sku, name: product.name, storeProductId: id } });
+      return this.one(tx, id);
+    });
+  }
+
+  /** Separa; la lectura diaria ya no vuelve a unirlo ni a crearlo sola. */
   unlink(tenantId: string, id: string) {
     return this.db.run(tenantId, async (tx) => this.setLink(tx, await this.find(tx, id), null));
   }
@@ -177,12 +179,6 @@ export class StoreProductsService {
     return rows.map((r) => r.id);
   }
 
-  private async reads(tx: TenantTx, connectionId: string): Promise<Reads> {
-    const latest = (where: Prisma.StoreSyncRunWhereInput) =>
-      tx.storeSyncRun.findFirst({ where: { connectionId, status: 'COMPLETADA', ...where }, orderBy: { startedAt: 'desc' }, select: { startedAt: true } });
-    return { last: (await latest({}))?.startedAt ?? null, complete: (await latest({ catalogState: 'COMPLETA' }))?.startedAt ?? null };
-  }
-
   private async find(tx: TenantTx, id: string): Promise<ProductRow> {
     const row = await tx.storeProduct.findFirst({ where: { id: assertUuid(id) }, include });
     if (!row) throw notFound('Producto de la tienda no encontrado');
@@ -191,10 +187,10 @@ export class StoreProductsService {
 
   private async one(tx: TenantTx, id: string): Promise<StoreProductView> {
     const row = await this.find(tx, id);
-    return this.view(row, await this.reads(tx, row.connectionId), await this.suggest(tx, [row]));
+    return this.view(row, await readsOf(tx, row.connectionId), await this.suggest(tx, [row]), await this.own.pending(tx, row.connectionId));
   }
 
-  private view(row: ProductRow, reads: Reads, suggestions: Map<string, Suggestion>): StoreProductView {
+  private view(row: ProductRow, reads: Reads, suggestions: Map<string, Suggestion>, pending: Map<string, PendingProduct>): StoreProductView {
     const [latest, previous = null] = row.snapshots;
     const ours = row.tenantProduct;
     return {
@@ -213,6 +209,7 @@ export class StoreProductsService {
       lastSeenAt: row.lastSeenAt.toISOString(),
       product: ours && { id: ours.id, sku: ours.sku, name: ours.name, archived: ours.archivedAt !== null },
       suggestion: suggestions.get(row.id) ?? null,
+      pending: pending.get(row.id) ?? null,
       latest: latest ? photoView(latest, previous) : null,
     };
   }
