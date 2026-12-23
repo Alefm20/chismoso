@@ -9,11 +9,11 @@ afterEach(cleanup);
 describe("PlanGraph", () => {
   it("los nodos en marcha muestran la acción en curso del subagente; los demás no", () => {
     const steps = sampleSteps(["DONE", "RUNNING", "RUNNING", "PENDING"]);
-    steps[1].currentAction = "run_osm_search";
+    steps[1].currentAction = "WebSearch";
     steps[2].currentAction = null;
     render(<PlanGraph steps={steps} onSelect={vi.fn()} />);
     const actions = screen.getAllByTestId("step-action").map((e) => e.textContent);
-    expect(actions).toEqual(["Buscando en el mapa…", "Empezando…"]);
+    expect(actions).toEqual(["Buscando en la web…", "Empezando…"]);
   });
 
   it("agrupa los pasos por ola, en orden, con su subagente", () => {
@@ -22,9 +22,9 @@ describe("PlanGraph", () => {
     expect(waves.map((w) => w.getAttribute("aria-label"))).toEqual(["Ola 1", "Ola 2", "Ola 3"]);
     const first = within(waves[0]);
     expect(first.getAllByRole("button")).toHaveLength(2);
-    expect(first.getByText("Buscador de empleadores")).toBeTruthy();
+    expect(first.getByText("Buscador precios")).toBeTruthy();
     expect(first.getByText("Investigador web")).toBeTruthy();
-    expect(within(waves[1]).getByText("Evaluador de empresa")).toBeTruthy();
+    expect(within(waves[1]).getByText("Evaluador precios")).toBeTruthy();
     expect(within(waves[2]).getAllByRole("button")).toHaveLength(1);
   });
 
@@ -60,17 +60,17 @@ describe("PlanGraph", () => {
 
 describe("PlanStepDialog", () => {
   it("muestra estado, subagente, rol e instrucciones del paso", () => {
-    const step = sampleSteps(["RUNNING"])[0];
+    const step = { ...sampleSteps(["RUNNING"])[0], subagentType: "investigador-web" };
     render(<PlanStepDialog step={step} open onOpenChange={vi.fn()} />);
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText("Buscar empresas en Valencia")).toBeTruthy();
+    expect(within(dialog).getByText("Buscar tiendas en Valencia")).toBeTruthy();
     expect(within(dialog).getByText("En marcha")).toBeTruthy();
-    expect(within(dialog).getByText("Buscador de empleadores")).toBeTruthy();
-    expect(within(dialog).getByText(/Busca empresas que podrían contratar/)).toBeTruthy();
-    expect(within(dialog).getByText(/Busca empresas de software en Valencia/)).toBeTruthy();
+    expect(within(dialog).getByText("Investigador web")).toBeTruthy();
+    expect(within(dialog).getByText(/Investiga en fuentes públicas/)).toBeTruthy();
+    expect(within(dialog).getByText(/Busca tiendas en Valencia/)).toBeTruthy();
   });
 
-  it("muestra el informe: resumen, hallazgos, enlaces a pantallas, fuera de alcance, consumo y error", () => {
+  it("muestra el informe: resumen, hallazgos, elementos relacionados, fuera de alcance, consumo y error", () => {
     const step = {
       ...sampleSteps(["DONE"])[0],
       status: "DONE_WITH_CONCERNS" as const,
@@ -81,21 +81,20 @@ describe("PlanStepDialog", () => {
       error: "Una búsqueda falló",
       report: {
         status: "DONE_WITH_CONCERNS" as const,
-        summary: "Encontré 5 empresas.",
+        summary: "Encontré 5 tiendas.",
         findings: ["Acme encaja", { name: "Globex", score: 70 }],
-        refs: { Company: ["c-1", "c-2"], JobOpportunity: ["o-1"], SearchDefinition: ["s-1"], Otro: ["x"] },
+        refs: { Tienda: ["c-1", "c-2"], Otro: ["x"] },
         outOfScope: [{ tool: "create_company", params: "{\"name\":\"Acme\"}", reason: "Fuera de los límites del plan" }],
       },
     };
     render(<PlanStepDialog step={step} open onOpenChange={vi.fn()} />);
     const d = within(screen.getByRole("dialog"));
     expect(d.getByText("Hecho con reservas", { selector: "[data-slot=badge]" })).toBeTruthy();
-    expect(d.getByText("Encontré 5 empresas.")).toBeTruthy();
+    expect(d.getByText("Encontré 5 tiendas.")).toBeTruthy();
     expect(d.getByText("Acme encaja")).toBeTruthy();
     expect(d.getByText(/Globex/)).toBeTruthy();
-    expect(d.getByRole("link", { name: /Empresas/ }).getAttribute("href")).toBe("/companies");
-    expect(d.getByRole("link", { name: /Ofertas/ }).getAttribute("href")).toBe("/opportunities");
-    expect(d.getByRole("link", { name: /Búsquedas/ }).getAttribute("href")).toBe("/search");
+    expect(d.getByText(/2 elementos/)).toBeTruthy();
+    expect(d.getByText(/1 elemento\)/)).toBeTruthy();
     expect(d.getByText(/\{"name":"Acme"\}/)).toBeTruthy();
     expect(d.getByText(/propuesta pendiente/i)).toBeTruthy();
     expect(d.getByText(/create_company/)).toBeTruthy();

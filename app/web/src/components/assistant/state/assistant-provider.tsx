@@ -39,7 +39,6 @@ import {
   itemsFromMessages,
   uid,
   withBlockPatch,
-  withCompanyAdded,
   withKnowledgeStatus,
   type ChatItem,
 } from "./stream";
@@ -75,8 +74,6 @@ interface AssistantState {
   layout: AssistantLayout;
   setLayout: (layout: AssistantLayout) => void;
   toggle: () => void;
-  /** Abre el widget con un chat en blanco (p. ej. desde «Nueva búsqueda»). */
-  openNew: () => void;
   /** Chat en blanco sin abrir el widget ni el panel (cabecera y página). */
   newChat: () => void;
   /** Carga estado, ámbitos y la última conversación sin abrir nada (página). */
@@ -91,11 +88,6 @@ interface AssistantState {
   /** Borra una conversación del historial. Devuelve el error, si lo hay. */
   deleteSession: (id: string) => Promise<string | null>;
   stop: () => Promise<void>;
-  markCompanyAdded: (
-    itemId: string,
-    index: number,
-    ids: { companyId: string; targetId: string },
-  ) => void;
   markKnowledge: (itemId: string, index: number, status: string) => void;
   /** Actualiza los datos de un bloque (p. ej. el estado de una propuesta). */
   markBlock: (itemId: string, patch: Record<string, unknown>) => void;
@@ -279,7 +271,7 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
       } finally {
         abortRef.current = null;
         setRunning(false);
-        // Perfil, Empresas… muestran datos del servidor: se vuelven a pedir
+        // Las pantallas muestran datos del servidor: se vuelven a pedir
         // para que el cambio del chat aparezca sin recargar.
         if (changedData) router.refresh();
       }
@@ -341,11 +333,6 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
     }
   }, [running, restoreOnce, resetToBlank, pageKey]);
 
-  const openNew = useCallback(() => {
-    setOpenState(true);
-    newChat();
-  }, [newChat]);
-
   const activate = useCallback(() => restoreOnce(true), [restoreOnce]);
 
   const deleteSession = useCallback(
@@ -385,7 +372,6 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
       layout,
       setLayout,
       toggle: () => setOpen(!open),
-      openNew,
       newChat,
       activate,
       showHistory: () => setView("history"),
@@ -394,8 +380,6 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
       send,
       deleteSession,
       stop,
-      markCompanyAdded: (itemId, index, ids) =>
-        setItems((prev) => withCompanyAdded(prev, itemId, index, ids)),
       markKnowledge: (itemId, index, status) =>
         setItems((prev) => withKnowledgeStatus(prev, itemId, index, status)),
       markBlock: (itemId, patch) =>
@@ -420,7 +404,6 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
       scopeMismatch,
       model,
       setOpen,
-      openNew,
       newChat,
       activate,
       loadSession,

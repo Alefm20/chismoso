@@ -33,7 +33,7 @@ describe("PlanStepLog", () => {
       <PlanStepLog
         step={step({
           actions: [
-            { id: "a", tool: "mcp__findwork__search_jobs", input: '{"q":"react"}', result: "3 vacantes", ok: true, startedAt: "2026-12-15T10:00:01.000Z", finishedAt: "2026-12-15T10:00:03.000Z" },
+            { id: "a", tool: "mcp__findwork__search_items", input: '{"q":"react"}', result: "3 resultados", ok: true, startedAt: "2026-12-15T10:00:01.000Z", finishedAt: "2026-12-15T10:00:03.000Z" },
             { id: "b", tool: "get_company", input: null, result: "no existe", ok: false, startedAt: "2026-12-15T10:00:04.000Z", finishedAt: "2026-12-15T10:00:05.000Z" },
             { id: "c", tool: "WebFetch", input: null, result: null, ok: null, startedAt: "2026-12-15T10:00:06.000Z", finishedAt: null },
           ],
@@ -43,15 +43,15 @@ describe("PlanStepLog", () => {
     expect(screen.getByRole("heading", { name: /registro · 3 acciones/i })).toBeTruthy();
     const items = within(screen.getByRole("list", { name: /acciones del subagente/i })).getAllByRole("listitem");
     expect(items).toHaveLength(3);
-    expect(within(items[0]).getByText("search jobs")).toBeTruthy();
+    expect(within(items[0]).getByText("search items")).toBeTruthy();
     expect(within(items[0]).getByLabelText("Hecha")).toBeTruthy();
     expect(within(items[0]).getByText("2 s")).toBeTruthy();
-    expect(within(items[0]).getByText(/3 vacantes/)).toBeTruthy();
+    expect(within(items[0]).getByText(/3 resultados/)).toBeTruthy();
     expect(within(items[1]).getByLabelText("Falló")).toBeTruthy();
     expect(within(items[2]).getByLabelText("En marcha")).toBeTruthy();
   });
 
   it("quita el prefijo MCP del nombre", () => {
-    expect(toolName("mcp__findwork__list_companies")).toBe("list companies");
+    expect(toolName("mcp__findwork__list_items")).toBe("list items");
   });
 });

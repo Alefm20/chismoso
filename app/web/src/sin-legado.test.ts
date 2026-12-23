@@ -7,8 +7,10 @@ import { describe, expect, it } from "vitest"
 const ROOT = join(__dirname, "..")
 const SRC = __dirname
 
-// schema.d.ts es generado (npm run gen:api): refleja la API, no esta web.
-const EXCLUDED = new Set(["sin-legado.test.ts", "lib/api/schema.d.ts"])
+// schema.d.ts es generado (npm run gen:api) y refleja la API. El kit de
+// components/ui no tiene dominio (RULE-002): sus tests usan ejemplos inventados.
+const isExcluded = (path: string) =>
+  path === "sin-legado.test.ts" || path === "lib/api/schema.d.ts" || path.startsWith("components/ui/")
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -33,14 +35,16 @@ const RETIRED_PATHS = [
 const RETIRED_ROUTES =
   /["'`](?:\/api)?\/(?:map|opportunities|applications|application-email|approvals|interviews|profile|communications|companies|company-[a-z-]+|contact-channels|search|search-definitions|sources|drafts|do-not-contact|scoring-config|assessments|email-templates|evidence|follow-ups|hiring-signals|mail|mail-auth|resumes?)(?=["'`/?#])/
 
+// Frases y nombres propios de lo retirado. «correo» o «email» a secas no entran:
+// el acceso y los usuarios los van a necesitar.
 const RETIRED_TEXT =
-  /leaflet|openstreetmap|\bosm\b|\bmapas?\b|\bempleos?\b|\bempleador(?:es)?\b|candidatura|entrevista|vacante|curr[ií]cul|\bCV\b|gmail|\bcorreos?\b|\bemails?\b|borrador(?:es)? de|no contactar|outreach|resume-(?:preview|version)|company_target|job_?opportunit/i
+  /leaflet|openstreetmap|\bosm\b|\b(?:en el|abrir) mapa\b|\bempleos?\b|\bempleador(?:es)?\b|candidatura|entrevista|vacante|curr[ií]cul|\bCV\b|gmail|cuenta de correo|(?:enviar|enviado|env[ií]a).{0,12}\bcorreos?\b|\bcorreos? (?:en cola|enviado)|no contactar|outreach|resume-(?:preview|version)|company_?target|job_?opportunit|search_?definition(?!Ids: \[\])/i
 
 const RETIRED_PACKAGES = ["leaflet", "leaflet.markercluster", "react-leaflet", "@types/leaflet", "@types/leaflet.markercluster"]
 
 function offenders(pattern: RegExp): string[] {
   return files(SRC)
-    .filter((f) => !EXCLUDED.has(relative(SRC, f)))
+    .filter((f) => !isExcluded(relative(SRC, f)))
     .flatMap((f) =>
       readFileSync(f, "utf8")
         .split("\n")

@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { cleanup, render, screen } from "@testing-library/react"
-import { DashboardChrome } from "./dashboard-chrome"
+import { DashboardChrome, FIT_PATHS } from "./dashboard-chrome"
 
 const nav = vi.hoisted(() => ({ pathname: "/" }))
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }))
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  FIT_PATHS.length = 0
+})
 
 function renderAt(pathname: string) {
   nav.pathname = pathname
@@ -14,7 +17,6 @@ function renderAt(pathname: string) {
       header={<header>cabecera</header>}
       sidebar={<nav>barra</nav>}
       assistant={<aside>widget</aside>}
-      tray={<div>bandeja</div>}
     >
       <p>contenido</p>
     </DashboardChrome>,
@@ -22,15 +24,15 @@ function renderAt(pathname: string) {
 }
 
 describe("DashboardChrome", () => {
-  it.each(["/", "/companies", "/assistant/otra"])("en %s pinta cabecera, barra, asistente y bandeja", (path) => {
+  it.each(["/", "/agent", "/assistant/otra"])("en %s pinta cabecera, barra y asistente", (path) => {
     renderAt(path)
-    for (const t of ["cabecera", "barra", "widget", "bandeja", "contenido"]) expect(screen.getByText(t)).toBeTruthy()
+    for (const t of ["cabecera", "barra", "widget", "contenido"]) expect(screen.getByText(t)).toBeTruthy()
   })
 
   it("en /assistant solo pinta el contenido, a pantalla completa", () => {
     renderAt("/assistant")
     expect(screen.getByText("contenido")).toBeTruthy()
-    for (const t of ["cabecera", "barra", "widget", "bandeja"]) expect(screen.queryByText(t)).toBeNull()
+    for (const t of ["cabecera", "barra", "widget"]) expect(screen.queryByText(t)).toBeNull()
   })
 
   // Regresión: con una conversación larga la caja de texto quedaba fuera de la
@@ -43,8 +45,9 @@ describe("DashboardChrome", () => {
 
   // Rutas ajustadas al alto (FIT_PATHS): la pantalla mide la ventana menos la
   // cabecera y solo hace scroll su tabla; en móvil vuelve al scroll de página.
-  it("en /companies el contenido se ajusta al alto de la ventana desde md", () => {
-    renderAt("/companies")
+  it("en una ruta de FIT_PATHS el contenido se ajusta al alto de la ventana desde md", () => {
+    FIT_PATHS.push("/ajustada")
+    renderAt("/ajustada")
     const content = screen.getByText("contenido").parentElement as HTMLElement
     const classes = content.className.split(" ")
     for (const c of ["md:h-[calc(100dvh-3.5rem)]", "md:overflow-hidden", "[&>*]:min-h-0"]) expect(classes).toContain(c)

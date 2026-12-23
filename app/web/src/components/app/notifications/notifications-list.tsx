@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import type { AppNotification } from "@/lib/api/autonomy-types"
 import { relativeTime } from "@/components/app/summary/summary-format"
 import { markAllNotificationsRead, markNotificationRead } from "@/server-actions/notifications"
-import { NotificationIcon } from "./severity"
+import { SeverityIcon } from "./severity"
 import { notificationHref } from "./notification-meta"
 
 export function NotificationsList({
@@ -67,7 +67,7 @@ export function NotificationsList({
             const href = notificationHref(n)
             return (
             <li key={n.id} className="flex gap-3 px-4 py-3">
-              <NotificationIcon notification={n} className="mt-0.5" />
+              <SeverityIcon severity={n.severity} className="mt-0.5" />
               <div className="min-w-0 flex-1">
                 <p className={n.readAt ? "text-sm" : "text-sm font-semibold"}>
                   {href ? <Link href={href} className="hover:underline">{n.title}</Link> : n.title}

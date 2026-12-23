@@ -52,20 +52,12 @@ export function stepBadgeVariant(status: AgentPlanStepStatus): BadgeVariant {
 }
 
 export const subagentLabel: Record<string, string> = {
-  "buscador-empleo": "Buscador de empleo",
-  "buscador-empleadores": "Buscador de empleadores",
-  "clasificador-clientes": "Clasificador de clientes",
   "investigador-web": "Investigador web",
-  "evaluador-empresa": "Evaluador de empresa",
 };
 
 // Rol de cada subagente (mismo texto que el catálogo de la API).
 export const subagentRole: Record<string, string> = {
-  "buscador-empleo": "Encuentra y resume ofertas de empleo con las búsquedas ya configuradas.",
-  "buscador-empleadores": "Busca empresas que podrían contratar a la persona según su stack.",
-  "clasificador-clientes": "Clasifica negocios como posibles clientes para vender apps, webs o automatizaciones.",
-  "investigador-web": "Investiga en fuentes públicas una empresa ya guardada y devuelve datos con fuente.",
-  "evaluador-empresa": "Evalúa una empresa concreta como cliente o empleador y puntúa encaje y certeza.",
+  "investigador-web": "Investiga en fuentes públicas y devuelve datos con fuente.",
 };
 
 /** Nombre legible del subagente; un tipo nuevo sin etiqueta se muestra «humanizado». */
@@ -75,16 +67,9 @@ export function subagentName(type: string): string {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : "Subagente";
 }
 
-const skillLabel: Record<string, string> = {
-  "buscar-empleadores": "Buscar empleadores",
-  "buscar-empleos": "Buscar empleos",
-  "evaluar-empresa": "Evaluar empresa",
-  "investigar-empresa": "Investigar empresa",
-  "prospectar-clientes": "Prospectar clientes",
-};
-
 export function skillName(skill: string): string {
-  return skillLabel[skill] ?? skill.replace(/[-_]+/g, " ");
+  const text = skill.replace(/[-_]+/g, " ").trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 // Duración legible: «45 s», «3 min 5 s», «1 h 2 min».
@@ -100,27 +85,8 @@ export function formatDuration(ms: number): string {
 const toolAction: Record<string, string> = {
   WebSearch: "Buscando en la web",
   WebFetch: "Leyendo una página",
-  start_web_search: "Buscando en la web",
-  finish_web_search: "Revisando resultados de la web",
-  run_osm_search: "Buscando en el mapa",
-  search_companies: "Consultando empresas guardadas",
-  propose_companies: "Proponiendo empresas",
-  create_company_target: "Guardando una empresa",
-  update_company_target: "Actualizando una empresa",
-  update_company_research: "Anotando la investigación",
-  enrich_company: "Enriqueciendo una empresa",
-  get_profile: "Leyendo tu perfil",
-  list_categories: "Consultando categorías",
-  list_search_definitions: "Consultando búsquedas",
-  list_opportunities: "Consultando ofertas",
-  trigger_search: "Lanzando una búsqueda",
   knowledge_context: "Consultando la memoria",
   knowledge_neighbors: "Consultando la memoria",
-  research_offer: "Investigando una oferta",
-  get_offer: "Leyendo una oferta",
-  get_offer_research: "Leyendo la investigación de una oferta",
-  list_saved_offers: "Consultando ofertas guardadas",
-  add_manual_offer: "Guardando una oferta",
 };
 
 export function actionLabel(tool: string | null | undefined): string | null {

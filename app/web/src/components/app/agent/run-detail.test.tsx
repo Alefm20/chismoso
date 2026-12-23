@@ -15,7 +15,7 @@ const run: AgentRunDetail = {
   backgroundTaskId: null,
   window: "2026-11-27T08",
   status: "COMPLETED",
-  summary: "Encontré dos ofertas.",
+  summary: "Revisé dos fuentes.",
   error: null,
   claudeCalls: 1,
   tokensUsed: 1200,
@@ -23,8 +23,8 @@ const run: AgentRunDetail = {
   startedAt: null,
   finishedAt: null,
   goal: {
-    id: "g1", kind: "JOBS", title: "Empleo backend", description: null, targetCount: 3,
-    progressCount: 1, status: "ACTIVE", searchDefinitionIds: [], createdAt: "", updatedAt: "", stoppedAt: null,
+    id: "g1", title: "Vigilar precios", description: null, targetCount: 3,
+    progressCount: 1, status: "ACTIVE", createdAt: "", updatedAt: "", stoppedAt: null,
   },
   steps: [
     { id: "s2", runId: "r1", order: 2, kind: "searches", status: "FAILED", input: null, output: null, error: "fuente caída", startedAt: null, finishedAt: null },
@@ -33,12 +33,12 @@ const run: AgentRunDetail = {
       output: {
         summary: "Resumen de Claude",
         suggestions: [
-          { type: "apply", title: "Postular a Acme", reason: "Encaja", refs: { opportunityId: "o1" }, status: "PENDING" },
+          { type: "other", title: "Leer el informe", reason: "Es nuevo", refs: {}, status: "PENDING" },
           { type: "other", title: "Revisar perfil", reason: "Faltan datos", refs: {} },
-          { type: "draft_outreach", title: "Ya decidida", reason: "x", refs: {}, status: "DISMISSED" },
-          { type: "create_company_target", title: "Crear Acme", reason: "r", refs: { companyId: "c1" }, status: "PENDING", proposalId: "p1" },
-          { type: "enrich_company", title: "Enriquecer Beta", reason: "r", refs: { companyId: "c2" }, status: "EXPIRED", proposalId: "p2" },
-          { type: "run_osm_search", title: "Buscar en Madrid", reason: "r", refs: { zone: "Madrid" }, status: "FAILED", proposalId: "p3" },
+          { type: "other", title: "Ya decidida", reason: "x", refs: {}, status: "DISMISSED" },
+          { type: "other", title: "Guardar fuente", reason: "r", refs: { sourceId: "c1" }, status: "PENDING", proposalId: "p1" },
+          { type: "other", title: "Ampliar fuente", reason: "r", refs: { sourceId: "c2" }, status: "EXPIRED", proposalId: "p2" },
+          { type: "other", title: "Repetir lectura", reason: "r", refs: {}, status: "FAILED", proposalId: "p3" },
         ],
       },
     },
@@ -55,17 +55,15 @@ const item = (title: string) => within(screen.getByText(title).closest("li")!)
 describe("RunDetail", () => {
   it("muestra pasos, errores y resumen", () => {
     render(<RunDetail run={run} />)
-    expect(screen.getByText("Encontré dos ofertas.")).toBeTruthy()
+    expect(screen.getByText("Revisé dos fuentes.")).toBeTruthy()
     expect(screen.getByText("Error: fuente caída")).toBeTruthy()
     expect(screen.getByText("Resumen de Claude")).toBeTruthy()
   })
 
-  it("aceptar llama con el índice correcto y enlaza a la página existente", async () => {
+  it("aceptar llama con el índice correcto", async () => {
     render(<RunDetail run={run} />)
-    fireEvent.click(item("Postular a Acme").getByRole("button", { name: "Aceptar" }))
+    fireEvent.click(item("Leer el informe").getByRole("button", { name: "Aceptar" }))
     await waitFor(() => expect(actions.decideSuggestion).toHaveBeenCalledWith("r1", 0, "ACCEPTED"))
-    const link = await screen.findByRole("link", { name: "Ir a Oportunidades" })
-    expect(link.getAttribute("href")).toBe("/opportunities")
   })
 
   it("descartar llama con el índice correcto", async () => {
@@ -83,24 +81,24 @@ describe("RunDetail", () => {
 
   it("con propuesta, el botón dice qué ejecuta y enlaza a Aprobaciones pendientes", () => {
     render(<RunDetail run={run} />)
-    const it = item("Crear Acme")
-    expect(it.getByRole("button", { name: "Aceptar y crear objetivo" })).toBeTruthy()
+    const it = item("Guardar fuente")
+    expect(it.getByRole("button", { name: "Aceptar y ejecutar" })).toBeTruthy()
     expect(it.getByRole("link", { name: "Ver en Aprobaciones pendientes" }).getAttribute("href")).toBe("/agent?tab=approvals")
   })
 
   it("usa el estado que devuelve la API, no el que pidió (FAILED)", async () => {
     vi.mocked(actions.decideSuggestion).mockResolvedValueOnce({ error: null, status: "FAILED" })
     render(<RunDetail run={run} />)
-    fireEvent.click(item("Crear Acme").getByRole("button", { name: "Aceptar y crear objetivo" }))
-    await waitFor(() => expect(item("Crear Acme").getByText("Falló")).toBeTruthy())
+    fireEvent.click(item("Guardar fuente").getByRole("button", { name: "Aceptar y ejecutar" }))
+    await waitFor(() => expect(item("Guardar fuente").getByText("Falló")).toBeTruthy())
   })
 
   it("EXPIRED y FAILED se etiquetan y no ofrecen botones", () => {
     render(<RunDetail run={run} />)
-    const expired = item("Enriquecer Beta")
+    const expired = item("Ampliar fuente")
     expect(expired.getByText("Caducada")).toBeTruthy()
     expect(expired.queryAllByRole("button")).toHaveLength(0)
-    const failed = item("Buscar en Madrid")
+    const failed = item("Repetir lectura")
     expect(failed.getByText("Falló")).toBeTruthy()
     expect(failed.queryAllByRole("button")).toHaveLength(0)
   })

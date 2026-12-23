@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { ChatPanel } from "../chat/chat-panel";
-import { ResumePane } from "../chat/resume-pane";
 import { SessionList } from "../chat/session-list";
 import { useAssistant } from "../state/assistant-provider";
 import { useActiveScope } from "../state/hooks";
@@ -45,7 +44,7 @@ function useSidebarPref(): [boolean, (open: boolean) => void] {
 }
 
 // La página /assistant a pantalla completa: historial plegable, el mismo chat
-// de siempre sobre un fondo con los colores de la app y el CV en grande.
+// de siempre sobre un fondo con los colores de la app.
 export function FullPage() {
   const a = useAssistant();
   const scope = useActiveScope();
@@ -127,7 +126,6 @@ export function FullPage() {
           <ChatPanel hero sendOnPick />
         </div>
       </section>
-      <ResumePane />
     </div>
   );
 }

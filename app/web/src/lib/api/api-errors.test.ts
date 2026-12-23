@@ -19,30 +19,14 @@ describe("errores de la API en español", () => {
 
   it("unwrap lanza ApiError con el texto del motivo, el estado y el motivo", () => {
     try {
-      unwrap({ error: { reason: "gmail_unavailable", message: "cannot check Gmail" }, response: res(503) })
+      unwrap({ error: { reason: "kill_switch", message: "the emergency stop is active" }, response: res(503) })
       expect.unreachable()
     } catch (err) {
       expect(err).toBeInstanceOf(ApiError)
       const e = err as ApiError
       expect(e.status).toBe(503)
-      expect(e.reason).toBe("gmail_unavailable")
-      expect(e.message).toBe("Gmail no responde, prueba luego.")
-    }
-  })
-
-  it("409 actually_sent dice que sí salió", () => {
-    expect(() =>
-      unwrap({ error: { reason: "actually_sent", message: "the email was actually sent" }, response: res(409) }),
-    ).toThrow(/sí salió/)
-  })
-
-  it("unwrap conserva el attemptId de un envío de resultado desconocido (502)", () => {
-    try {
-      unwrap({ error: { reason: "send_outcome_unknown", attemptId: "a-1", message: "could not confirm" }, response: res(502) })
-      expect.unreachable()
-    } catch (err) {
-      expect((err as ApiError).attemptId).toBe("a-1")
-      expect((err as ApiError).message).not.toMatch(/cola/)
+      expect(e.reason).toBe("kill_switch")
+      expect(e.message).toBe(REASON_TEXT.kill_switch)
     }
   })
 })

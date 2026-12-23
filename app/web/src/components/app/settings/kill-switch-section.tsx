@@ -51,8 +51,8 @@ export function KillSwitchSection({
         </p>
         <p className="text-sm text-muted-foreground">
           Al activarla, el agente deja de trabajar en segundo plano: no se lanzan nuevas
-          ejecuciones de objetivos, se detienen las acciones autónomas (búsquedas, evaluaciones,
-          borradores, versiones de CV…) y no se gasta presupuesto de Claude. Tus datos y lo que ya
+          ejecuciones de objetivos, se detienen las acciones autónomas (búsquedas,
+          evaluaciones…) y no se gasta presupuesto de Claude. Tus datos y lo que ya
           esté preparado se conservan; puedes desactivarla cuando quieras.
         </p>
         <Button variant={enabled ? "outline" : "destructive"} onClick={() => setOpen(true)}>

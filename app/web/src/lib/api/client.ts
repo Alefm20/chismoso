@@ -1,6 +1,6 @@
 import createClient from "openapi-fetch"
 import type { paths } from "./schema"
-import { errorAttemptId, errorBodyMessage, errorReason } from "./api-errors"
+import { errorBodyMessage, errorReason } from "./api-errors"
 
 // DEC-010: la API solo escucha en 127.0.0.1; este cliente solo se usa desde
 // Server Components y Server Actions, nunca desde el navegador — por eso lee
@@ -18,8 +18,6 @@ export class ApiError extends Error {
     message: string,
     // Motivo estable de la API (p. ej. "kill_switch"), si lo trae.
     public reason: string | null = null,
-    // Solo `send_outcome_unknown`: intento a resolver con «Salió» / «No salió».
-    public attemptId: string | null = null,
   ) {
     super(message)
     this.name = "ApiError"
@@ -32,7 +30,7 @@ export class ApiError extends Error {
 export function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): T {
   if (result.error !== undefined) {
     const message = errorBodyMessage(result.error) ?? result.response.statusText
-    throw new ApiError(result.response.status, message, errorReason(result.error), errorAttemptId(result.error))
+    throw new ApiError(result.response.status, message, errorReason(result.error))
   }
   if (result.data === undefined) {
     throw new ApiError(result.response.status, "empty response")

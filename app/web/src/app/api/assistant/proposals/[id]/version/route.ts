@@ -1,4 +1,4 @@
-// Proxy server-side de la revisión de la versión de CV propuesta (DEC-010).
+// Proxy server-side de la revisión de la versión propuesta (DEC-010).
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("not found", { status: 404 })
