@@ -13,10 +13,10 @@ RUN apt-get update \
 FROM base AS claude
 WORKDIR /app/claude
 COPY app/claude/package.json app/claude/package-lock.json ./
-# --force: openapi-typescript aún no declara compatibilidad con TypeScript 7.
-RUN npm ci --force --ignore-scripts
+# --legacy-peer-deps: openapi-typescript aún no declara compatibilidad con TypeScript 7.
+RUN npm ci --legacy-peer-deps --ignore-scripts
 COPY app/claude ./
-RUN npm run build && npm prune --omit=dev --force --ignore-scripts
+RUN npm run build && npm prune --omit=dev --legacy-peer-deps --ignore-scripts
 
 FROM base AS build
 WORKDIR /app/api

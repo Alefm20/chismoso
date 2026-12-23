@@ -15,5 +15,9 @@
 **/*.tsbuildinfo
 **/*.log
 **/*.pem
+**/*.key
+**/*.p12
+**/.npmrc
+**/credentials*.json
 **/.DS_Store
 app/api/src/generated

@@ -11,27 +11,21 @@ x-comun: &comun
 
 x-postgres-image: &postgres-image postgres:18.7-bookworm
 
-# Conexión del dueño de la base: solo migracion, rol-api y copias.
-x-dueno: &dueno
-  PGHOST: postgres
-  PGUSER: ${POSTGRES_USER:-chismoso}
-  PGPASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD en .env}
-  PGDATABASE: ${POSTGRES_DB:-chismoso}
+# Compose solo comprueba que un secreto exista, no que tenga valor: el aviso sale
+# de aquí. No llega a ningún contenedor.
+x-obligatorias:
+  - ${BACKUP_KEY:?define BACKUP_KEY en .env}
 
+# Lo que comparten api y worker. El worker no atiende peticiones: las claves de la
+# web y de la sesión van solo en api.
 x-api-env: &api-env
   # Rol de la aplicación, sin superusuario ni BYPASSRLS.
   DATABASE_URL: postgresql://chismoso_api:${DB_API_PASSWORD:?define DB_API_PASSWORD en .env}@postgres:5432/${POSTGRES_DB:-chismoso}?schema=public
   PORT: "4000"
-  WEB_CLIENT_KEY: ${WEB_CLIENT_KEY:?define WEB_CLIENT_KEY en .env}
   PLUGIN_CLIENT_KEY: ${PLUGIN_CLIENT_KEY:?define PLUGIN_CLIENT_KEY en .env}
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-true}
   AGENT_AUTONOMY_ENABLED: ${AGENT_AUTONOMY_ENABLED:-true}
-  # PENDIENTE de S2-B: nombres y si son obligatorias.
-  AUTH_SECRET: ${AUTH_SECRET:-}
-  AUTH_INTERNAL_SECRET: ${AUTH_INTERNAL_SECRET:-}
-  AUTH_URL: https://${DOMINIO:?define DOMINIO en .env}
-  WEB_ORIGIN: https://${DOMINIO}
   # PENDIENTE de S9-B.
   MAXUN_API_URL: ${MAXUN_API_URL:-}
   MAXUN_API_KEY: ${MAXUN_API_KEY:-}
@@ -64,7 +58,7 @@ services:
   # Aplica las migraciones y termina. Si falla, api y worker no arrancan.
   migracion:
     <<: *comun
-    build:
+    build: &build-migraciones
       context: .
       dockerfile: app/api/Dockerfile
       target: migraciones
@@ -72,10 +66,6 @@ services:
     restart: "no"
     environment:
       DATABASE_URL: &url-dueno postgresql://${POSTGRES_USER:-chismoso}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-chismoso}?schema=public
-      DATABASE_URL_MIGRATE: *url-dueno
-      # PENDIENTE de S2-A y S2-B: usuario inicial, para la semilla.
-      SEED_OWNER_EMAIL: ${SEED_OWNER_EMAIL:-}
-      SEED_OWNER_PASSWORD: ${SEED_OWNER_PASSWORD:-}
     networks: [datos]
     cap_drop: [ALL]
     mem_limit: 768m
@@ -83,33 +73,20 @@ services:
       postgres:
         condition: service_healthy
 
-  # Pone la contraseña de chismoso_api, que no puede ir en una migración, y
-  # termina. El permiso CONNECT se repite porque no viaja en las copias.
+  # Pone la contraseña de chismoso_api, repite su permiso CONNECT (no viaja en las
+  # copias), deja pg-boss instalado y termina.
   rol-api:
     <<: *comun
-    image: *postgres-image
+    build: *build-migraciones
+    image: chismoso-migraciones:local
     restart: "no"
-    user: postgres
+    command: ["node", "prisma/ensure-api-role.mjs"]
     environment:
-      <<: *dueno
+      DATABASE_URL_MIGRATE: *url-dueno
       DB_API_PASSWORD: ${DB_API_PASSWORD}
-    command:
-      - bash
-      - -c
-      - |
-        psql -X -q -v ON_ERROR_STOP=1 <<'SQL'
-        \getenv clave DB_API_PASSWORD
-        SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'chismoso_api') AS existe \gset
-        \if :existe
-          ALTER ROLE chismoso_api LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD :'clave';
-          SELECT format('GRANT CONNECT ON DATABASE %I TO chismoso_api', current_database()) \gexec
-        \else
-          DO $$$$ BEGIN RAISE EXCEPTION 'Las migraciones no han creado el rol chismoso_api'; END $$$$;
-        \endif
-        SQL
     networks: [datos]
     cap_drop: [ALL]
-    mem_limit: 128m
+    mem_limit: 256m
     depends_on:
       migracion:
         condition: service_completed_successfully
@@ -126,6 +103,11 @@ services:
     environment:
       <<: *api-env
       HOST: 0.0.0.0
+      WEB_CLIENT_KEY: ${WEB_CLIENT_KEY:?define WEB_CLIENT_KEY en .env}
+      # El mismo que en web, 32 caracteres o más.
+      AUTH_SECRET: ${AUTH_SECRET:?define AUTH_SECRET en .env}
+      # Mismo esquema que AUTH_URL de web: decide el nombre de la cookie.
+      WEB_ORIGIN: https://${DOMINIO:?define DOMINIO en .env}
       RESUME_STORAGE_DIR: /datos
     volumes:
       - adjuntos:/datos
@@ -138,7 +120,7 @@ services:
       rol-api:
         condition: service_completed_successfully
     healthcheck:
-      # /health también pide clave de cliente.
+      # Sin S2-B, /health también pide clave de cliente.
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health',{headers:{'x-client-key':process.env.WEB_CLIENT_KEY}}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 30s
       timeout: 10s
@@ -179,11 +161,10 @@ services:
     environment:
       API_URL: http://api:4000
       WEB_CLIENT_KEY: ${WEB_CLIENT_KEY}
-      # PENDIENTE de S2-C: nombres y si son obligatorias.
-      AUTH_SECRET: ${AUTH_SECRET:-}
-      AUTH_INTERNAL_SECRET: ${AUTH_INTERNAL_SECRET:-}
+      AUTH_SECRET: ${AUTH_SECRET}
       AUTH_URL: https://${DOMINIO}
       # Caddy va delante: la IP del navegador llega en X-Forwarded-For.
+      # PENDIENTE de S2-C: nombre.
       TRUSTED_PROXY: "1"
     networks: [entrada, aplicacion]
     cap_drop: [ALL]
@@ -236,20 +217,28 @@ services:
     user: postgres
     init: true
     environment:
-      <<: *dueno
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-chismoso}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD en .env}
       BACKUP_DB: ${POSTGRES_DB:-chismoso}
       BACKUP_DIR: /var/lib/postgresql
-      BACKUP_KEY: ${BACKUP_KEY:?define BACKUP_KEY en .env}
+      BACKUP_KEY_FILE: /run/secrets/backup_key
       BACKUP_TIME: ${BACKUP_TIME:-03:15}
       TZ: ${TZ:-America/Havana}
-    # Copia al arrancar si no hay ninguna de las últimas 24 horas; después, cada
-    # día a BACKUP_TIME. Si falla, lo repite a los 15 minutos.
+    secrets:
+      # 999 es postgres en esta imagen. backup.sh rechaza la clave si otros usuarios
+      # pueden leerla; con origen «file:» Compose no aplicaría uid, gid ni mode.
+      - { source: backup_key, uid: "999", gid: "999", mode: 0400 }
+    # Copia al arrancar si no ha terminado bien ninguna en 24 horas; después, cada
+    # día a BACKUP_TIME. Si falla, lo repite a los 15 minutos. La marca solo se toca
+    # al terminar bien: la fecha de los archivos cambia al traerlos de fuera.
     command:
       - bash
       - -c
       - |
-        reciente() { [ -n "$$(find "$$BACKUP_DIR" -maxdepth 1 -name '*.dump.enc' -mmin -1440)" ]; }
-        copiar() { until bash /opt/backup/backup.sh; do echo 'La copia ha fallado: se repite en 15 minutos' >&2; sleep 900; done; }
+        marca=$$BACKUP_DIR/.ultima-correcta
+        reciente() { [ -n "$$(find "$$marca" -mmin -1440 2>/dev/null)" ]; }
+        copiar() { until bash /opt/backup/backup.sh; do echo 'La copia ha fallado: se repite en 15 minutos' >&2; sleep 900; done; touch "$$marca"; }
         reciente || copiar
         while :; do
           ahora=$$(date +%s)
@@ -269,8 +258,8 @@ services:
       rol-api:
         condition: service_completed_successfully
     healthcheck:
-      # Mal si no hay copia de las últimas 26 horas.
-      test: ["CMD-SHELL", "find /var/lib/postgresql -maxdepth 1 -name '*.dump.enc' -mmin -1560 | grep -q ."]
+      # Mal si ninguna ha terminado bien en 26 horas.
+      test: ["CMD-SHELL", "find /var/lib/postgresql/.ultima-correcta -mmin -1560 | grep -q ."]
       interval: 5m
       timeout: 10s
       retries: 1
@@ -291,7 +280,8 @@ services:
     mem_limit: 64m
     depends_on: [maxun-backend]
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      # En este modo Caddy apaga su panel de control: se mira el puerto.
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8080"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -326,6 +316,7 @@ services:
       ALLOW_PRIVATE_NAVIGATION_URLS: "false"
       MAXUN_TELEMETRY: "false"
     networks: [maxun_interna, maxun_navegador]
+    dns: &dns-publicos [1.1.1.1, 9.9.9.9]
     cap_drop: [ALL]
     mem_limit: 2g
     depends_on:
@@ -347,6 +338,8 @@ services:
       BROWSER_HEALTH_PORT: "3002"
       BROWSER_SERVICE_TOKEN: ${MAXUN_BROWSER_TOKEN:-}
     networks: [maxun_navegador]
+    # Las reglas de cortafuegos de la guía le cierran el DNS de una red privada.
+    dns: *dns-publicos
     # Maxun propone SYS_ADMIN y seccomp desactivado. No se conceden: su Chromium
     # arranca con --no-sandbox y no debería necesitarlos (HIPÓTESIS, S9-B).
     cap_drop: [ALL]
@@ -393,6 +386,10 @@ services:
       - maxun_archivos:/data
     networks: [maxun_interna]
     mem_limit: 512m
+
+secrets:
+  backup_key:
+    environment: BACKUP_KEY
 
 networks:
   # Las internas no tienen salida a Internet.

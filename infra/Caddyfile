@@ -2,6 +2,21 @@
 # las rutas /api/* del navegador son de Next, que añade la clave de cliente.
 {
 	email {$ACME_EMAIL}
+
+	# Las páginas /invitacion y /recuperar llevan en la dirección un token de un solo
+	# uso. No hay registro de accesos («log» en el sitio): no lo añadas sin este
+	# filtro. Se aplica al registro de errores, que sí anota la petición que falla.
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					replace token OCULTO
+				}
+				request>headers>Referer delete
+			}
+		}
+	}
 }
 
 {$DOMINIO} {
