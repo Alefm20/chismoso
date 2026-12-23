@@ -72,7 +72,11 @@ function Dropzone({
         type="file"
         accept={accept}
         disabled={disabled}
-        onChange={(e) => handleFiles(e.target.files)}
+        onChange={(e) => {
+          handleFiles(e.target.files)
+          // Sin esto, volver a elegir el mismo archivo ya corregido no avisa.
+          e.target.value = ""
+        }}
         className="sr-only"
       />
     </div>
