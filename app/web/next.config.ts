@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Para app/web/Dockerfile: .next/standalone lleva solo lo que se usa.
+  output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

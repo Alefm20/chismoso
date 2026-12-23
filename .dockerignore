@@ -1,0 +1,19 @@
+# Contexto de las imágenes de api y web: solo entra app/, y nunca un secreto.
+*
+!app
+**/node_modules
+**/dist
+**/.next
+**/.env
+**/.env.*
+**/.devkernel
+**/.claude
+**/storage
+**/coverage
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+**/*.log
+**/*.pem
+**/.DS_Store
+app/api/src/generated
