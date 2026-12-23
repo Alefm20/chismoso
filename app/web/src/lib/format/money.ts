@@ -1,5 +1,5 @@
 // Dinero con el importe en texto decimal y formato es-CU (1,234.56 USD).
-import { formatDecimalWith, isDecimalString, LOCALE, parseDecimal, type DecimalProblem } from "./decimal"
+import { compareDecimal, formatDecimalWith, isDecimalString, LOCALE, parseDecimal, type DecimalProblem } from "./decimal"
 
 export type Money = { amount: string; currency: string }
 
@@ -24,6 +24,12 @@ export function parseMoney(input: string, defaultCurrency?: string): ParsedMoney
 /** «33,300.00 CUP». Con el código y no con «$», que vale para el CUP y para el USD. */
 export function formatMoney({ amount, currency }: Money, fractionDigits = currencyDigits(currency)): string {
   return `${formatAmount(amount, fractionDigits)}\u00a0${currency}`
+}
+
+/** Un precio para leerlo: 2 decimales, o 4 si vale menos de 1 y los usa («0.0350 USD»), que con 2 sería otro. */
+export function formatPrice(money: Money): string {
+  const used = (money.amount.split(".")[1] ?? "").replace(/0+$/, "").length
+  return formatMoney(money, used > 2 && compareDecimal(money.amount, "1") < 0 ? 4 : undefined)
 }
 
 /** Solo el número, sin la moneda. */
