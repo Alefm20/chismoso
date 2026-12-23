@@ -3,13 +3,16 @@
 import { useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { BellIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import type { AppNotification } from "@/lib/api/autonomy-types"
-import { relativeTime } from "@/components/app/summary/summary-format"
+import { canOpen } from "@/components/app/nav/nav.config"
+import { usePermissions } from "@/components/ds/permissions/permissions"
+import { EmptyState } from "@/components/ui/empty-state"
 import { markAllNotificationsRead, markNotificationRead } from "@/server-actions/notifications"
 import { SeverityIcon } from "./severity"
-import { notificationHref } from "./notification-meta"
+import { kindLabel, notificationHref, notificationWhen } from "./notification-meta"
 
 export function NotificationsList({
   notifications,
@@ -19,6 +22,7 @@ export function NotificationsList({
   filter: "all" | "unread"
 }) {
   const router = useRouter()
+  const { can } = usePermissions()
   const [pending, startTransition] = useTransition()
   const hasUnread = notifications.some((n) => !n.readAt)
 
@@ -58,22 +62,27 @@ export function NotificationsList({
       </div>
 
       {notifications.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-          {filter === "unread" ? "No tienes notificaciones sin leer." : "Todavía no hay notificaciones."}
-        </p>
+        <EmptyState
+          icon={<BellIcon />}
+          title={filter === "unread" ? "No tienes avisos sin leer" : "Todavía no hay avisos"}
+          description="Aquí llegan los cambios de precio de la competencia, las webs que dejan de leerse y lo que espera una decisión."
+        />
       ) : (
         <ul className="divide-y divide-border rounded-lg border border-border">
           {notifications.map((n) => {
-            const href = notificationHref(n)
+            const target = notificationHref(n)
+            const href = target && canOpen(target, can) ? target : null
             return (
-            <li key={n.id} className="flex gap-3 px-4 py-3">
+            <li key={n.id} className="flex flex-wrap gap-3 px-4 py-3">
               <SeverityIcon severity={n.severity} className="mt-0.5" />
-              <div className="min-w-0 flex-1">
-                <p className={n.readAt ? "text-sm" : "text-sm font-semibold"}>
-                  {href ? <Link href={href} className="hover:underline">{n.title}</Link> : n.title}
+              <div className="min-w-0 flex-1 basis-48">
+                <p className={n.readAt ? "text-sm break-words" : "text-sm font-semibold break-words"}>
+                  {href ? <Link href={href} onClick={() => !n.readAt && markRead(n.id)} className="underline-offset-4 hover:underline">{n.title}</Link> : n.title}
                 </p>
-                {n.body && <p className="text-sm text-muted-foreground">{n.body}</p>}
-                <p className="text-xs text-muted-foreground">{relativeTime(n.createdAt)}</p>
+                {n.body && <p className="text-sm break-words text-muted-foreground">{n.body}</p>}
+                <p className="text-xs text-muted-foreground">
+                  {kindLabel(n.kind)} · {notificationWhen(n)}
+                </p>
               </div>
               {!n.readAt && (
                 <Button variant="ghost" size="sm" onClick={() => markRead(n.id)} disabled={pending}>

@@ -97,6 +97,10 @@ export type NotificationKind =
   | "BUDGET_EXHAUSTED"
   | "GOAL_COMPLETED"
   | "KILL_SWITCH"
+  | "CHANNEL_BROKEN"
+  | "RECIPE_PENDING"
+  | "PRICE_CHANGED"
+  | "PASSWORD_RESET_REQUESTED"
 
 export interface AppNotification {
   id: string
@@ -109,5 +113,9 @@ export interface AppNotification {
   entityId: string | null
   dedupeKey: string | null
   readAt: string | null
+  /** Veces que se repitió mientras nadie lo leía. */
+  count: number
+  /** La última; null si no se agrupa. */
+  lastAt: string | null
   createdAt: string
 }

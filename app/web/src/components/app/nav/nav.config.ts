@@ -88,3 +88,10 @@ export const NAV: readonly NavItem[] = [
   { scope: "users", group: "Ajustes", label: "Roles", href: "/settings/roles", icon: ShieldCheckIcon, permission: "roles.ver", ready: true },
   { scope: "audit", group: "Ajustes", label: "Auditoría", href: "/audit", icon: HistoryIcon, permission: "auditoria.ver", ready: true },
 ]
+
+/** Si quien tiene estos permisos puede abrir la pantalla a la que lleva `href`. Una que no está en el menú no se le ofrece. */
+export function canOpen(href: string, can: (permission: Permission) => boolean): boolean {
+  const path = activeHref(href.split(/[?#]/)[0])
+  const screen = NAV.find((n) => n.href === path)
+  return screen !== undefined && (screen.permission === null || can(screen.permission))
+}
