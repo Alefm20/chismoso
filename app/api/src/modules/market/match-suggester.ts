@@ -156,22 +156,22 @@ export function createMasterMatcher(masters: readonly MasterForMatch[]): MasterM
     });
     for (const h of hits) h.partial ||= hits.some((o) => o.field === h.field && o.from <= h.from && o.to >= h.to && o.to - o.from > h.to - h.from);
 
-    const candidates = new Map<string, { master: MasterForMatch; hits: Hit[] }>();
+    const possible = new Map<string, { master: MasterForMatch; hits: Hit[] }>();
     for (const h of hits) {
-      const c = candidates.get(h.code.master.id);
+      const c = possible.get(h.code.master.id);
       if (c) c.hits.push(h);
-      else candidates.set(h.code.master.id, { master: h.code.master, hits: [h] });
+      else possible.set(h.code.master.id, { master: h.code.master, hits: [h] });
     }
     for (const brand of offerBrands) {
       for (const [unit, values] of Object.entries(measures)) {
         for (const value of new Set(values)) {
           const same = byMeasure.get(`${brand}|${unit}|${value}`) ?? [];
-          if (same.length <= MAX_SAME_MEASURE) for (const m of same) if (!candidates.has(m.id)) candidates.set(m.id, { master: m, hits: [] });
+          if (same.length <= MAX_SAME_MEASURE) for (const m of same) if (!possible.has(m.id)) possible.set(m.id, { master: m, hits: [] });
         }
       }
     }
 
-    const found = [...candidates.values()].filter((c) => !rejected?.has(c.master.id)).flatMap((c) => score(offer, c.master, c.hits, measures, offerBrands.has(compact(c.master.brand))) ?? []);
+    const found = [...possible.values()].filter((c) => !rejected?.has(c.master.id)).flatMap((c) => score(offer, c.master, c.hits, measures, offerBrands.has(compact(c.master.brand))) ?? []);
     return found.sort((a, b) => b.confidence - a.confidence || (a.masterProductId < b.masterProductId ? -1 : 1)).slice(0, MAX_SUGGESTIONS);
   };
 }
