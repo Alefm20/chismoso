@@ -144,7 +144,7 @@ export function httpErrorMessage(status: number, fallback?: string) {
     return "El asistente ya está trabajando en otra petición. Espera a que termine o detenla.";
   if (status === 503)
     return "El asistente está deshabilitado en la API (ASSISTANT_ENABLED=false).";
-  if (status === 502) return "La API de FindWork no responde. ¿Está arrancada?";
+  if (status === 502) return "La API de Chismoso no responde. ¿Está arrancada?";
   return fallback || `Error ${status}`;
 }
 

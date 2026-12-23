@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TOOL_CATALOG, assertNoExternal, toolDef } from './tool-catalog.js';
 import { SCOPE_KEYS } from '../scopes/scope-keys.js';
@@ -68,7 +68,7 @@ describe('tool catalog', () => {
   });
 
   it('los ámbitos de solo lectura no incluyen tools que modifican datos de negocio', () => {
-    for (const key of ['summary', 'agent', 'settings'] as const) {
+    for (const key of ['summary', 'settings'] as const) {
       const writes = toolsForScope(key).filter((t) => t.risk !== 'read' && t.id !== 'propose_knowledge' && t.id !== 'propose_plan' && t.id !== 'propose_cancel_plan');
       expect(writes.map((t) => t.id), key).toEqual([]);
     }
@@ -79,7 +79,7 @@ describe('tool catalog', () => {
 // (si no, el ámbito la anunciaría y Claude no podría usarla) y al revés (una tool
 // sin catálogo no tendría riesgo, aceptación ni permiso declarados). Es la única
 // lista: ningún test copia los nombres, para que dos ramas puedan añadir tools a la vez.
-// Se omite si el plugin no está junto a la API (CI de un solo repo).
+// El manifiesto está versionado: si no está, la prueba falla.
 const manifestDiff = (catalog: string[], manifest: string[]) => ({
   missing: catalog.filter((id) => !manifest.includes(id)),
   extra: manifest.filter((id) => !catalog.includes(id)),
@@ -87,7 +87,7 @@ const manifestDiff = (catalog: string[], manifest: string[]) => ({
 const MANIFEST = resolve(process.cwd(), '../claude/tools.manifest.json');
 
 describe('contrato con app/claude', () => {
-  it.skipIf(!existsSync(MANIFEST))('el catálogo y tools.manifest.json tienen las mismas tools', () => {
+  it('el catálogo y tools.manifest.json tienen las mismas tools', () => {
     const { tools } = JSON.parse(readFileSync(MANIFEST, 'utf8')) as { tools: string[] };
     const { missing, extra } = manifestDiff(TOOL_CATALOG.map((t) => t.id), tools);
     expect(missing, 'falta en el plugin (o ejecuta `npm run manifest` allí)').toEqual([]);

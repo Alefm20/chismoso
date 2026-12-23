@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "FindWork",
+  title: "Chismoso",
   description: "Tu asistente con memoria, planes y avisos",
 };
 

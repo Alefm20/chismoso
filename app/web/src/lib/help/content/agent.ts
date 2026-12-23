@@ -7,14 +7,14 @@ export const agentHelp: ScreenHelp = {
   sections: [
     {
       title: "Cerebro",
-      description: "La memoria persistente de FindWork: no depende de las conversaciones.",
+      description: "La memoria persistente de Chismoso: no depende de las conversaciones.",
       actions: [
         { label: "Resumen", detail: "Nodos, relaciones, confirmados y pendientes de validar; desglose por estado, capa y tipo; evolución de 30 días." },
         { label: "Explorador", detail: "Busca y filtra por tipo, estado o capa; abre un nodo para ver su ficha." },
         { label: "Ficha", detail: "Valor, vigencia, relaciones, historial y «¿Por qué lo sé?» con la procedencia del dato." },
         { label: "Grafo", detail: "El vecindario del nodo a 1 o 2 saltos; pulsa un nodo para navegar." },
         { label: "Confirmar, Corregir, Rechazar, Marcar obsoleto", detail: "Lo que propone el agente no se usa como hecho hasta que lo confirmas. Todo queda auditado." },
-        { label: "Reconstruir cerebro / Exportar graph.json", detail: "Vuelve a proyectar lo que FindWork sabe, o descarga el grafo completo." },
+        { label: "Reconstruir cerebro / Exportar graph.json", detail: "Vuelve a proyectar lo que Chismoso sabe, o descarga el grafo completo." },
       ],
     },
     {

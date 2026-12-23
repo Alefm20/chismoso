@@ -31,12 +31,27 @@ describe('contrato de ámbitos con el plan', () => {
     }
   });
 
-  it('cada pantalla tiene las tools comunes y ninguna fuera de su fila', () => {
+  it('solo `all` tiene web', () => {
+    expect(loadChats().filter((c) => c.web).map((c) => c.key)).toEqual(['all']);
+  });
+
+  it('ninguna pantalla tiene skills fuera de su fila', () => {
+    for (const { key, skills } of loadChats()) {
+      const planned = PLAN_TABLE[key].skills;
+      if (planned !== '*') expect(skills.filter((s) => !planned.includes(s)), key).toEqual([]);
+    }
+  });
+
+  it('cada pantalla tiene las tools comunes, las de su fila que ya existen y ninguna más', () => {
     const catalog = TOOL_CATALOG.map((t) => t.id);
     for (const id of PLAN_COMMON_TOOLS) expect(GENERAL_TOOLS.map((t) => t.id)).toContain(id);
     for (const { key, tools } of loadChats()) {
       const { own } = PLAN_TABLE[key];
       for (const id of PLAN_COMMON_TOOLS) expect(tools, `${key}: falta ${id}`).toContain(id);
+      if (own !== '*') {
+        const pending = own.filter((id) => catalog.includes(id) && !tools.includes(id));
+        expect(pending, `${key}: ya están en el catálogo y faltan en su chat`).toEqual([]);
+      }
       for (const id of tools) {
         expect(catalog, `${key}: ${id}`).toContain(id);
         if (own !== '*') expect([...PLAN_COMMON_TOOLS, ...own], `${key}: ${id} no está en su fila`).toContain(id);
