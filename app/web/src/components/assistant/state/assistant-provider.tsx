@@ -36,6 +36,7 @@ import { streamMessage, uploadAttachments } from "./api";
 import { ComposerProvider } from "./composer-context";
 import { PlanActivityProvider } from "./plan-activity-provider";
 import { useRefreshScreen } from "./use-refresh-screen";
+import { screenGoneText, screenOf } from "./screen";
 import { readLayout, writeLayout, type AssistantLayout } from "./layout";
 import {
   applyEvent,
@@ -274,6 +275,7 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       // ¿Alguna herramienta cambió datos que se ven en pantalla?
       let changedData = false;
       let first = true;
+      const screen = screenOf(pathname);
       try {
         const result = await streamMessage(
           id,
@@ -282,6 +284,8 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
             content,
             ...(chosenModel ? { model: chosenModel } : {}),
             ...(attachmentIds.length ? { attachmentIds } : {}),
+            // Qué ficha se está viendo: la API se lo cuenta al asistente.
+            ...(screen ? { screen } : {}),
           },
           controller.signal,
           (events) => {
@@ -298,7 +302,7 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
           if (result.status === 503) setEnabled(false);
           const reason = lostFor(result.status);
           if (reason) setLost(reason);
-          else setError(httpErrorMessage(result.status, result.message));
+          else setError(screenGoneText(result.status, result.message) ?? httpErrorMessage(result.status, result.message));
           // La API no lo aceptó: vuelve al cuadro de escribir.
           setItems((prev) => prev.filter((i) => i.id !== bubble));
           return false;
@@ -315,7 +319,7 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       }
       return true;
     },
-    [refreshScreen, setLost],
+    [refreshScreen, setLost, pathname],
   );
 
   // Se crea la conversación con el primer mensaje (no al abrir), para no llenar el
