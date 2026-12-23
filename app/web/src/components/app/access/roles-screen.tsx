@@ -1,6 +1,6 @@
 "use client"
 // Roles: qué puede ver y hacer cada uno. Los de fábrica y el propio solo se miran.
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { InfoIcon, PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 import { TextField } from "@/components/ds/forms/fields"
@@ -71,7 +71,15 @@ const nameField = (value?: string) =>
     return <TextField id="role-name" name="name" label="Nombre" defaultValue={value} autoComplete="off" error={errors.name} />
   }
 
-function RoleCard({ role, permissions, onSaved }: { role: Role; permissions: PermissionInfo[]; onSaved: () => Promise<void> }) {
+type RoleCardProps = {
+  role: Role
+  permissions: PermissionInfo[]
+  onSaved: () => Promise<void>
+  /** Avisa de si hay permisos marcados sin guardar. */
+  onDirtyChange: (dirty: boolean) => void
+}
+
+function RoleCard({ role, permissions, onSaved, onDirtyChange }: RoleCardProps) {
   const { can } = usePermissions()
   const { me } = useSession()
   const own = role.id === me.role?.id
@@ -82,6 +90,10 @@ function RoleCard({ role, permissions, onSaved }: { role: Role; permissions: Per
   const { resources, actions, byKey } = useMemo(() => permissionMatrix(permissions), [permissions])
   const added = selected.filter((k) => !role.permissions.includes(k))
   const dirty = added.length > 0 || selected.length !== role.permissions.length
+  useEffect(() => {
+    onDirtyChange(dirty)
+    return () => onDirtyChange(false)
+  }, [dirty, onDirtyChange])
   const why = role.isTemplate
     ? "Es un rol de fábrica: no se cambia. Para ajustar permisos, crea uno propio."
     : own
@@ -212,8 +224,16 @@ export function RolesScreen() {
   const roles = useApiQuery(async () => unwrapAction(await listRoles()))
   const permissions = useApiQuery(async () => unwrapAction(await listPermissions()))
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [dirty, setDirty] = useState(false)
+  /** Rol al que se quiere ir con permisos sin guardar: espera a que se confirme. */
+  const [nextId, setNextId] = useState<string | null>(null)
   const current = roles.data?.find((r) => r.id === selectedId) ?? roles.data?.[0]
   const error = roles.error ?? permissions.error
+
+  function open(id: string) {
+    if (dirty && id !== current?.id) setNextId(id)
+    else setSelectedId(id)
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -237,7 +257,7 @@ export function RolesScreen() {
               onSubmit={async (f) => {
                 const role = unwrapAction(await createRole({ name: text(f, "name"), permissions: [] }))
                 await roles.reload()
-                setSelectedId(role.id)
+                open(role.id)
               }}
             >
               {nameField()}
@@ -260,7 +280,7 @@ export function RolesScreen() {
                   variant="ghost"
                   aria-pressed={r.id === current.id}
                   className={cn("w-full justify-between", r.id === current.id && "bg-muted")}
-                  onClick={() => setSelectedId(r.id)}
+                  onClick={() => open(r.id)}
                 >
                   {r.name}
                   {r.isTemplate && <span className="text-xs text-muted-foreground">de fábrica</span>}
@@ -268,9 +288,19 @@ export function RolesScreen() {
               </li>
             ))}
           </ul>
-          <RoleCard key={`${current.id}-${current.permissions.join()}`} role={current} permissions={permissions.data} onSaved={roles.reload} />
+          <RoleCard key={`${current.id}-${current.permissions.join()}`} role={current} permissions={permissions.data} onSaved={roles.reload} onDirtyChange={setDirty} />
         </div>
       )}
+      <FormDialog
+        title="¿Descartar los cambios?"
+        description={`Has marcado permisos de «${current?.name}» y no los has guardado. Si cambias de rol, se pierden.`}
+        submitLabel="Descartar y cambiar"
+        successMessage={null}
+        destructive
+        open={nextId !== null}
+        onOpenChange={(o) => !o && setNextId(null)}
+        onSubmit={async () => setSelectedId(nextId)}
+      />
     </div>
   )
 }

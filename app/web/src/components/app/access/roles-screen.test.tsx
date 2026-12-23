@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const actions = vi.hoisted(() => ({ listRoles: vi.fn(), listPermissions: vi.fn(), createRole: vi.fn(), updateRole: vi.fn(), archiveRole: vi.fn() }))
@@ -69,6 +69,54 @@ describe("pantalla de roles", () => {
     expect(screen.getByText(/invitaciones y los enlaces/)).toBeTruthy()
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Guardar permisos" })))
     await waitFor(() => expect(actions.updateRole).toHaveBeenCalledWith("v", { permissions: ["roles.ver", "tasas.ver"] }))
+  })
+
+  describe("con permisos marcados sin guardar", () => {
+    const heading = (name: string) => screen.queryByRole("heading", { level: 2, name })
+    async function mark() {
+      await show()
+      pick(/^Ventas 2/)
+      fireEvent.click(box("Tasas: Ver"))
+    }
+
+    it("cambiar de rol pide confirmación, y cancelar los conserva", async () => {
+      await mark()
+      pick(/^Dueño/)
+      const dialog = await screen.findByRole("dialog")
+      expect(dialog.textContent).toContain("Ventas 2")
+      await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" })))
+      expect(heading("Ventas 2")).toBeTruthy()
+      expect(box("Tasas: Ver").getAttribute("aria-checked")).toBe("true")
+    })
+
+    it("al confirmar se descartan y se abre el otro rol", async () => {
+      await mark()
+      pick(/^Dueño/)
+      await act(async () => fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Descartar y cambiar" })))
+      expect(heading("Dueño")).toBeTruthy()
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+      pick(/^Ventas 2/)
+      expect(box("Tasas: Ver").getAttribute("aria-checked")).toBe("false")
+      expect(actions.updateRole).not.toHaveBeenCalled()
+    })
+
+    it("crear otro rol tampoco los descarta sin preguntar", async () => {
+      await mark()
+      actions.createRole.mockResolvedValue(ok(role("n", "Nuevo", [])))
+      fireEvent.click(screen.getByRole("button", { name: "Nuevo rol" }))
+      fireEvent.change(await screen.findByLabelText("Nombre"), { target: { value: "Nuevo" } })
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Crear rol" })))
+      expect(heading("Ventas 2") ?? screen.queryByText("Ventas 2", { selector: "h2" })).toBeTruthy()
+      expect(await screen.findByRole("button", { name: "Descartar y cambiar" })).toBeTruthy()
+    })
+
+    it("sin nada pendiente, o si se dejan como estaban, no pregunta", async () => {
+      await mark()
+      fireEvent.click(box("Tasas: Ver"))
+      pick(/^Dueño/)
+      expect(screen.queryByRole("dialog")).toBeNull()
+      expect(heading("Dueño")).toBeTruthy()
+    })
   })
 
   it("quitar permisos no necesita ese aviso", async () => {
