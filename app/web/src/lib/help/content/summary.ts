@@ -9,7 +9,7 @@ export const summaryHelp: ScreenHelp = {
       title: "Lo pendiente",
       description: "Solo aparece lo que tiene algo pendiente. Pulsa para ir a donde se resuelve.",
       actions: [
-        { label: "Espera tu decisión", detail: "Lo que puedes resolver tú: acciones y planes del asistente, webs por aprobar y ofertas por emparejar." },
+        { label: "Espera tu decisión", detail: "Lo que puedes resolver tú: acciones y planes del asistente, webs por aprobar, tasas antiguas y ofertas por emparejar." },
         { label: "Conviene que lo sepas", detail: "Webs que no se pueden leer, tareas fallidas, avisos sin leer y lo que espera a otra persona que aprueba." },
       ],
     },

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { FxWorkerModule } from './modules/fx/stale-rates.worker.js';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AuditModule } from './core/audit/audit.module.js';
 import { CollectionWorkerModule } from './modules/collection/collection.module.js';
@@ -26,6 +27,7 @@ import { AgentRunsWorkerModule } from './modules/agent-runs/agent-runs.module.js
     StoreWorkerModule,
     CollectionWorkerModule,
     StudyWorkerModule,
+    FxWorkerModule,
   ],
   providers: [JobsService],
 })

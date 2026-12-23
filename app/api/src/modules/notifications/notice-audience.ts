@@ -21,6 +21,8 @@ const FAILED_BY_ENTITY: Record<string, PermissionKey> = {
   source_channel: 'canales.ver',
   Collection: 'canales.ver',
   store_sync_run: 'tienda.ver',
+  // Tasa antigua: solo a quien puede registrar otra.
+  exchange_rate_series: 'tasas.editar',
   AgentRun: 'ia.usar',
   AgentGoal: 'ia.usar',
   AgentPlan: 'ia.usar',

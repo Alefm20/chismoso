@@ -20,10 +20,10 @@ describe("tasas", () => {
     expect(parseRate("1.23456").error).toContain("4 decimales")
   })
 
-  it("es antigua con más de 7 días", () => {
+  it("es antigua con más de 3 días", () => {
     expect(ageInDays("2026-12-16", "2026-12-23")).toBe(7)
-    expect(isStale("2026-12-16", "2026-12-23")).toBe(false)
-    expect(isStale("2026-12-15", "2026-12-23")).toBe(true)
+    expect(isStale("2026-12-20", "2026-12-23")).toBe(false)
+    expect(isStale("2026-12-19", "2026-12-23")).toBe(true)
     expect(ageInDays("2026-02-28", "2026-03-01")).toBe(1)
     expect(isStale("2026-12-24", "2026-12-23")).toBe(false)
   })

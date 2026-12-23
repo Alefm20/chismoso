@@ -16,21 +16,23 @@ for (const { id, risk, action } of TOOL_CATALOG) {
 // Lectura útil para decidir.
 const READ_TOOLS = ['system_health', 'knowledge_context', 'knowledge_neighbors'];
 
-// Además, cada tipo lee lo suyo y solo puede escribir propuestas, que decide una persona.
+// Además, cada tipo lee lo suyo y solo puede escribir propuestas, que decide una persona,
+// y borradores de receta, que no leen nada hasta que una persona los aprueba.
 // Las que aún no existan se suman solas cuando entren en el catálogo.
 const TOOLS_BY_KIND: Record<AgentGoalKind, readonly string[]> = {
   CLIENT: [],
   VIGILAR_PRECIOS: ['get_summary', 'search_offers', 'get_offer', 'get_price_history', 'get_competitor', 'search_products', 'compare_product_market', 'convert_amount'],
   INFORME_SEMANAL: ['get_summary', 'get_market_study', 'get_most_offered', 'get_trends', 'compare_product_market', 'search_offers', 'get_price_history', 'convert_amount'],
-  REPARAR_CANALES: ['get_summary', 'list_channels', 'list_runs', 'get_run', 'get_recipe', 'read_page', 'propose_recipe_activation'],
+  REPARAR_CANALES: ['get_summary', 'list_channels', 'list_runs', 'get_run', 'get_recipe', 'list_active_plans', 'read_page', 'save_recipe_draft', 'test_recipe', 'propose_recipe_activation'],
 };
-const ownTool = (kind: AgentGoalKind, t: ToolDef) => TOOLS_BY_KIND[kind].includes(t.id) && (t.risk === 'read' || (t.risk === 'write' && t.id.startsWith('propose_')));
+const DRAFT_TOOLS = ['save_recipe_draft', 'test_recipe'];
+const ownTool = (kind: AgentGoalKind, t: ToolDef) => TOOLS_BY_KIND[kind].includes(t.id) && (t.risk === 'read' || (t.risk === 'write' && (t.id.startsWith('propose_') || DRAFT_TOOLS.includes(t.id))));
 
 const SKILLS_BY_KIND: Record<AgentGoalKind, readonly SkillName[]> = {
   CLIENT: [],
   VIGILAR_PRECIOS: ['analizar-competencia'],
   INFORME_SEMANAL: ['estudio-de-mercado'],
-  REPARAR_CANALES: ['recoger-precios'],
+  REPARAR_CANALES: ['recoger-precios', 'crear-receta'],
 };
 
 export function autonomyTooling(kind: AgentGoalKind, policies: AutonomyPolicies): ToolingOverride {

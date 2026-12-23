@@ -55,7 +55,7 @@ function Fields({ errors }: { errors: FieldErrors }) {
         error={errors.kind}
         hint={type?.detail}
       />
-      {denied.length > 0 && <p className="text-xs text-muted-foreground">No puedes crear: {denied.map((k) => AGENT_TYPES[k].label).join(", ")}. Tu rol no ve los datos que necesitan.</p>}
+      {denied.length > 0 && <p className="text-xs text-muted-foreground">No puedes crear: {denied.map((k) => AGENT_TYPES[k].label).join(", ")}. A tu rol le faltan permisos que necesitan.</p>}
       {type && (
         // Cada tipo trae su nombre y su horario: al cambiarlo se empieza de nuevo.
         <div key={kind} className="flex flex-col gap-4">
@@ -80,7 +80,7 @@ function Fields({ errors }: { errors: FieldErrors }) {
           <TextAreaField id="agent-description" name="description" label="Instrucciones (opcional)" maxLength={2000} hint="En qué fijarse, por ejemplo «solo paneles e inversores»." error={errors.description} />
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField id="agent-tokens" name="tokensPerDay" label="Tokens al día" inputMode="numeric" defaultValue={String(DEFAULT_BUDGET.tokensPerDay)} hint="Gastados estos, no empieza otra vez hasta mañana." error={errors.tokensPerDay} />
-            <TextField id="agent-turns" name="maxTurns" label="Pasos por vez" inputMode="numeric" defaultValue={String(DEFAULT_BUDGET.maxTurns)} hint="Cuánto puede trabajar cada vez." error={errors.maxTurns} />
+            <TextField id="agent-turns" name="maxTurns" label="Pasos por vez" inputMode="numeric" defaultValue={String(type.maxTurns ?? DEFAULT_BUDGET.maxTurns)} hint="Cuánto puede trabajar cada vez." error={errors.maxTurns} />
           </div>
         </div>
       )}

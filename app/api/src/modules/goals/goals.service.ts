@@ -8,7 +8,7 @@ import { conflict, unprocessable } from '../../core/errors/app-error.js';
 import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import type { AgentGoalStatus, Prisma } from '../../generated/prisma/client.js';
 import type { CreateGoalInput, GoalTransition } from './goals.schemas.js';
-import { AGENT_TYPES, dayWindow, DEFAULT_AGENT_BUDGET, isScheduled, nextRun, scheduleOf, whyNot } from './scheduled-agents.js';
+import { AGENT_TYPES, dayWindow, defaultBudget, isScheduled, nextRun, scheduleOf, whyNot } from './scheduled-agents.js';
 
 // REQ-054. Qué estado alcanza cada transición y desde cuáles se permite.
 const TRANSITIONS: Record<GoalTransition, { from: AgentGoalStatus[]; to: AgentGoalStatus }> = {
@@ -68,7 +68,7 @@ export class GoalsService {
     const why = isScheduled(kind) && whyNot(kind, viewer.permissions);
     if (why) throw unprocessable('AGENT_PERMISSION', `No se puede crear: ${why}`);
     const agent = isScheduled(kind)
-      ? { schedule: input.schedule ?? AGENT_TYPES[kind].schedule, budget: { ...DEFAULT_AGENT_BUDGET, ...input.budget }, ...(input.params ? { params: input.params } : {}) }
+      ? { schedule: input.schedule ?? AGENT_TYPES[kind].schedule, budget: { ...defaultBudget(kind), ...input.budget }, ...(input.params ? { params: input.params } : {}) }
       : {};
     const { id } = await this.db.run(viewer.tenantId, async (tx) => {
       const goal = await tx.agentGoal.create({ data: { kind, title, description, targetCount, ...agent, userId: viewer.userId } });

@@ -6,14 +6,18 @@ import { Logger, type INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { AccessService } from '../src/core/auth/access.service.js';
 import { SystemSettingsService } from '../src/core/system-settings/system-settings.service.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { AgentRunsService } from '../src/modules/agent-runs/agent-runs.service.js';
 import { ClaudeRunner } from '../src/modules/agent-runs/claude-runner.js';
+import { recipeHash } from '../src/modules/collection/authoring/recipe-rules.js';
 import { WorkerModule } from '../src/worker.module.js';
 import { bootApi, createMember, createTenant, sessionCookie, templateRoleId, webClient } from './auth/helpers.js';
 import { cleanupTenants, createOwnerPrisma } from './db/helpers.js';
-import { agentSession } from './helpers/agent-session.js';
+import { agentHeaders, agentSession } from './helpers/agent-session.js';
+import { createChannel } from './helpers/collection-data.js';
+import { siteRecipe } from './helpers/collection-site.js';
 
 type Input = { actor: { userId: string }; tooling: { tools: { id: string }[] }; signal: AbortSignal };
 
@@ -142,5 +146,38 @@ describe('Agentes programados (e2e)', () => {
     const { id: permissionId } = await owner.permission.findFirstOrThrow({ where: { key: 'ofertas.ver' } });
     await owner.rolePermission.create({ data: { roleId, permissionId } });
     expect((await as(boss).post(`/goals/${id}/resume`).expect(201)).body).toMatchObject({ status: 'ACTIVE', pausedReason: null });
+  });
+
+  it('REPARAR_CANALES guarda un borrador y, probado, propone activarlo; no lo aprueba', async () => {
+    const host = 'reparar.example';
+    const channel = await createChannel(owner, a, { baseUrl: `https://${host}`, health: 'ROTO', status: 'CON_ERROR' });
+    const base = siteRecipe(host);
+    const json = { ...base, fields: { ...base.fields, price: { from: 'css', path: 'b', transform: ['number-dot-decimal'] } }, validation: { ...base.validation, required: ['title', 'price', 'sku'], priceRange: { min: '1', max: '20000' } } };
+    const access = worker.get(AccessService, { strict: false });
+    const status: number[] = [];
+    let strategyId = '';
+    claude.run.mockImplementation(async (input) => {
+      const ids = input.tooling.tools.map((t) => t.id);
+      expect(ids).toEqual(expect.arrayContaining(['read_page', 'save_recipe_draft', 'test_recipe', 'propose_recipe_activation']));
+      const { actor } = input as unknown as { actor: { tenantId: string; userId: string; sessionId: string; scope: string; runId: string } };
+      const token = await access.signAgentToken((await access.load(actor, 'plugin'))!, actor, 60_000);
+      const call = (path: string, body: object) => request(app.getHttpServer()).post(path).set(agentHeaders(token)).send(body);
+      const draft = await call(`/channels/${channel.id}/strategies`, { json });
+      strategyId = draft.body.id;
+      await owner.recipeTest.create({
+        data: {
+          tenantId: a, strategyId, sample: [{ title: 'Panel', price: '120', currency: 'USD', url: `https://${host}/p/1` }],
+          metrics: { found: 8, withPrice: 8, problems: [], errors: [] }, recipeHash: recipeHash((await owner.strategy.findUniqueOrThrow({ where: { id: strategyId } })).json), passed: true, createdBy: 'AGENTE',
+        },
+      });
+      status.push(draft.status, (await call('/assistant/proposals', { tool: 'activate_recipe', params: { strategyId } })).status, (await call(`/strategies/${strategyId}/approve`, {})).status);
+      return reply(input);
+    });
+    const { id } = await create({ kind: 'REPARAR_CANALES', title: 'Reparar canales' });
+    await runs.tick();
+    const [run] = await runsOf(id);
+    expect([run.error, run.status, status]).toEqual([null, 'COMPLETED', [201, 201, 403]]);
+    expect(await owner.actionProposal.findMany({ where: { tenantId: a } })).toMatchObject([{ tool: 'activate_recipe', status: 'PENDING', userId: boss.id, sessionId: `agent-run:${run.id}` }]);
+    expect((await owner.strategy.findUniqueOrThrow({ where: { id: strategyId } })).isActive).toBe(false);
   });
 });
