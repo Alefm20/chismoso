@@ -1,9 +1,9 @@
 // Lectura de la importación de tasas: CSV (fecha,desde,hasta,tasa) o .xlsx en
-// base64 (exceljs con la protección contra bombas zip de core/files/xlsx; primera
+// base64 (lo lee core/files/xlsx en un proceso aparte, con memoria y tiempo limitados; primera
 // hoja visible, cabecera en la primera fila no vacía). El archivo es un dato: de una
 // fórmula solo se toma el resultado guardado.
-import { unprocessable } from '../../core/errors/app-error.js';
-import { cellValue, ImportFileError, loadXlsx, type Scalar } from '../../core/files/xlsx.js';
+import { AppError, unprocessable } from '../../core/errors/app-error.js';
+import { ImportFileError, readXlsx, type Scalar, type XlsxSheet } from '../../core/files/xlsx.js';
 import { isDay } from './exchange-rate.service.js';
 import { cupOriginError, dateRangeError, type RuleError } from './fx-rules.js';
 import type { ImportRow } from './fx.schemas.js';
@@ -131,24 +131,18 @@ export const MAX_XLSX_BYTES = 1_500_000;
  * visible, con su número y el valor de cada celda (texto, número o fecha).
  */
 async function readFirstVisibleSheet(buffer: Buffer): Promise<{ line: number; values: Scalar[] }[]> {
-  let wb;
+  let sheets: XlsxSheet[];
   try {
-    wb = await loadXlsx(buffer);
+    sheets = await readXlsx(buffer, { maxRows: MAX_ROWS + 50, maxColumns: 20 });
   } catch (err) {
-    if (err instanceof ImportFileError) throw unprocessable(err.code, err.message);
-    throw err;
+    if (!(err instanceof ImportFileError)) throw err;
+    throw err.code === 'IMPORT_BUSY' ? new AppError(429, err.code, err.message) : unprocessable(err.code, err.message);
   }
-  const ws = wb.worksheets.find((w) => w.state !== 'hidden' && w.state !== 'veryHidden');
+  const ws = sheets.find((s) => !s.hidden);
   if (!ws) throw unprocessable('FX_IMPORT_EMPTY', 'El archivo no tiene hojas visibles');
   if (ws.rowCount > MAX_ROWS + 50) throw unprocessable('FX_IMPORT_TOO_LARGE', `Máximo ${MAX_ROWS} filas por importación`);
-  const rows: { line: number; values: Scalar[] }[] = [];
-  for (let r = 1; r <= ws.rowCount; r++) {
-    const row = ws.getRow(r);
-    const values: Scalar[] = [];
-    for (let c = 1; c <= Math.min(row.cellCount, 20); c++) values.push(cellValue(row.getCell(c).value));
-    rows.push({ line: r, values });
-  }
-  return rows;
+  if (!ws.complete) throw unprocessable('IMPORT_TOO_LARGE', 'El archivo tiene demasiado texto');
+  return ws.rows.map(({ row, cells }) => ({ line: row, values: cells }));
 }
 
 /** .xlsx en base64: primera hoja visible, cabecera en la primera fila no vacía. */
