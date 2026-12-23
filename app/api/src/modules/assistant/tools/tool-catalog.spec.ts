@@ -1,4 +1,3 @@
-import { PROPOSAL_ACTIONS } from '../proposals/proposal-actions.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TOOL_CATALOG, assertNoExternal, toolDef } from './tool-catalog.js';
@@ -28,9 +27,11 @@ describe('tool catalog', () => {
     for (const t of TOOL_CATALOG) expect(scopesOf(t.id).length).toBeGreaterThan(0);
   });
 
-  it('toda tool que escribe datos exige aceptación, salvo las que solo crean una tarjeta que decide la persona)', () => {
+  it('toda tool que escribe datos exige aceptación, salvo las que crean una tarjeta que decide la persona', () => {
+    // Las propose_* y estas, que también pasan por POST /assistant/proposals (assistant-permissions.e2e-spec.ts).
+    const cards = ['update_competitor', 'trigger_collection', 'trigger_store_sync', 'save_market_report'];
     for (const t of TOOL_CATALOG.filter((x) => x.risk !== 'read')) {
-      expect(t.acceptance || t.id.startsWith('propose_') || Object.hasOwn(PROPOSAL_ACTIONS, t.id), t.id).toBe(true);
+      expect(t.acceptance || t.id.startsWith('propose_') || cards.includes(t.id), t.id).toBe(true);
     }
   });
 

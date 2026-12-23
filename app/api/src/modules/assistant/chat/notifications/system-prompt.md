@@ -4,7 +4,7 @@ label: "Notificaciones"
 paths: ["/notifications"]
 web: false
 skills: []
-tools: ["list_notifications","knowledge_context","knowledge_neighbors","propose_knowledge","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
+tools: ["list_notifications","get_competitor","get_run","knowledge_context","knowledge_neighbors","propose_knowledge","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
 hooks: []
 suggestions: ["¿Qué avisos tengo sin leer?","¿Cuál es el más urgente?","¿Qué canales han fallado?"]
 ---

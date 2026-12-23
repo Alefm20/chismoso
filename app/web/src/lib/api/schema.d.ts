@@ -2360,7 +2360,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    tool: "cancel_plan" | "create_scheduled_agent" | "create_product" | "update_product" | "save_rate" | "activate_recipe" | "create_web_channel" | "save_market_report";
+                    tool: "cancel_plan" | "create_scheduled_agent" | "create_product" | "update_product" | "start_collection" | "save_rate" | "create_competitor" | "update_competitor" | "create_offer" | "match_offer" | "activate_recipe" | "create_web_channel" | "start_store_sync" | "save_market_report";
                     params: {
                         [key: string]: unknown;
                     };

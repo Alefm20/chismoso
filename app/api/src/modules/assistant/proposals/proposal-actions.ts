@@ -5,6 +5,7 @@ import { FX_ACTIONS } from './actions/fx.actions.js';
 import { GENERAL_ACTIONS } from './actions/general.actions.js';
 import { MARKET_ACTIONS } from './actions/market.actions.js';
 import { RECIPES_ACTIONS } from './actions/recipes.actions.js';
+import { STORE_ACTIONS } from './actions/store.actions.js';
 import { STUDY_ACTIONS } from './actions/study.actions.js';
 import type { ProposalAction } from './actions/proposal-action.js';
 
@@ -19,6 +20,7 @@ export const PROPOSAL_ACTIONS = {
   ...FX_ACTIONS,
   ...MARKET_ACTIONS,
   ...RECIPES_ACTIONS,
+  ...STORE_ACTIONS,
   ...STUDY_ACTIONS,
 };
 

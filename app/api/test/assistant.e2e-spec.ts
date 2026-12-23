@@ -294,7 +294,8 @@ describe('Assistant (e2e)', () => {
     }
   });
 
-  it('sin skills en el repositorio, GET /assistant/scopes las da vacías', async () => {
+  // La de ejemplo está registrada y no está en ../claude.
+  it('si al plugin le falta una skill registrada, GET /assistant/scopes no ofrece ninguna', async () => {
     const res = await http().get('/assistant/scopes').set('x-client-key', webKey()).expect(200);
     expect(res.body.scopes.flatMap((s: { skills: unknown[] }) => s.skills)).toEqual([]);
   });
