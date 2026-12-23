@@ -15,7 +15,7 @@ function setup(method: string, ctx: unknown = { userId: 'u-1', tenantId: TENANT,
   const audit = { record: vi.fn().mockResolvedValue(undefined) };
   const interceptor = new AuditInterceptor(new Reflector(), prisma as never, audit as never);
   const handler = () => undefined;
-  Reflect.defineMetadata(AUDIT_META, { action: 'roles.crear', entity: 'role' }, handler);
+  Reflect.defineMetadata(AUDIT_META, { action: 'roles.crear', entityType: 'role' }, handler);
   const context = {
     getHandler: () => handler,
     getClass: () => Object,
