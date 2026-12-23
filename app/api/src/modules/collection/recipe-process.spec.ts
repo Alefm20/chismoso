@@ -58,6 +58,10 @@ describe('RecipeProcess', () => {
     await expect(testProcess(site.port, { maxOutputBytes: 100 }).read(recipe, signal())).rejects.toMatchObject({ code: 'TOO_BIG' });
   }, 60_000);
 
+  it('una respuesta con otra forma se descarta entera', async () => {
+    await expect(testProcess(site.port, {}, 'bad').read(recipe, signal())).rejects.toMatchObject({ code: 'BAD_OUTPUT' });
+  }, 60_000);
+
   it('cancelar lo detiene aunque la web no conteste', async () => {
     site.sites.get(HOST)!.hold = true;
     const stop = new AbortController();
