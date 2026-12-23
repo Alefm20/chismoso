@@ -46,11 +46,18 @@ const TOOL_ROUTES: Record<string, string[]> = {
   get_rate: ['GET /fx/rates/at', 'GET /fx/today'],
   convert_amount: ['GET /fx/convert', 'GET /fx/today'],
   propose_rate: ['POST /assistant/proposals'],
+  search_products: ['GET /products', 'GET /master-products'],
+  get_product: ['GET /products/{id}', 'GET /master-products/{id}'],
+  list_product_categories: ['GET /markets', 'GET /categories'],
+  propose_product: ['POST /assistant/proposals'],
+  propose_product_update: ['POST /assistant/proposals'],
 };
 // Las que crean una propuesta: la ruta es común y el permiso lo pone su acción.
 const TOOL_ACTIONS: Record<string, ProposalActionName> = {
   propose_cancel_plan: 'cancel_plan',
   propose_rate: 'save_rate',
+  propose_product: 'create_product',
+  propose_product_update: 'update_product',
 };
 
 class FakeChild extends EventEmitter {

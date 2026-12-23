@@ -31,7 +31,7 @@ type CreateProductParams = z.infer<typeof createProductSchema>;
 const updateProductSchema = z
   .object({ productId: z.uuid(), sku: sku.optional(), name: name.optional(), stockOnHand: decimalText.optional(), modelId: z.uuid().nullable().optional() })
   .strict()
-  .refine(({ productId: _, ...changes }) => Object.values(changes).some((v) => v !== undefined), 'indica al menos un cambio')
+  .refine((v) => Object.keys(v).length > 1, 'indica al menos un cambio')
   .refine(visible, VISIBLE);
 type UpdateProductParams = z.infer<typeof updateProductSchema>;
 

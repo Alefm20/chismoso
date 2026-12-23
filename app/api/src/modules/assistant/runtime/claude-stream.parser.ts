@@ -112,6 +112,9 @@ const BLOCK_TOOLS: Record<string, string> = {
   propose_cancel_plan: 'proposal',
   // Tasas: registrar o corregir la de un día.
   propose_rate: 'proposal',
+  // Productos: crear uno o cambiarlo.
+  propose_product: 'proposal',
+  propose_product_update: 'proposal',
 };
 
 const UUID = /^[0-9a-f-]{36}$/i;
