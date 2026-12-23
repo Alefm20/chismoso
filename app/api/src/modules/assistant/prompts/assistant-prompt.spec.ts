@@ -18,12 +18,11 @@ describe('buildSystemPrompt (S5: skills)', () => {
 
 describe('prompt por ámbito', () => {
   it('solo lista las tools del ámbito', () => {
-    const p = buildSystemPrompt('settings');
-    expect(p).toContain('- system_health:');
+    const p = buildSystemPrompt('rates');
     expect(p).toContain('- knowledge_context:');
-    for (const tool of ['- propose_plan:', '- list_active_plans:', '- propose_cancel_plan:']) {
-      expect(p).not.toContain(tool);
-    }
+    expect(p).toContain('- propose_plan:');
+    expect(p).not.toContain('- system_health:');
+    expect(buildSystemPrompt('settings')).toContain('- system_health:');
   });
 
   it('sin tools que exijan aceptación lo dice y no la pide', () => {

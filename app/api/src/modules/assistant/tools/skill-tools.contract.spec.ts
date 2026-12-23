@@ -17,7 +17,7 @@ const RULE_LINE = /^- \*\*Aceptación explícita previa\*\*/;
 function citedTools(md: string): string[] {
   const text = md.split('\n').filter((l) => !RULE_LINE.test(l)).join('\n');
   const found = new Set<string>();
-  for (const m of text.matchAll(/mcp__findwork__([a-z][a-z0-9_]*)/g)) found.add(m[1]);
+  for (const m of text.matchAll(/mcp__chismoso__([a-z][a-z0-9_]*)/g)) found.add(m[1]);
   for (const m of text.matchAll(/`([a-z][a-z0-9_]*)(?:\(|`)/g)) found.add(m[1]);
   return [...found].filter((id) => MANIFEST.includes(id)).sort();
 }

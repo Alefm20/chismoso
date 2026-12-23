@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TOOL_CATALOG, assertNoExternal, toolDef } from './tool-catalog.js';
 import { SCOPE_KEYS } from '../scopes/scope-keys.js';
@@ -47,19 +47,38 @@ describe('tool catalog', () => {
     }
   });
 
+  it('cada tool declara su permiso (recurso.accion) o null si no necesita ninguno', () => {
+    for (const t of TOOL_CATALOG) expect(t.permission === null || /^[a-z]+\.[a-z]+$/.test(t.permission), t.id).toBe(true);
+    expect(toolDef('system_health')?.permission).toBeNull();
+    expect(toolDef('propose_plan')?.permission).toBe('ia.usar');
+  });
+
+  it('une los archivos <dominio>.tools.ts: ninguno queda fuera', async () => {
+    const files = readdirSync(resolve(import.meta.dirname)).filter((f) => f.endsWith('.tools.ts'));
+    expect(files.sort()).toEqual(
+      ['agents', 'catalog', 'collection', 'fx', 'general', 'iam', 'market', 'ops', 'recipes', 'store', 'study'].map((d) => `${d}.tools.ts`),
+    );
+    const ids: string[] = [];
+    for (const f of files) {
+      const mod = (await import(`./${f.replace(/\.ts$/, '.js')}`)) as Record<string, { id: string }[]>;
+      for (const list of Object.values(mod)) ids.push(...list.map((t) => t.id));
+    }
+    expect(ids.sort()).toEqual(TOOL_CATALOG.map((t) => t.id).sort());
+  });
+
   it('nada en el catálogo aprueba, confirma, envía ni borra', () => {
     for (const t of TOOL_CATALOG) expect(t.id).not.toMatch(/approve|confirm|send|delete|remove/);
   });
 
-  it('S4 · propose_plan: escribe sin aceptación (la tarjeta del plan es la aprobación) y solo está en pantallas que pueden ir a segundo plano', () => {
+  it('S4 · propose_plan: escribe sin aceptación (la tarjeta del plan es la aprobación) y está en todas las pantallas (tools generales del plan)', () => {
     expect(toolDef('propose_plan')).toMatchObject({ risk: 'write', acceptance: false });
-    expect([...scopesOf('propose_plan')].sort()).toEqual(['agent']);
+    expect(scopesOf('propose_plan')).toEqual(SCOPE_KEYS.filter((k) => k !== 'all'));
     expect(toolsForScope('all').map((t) => t.id)).toContain('propose_plan');
   });
 
   it('el catálogo no tiene tools externas y assertNoExternal las rechaza', () => {
     expect(() => assertNoExternal(TOOL_CATALOG)).not.toThrow();
-    expect(() => assertNoExternal([{ id: 'send_x', risk: 'external', summary: '', acceptance: true }])).toThrow(/send_x/);
+    expect(() => assertNoExternal([{ id: 'send_x', risk: 'external', summary: '', acceptance: true, permission: null }])).toThrow(/send_x/);
   });
 
   it('los ámbitos de solo lectura no incluyen tools que modifican datos de negocio', () => {
@@ -70,15 +89,25 @@ describe('tool catalog', () => {
   });
 });
 
-// Contrato con el plugin (repo hermano): cada tool del catálogo debe existir en
-// su manifiesto; si no, el ámbito la anunciaría y Claude no podría usarla.
+// Contrato con el plugin: cada tool del catálogo debe existir en su manifiesto
+// (si no, el ámbito la anunciaría y Claude no podría usarla) y al revés (una tool
+// sin catálogo no tendría riesgo, aceptación ni permiso declarados).
 // Se omite si el plugin no está junto a la API (CI de un solo repo).
+const manifestDiff = (catalog: string[], manifest: string[]) => ({
+  missing: catalog.filter((id) => !manifest.includes(id)),
+  extra: manifest.filter((id) => !catalog.includes(id)),
+});
 const MANIFEST = resolve(process.cwd(), '../claude/tools.manifest.json');
 
 describe('contrato con app/claude', () => {
-  it.skipIf(!existsSync(MANIFEST))('todas las tools del catálogo existen en tools.manifest.json', () => {
+  it.skipIf(!existsSync(MANIFEST))('el catálogo y tools.manifest.json tienen las mismas tools', () => {
     const { tools } = JSON.parse(readFileSync(MANIFEST, 'utf8')) as { tools: string[] };
-    const missing = TOOL_CATALOG.map((t) => t.id).filter((id) => !tools.includes(id));
+    const { missing, extra } = manifestDiff(TOOL_CATALOG.map((t) => t.id), tools);
     expect(missing, 'falta en el plugin (o ejecuta `npm run manifest` allí)').toEqual([]);
+    expect(extra, 'está en el plugin y no en el catálogo: decláralas en tools/<dominio>.tools.ts').toEqual([]);
+  });
+
+  it('detecta tanto las que faltan como las que sobran', () => {
+    expect(manifestDiff(['a', 'b'], ['b', 'c'])).toEqual({ missing: ['a'], extra: ['c'] });
   });
 });

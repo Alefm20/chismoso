@@ -16,7 +16,7 @@ describe('scope registry', () => {
   it('cada ruta del dashboard pertenece a un solo ámbito', () => {
     const all = SCOPES.flatMap((s) => s.paths);
     expect(new Set(all).size).toBe(all.length);
-    for (const p of all) expect(p).toMatch(/^\/[a-z-]*$/);
+    for (const p of all) expect(p).toMatch(/^\/([a-z-]+(\/[a-z-]+)*)?$/);
     expect(scopeDef('summary').paths).toEqual(['/']);
     expect(scopeDef('all').paths).toEqual(['/assistant']);
   });
@@ -27,10 +27,10 @@ describe('scope registry', () => {
 
   it('la vista pública incluye los ids de tools de cada ámbito', () => {
     const views = scopeViews();
-    const settings = views.find((v) => v.key === 'settings');
-    expect(settings?.tools).toContain('knowledge_context');
-    expect(settings?.tools).not.toContain('propose_plan');
-    expect(views.find((v) => v.key === 'all')?.tools.length).toBeGreaterThan(settings!.tools.length);
+    const rates = views.find((v) => v.key === 'rates');
+    expect(rates?.tools).toContain('knowledge_context');
+    expect(rates?.tools).not.toContain('system_health');
+    expect(views.find((v) => v.key === 'all')?.tools.length).toBeGreaterThan(rates!.tools.length);
   });
 
   it('reparte las skills por ámbito; `all` tiene todas las del chat', () => {

@@ -56,6 +56,7 @@ describe("chipText con pasos en cola", () => {
 describe("actionLabel", () => {
   it("traduce tools conocidas, acepta el prefijo MCP y cae en un texto genérico", () => {
     expect(actionLabel("knowledge_context")).toBe("Consultando la memoria…");
+    expect(actionLabel("mcp__chismoso__knowledge_neighbors")).toBe("Consultando la memoria…");
     expect(actionLabel("mcp__findwork__knowledge_neighbors")).toBe("Consultando la memoria…");
     expect(actionLabel("tool_rara")).toBe("Trabajando…");
     expect(actionLabel(null)).toBeNull();
