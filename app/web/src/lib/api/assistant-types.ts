@@ -222,11 +222,6 @@ export type AssistantEvent =
 
 export const ASSISTANT_MESSAGE_MAX_CHARS = 4000;
 
-// Tools que cambian datos que se ven en pantallas del dashboard: al terminar
-// el turno se refresca la pantalla para que el cambio aparezca sin recargar.
-// Hoy ninguna: las propose_* refrescan al confirmar su tarjeta.
-export const DATA_CHANGING_TOOLS = new Set<string>();
-
 /** Lo que se lee mientras el asistente usa una tool. Una tool nueva necesita su línea aquí y en `TOOL_ABILITY`. */
 const TOOL_LABEL: Record<string, string> = {
   system_health: "Comprobando la API",

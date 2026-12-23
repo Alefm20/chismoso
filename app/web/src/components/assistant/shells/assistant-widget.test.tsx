@@ -22,9 +22,9 @@ import { AssistantHost } from "./assistant-host";
 import { FullPage } from "./full-page";
 import * as actions from "@/server-actions/assistant";
 import * as knowledgeActions from "@/server-actions/knowledge";
-import { DATA_CHANGING_TOOLS } from "@/lib/api/assistant-types";
+import { DATA_CHANGING_TOOLS } from "@/lib/api/data-changing-tools";
 
-// Hoy ninguna tool real cambia datos; esta prueba el mecanismo de refresco.
+// Una tool inventada: prueba el mecanismo de refresco, no la lista.
 DATA_CHANGING_TOOLS.add("tool_de_prueba");
 
 // La actividad de planes tiene sus propios tests; aquí no debe ensuciar el fetch del chat.
@@ -487,11 +487,13 @@ describe("AssistantWidget", () => {
     expect(screen.getByText("Ninguna skill coincide.")).toBeTruthy();
   });
 
-  it("«/» en una pantalla sin skills lo dice", () => {
+  it("«/» en una pantalla sin skills lo dice", async () => {
     setup();
     fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
     fireEvent.change(screen.getByRole("textbox", { name: "Mensaje para el asistente" }), { target: { value: "/" } });
-    expect(screen.getByText("Esta pantalla no tiene skills.")).toBeTruthy();
+    // Antes de que lleguen las pantallas no se afirma que no haya.
+    expect(screen.getByText(/Todavía no han llegado las skills/)).toBeTruthy();
+    expect(await screen.findByText("Esta pantalla no tiene skills.")).toBeTruthy();
   });
 
   // Cuerpo SSE con una herramienta ejecutada (resultado ok o error) y el cierre.

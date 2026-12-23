@@ -56,12 +56,13 @@ export function useSlashMenu(
   return { open, matches, active, pick, onKeyDown, hasSkills: skills.length > 0 };
 }
 
-export function SlashMenu({ menu }: { menu: ReturnType<typeof useSlashMenu> }) {
+/** `known`: ya se sabe qué skills tiene la pantalla. Sin eso no se afirma que no haya. */
+export function SlashMenu({ menu, known = true }: { menu: ReturnType<typeof useSlashMenu>; known?: boolean }) {
   if (!menu.open) return null;
   if (menu.matches.length === 0) {
     return (
       <p role="status" className="px-3 pt-2 text-xs text-muted-foreground">
-        {menu.hasSkills ? "Ninguna skill coincide." : "Esta pantalla no tiene skills."}
+        {menu.hasSkills ? "Ninguna skill coincide." : known ? "Esta pantalla no tiene skills." : "Todavía no han llegado las skills de esta pantalla."}
       </p>
     );
   }
@@ -71,6 +72,8 @@ export function SlashMenu({ menu }: { menu: ReturnType<typeof useSlashMenu> }) {
         <li key={s.name} role="option" aria-selected={i === menu.active}>
           <button
             type="button"
+            // Con las flechas, la elegida siempre a la vista.
+            ref={i === menu.active ? (el) => el?.scrollIntoView?.({ block: "nearest" }) : undefined}
             tabIndex={-1}
             // mousedown: elegir sin que el campo pierda el foco.
             onMouseDown={(e) => e.preventDefault()}
