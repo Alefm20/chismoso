@@ -115,6 +115,13 @@ const BLOCK_TOOLS: Record<string, string> = {
   // Productos: crear uno o cambiarlo.
   propose_product: 'proposal',
   propose_product_update: 'proposal',
+  // Competencias, ofertas y emparejar.
+  propose_competitor: 'proposal',
+  update_competitor: 'proposal',
+  propose_offer: 'proposal',
+  propose_match: 'proposal',
+  // Recogida: leer un canal ahora.
+  trigger_collection: 'proposal',
 };
 
 const UUID = /^[0-9a-f-]{36}$/i;
