@@ -2,7 +2,7 @@ import type { ScreenHelp } from "./help-types"
 
 /**
  * Elige la entrada del diccionario para una ruta: la coincidencia exacta o,
- * si no, el prefijo más largo (`/profile/stack/x` → `/profile/stack`). La raíz
+ * si no, el prefijo más largo (`/agent/runs/x` → `/agent/runs`). La raíz
  * `/` solo coincide consigo misma. Sin coincidencia, la ayuda general.
  */
 export function resolveHelp(

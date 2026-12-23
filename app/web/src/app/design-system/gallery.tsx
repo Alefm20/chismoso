@@ -92,19 +92,19 @@ import type { AgentPlanActivity } from "@/lib/api/agent-plan-types";
 import { PLAN_ID, samplePlan, sampleSteps } from "@/components/assistant/plans/plan-fixtures";
 
 const activityStep = (order: number, status: "RUNNING" | "QUEUED", type: string, title: string) => ({
-  planId: PLAN_ID, planTitle: "Buscar empleadores de NestJS en Valencia", order, wave: 1, subagentType: type, title, status,
+  planId: PLAN_ID, planTitle: "Comparar precios en Valencia", order, wave: 1, subagentType: type, title, status,
   startedAt: status === "RUNNING" ? new Date(Date.now() - 95_000).toISOString() : null,
-  currentAction: status === "RUNNING" ? (order === 1 ? "start_web_search" : "create_company_target") : null,
+  currentAction: status === "RUNNING" ? (order === 1 ? "WebSearch" : "WebFetch") : null,
 });
-const activityPlan = { id: PLAN_ID, title: "Buscar empleadores de NestJS en Valencia", status: "RUNNING" as const, startedAt: null, approvedAt: null };
+const activityPlan = { id: PLAN_ID, title: "Comparar precios en Valencia", status: "RUNNING" as const, startedAt: null, approvedAt: null };
 const backgroundExamples: { label: string; activity: AgentPlanActivity }[] = [
   { label: "0 activos (no se pinta)", activity: { steps: [], plans: [] } },
-  { label: "1 activo", activity: { steps: [activityStep(1, "RUNNING", "buscador-empleadores", "Buscar empresas en Valencia")], plans: [activityPlan] } },
+  { label: "1 activo", activity: { steps: [activityStep(1, "RUNNING", "buscador-precios", "Buscar tiendas en Valencia")], plans: [activityPlan] } },
   {
     label: "2 activos",
     activity: {
       steps: [
-        activityStep(1, "RUNNING", "buscador-empleadores", "Buscar empresas en Valencia"),
+        activityStep(1, "RUNNING", "buscador-precios", "Buscar tiendas en Valencia"),
         activityStep(2, "RUNNING", "investigador-web", "Investigar el sector local"),
       ],
       plans: [activityPlan],
@@ -112,10 +112,17 @@ const backgroundExamples: { label: string; activity: AgentPlanActivity }[] = [
   },
 ];
 
+// Fuera del render: leer el reloj al prerenderizar rompe el build.
+const chipExamples: typeof backgroundExamples = [
+  ...backgroundExamples,
+  { label: "Preparando (aprobado, sin pasos)", activity: { steps: [], plans: [{ ...activityPlan, status: "APPROVED" as const }] } },
+  { label: "Varios planes", activity: { steps: [activityStep(1, "RUNNING", "buscador-precios", "Buscar tiendas")], plans: [activityPlan, { ...activityPlan, id: "otro-plan", title: "Revisar tiendas en Miami" }] } },
+];
+
 const planExamples = [
   samplePlan({ status: "PROPOSED" }),
   samplePlan({ status: "RUNNING", claudeCalls: 4 }, sampleSteps(["DONE", "RUNNING", "QUEUED", "PENDING"])),
-  samplePlan({ status: "DONE", claudeCalls: 9, summary: "Guardé 5 empresas y las evalué." }, sampleSteps(["DONE", "DONE", "DONE", "DONE_WITH_CONCERNS"])),
+  samplePlan({ status: "DONE", claudeCalls: 9, summary: "Comparé 5 tiendas." }, sampleSteps(["DONE", "DONE", "DONE", "DONE_WITH_CONCERNS"])),
   samplePlan({ status: "NEEDS_ATTENTION" }, sampleSteps(["DONE", "NEEDS_CONTEXT", "SKIPPED", "SKIPPED"])),
 ];
 
@@ -238,9 +245,9 @@ export function DesignSystemGallery() {
               <DialogTrigger render={<Button>Abrir Dialog</Button>} />
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>Confirmar envío</DialogTitle>
+                  <DialogTitle>Confirmar cambios</DialogTitle>
                   <DialogDescription>
-                    Esta acción enviará el borrador aprobado.
+                    Esta acción guardará los cambios.
                   </DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
@@ -255,9 +262,9 @@ export function DesignSystemGallery() {
               />
               <SheetContent>
                 <SheetHeader>
-                  <SheetTitle>Detalle de oportunidad</SheetTitle>
+                  <SheetTitle>Detalle de producto</SheetTitle>
                   <SheetDescription>
-                    Panel lateral para revisar una oferta.
+                    Panel lateral para revisar un producto.
                   </SheetDescription>
                 </SheetHeader>
               </SheetContent>
@@ -285,7 +292,7 @@ export function DesignSystemGallery() {
 
             <ToastTriggerButton
               variant="outline"
-              onClick={() => toast("Correo enviado correctamente")}
+              onClick={() => toast("Guardado correctamente")}
             >
               Lanzar toast
             </ToastTriggerButton>
@@ -299,13 +306,13 @@ export function DesignSystemGallery() {
           </Section>
 
           <Section title="Tabs">
-            <Tabs defaultValue="ofertas" className="w-full max-w-md">
+            <Tabs defaultValue="productos" className="w-full max-w-md">
               <TabsList>
-                <TabsTrigger value="ofertas">Ofertas</TabsTrigger>
-                <TabsTrigger value="empresas">Empresas</TabsTrigger>
+                <TabsTrigger value="productos">Productos</TabsTrigger>
+                <TabsTrigger value="fuentes">Fuentes</TabsTrigger>
               </TabsList>
-              <TabsContent value="ofertas">Listado de ofertas.</TabsContent>
-              <TabsContent value="empresas">Listado de empresas.</TabsContent>
+              <TabsContent value="productos">Listado de productos.</TabsContent>
+              <TabsContent value="fuentes">Listado de fuentes.</TabsContent>
             </Tabs>
           </Section>
 
@@ -355,11 +362,7 @@ export function DesignSystemGallery() {
 
           <Section title="Indicador de subagentes (composer)">
             <div className="grid w-full gap-4 sm:grid-cols-2">
-              {[
-                ...backgroundExamples,
-                { label: "Preparando (aprobado, sin pasos)", activity: { steps: [], plans: [{ ...activityPlan, status: "APPROVED" as const }] } },
-                { label: "Varios planes", activity: { steps: [activityStep(1, "RUNNING", "buscador-empleadores", "Buscar empresas")], plans: [activityPlan, { ...activityPlan, id: "otro-plan", title: "Prospectar clínicas en Miami" }] } },
-              ].map((ex) => (
+              {chipExamples.map((ex) => (
                 <div key={ex.label} className="space-y-2">
                   <p className="text-xs text-muted-foreground">{ex.label}</p>
                   <div className="flex items-center gap-1 rounded-2xl border px-2 py-2">
@@ -402,8 +405,8 @@ export function DesignSystemGallery() {
           <Section title="Card / Separator / Skeleton">
             <Card className="w-full max-w-sm">
               <CardHeader>
-                <CardTitle>Candidatura</CardTitle>
-                <CardDescription>Acme Corp — Frontend Engineer</CardDescription>
+                <CardTitle>Producto</CardTitle>
+                <CardDescription>Acme Corp — Artículo de ejemplo</CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
                 <p className="text-sm text-muted-foreground">

@@ -1,17 +1,9 @@
-import type { AgentSuggestion, SuggestionStatus, SuggestionType } from "./autonomy-types"
+import type { AgentSuggestion, SuggestionStatus } from "./autonomy-types"
 
-// Qué ejecuta «Aceptar» cuando la sugerencia lleva una propuesta (proposalId):
-// el botón lo dice. Sin propuesta (runs antiguos o tipos sin acción interna),
-// aceptar solo registra la decisión y el botón se queda en «Aceptar».
-const ACCEPT_LABEL: Partial<Record<SuggestionType, string>> = {
-  create_company_target: "Aceptar y crear objetivo",
-  enrich_company: "Aceptar y enriquecer la empresa",
-  trigger_search: "Aceptar y lanzar la búsqueda",
-  run_osm_search: "Aceptar y buscar empresas en el mapa",
-}
-
-export function acceptLabel(s: Pick<AgentSuggestion, "type" | "proposalId">): string {
-  return (s.proposalId && ACCEPT_LABEL[s.type]) || "Aceptar"
+// Con propuesta (proposalId), «Aceptar» la confirma y ejecuta su acción: el botón
+// lo dice. Sin ella solo se registra la decisión.
+export function acceptLabel(s: Pick<AgentSuggestion, "proposalId">): string {
+  return s.proposalId ? "Aceptar y ejecutar" : "Aceptar"
 }
 
 export const SUGGESTION_STATUS_LABEL: Record<SuggestionStatus, string> = {

@@ -21,12 +21,7 @@ export const LEVEL_LABELS: Record<AutonomyLevel, string> = {
 
 export const ACTION_LABELS: Record<ActionType, string> = {
   search: "Buscar",
-  enrich_company: "Enriquecer empresa",
   assess: "Evaluar",
-  propose_companies: "Proponer empresas",
-  create_company_target: "Crear empresa objetivo",
-  draft_outreach: "Redactar contacto",
-  resume_version: "Versión de CV",
   send: "Enviar",
 }
 
@@ -36,8 +31,10 @@ export function AutonomyPoliciesSection({ policies }: { policies: AutonomyPolici
   const [values, setValues] = useState<AutonomyPolicies>(policies)
   const [isPending, startTransition] = useTransition()
 
+  // Solo las que devuelve la API.
+  const actions = ACTION_TYPES.filter((action) => action in policies)
   const delta: Partial<AutonomyPolicies> = {}
-  for (const action of ACTION_TYPES) {
+  for (const action of actions) {
     if (action !== "send" && values[action] !== policies[action]) delta[action] = values[action]
   }
   const hasChanges = Object.keys(delta).length > 0
@@ -56,7 +53,7 @@ export function AutonomyPoliciesSection({ policies }: { policies: AutonomyPolici
         <CardTitle className="text-sm">Nivel de autonomía por tipo de acción</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        {ACTION_TYPES.map((action) => {
+        {actions.map((action) => {
           const id = `autonomy-${action}`
           const isSend = action === "send"
           return (

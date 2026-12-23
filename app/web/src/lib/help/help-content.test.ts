@@ -24,7 +24,7 @@ const routes = pageRoutes(DASHBOARD)
 
 describe("HELP_CONTENT", () => {
   it("hay ayuda para cada página del dashboard", () => {
-    expect(routes.length).toBeGreaterThanOrEqual(10)
+    expect(routes.length).toBeGreaterThanOrEqual(5)
     for (const route of routes) expect(HELP_CONTENT[route], `falta la ayuda de ${route}`).toBeDefined()
   })
 

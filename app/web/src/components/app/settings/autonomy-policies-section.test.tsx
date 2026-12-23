@@ -10,12 +10,7 @@ const { AutonomyPoliciesSection } = await import("./autonomy-policies-section")
 
 const policies: AutonomyPolicies = {
   search: "AUTONOMOUS",
-  enrich_company: "AUTONOMOUS",
   assess: "AUTONOMOUS",
-  propose_companies: "PREPARE",
-  create_company_target: "PREPARE",
-  draft_outreach: "PREPARE",
-  resume_version: "PREPARE",
   send: "EXTERNAL",
 }
 

@@ -4,7 +4,6 @@ import { HeaderProvider } from "@/components/app/header/header-provider"
 import { DashboardHeader } from "@/components/app/header/dashboard-header"
 import { AssistantProvider } from "@/components/assistant/state/assistant-provider"
 import { AssistantHost } from "@/components/assistant/shells/assistant-host"
-import { SearchActivityTray } from "@/components/app/search-activity/search-activity-tray"
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -14,7 +13,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           header={<DashboardHeader />}
           sidebar={<AppSidebar />}
           assistant={<AssistantHost />}
-          tray={<SearchActivityTray />}
         >
           {children}
         </DashboardChrome>
