@@ -130,13 +130,6 @@ export class OffersService {
   }
 
   // ---------- Canales ----------
-  async listChannels(ctx: RequestCtx) {
-    return this.db.run(tenantOf(ctx), async (tx) => {
-      const rows = await tx.sourceChannel.findMany({ where: { archivedAt: null }, include: channelInclude, orderBy: [{ name: 'asc' }, { id: 'asc' }] });
-      return rows.map(channelView);
-    });
-  }
-
   async createChannel(ctx: RequestCtx, input: z.infer<typeof CreateChannelSchema>) {
     const tenantId = tenantOf(ctx);
     return this.db.run(tenantId, async (tx) => {

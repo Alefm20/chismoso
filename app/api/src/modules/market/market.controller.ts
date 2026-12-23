@@ -14,7 +14,6 @@ import { Ctx, type RequestCtx } from '../../core/context/request-context.js';
 import { CompetitorsService } from './competitors.service.js';
 import {
   ChannelSchema,
-  ChannelsSchema,
   CompetitorDetailSchema,
   CompetitorSchema,
   CompetitorsPageSchema,
@@ -133,18 +132,11 @@ export class CompetitorsController {
 
 // Aquí solo se crean canales MANUAL o IMPORTACION, para dar fuente a lo que se anota:
 // por eso basta ofertas.editar. Los que se leen solos son del módulo de recogida
-// (canales.gestionar).
+// (canales.gestionar), que atiende también GET /channels.
 @ApiTags('market')
 @Controller('channels')
 export class ChannelsController {
   constructor(private readonly offers: OffersService) {}
-
-  @Get()
-  @RequirePermission('canales.ver')
-  @ApiOkResponse({ schema: zodBodySchema(ChannelsSchema) })
-  list(@Ctx() ctx: RequestCtx) {
-    return this.offers.listChannels(ctx);
-  }
 
   @Post()
   @RequirePermission('ofertas.editar')
