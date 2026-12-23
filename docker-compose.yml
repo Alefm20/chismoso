@@ -1,0 +1,426 @@
+# Chismoso en un servidor. Guía: docs/despliegue.md. Variables: infra/.env.example.
+# Solo caddy publica puertos.
+name: chismoso
+
+x-comun: &comun
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+x-postgres-image: &postgres-image postgres:18.7-bookworm
+
+# Compose solo comprueba que un secreto exista, no que tenga valor: el aviso sale
+# de aquí. No llega a ningún contenedor.
+x-obligatorias:
+  - ${BACKUP_KEY:?define BACKUP_KEY en .env}
+
+# Lo que comparten api y worker. El worker no atiende peticiones: la clave de la web
+# va solo en api.
+x-api-env: &api-env
+  # Rol de la aplicación, sin superusuario ni BYPASSRLS.
+  DATABASE_URL: postgresql://chismoso_api:${DB_API_PASSWORD:?define DB_API_PASSWORD en .env}@postgres:5432/${POSTGRES_DB:-chismoso}?schema=public
+  PORT: "4000"
+  PLUGIN_CLIENT_KEY: ${PLUGIN_CLIENT_KEY:?define PLUGIN_CLIENT_KEY en .env}
+  # El mismo que en web, 32 caracteres o más. El worker firma con él la identidad de la
+  # persona para la que trabaja el asistente.
+  AUTH_SECRET: ${AUTH_SECRET:?define AUTH_SECRET en .env}
+  AGENT_TOKEN_SECRET: ${AGENT_TOKEN_SECRET:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  # Contactos de la competencia, cifrados. Las dos o ninguna.
+  CONTACTS_ENC_KEY: ${CONTACTS_ENC_KEY:-}
+  CONTACTS_HMAC_KEY: ${CONTACTS_HMAC_KEY:-}
+  # Tienda actual, solo lectura.
+  TIODOMIN_BASE_URL: ${TIODOMIN_BASE_URL:-}
+  TIODOMIN_BASE_CURRENCY: ${TIODOMIN_BASE_CURRENCY:-}
+  TIODOMIN_USER: ${TIODOMIN_USER:-}
+  TIODOMIN_PASSWORD: ${TIODOMIN_PASSWORD:-}
+  ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-true}
+  AGENT_AUTONOMY_ENABLED: ${AGENT_AUTONOMY_ENABLED:-true}
+  # PENDIENTE de S9-B.
+  MAXUN_API_URL: ${MAXUN_API_URL:-}
+  MAXUN_API_KEY: ${MAXUN_API_KEY:-}
+
+services:
+  postgres:
+    <<: *comun
+    image: *postgres-image
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-chismoso}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-chismoso}
+    volumes:
+      # Desde la 18 los datos van en /var/lib/postgresql/18/docker y se monta la
+      # carpeta de arriba, no /var/lib/postgresql/data.
+      - pgdata:/var/lib/postgresql
+      - ./infra/postgres-init.sql:/docker-entrypoint-initdb.d/10-chismoso.sql:ro
+    networks: [datos]
+    mem_limit: 512m
+    shm_size: 128m
+    stop_grace_period: 1m
+    healthcheck:
+      # Por TCP: durante la primera inicialización solo atiende por socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # Aplica las migraciones y termina. Si falla, api y worker no arrancan.
+  migracion:
+    <<: *comun
+    build: &build-migraciones
+      context: .
+      dockerfile: app/api/Dockerfile
+      target: migraciones
+    image: chismoso-migraciones:local
+    restart: "no"
+    environment:
+      DATABASE_URL: &url-dueno postgresql://${POSTGRES_USER:-chismoso}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-chismoso}?schema=public
+    networks: [datos]
+    cap_drop: [ALL]
+    mem_limit: 768m
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Pone la contraseña de chismoso_api, repite su permiso CONNECT (no viaja en las
+  # copias), deja pg-boss instalado y termina.
+  rol-api:
+    <<: *comun
+    build: *build-migraciones
+    image: chismoso-migraciones:local
+    restart: "no"
+    command: ["node", "prisma/ensure-api-role.mjs"]
+    environment:
+      DATABASE_URL_MIGRATE: *url-dueno
+      DB_API_PASSWORD: ${DB_API_PASSWORD}
+    networks: [datos]
+    cap_drop: [ALL]
+    mem_limit: 256m
+    depends_on:
+      migracion:
+        condition: service_completed_successfully
+
+  api:
+    <<: *comun
+    build: &build-api
+      context: .
+      dockerfile: app/api/Dockerfile
+      target: runtime
+    image: chismoso-api:local
+    # Recoge los procesos que deja Claude al terminar.
+    init: true
+    environment:
+      <<: *api-env
+      HOST: 0.0.0.0
+      WEB_CLIENT_KEY: ${WEB_CLIENT_KEY:?define WEB_CLIENT_KEY en .env}
+      # Mismo esquema que AUTH_URL de web: decide el nombre de la cookie.
+      WEB_ORIGIN: https://${DOMINIO:?define DOMINIO en .env}
+      RESUME_STORAGE_DIR: /datos
+    volumes:
+      - adjuntos:/datos
+      # Conversaciones que Claude reanuda.
+      - claude_sesiones:/home/node/.claude
+    networks: [aplicacion, datos, salida, maxun_puerta]
+    cap_drop: [ALL]
+    # Leer un Excel usa un proceso aparte de unos 500 MB, además de la API y Claude.
+    mem_limit: 1536m
+    depends_on:
+      rol-api:
+        condition: service_completed_successfully
+    healthcheck:
+      # /health no pide sesión, pero sí la clave de cliente.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health',{headers:{'x-client-key':process.env.WEB_CLIENT_KEY}}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  worker:
+    <<: *comun
+    build: *build-api
+    image: chismoso-api:local
+    init: true
+    command: ["node", "dist/worker.js"]
+    environment:
+      <<: *api-env
+      # El worker no escucha: con HOST y PORT compone la dirección de la API.
+      HOST: api
+    networks: [aplicacion, datos, salida, maxun_puerta]
+    cap_drop: [ALL]
+    mem_limit: 1g
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      # Latido real: pg-boss lo anota cada 30 s mientras el worker trabaja.
+      test: ["CMD", "node", "-e", "import('pg').then(async({default:p})=>{const c=new p.Client({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:5000});await c.connect();const r=await c.query(\"SELECT 1 FROM pgboss.version WHERE cron_on > now() - interval '2 minutes'\");await c.end();if(!r.rowCount)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+
+  web:
+    <<: *comun
+    build:
+      context: .
+      dockerfile: app/web/Dockerfile
+    image: chismoso-web:local
+    init: true
+    environment:
+      API_URL: http://api:4000
+      WEB_CLIENT_KEY: ${WEB_CLIENT_KEY}
+      AUTH_SECRET: ${AUTH_SECRET}
+      AUTH_URL: https://${DOMINIO}
+      # Caddy va delante: la IP del navegador llega en X-Forwarded-For.
+      TRUSTED_PROXY: "1"
+    networks: [entrada, aplicacion]
+    cap_drop: [ALL]
+    mem_limit: 512m
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      # Un archivo fijo: no depende de la API ni de la sesión.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/icon.png').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  caddy:
+    <<: *comun
+    image: caddy:2.11.9-alpine
+    environment:
+      DOMINIO: ${DOMINIO}
+      ACME_EMAIL: ${ACME_EMAIL:?define ACME_EMAIL en .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [entrada]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: 128m
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      # Panel de control de Caddy, solo dentro del contenedor.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # Copia diaria cifrada con infra/backup (S15-B). La hace el dueño de la base:
+  # chismoso_api no ve todas las filas.
+  copias:
+    <<: *comun
+    image: *postgres-image
+    user: postgres
+    init: true
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-chismoso}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD en .env}
+      BACKUP_DB: ${POSTGRES_DB:-chismoso}
+      BACKUP_DIR: /var/lib/postgresql
+      BACKUP_KEY_FILE: /run/secrets/backup_key
+      BACKUP_TIME: ${BACKUP_TIME:-03:15}
+      TZ: ${TZ:-America/Havana}
+    secrets:
+      # 999 es postgres en esta imagen. backup.sh rechaza la clave si otros usuarios
+      # pueden leerla; con origen «file:» Compose no aplicaría uid, gid ni mode.
+      - { source: backup_key, uid: "999", gid: "999", mode: 0400 }
+    # Copia al arrancar si no ha terminado bien ninguna en 24 horas; después, cada
+    # día a BACKUP_TIME. Si falla, lo repite a los 15 minutos. La marca solo se toca
+    # al terminar bien: la fecha de los archivos cambia al traerlos de fuera.
+    command:
+      - bash
+      - -c
+      - |
+        marca=$$BACKUP_DIR/.ultima-correcta
+        reciente() { [ -n "$$(find "$$marca" -mmin -1440 2>/dev/null)" ]; }
+        copiar() { until bash /opt/backup/backup.sh; do echo 'La copia ha fallado: se repite en 15 minutos' >&2; sleep 900; done; touch "$$marca"; }
+        reciente || copiar
+        while :; do
+          ahora=$$(date +%s)
+          proxima=$$(date -d "today $$BACKUP_TIME" +%s) || exit 1
+          [ "$$proxima" -gt "$$ahora" ] || proxima=$$(date -d "tomorrow $$BACKUP_TIME" +%s) || exit 1
+          sleep "$$((proxima - ahora))"
+          copiar
+        done
+    volumes:
+      - ./infra/backup:/opt/backup:ro
+      # Esa carpeta de la imagen ya es del usuario postgres y el volumen lo hereda.
+      - copias:/var/lib/postgresql
+    networks: [datos]
+    cap_drop: [ALL]
+    mem_limit: 256m
+    depends_on:
+      rol-api:
+        condition: service_completed_successfully
+    healthcheck:
+      # Mal si ninguna ha terminado bien en 26 horas.
+      test: ["CMD-SHELL", "find /var/lib/postgresql/.ultima-correcta -mmin -1560 | grep -q ."]
+      interval: 5m
+      timeout: 10s
+      retries: 1
+      start_period: 5m
+
+  # --- Maxun: lector con navegador, apagado salvo con el perfil «maxun» ---
+  # PENDIENTE de S9-B: probarlo de verdad y obtener la clave de su API.
+  # Su navegador abre páginas no fiables. api y worker solo comparten red con
+  # maxun-puerta, que reenvía hacia dentro: Maxun no tiene camino hacia ellos.
+  maxun-puerta:
+    <<: *comun
+    image: caddy:2.11.9-alpine
+    profiles: [maxun]
+    command: ["caddy", "reverse-proxy", "--from", ":8080", "--to", "maxun-backend:8080"]
+    networks: [maxun_puerta, maxun_interna]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: 64m
+    depends_on: [maxun-backend]
+    healthcheck:
+      # En este modo Caddy apaga su panel de control: se mira el puerto.
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8080"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  maxun-backend:
+    <<: *comun
+    image: getmaxun/maxun-backend:v0.1.2
+    profiles: [maxun]
+    init: true
+    environment:
+      NODE_ENV: production
+      BACKEND_PORT: "8080"
+      BACKEND_URL: http://maxun-puerta:8080
+      PUBLIC_URL: http://maxun-puerta:8080
+      DB_HOST: maxun-postgres
+      DB_PORT: "5432"
+      DB_NAME: maxun
+      DB_USER: maxun
+      DB_PASSWORD: ${MAXUN_DB_PASSWORD:-}
+      JWT_SECRET: ${MAXUN_JWT_SECRET:-}
+      SESSION_SECRET: ${MAXUN_SESSION_SECRET:-}
+      ENCRYPTION_KEY: ${MAXUN_ENCRYPTION_KEY:-}
+      MINIO_ENDPOINT: maxun-archivos
+      MINIO_PORT: "9000"
+      MINIO_ACCESS_KEY: maxun
+      MINIO_SECRET_KEY: ${MAXUN_MINIO_PASSWORD:-}
+      BROWSER_WS_HOST: maxun-navegador
+      BROWSER_WS_PORT: "3001"
+      BROWSER_HEALTH_PORT: "3002"
+      BROWSER_SERVICE_TOKEN: ${MAXUN_BROWSER_TOKEN:-}
+      ALLOW_PRIVATE_NAVIGATION_URLS: "false"
+      MAXUN_TELEMETRY: "false"
+    networks: [maxun_interna, maxun_navegador]
+    dns: &dns-publicos [1.1.1.1, 9.9.9.9]
+    cap_drop: [ALL]
+    mem_limit: 2g
+    depends_on:
+      maxun-postgres:
+        condition: service_healthy
+      maxun-archivos:
+        condition: service_started
+      maxun-navegador:
+        condition: service_healthy
+
+  maxun-navegador:
+    <<: *comun
+    image: getmaxun/maxun-browser:v0.0.3
+    profiles: [maxun]
+    init: true
+    environment:
+      BROWSER_WS_HOST: maxun-navegador
+      BROWSER_WS_PORT: "3001"
+      BROWSER_HEALTH_PORT: "3002"
+      BROWSER_SERVICE_TOKEN: ${MAXUN_BROWSER_TOKEN:-}
+    networks: [maxun_navegador]
+    # Las reglas de cortafuegos de la guía le cierran el DNS de una red privada.
+    dns: *dns-publicos
+    # Maxun propone SYS_ADMIN y seccomp desactivado. No se conceden: su Chromium
+    # arranca con --no-sandbox y no debería necesitarlos (HIPÓTESIS, S9-B).
+    cap_drop: [ALL]
+    shm_size: 1g
+    mem_limit: 2g
+    cpus: 1.5
+    pids_limit: 512
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:3002/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  maxun-postgres:
+    <<: *comun
+    image: *postgres-image
+    profiles: [maxun]
+    environment:
+      POSTGRES_USER: maxun
+      POSTGRES_PASSWORD: ${MAXUN_DB_PASSWORD:-}
+      POSTGRES_DB: maxun
+    volumes:
+      - maxun_pgdata:/var/lib/postgresql
+    networks: [maxun_interna]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U maxun -d maxun"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  maxun-archivos:
+    <<: *comun
+    # Bifurcación de MinIO que usa el compose oficial de Maxun.
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+    profiles: [maxun]
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: maxun
+      MINIO_ROOT_PASSWORD: ${MAXUN_MINIO_PASSWORD:-}
+    volumes:
+      - maxun_archivos:/data
+    networks: [maxun_interna]
+    mem_limit: 512m
+
+secrets:
+  backup_key:
+    environment: BACKUP_KEY
+
+networks:
+  # Las internas no tienen salida a Internet.
+  entrada: {}
+  aplicacion: { internal: true }
+  datos: { internal: true }
+  # api y worker: Claude y las webs que se leen.
+  salida: {}
+  maxun_puerta: { internal: true }
+  maxun_interna: { internal: true }
+  # Nombre fijo para las reglas de cortafuegos de docs/despliegue.md.
+  maxun_navegador:
+    driver_opts:
+      com.docker.network.bridge.name: br-maxun
+
+volumes:
+  pgdata:
+  adjuntos:
+  claude_sesiones:
+  copias:
+  caddy_data:
+  caddy_config:
+  maxun_pgdata:
+  maxun_archivos:

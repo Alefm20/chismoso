@@ -5280,6 +5280,155 @@
         ]
       }
     },
+    "/health/details": {
+      "get": {
+        "operationId": "HealthDetailsController_details",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "degraded"
+                      ]
+                    },
+                    "db": {
+                      "type": "string",
+                      "enum": [
+                        "up"
+                      ]
+                    },
+                    "worker": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "up",
+                            "down",
+                            "unknown"
+                          ]
+                        },
+                        "lastSeenAt": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "lastSeenAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "collection": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "not_scheduled",
+                            "waiting",
+                            "ok",
+                            "late"
+                          ]
+                        },
+                        "dailyChannels": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "staleAfterHours": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "lastSuccessAt": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "lastRun": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "EN_CURSO",
+                                "COMPLETADA",
+                                "FALLIDA",
+                                "CANCELADA"
+                              ]
+                            },
+                            "startedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "endedAt": {
+                              "nullable": true,
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "startedAt",
+                            "endedAt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "dailyChannels",
+                        "staleAfterHours",
+                        "lastSuccessAt",
+                        "lastRun"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "db",
+                    "worker",
+                    "collection"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "health"
+        ],
+        "x-permission": "ejecuciones.ver"
+      }
+    },
     "/knowledge/context": {
       "get": {
         "operationId": "KnowledgeController_context",
@@ -10805,6 +10954,1925 @@
           "roles"
         ],
         "x-permission": "roles.gestionar"
+      }
+    },
+    "/store/products": {
+      "get": {
+        "operationId": "StoreController_list",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "pattern": "^\\P{Cc}*$"
+            }
+          },
+          {
+            "name": "linked",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "presence",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "VISIBLE",
+                "OCULTO",
+                "SIN_CONFIRMAR",
+                "RETIRADO"
+              ]
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 25,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "externalId": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "product",
+                              "combo"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "slug": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "sku": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "brand": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "categories": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "hasVariants": {
+                            "nullable": true,
+                            "type": "boolean"
+                          },
+                          "presence": {
+                            "type": "string",
+                            "enum": [
+                              "VISIBLE",
+                              "OCULTO",
+                              "SIN_CONFIRMAR",
+                              "RETIRADO"
+                            ]
+                          },
+                          "hiddenAt": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "ISO 8601"
+                          },
+                          "firstSeenAt": {
+                            "type": "string",
+                            "description": "ISO 8601"
+                          },
+                          "lastSeenAt": {
+                            "type": "string",
+                            "description": "ISO 8601"
+                          },
+                          "product": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "sku": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "archived": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "sku",
+                              "name",
+                              "archived"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "suggestion": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "sku": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "enum": [
+                                  "SKU",
+                                  "NOMBRE"
+                                ]
+                              },
+                              "score": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "sku",
+                              "name",
+                              "reason",
+                              "score"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "latest": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "day": {
+                                "type": "string",
+                                "description": "YYYY-MM-DD, día de Cuba"
+                              },
+                              "readAt": {
+                                "nullable": true,
+                                "type": "string",
+                                "description": "ISO 8601"
+                              },
+                              "currency": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "price": {
+                                "nullable": true,
+                                "type": "string",
+                                "description": "Decimal(18,4) como texto"
+                              },
+                              "salePrice": {
+                                "nullable": true,
+                                "type": "string",
+                                "description": "Decimal(18,4) como texto"
+                              },
+                              "priceFrom": {
+                                "nullable": true,
+                                "type": "string",
+                                "description": "Decimal(18,4) como texto"
+                              },
+                              "priceTo": {
+                                "nullable": true,
+                                "type": "string",
+                                "description": "Decimal(18,4) como texto"
+                              },
+                              "priceUsd": {
+                                "nullable": true,
+                                "type": "string",
+                                "description": "Decimal(18,4) como texto"
+                              },
+                              "salePriceUsd": {
+                                "nullable": true,
+                                "type": "string",
+                                "description": "Decimal(18,4) como texto"
+                              },
+                              "priceFromUsd": {
+                                "nullable": true,
+                                "type": "string",
+                                "description": "Decimal(18,4) como texto"
+                              },
+                              "priceToUsd": {
+                                "nullable": true,
+                                "type": "string",
+                                "description": "Decimal(18,4) como texto"
+                              },
+                              "rate": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "rateDate": {
+                                "nullable": true,
+                                "type": "string",
+                                "description": "YYYY-MM-DD, día de Cuba"
+                              },
+                              "rateSeries": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "available": {
+                                "nullable": true,
+                                "type": "boolean"
+                              },
+                              "stock": {
+                                "nullable": true,
+                                "type": "string",
+                                "description": "Decimal(18,4) como texto"
+                              },
+                              "sold": {
+                                "nullable": true,
+                                "type": "string",
+                                "description": "Decimal(18,4) como texto"
+                              },
+                              "soldInDay": {
+                                "nullable": true,
+                                "type": "string",
+                                "description": "Decimal(18,4) como texto"
+                              },
+                              "soldNote": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "PRIMERA_FOTO",
+                                  "HUECO_DE_DIAS",
+                                  "SIN_DATO",
+                                  "ACUMULADO_BAJA"
+                                ]
+                              },
+                              "warnings": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "day",
+                              "readAt",
+                              "currency",
+                              "price",
+                              "salePrice",
+                              "priceFrom",
+                              "priceTo",
+                              "priceUsd",
+                              "salePriceUsd",
+                              "priceFromUsd",
+                              "priceToUsd",
+                              "rate",
+                              "rateDate",
+                              "rateSeries",
+                              "available",
+                              "stock",
+                              "sold",
+                              "soldInDay",
+                              "soldNote",
+                              "warnings"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "externalId",
+                          "kind",
+                          "name",
+                          "slug",
+                          "sku",
+                          "brand",
+                          "categories",
+                          "hasVariants",
+                          "presence",
+                          "hiddenAt",
+                          "firstSeenAt",
+                          "lastSeenAt",
+                          "product",
+                          "suggestion",
+                          "latest"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "pageSize"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "store"
+        ],
+        "x-permission": "tienda.ver"
+      }
+    },
+    "/store/products/{id}/history": {
+      "get": {
+        "operationId": "StoreController_history",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 30,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "product": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "externalId": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "product",
+                            "combo"
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "slug": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "sku": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "brand": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "categories": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "hasVariants": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "presence": {
+                          "type": "string",
+                          "enum": [
+                            "VISIBLE",
+                            "OCULTO",
+                            "SIN_CONFIRMAR",
+                            "RETIRADO"
+                          ]
+                        },
+                        "hiddenAt": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "ISO 8601"
+                        },
+                        "firstSeenAt": {
+                          "type": "string",
+                          "description": "ISO 8601"
+                        },
+                        "lastSeenAt": {
+                          "type": "string",
+                          "description": "ISO 8601"
+                        },
+                        "product": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "sku": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "archived": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "sku",
+                            "name",
+                            "archived"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "suggestion": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "sku": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "SKU",
+                                "NOMBRE"
+                              ]
+                            },
+                            "score": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "sku",
+                            "name",
+                            "reason",
+                            "score"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "latest": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "day": {
+                              "type": "string",
+                              "description": "YYYY-MM-DD, día de Cuba"
+                            },
+                            "readAt": {
+                              "nullable": true,
+                              "type": "string",
+                              "description": "ISO 8601"
+                            },
+                            "currency": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "price": {
+                              "nullable": true,
+                              "type": "string",
+                              "description": "Decimal(18,4) como texto"
+                            },
+                            "salePrice": {
+                              "nullable": true,
+                              "type": "string",
+                              "description": "Decimal(18,4) como texto"
+                            },
+                            "priceFrom": {
+                              "nullable": true,
+                              "type": "string",
+                              "description": "Decimal(18,4) como texto"
+                            },
+                            "priceTo": {
+                              "nullable": true,
+                              "type": "string",
+                              "description": "Decimal(18,4) como texto"
+                            },
+                            "priceUsd": {
+                              "nullable": true,
+                              "type": "string",
+                              "description": "Decimal(18,4) como texto"
+                            },
+                            "salePriceUsd": {
+                              "nullable": true,
+                              "type": "string",
+                              "description": "Decimal(18,4) como texto"
+                            },
+                            "priceFromUsd": {
+                              "nullable": true,
+                              "type": "string",
+                              "description": "Decimal(18,4) como texto"
+                            },
+                            "priceToUsd": {
+                              "nullable": true,
+                              "type": "string",
+                              "description": "Decimal(18,4) como texto"
+                            },
+                            "rate": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "rateDate": {
+                              "nullable": true,
+                              "type": "string",
+                              "description": "YYYY-MM-DD, día de Cuba"
+                            },
+                            "rateSeries": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "available": {
+                              "nullable": true,
+                              "type": "boolean"
+                            },
+                            "stock": {
+                              "nullable": true,
+                              "type": "string",
+                              "description": "Decimal(18,4) como texto"
+                            },
+                            "sold": {
+                              "nullable": true,
+                              "type": "string",
+                              "description": "Decimal(18,4) como texto"
+                            },
+                            "soldInDay": {
+                              "nullable": true,
+                              "type": "string",
+                              "description": "Decimal(18,4) como texto"
+                            },
+                            "soldNote": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "PRIMERA_FOTO",
+                                "HUECO_DE_DIAS",
+                                "SIN_DATO",
+                                "ACUMULADO_BAJA"
+                              ]
+                            },
+                            "warnings": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "day",
+                            "readAt",
+                            "currency",
+                            "price",
+                            "salePrice",
+                            "priceFrom",
+                            "priceTo",
+                            "priceUsd",
+                            "salePriceUsd",
+                            "priceFromUsd",
+                            "priceToUsd",
+                            "rate",
+                            "rateDate",
+                            "rateSeries",
+                            "available",
+                            "stock",
+                            "sold",
+                            "soldInDay",
+                            "soldNote",
+                            "warnings"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "externalId",
+                        "kind",
+                        "name",
+                        "slug",
+                        "sku",
+                        "brand",
+                        "categories",
+                        "hasVariants",
+                        "presence",
+                        "hiddenAt",
+                        "firstSeenAt",
+                        "lastSeenAt",
+                        "product",
+                        "suggestion",
+                        "latest"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "photos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "day": {
+                            "type": "string",
+                            "description": "YYYY-MM-DD, día de Cuba"
+                          },
+                          "readAt": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "ISO 8601"
+                          },
+                          "currency": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "price": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "Decimal(18,4) como texto"
+                          },
+                          "salePrice": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "Decimal(18,4) como texto"
+                          },
+                          "priceFrom": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "Decimal(18,4) como texto"
+                          },
+                          "priceTo": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "Decimal(18,4) como texto"
+                          },
+                          "priceUsd": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "Decimal(18,4) como texto"
+                          },
+                          "salePriceUsd": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "Decimal(18,4) como texto"
+                          },
+                          "priceFromUsd": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "Decimal(18,4) como texto"
+                          },
+                          "priceToUsd": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "Decimal(18,4) como texto"
+                          },
+                          "rate": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "rateDate": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "YYYY-MM-DD, día de Cuba"
+                          },
+                          "rateSeries": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "available": {
+                            "nullable": true,
+                            "type": "boolean"
+                          },
+                          "stock": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "Decimal(18,4) como texto"
+                          },
+                          "sold": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "Decimal(18,4) como texto"
+                          },
+                          "soldInDay": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "Decimal(18,4) como texto"
+                          },
+                          "soldNote": {
+                            "nullable": true,
+                            "type": "string",
+                            "enum": [
+                              "PRIMERA_FOTO",
+                              "HUECO_DE_DIAS",
+                              "SIN_DATO",
+                              "ACUMULADO_BAJA"
+                            ]
+                          },
+                          "warnings": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "day",
+                          "readAt",
+                          "currency",
+                          "price",
+                          "salePrice",
+                          "priceFrom",
+                          "priceTo",
+                          "priceUsd",
+                          "salePriceUsd",
+                          "priceFromUsd",
+                          "priceToUsd",
+                          "rate",
+                          "rateDate",
+                          "rateSeries",
+                          "available",
+                          "stock",
+                          "sold",
+                          "soldInDay",
+                          "soldNote",
+                          "warnings"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "product",
+                    "photos"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "store"
+        ],
+        "x-permission": "tienda.ver"
+      }
+    },
+    "/store/products/{id}/link": {
+      "put": {
+        "operationId": "StoreController_link",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "productId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "productId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "externalId": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "product",
+                        "combo"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "slug": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "sku": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "brand": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "categories": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "hasVariants": {
+                      "nullable": true,
+                      "type": "boolean"
+                    },
+                    "presence": {
+                      "type": "string",
+                      "enum": [
+                        "VISIBLE",
+                        "OCULTO",
+                        "SIN_CONFIRMAR",
+                        "RETIRADO"
+                      ]
+                    },
+                    "hiddenAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "description": "ISO 8601"
+                    },
+                    "firstSeenAt": {
+                      "type": "string",
+                      "description": "ISO 8601"
+                    },
+                    "lastSeenAt": {
+                      "type": "string",
+                      "description": "ISO 8601"
+                    },
+                    "product": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "sku": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "archived": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "sku",
+                        "name",
+                        "archived"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "suggestion": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "sku": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "SKU",
+                            "NOMBRE"
+                          ]
+                        },
+                        "score": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "sku",
+                        "name",
+                        "reason",
+                        "score"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "latest": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "day": {
+                          "type": "string",
+                          "description": "YYYY-MM-DD, día de Cuba"
+                        },
+                        "readAt": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "ISO 8601"
+                        },
+                        "currency": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "price": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "salePrice": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "priceFrom": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "priceTo": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "priceUsd": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "salePriceUsd": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "priceFromUsd": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "priceToUsd": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "rate": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "rateDate": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "YYYY-MM-DD, día de Cuba"
+                        },
+                        "rateSeries": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "available": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "stock": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "sold": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "soldInDay": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "soldNote": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "PRIMERA_FOTO",
+                            "HUECO_DE_DIAS",
+                            "SIN_DATO",
+                            "ACUMULADO_BAJA"
+                          ]
+                        },
+                        "warnings": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "day",
+                        "readAt",
+                        "currency",
+                        "price",
+                        "salePrice",
+                        "priceFrom",
+                        "priceTo",
+                        "priceUsd",
+                        "salePriceUsd",
+                        "priceFromUsd",
+                        "priceToUsd",
+                        "rate",
+                        "rateDate",
+                        "rateSeries",
+                        "available",
+                        "stock",
+                        "sold",
+                        "soldInDay",
+                        "soldNote",
+                        "warnings"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "externalId",
+                    "kind",
+                    "name",
+                    "slug",
+                    "sku",
+                    "brand",
+                    "categories",
+                    "hasVariants",
+                    "presence",
+                    "hiddenAt",
+                    "firstSeenAt",
+                    "lastSeenAt",
+                    "product",
+                    "suggestion",
+                    "latest"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "store"
+        ],
+        "x-permission": "tienda.configurar"
+      },
+      "delete": {
+        "operationId": "StoreController_unlink",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "externalId": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "product",
+                        "combo"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "slug": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "sku": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "brand": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "categories": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "hasVariants": {
+                      "nullable": true,
+                      "type": "boolean"
+                    },
+                    "presence": {
+                      "type": "string",
+                      "enum": [
+                        "VISIBLE",
+                        "OCULTO",
+                        "SIN_CONFIRMAR",
+                        "RETIRADO"
+                      ]
+                    },
+                    "hiddenAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "description": "ISO 8601"
+                    },
+                    "firstSeenAt": {
+                      "type": "string",
+                      "description": "ISO 8601"
+                    },
+                    "lastSeenAt": {
+                      "type": "string",
+                      "description": "ISO 8601"
+                    },
+                    "product": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "sku": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "archived": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "sku",
+                        "name",
+                        "archived"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "suggestion": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "sku": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "SKU",
+                            "NOMBRE"
+                          ]
+                        },
+                        "score": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "sku",
+                        "name",
+                        "reason",
+                        "score"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "latest": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "day": {
+                          "type": "string",
+                          "description": "YYYY-MM-DD, día de Cuba"
+                        },
+                        "readAt": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "ISO 8601"
+                        },
+                        "currency": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "price": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "salePrice": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "priceFrom": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "priceTo": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "priceUsd": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "salePriceUsd": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "priceFromUsd": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "priceToUsd": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "rate": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "rateDate": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "YYYY-MM-DD, día de Cuba"
+                        },
+                        "rateSeries": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "available": {
+                          "nullable": true,
+                          "type": "boolean"
+                        },
+                        "stock": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "sold": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "soldInDay": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "Decimal(18,4) como texto"
+                        },
+                        "soldNote": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "PRIMERA_FOTO",
+                            "HUECO_DE_DIAS",
+                            "SIN_DATO",
+                            "ACUMULADO_BAJA"
+                          ]
+                        },
+                        "warnings": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "day",
+                        "readAt",
+                        "currency",
+                        "price",
+                        "salePrice",
+                        "priceFrom",
+                        "priceTo",
+                        "priceUsd",
+                        "salePriceUsd",
+                        "priceFromUsd",
+                        "priceToUsd",
+                        "rate",
+                        "rateDate",
+                        "rateSeries",
+                        "available",
+                        "stock",
+                        "sold",
+                        "soldInDay",
+                        "soldNote",
+                        "warnings"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "externalId",
+                    "kind",
+                    "name",
+                    "slug",
+                    "sku",
+                    "brand",
+                    "categories",
+                    "hasVariants",
+                    "presence",
+                    "hiddenAt",
+                    "firstSeenAt",
+                    "lastSeenAt",
+                    "product",
+                    "suggestion",
+                    "latest"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "store"
+        ],
+        "x-permission": "tienda.configurar"
+      }
+    },
+    "/store/status": {
+      "get": {
+        "operationId": "StoreController_status",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "SIN_CONFIGURAR",
+                        "CONFIGURACION_INVALIDA",
+                        "SIN_LEER",
+                        "CONECTADA",
+                        "CON_ERROR"
+                      ]
+                    },
+                    "configurationError": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "hasAccount": {
+                      "type": "boolean"
+                    },
+                    "currency": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "lastSyncAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "description": "ISO 8601"
+                    },
+                    "lastError": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "running": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "EN_CURSO",
+                            "COMPLETADA",
+                            "FALLIDA"
+                          ]
+                        },
+                        "queued": {
+                          "type": "boolean"
+                        },
+                        "startedAt": {
+                          "type": "string",
+                          "description": "ISO 8601"
+                        },
+                        "endedAt": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "ISO 8601"
+                        },
+                        "productsSeen": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "catalogState": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "COMPLETA",
+                            "PARCIAL",
+                            "SIN_CONFIGURAR"
+                          ]
+                        },
+                        "inventoryState": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "COMPLETA",
+                            "PARCIAL",
+                            "SIN_CONFIGURAR"
+                          ]
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "stage": {
+                                "type": "string"
+                              },
+                              "code": {
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "stage",
+                              "code",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "queued",
+                        "startedAt",
+                        "endedAt",
+                        "productsSeen",
+                        "catalogState",
+                        "inventoryState",
+                        "errors"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "lastRun": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "EN_CURSO",
+                            "COMPLETADA",
+                            "FALLIDA"
+                          ]
+                        },
+                        "queued": {
+                          "type": "boolean"
+                        },
+                        "startedAt": {
+                          "type": "string",
+                          "description": "ISO 8601"
+                        },
+                        "endedAt": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "ISO 8601"
+                        },
+                        "productsSeen": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "catalogState": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "COMPLETA",
+                            "PARCIAL",
+                            "SIN_CONFIGURAR"
+                          ]
+                        },
+                        "inventoryState": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "COMPLETA",
+                            "PARCIAL",
+                            "SIN_CONFIGURAR"
+                          ]
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "stage": {
+                                "type": "string"
+                              },
+                              "code": {
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "stage",
+                              "code",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "status",
+                        "queued",
+                        "startedAt",
+                        "endedAt",
+                        "productsSeen",
+                        "catalogState",
+                        "inventoryState",
+                        "errors"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "historySince": {
+                      "nullable": true,
+                      "type": "string",
+                      "description": "YYYY-MM-DD, día de Cuba"
+                    },
+                    "products": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "unlinked": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "unlinked"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "configurationError",
+                    "hasAccount",
+                    "currency",
+                    "lastSyncAt",
+                    "lastError",
+                    "running",
+                    "lastRun",
+                    "historySince",
+                    "products"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "store"
+        ],
+        "x-permission": "tienda.ver"
+      }
+    },
+    "/store/sync": {
+      "post": {
+        "operationId": "StoreController_request",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "EN_CURSO",
+                        "COMPLETADA",
+                        "FALLIDA"
+                      ]
+                    },
+                    "queued": {
+                      "type": "boolean"
+                    },
+                    "startedAt": {
+                      "type": "string",
+                      "description": "ISO 8601"
+                    },
+                    "endedAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "description": "ISO 8601"
+                    },
+                    "productsSeen": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "catalogState": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "COMPLETA",
+                        "PARCIAL",
+                        "SIN_CONFIGURAR"
+                      ]
+                    },
+                    "inventoryState": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "COMPLETA",
+                        "PARCIAL",
+                        "SIN_CONFIGURAR"
+                      ]
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "stage": {
+                            "type": "string"
+                          },
+                          "code": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "stage",
+                          "code",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status",
+                    "queued",
+                    "startedAt",
+                    "endedAt",
+                    "productsSeen",
+                    "catalogState",
+                    "inventoryState",
+                    "errors"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "store"
+        ],
+        "x-permission": "tienda.configurar"
       }
     },
     "/summary": {

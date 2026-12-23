@@ -1,0 +1,134 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Solo lee el código: no publica, no despliega y no usa secretos del repositorio.
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app/api
+    services:
+      postgres:
+        # La misma imagen que en el servidor: su idioma (en_US.utf8) decide si «Á» y «á» coinciden
+        image: postgres:18.7-bookworm
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: chismoso_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 3s --health-retries 10
+    # Como en el servidor: el dueño (ci) migra y prepara datos; la API y los e2e se
+    # conectan como chismoso_api, sin BYPASSRLS. Valores ficticios, solo para esta
+    # base desechable.
+    env:
+      DATABASE_URL: postgresql://chismoso_api:ci-api@127.0.0.1:5432/chismoso_test?schema=public
+      DATABASE_URL_MIGRATE: postgresql://ci:ci@127.0.0.1:5432/chismoso_test?schema=public
+      DATABASE_URL_TEST: postgresql://ci:ci@127.0.0.1:5432/chismoso_test?schema=public
+      DATABASE_URL_TEST_RUNTIME: postgresql://chismoso_api:ci-api@127.0.0.1:5432/chismoso_test?schema=public
+      WEB_CLIENT_KEY: ci-web-no-es-real
+      PLUGIN_CLIENT_KEY: ci-plugin-no-es-real
+      AUTH_SECRET: ci-auth-secret-no-es-real-0123456789abcdef
+      WEB_ORIGIN: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/api/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npx prisma generate
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm test
+      # Las migraciones van con el dueño y crean el rol chismoso_api, sin contraseña
+      - run: DATABASE_URL="$DATABASE_URL_MIGRATE" npx prisma migrate deploy
+      # Le pone la contraseña e instala pg-boss
+      - run: npm run db:ensure-role
+        env:
+          DB_API_PASSWORD: ci-api
+      - run: npm run test:e2e
+      - run: npm run build
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app/web
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/web/package-lock.json
+      - run: npm ci --ignore-scripts
+      # tsc usa tipos que genera Next (LayoutProps, rutas)
+      - run: npx next typegen
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  claude:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: app/claude
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/claude/package-lock.json
+      # --force: openapi-typescript aún no declara compatibilidad con TypeScript 7 (--legacy-peer-deps deja sin vite a vitest)
+      - run: npm ci --force --ignore-scripts
+      - run: npm test
+      - run: npm run build
+      # El manifiesto confirmado debe ser el que genera el código
+      - run: npm run manifest
+      - run: git diff --exit-code -- tools.manifest.json
+
+  # Copia y restauración de verdad en Linux, con la imagen del servicio «copias».
+  copias:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: postgres:18.7-bookworm
+    services:
+      postgres:
+        image: postgres:18.7-bookworm
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U ci" --health-interval 5s --health-timeout 3s --health-retries 10
+    # Valores ficticios, solo para esta base desechable.
+    env:
+      PGHOST: postgres
+      PGUSER: ci
+      PGPASSWORD: ci
+      PG_BIN: /usr/lib/postgresql/18/bin
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: bash infra/backup/backup.test.sh

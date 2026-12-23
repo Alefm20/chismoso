@@ -74,7 +74,7 @@ export const NAV: readonly NavItem[] = [
   { scope: "offers", group: "Mercado", label: "Ofertas", href: "/offers", icon: ReceiptTextIcon, permission: "ofertas.ver", ready: false },
   { scope: "matching", group: "Mercado", label: "Emparejar", href: "/matching", icon: GitCompareIcon, permission: "ofertas.editar", ready: false },
 
-  { scope: "products", group: "Nuestra tienda", label: "Productos", href: "/products", icon: BoxesIcon, permission: "catalogo.ver", ready: false },
+  { scope: "products", group: "Nuestra tienda", label: "Productos", href: "/products", icon: BoxesIcon, permission: "catalogo.ver", ready: true },
   { scope: "store", group: "Nuestra tienda", label: "Conexión TioDomin", href: "/settings/tiodomin", icon: PlugZapIcon, permission: "tienda.ver", ready: false },
 
   { scope: "collection", group: "Datos", label: "Recogida de precios", href: "/collection", icon: CloudDownloadIcon, permission: "canales.ver", ready: false },

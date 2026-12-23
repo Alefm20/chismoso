@@ -1,0 +1,43 @@
+# Única entrada pública. Todo va a la web: la API no tiene ruta desde fuera, y
+# las rutas /api/* del navegador son de Next, que añade la clave de cliente.
+{
+	email {$ACME_EMAIL}
+
+	# Las páginas /invitacion y /recuperar llevan en la dirección un token de un solo
+	# uso. No hay registro de accesos («log» en el sitio): no lo añadas sin este
+	# filtro. Se aplica al registro de errores, que sí anota la petición que falla.
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					replace token OCULTO
+				}
+				request>headers>Referer delete
+			}
+		}
+	}
+}
+
+{$DOMINIO} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# /api/* lleva las respuestas en directo del asistente (SSE): sin comprimir y
+	# sin acumular, para que cada evento llegue al momento.
+	handle /api/* {
+		reverse_proxy web:3000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		encode zstd gzip
+		reverse_proxy web:3000
+	}
+}
