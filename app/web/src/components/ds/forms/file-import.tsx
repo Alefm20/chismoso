@@ -2,12 +2,13 @@
 // Importación de archivo (CSV) sobre el dropzone del kit: vista previa
 // en tabla y errores por fila antes de confirmar.
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { FileWarningIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dropzone } from "@/components/ui/dropzone"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { errorMessage } from "@/lib/api/api-errors"
 
 export type ImportRow = Record<string, string>
 export type ParsedRow = { line: number; values: ImportRow; errors: string[] }
@@ -58,7 +59,11 @@ export function FileImport({
 }: {
   columns: string[]
   validate: (row: ImportRow) => string[]
-  onConfirm: (rows: ImportRow[]) => void
+  /**
+   * Importa las filas válidas. Devuelve la promesa: hasta que termine no se puede repetir. Al
+   * terminar se quita la vista previa; si lanza (unwrapAction), sigue ahí con el fallo.
+   */
+  onConfirm: (rows: ImportRow[]) => void | Promise<void>
   accept?: string
   maxPreview?: number
 }) {
@@ -66,7 +71,29 @@ export function FileImport({
   const [parsed, setParsed] = useState<ParsedRow[] | null>(null)
   const [headerError, setHeaderError] = useState<string | null>(null)
 
+  const [importing, setImporting] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+  // El estado no basta: el segundo clic puede llegar antes de que el botón se bloquee.
+  const busyRef = useRef(false)
+
+  async function confirm(rows: ImportRow[]) {
+    if (busyRef.current) return
+    busyRef.current = true
+    setImporting(true)
+    setFailure(null)
+    try {
+      await onConfirm(rows)
+      setParsed(null)
+    } catch (err) {
+      setFailure(errorMessage(err))
+    } finally {
+      busyRef.current = false
+      setImporting(false)
+    }
+  }
+
   async function onFile(file: File) {
+    setFailure(null)
     setFileName(file.name)
     const { headers, rows } = parseCsv(await file.text())
     const missing = columns.filter((c) => !headers.includes(c))
@@ -84,7 +111,7 @@ export function FileImport({
 
   return (
     <div className="flex flex-col gap-3">
-      <Dropzone accept={accept} onFileSelected={onFile} label="Arrastra un CSV aquí" hint={`Columnas: ${columns.join(", ")}`} />
+      <Dropzone accept={accept} disabled={importing} onFileSelected={onFile} label="Arrastra un CSV aquí" hint={`Columnas: ${columns.join(", ")}`} />
       {headerError && (
         <p role="alert" className="flex items-center gap-2 text-sm text-destructive">
           <FileWarningIcon aria-hidden className="size-4" /> {fileName}: {headerError}
@@ -119,14 +146,19 @@ export function FileImport({
               ))}
             </TableBody>
           </Table>
+          {failure && (
+            <p role="alert" className="text-sm text-destructive">
+              {failure}
+            </p>
+          )}
           <div className="flex gap-2">
             <Button
-              disabled={valid === 0}
-              onClick={() => onConfirm(parsed.filter((r) => r.errors.length === 0).map((r) => r.values))}
+              disabled={valid === 0 || importing}
+              onClick={() => void confirm(parsed.filter((r) => r.errors.length === 0).map((r) => r.values))}
             >
-              Importar {valid} filas válidas
+              {importing ? "Importando…" : `Importar ${valid} filas válidas`}
             </Button>
-            <Button variant="ghost" onClick={() => setParsed(null)}>
+            <Button variant="ghost" disabled={importing} onClick={() => setParsed(null)}>
               Cancelar
             </Button>
           </div>

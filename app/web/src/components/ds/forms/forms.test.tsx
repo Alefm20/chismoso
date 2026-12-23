@@ -45,6 +45,43 @@ describe("FileImport", () => {
     expect(onConfirm).toHaveBeenCalledWith([{ sku: "A1", precio: "10" }])
   })
 
+  describe("mientras importa", () => {
+    async function ready(onConfirm: (rows: Record<string, string>[]) => Promise<void>) {
+      const { container } = render(<FileImport columns={["sku"]} validate={() => []} onConfirm={onConfirm} />)
+      const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+      await act(async () => fireEvent.change(input, { target: { files: [new File(["sku\nA1\n"], "x.csv", { type: "text/csv" })] } }))
+      return { input, button: await screen.findByRole("button", { name: "Importar 1 filas válidas" }) }
+    }
+
+    it("un doble clic importa una sola vez, y al terminar no queda nada que repetir", async () => {
+      let finish = () => {}
+      const onConfirm = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)))
+      const { input, button } = await ready(onConfirm)
+      // Los dos clics antes de que React pinte el botón bloqueado.
+      act(() => {
+        button.click()
+        button.click()
+      })
+      expect(onConfirm).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole("button", { name: "Importando…" }).hasAttribute("disabled")).toBe(true)
+      expect(screen.getByRole("button", { name: "Cancelar" }).hasAttribute("disabled")).toBe(true)
+      expect(input.disabled).toBe(true)
+      await act(async () => finish())
+      expect(screen.queryByRole("button", { name: /Importar|Importando/ })).toBeNull()
+      expect(input.disabled).toBe(false)
+    })
+
+    it("si falla, lo dice y se puede repetir con el mismo archivo", async () => {
+      const onConfirm = vi.fn().mockRejectedValueOnce(new Error("x")).mockResolvedValue(undefined)
+      const { button } = await ready(onConfirm)
+      await act(async () => fireEvent.click(button))
+      expect(screen.getByRole("alert").textContent).toContain("Prueba otra vez")
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Importar 1 filas válidas" })))
+      expect(onConfirm).toHaveBeenCalledTimes(2)
+      expect(screen.queryByRole("alert")).toBeNull()
+    })
+  })
+
   it("avisa si faltan columnas", async () => {
     const { container } = render(<FileImport columns={["sku", "precio"]} validate={() => []} onConfirm={vi.fn()} />)
     const file = new File(["sku\nA1\n"], "x.csv", { type: "text/csv" })
