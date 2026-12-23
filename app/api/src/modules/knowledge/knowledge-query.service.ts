@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { KnowledgeStatus } from '../../generated/prisma/enums.js';
-import { PrismaService } from '../../core/prisma/prisma.service.js';
+import { TenantDb } from '../../core/prisma/tenant-db.js';
 import type { ListNodesQuery, NeighborsQuery } from './knowledge.schemas.js';
 
 const NODE_SUMMARY = {
@@ -22,33 +22,30 @@ const TIMELINE_DAYS = 30;
 const RING = 260; // radio mínimo entre anillos del vecindario
 const MIN_GAP = 110; // px mínimos entre nodos vecinos de un anillo
 
-// Lectura del cerebro para el Centro del agente (REQ-082).
+// Lectura del cerebro de una empresa para el Centro del agente (REQ-082).
 @Injectable()
 export class KnowledgeQueryService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly db: TenantDb) {}
 
-  async overview() {
+  async overview(tenantId: string) {
     const since = new Date(Date.now() - TIMELINE_DAYS * 86_400_000);
-    const [nodes, edges, byStatus, byLayer, byType, recent, created, ledgerPending, ledgerFailed, lastProcessed] =
-      await Promise.all([
-        this.prisma.knowledgeNode.count(),
-        this.prisma.knowledgeEdge.count({ where: { status: { notIn: ['REJECTED', 'OBSOLETE'] } } }),
-        this.prisma.knowledgeNode.groupBy({ by: ['status'], _count: { _all: true } }),
-        this.prisma.knowledgeNode.groupBy({ by: ['layer'], _count: { _all: true } }),
-        this.prisma.knowledgeNode.groupBy({ by: ['type', 'status'], _count: { _all: true } }),
-        this.prisma.knowledgeNode.findMany({ orderBy: { updatedAt: 'desc' }, take: 12, select: NODE_SUMMARY }),
-        this.prisma.knowledgeNode.findMany({
-          where: { createdAt: { gte: since } },
-          select: { createdAt: true, layer: true },
-        }),
-        this.prisma.knowledgeEvent.count({ where: { processedAt: null, attempts: { lt: 5 } } }),
-        this.prisma.knowledgeEvent.count({ where: { processedAt: null, attempts: { gte: 5 } } }),
-        this.prisma.knowledgeEvent.findFirst({
+    const { nodes, edges, byStatus, byLayer, byType, recent, created, ledgerPending, ledgerFailed, lastProcessed } =
+      await this.db.run(tenantId, async (tx) => ({
+        nodes: await tx.knowledgeNode.count(),
+        edges: await tx.knowledgeEdge.count({ where: { status: { notIn: ['REJECTED', 'OBSOLETE'] } } }),
+        byStatus: await tx.knowledgeNode.groupBy({ by: ['status'], _count: { _all: true } }),
+        byLayer: await tx.knowledgeNode.groupBy({ by: ['layer'], _count: { _all: true } }),
+        byType: await tx.knowledgeNode.groupBy({ by: ['type', 'status'], _count: { _all: true } }),
+        recent: await tx.knowledgeNode.findMany({ orderBy: { updatedAt: 'desc' }, take: 12, select: NODE_SUMMARY }),
+        created: await tx.knowledgeNode.findMany({ where: { createdAt: { gte: since } }, select: { createdAt: true, layer: true } }),
+        ledgerPending: await tx.knowledgeEvent.count({ where: { processedAt: null, attempts: { lt: 5 } } }),
+        ledgerFailed: await tx.knowledgeEvent.count({ where: { processedAt: null, attempts: { gte: 5 } } }),
+        lastProcessed: await tx.knowledgeEvent.findFirst({
           where: { processedAt: { not: null } },
           orderBy: { processedAt: 'desc' },
           select: { processedAt: true },
         }),
-      ]);
+      }));
 
     const count = <K extends string>(rows: ({ _count: { _all: number } } & Record<K, string>)[], key: K) =>
       Object.fromEntries(rows.map((r) => [r[key], r._count._all])) as Record<string, number>;
@@ -85,60 +82,59 @@ export class KnowledgeQueryService {
     };
   }
 
-  async list(q: ListNodesQuery) {
+  async list(tenantId: string, q: ListNodesQuery) {
     const where: Prisma.KnowledgeNodeWhereInput = {
       ...(q.type ? { type: q.type } : {}),
       ...(q.status ? { status: q.status } : {}),
       ...(q.layer ? { layer: q.layer } : {}),
       ...(q.q ? { label: { contains: q.q, mode: 'insensitive' } } : {}),
     };
-    const [total, items] = await Promise.all([
-      this.prisma.knowledgeNode.count({ where }),
-      this.prisma.knowledgeNode.findMany({
+    return this.db.run(tenantId, async (tx) => ({
+      total: await tx.knowledgeNode.count({ where }),
+      items: await tx.knowledgeNode.findMany({
         where,
         orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
         skip: q.offset,
         take: q.limit,
         select: { ...NODE_SUMMARY, _count: { select: { outgoing: true, incoming: true } } },
       }),
-    ]);
-    return { total, items };
+    }));
   }
 
   /** Ficha: nodo, relaciones, historial (AuditEvent) y eventos fuente. */
-  async detail(id: string) {
-    const node = await this.prisma.knowledgeNode.findUnique({
-      where: { id },
-      include: {
-        outgoing: { include: { to: { select: NODE_SUMMARY } }, orderBy: { updatedAt: 'desc' }, take: 100 },
-        incoming: { include: { from: { select: NODE_SUMMARY } }, orderBy: { updatedAt: 'desc' }, take: 100 },
-      },
-    });
-    if (!node) throw new NotFoundException('nodo no encontrado');
-    const [history, sourceEvents] = await Promise.all([
-      this.prisma.auditEvent.findMany({
+  async detail(tenantId: string, id: string) {
+    return this.db.run(tenantId, async (tx) => {
+      const node = await tx.knowledgeNode.findUnique({
+        where: { id },
+        include: {
+          outgoing: { include: { to: { select: NODE_SUMMARY } }, orderBy: { updatedAt: 'desc' }, take: 100 },
+          incoming: { include: { from: { select: NODE_SUMMARY } }, orderBy: { updatedAt: 'desc' }, take: 100 },
+        },
+      });
+      if (!node) throw new NotFoundException('nodo no encontrado');
+      const history = await tx.auditEvent.findMany({
         where: { entityType: 'KnowledgeNode', entityId: id },
         orderBy: { occurredAt: 'desc' },
         take: 50,
-      }),
-      node.refEntityId
-        ? this.prisma.knowledgeEvent.findMany({
+      });
+      const sourceEvents = node.refEntityId
+        ? await tx.knowledgeEvent.findMany({
             where: { payload: { path: ['entityId'], equals: node.refEntityId } },
             orderBy: { occurredAt: 'desc' },
             take: 20,
             select: { id: true, type: true, occurredAt: true, processedAt: true, error: true, payload: true },
           })
-        : Promise.resolve([]),
-    ]);
-    return { ...node, history, sourceEvents };
+        : [];
+      return { ...node, history, sourceEvents };
+    });
   }
 
   /**
    * Vecindario de 1–2 saltos con layout radial calculado aquí, para que la
    * web solo dibuje. Recorrido en anchura (2 consultas como mucho).
    */
-  async neighbors(id: string, q: NeighborsQuery) {
-    const center = await this.prisma.knowledgeNode.findUnique({ where: { id }, select: NODE_SUMMARY });
+  async neighbors(tenantId: string, id: string, q: NeighborsQuery) {
+    const center = await this.db.run(tenantId, (tx) => tx.knowledgeNode.findUnique({ where: { id }, select: NODE_SUMMARY }));
     if (!center) throw new NotFoundException('nodo no encontrado');
     const hidden: KnowledgeStatus[] = q.includeRejected ? [] : ['REJECTED'];
 
@@ -148,17 +144,19 @@ export class KnowledgeQueryService {
     let frontier = [id];
 
     for (let depth = 1; depth <= q.depth && frontier.length; depth++) {
-      const found = await this.prisma.knowledgeEdge.findMany({
-        where: {
-          OR: [{ fromId: { in: frontier } }, { toId: { in: frontier } }],
-          status: { notIn: hidden },
-          from: { status: { notIn: hidden } },
-          to: { status: { notIn: hidden } },
-        },
-        orderBy: { updatedAt: 'desc' },
-        take: q.limit * 3,
-        select: { id: true, fromId: true, toId: true, relation: true, status: true },
-      });
+      const found = await this.db.run(tenantId, (tx) =>
+        tx.knowledgeEdge.findMany({
+          where: {
+            OR: [{ fromId: { in: frontier } }, { toId: { in: frontier } }],
+            status: { notIn: hidden },
+            from: { status: { notIn: hidden } },
+            to: { status: { notIn: hidden } },
+          },
+          orderBy: { updatedAt: 'desc' },
+          take: q.limit * 3,
+          select: { id: true, fromId: true, toId: true, relation: true, status: true },
+        }),
+      );
       const next: string[] = [];
       for (const e of found) {
         const [known, other] = frontier.includes(e.fromId) ? [e.fromId, e.toId] : [e.toId, e.fromId];
@@ -173,10 +171,12 @@ export class KnowledgeQueryService {
       frontier = next;
     }
 
-    const others = await this.prisma.knowledgeNode.findMany({
-      where: { id: { in: [...depthOf.keys()].filter((x) => x !== id) } },
-      select: NODE_SUMMARY,
-    });
+    const others = await this.db.run(tenantId, (tx) =>
+      tx.knowledgeNode.findMany({
+        where: { id: { in: [...depthOf.keys()].filter((x) => x !== id) } },
+        select: NODE_SUMMARY,
+      }),
+    );
     const byId = new Map([[id, center], ...others.map((n) => [n.id, n] as const)]);
 
     // Layout radial: anillo por profundidad; el 2.º anillo, cerca del ángulo de su padre.
@@ -213,11 +213,11 @@ export class KnowledgeQueryService {
   }
 
   /** graph.json: exportación del cerebro (DEC-064), no la fuente de verdad. */
-  async export() {
-    const [nodes, edges] = await Promise.all([
-      this.prisma.knowledgeNode.findMany({ orderBy: { createdAt: 'asc' } }),
-      this.prisma.knowledgeEdge.findMany({ orderBy: { createdAt: 'asc' } }),
-    ]);
-    return { format: 'findwork-brain/v1', exportedAt: new Date().toISOString(), nodes, edges };
+  async export(tenantId: string) {
+    const { nodes, edges } = await this.db.run(tenantId, async (tx) => ({
+      nodes: await tx.knowledgeNode.findMany({ orderBy: { createdAt: 'asc' } }),
+      edges: await tx.knowledgeEdge.findMany({ orderBy: { createdAt: 'asc' } }),
+    }));
+    return { format: 'chismoso-brain/v1', exportedAt: new Date().toISOString(), nodes, edges };
   }
 }

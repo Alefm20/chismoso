@@ -1,25 +1,29 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
-import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import type { PrismaClient } from '../src/generated/prisma/client.js';
+import { createOwnerPrisma, testDbUrl } from './db/helpers.js';
 import { planData } from './helpers/plan-data.js';
+import { ownerSession } from './helpers/owner-session.js';
+import { purgeAudit } from './helpers/purge-audit.js';
 
 // Integración contra Postgres real (DEC-028).
 // GET /summary: pendientes, actividad reciente y estado de planes y tareas.
 describe('Summary (e2e)', () => {
   let app: INestApplication<App>;
-  let prisma: PrismaService;
+  let prisma: PrismaClient; // rol dueño: solo prepara y comprueba datos
+  let session: Awaited<ReturnType<typeof ownerSession>>;
   const get = (qs = '') =>
-    request(app.getHttpServer())
+    session
+      .http(app)
       .get(`/summary${qs}`)
       .set('x-client-key', process.env.WEB_CLIENT_KEY as string);
   const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
 
   async function cleanup() {
     // La auditoría es append-only y otros e2e dejan eventos: aquí se parte de cero.
-    await prisma.auditEvent.deleteMany();
+    await purgeAudit(prisma);
     await prisma.actionProposal.deleteMany();
     await prisma.agentPlan.deleteMany();
     await prisma.agentRun.deleteMany();
@@ -28,17 +32,20 @@ describe('Summary (e2e)', () => {
   }
 
   beforeAll(async () => {
-    process.env.DATABASE_URL = process.env.DATABASE_URL_TEST;
+    process.env.DATABASE_URL = testDbUrl(); // chismoso_api: con RLS, como en producción
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
-    prisma = app.get(PrismaService);
+    session = await ownerSession();
+    prisma = await createOwnerPrisma();
     await cleanup();
   });
 
   afterAll(async () => {
     await cleanup();
     await app.close();
+    await prisma.$disconnect();
+    await session.cleanup();
   });
 
   it('con la base vacía no hay nada pendiente', async () => {
@@ -50,11 +57,11 @@ describe('Summary (e2e)', () => {
   describe('con datos', () => {
     let planId: string;
     beforeAll(async () => {
-      planId = (await prisma.agentPlan.create({ data: planData({ title: 'Estudiar neveras' }) })).id;
-      await prisma.agentPlan.create({ data: planData({ expiresAt: daysAgo(1) }) }); // caducado: no cuenta
-      await prisma.agentPlan.create({ data: planData({ status: 'NEEDS_ATTENTION' }) });
-      await prisma.agentPlan.create({ data: planData({ status: 'RUNNING' }) });
-      const proposal = { tool: 'cancel_plan', params: {}, summary: 'Cancelar', risk: 'write', hash: 'h' };
+      planId = (await prisma.agentPlan.create({ data: { ...planData({ title: 'Estudiar neveras' }), userId: session.user.id } })).id;
+      await prisma.agentPlan.create({ data: { ...planData({ expiresAt: daysAgo(1) }), userId: session.user.id } }); // caducado: no cuenta
+      await prisma.agentPlan.create({ data: { ...planData({ status: 'NEEDS_ATTENTION' }), userId: session.user.id } });
+      await prisma.agentPlan.create({ data: { ...planData({ status: 'RUNNING' }), userId: session.user.id } });
+      const proposal = { userId: session.user.id, tool: 'cancel_plan', params: {}, summary: 'Cancelar', risk: 'write', hash: 'h' };
       await prisma.actionProposal.createMany({
         data: [
           { ...proposal, expiresAt: new Date(Date.now() + 3_600_000) },

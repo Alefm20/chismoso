@@ -5,7 +5,7 @@ const replace = vi.fn()
 let search = ""
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace }),
-  usePathname: () => "/dashboard/interviews",
+  usePathname: () => "/calendario",
   useSearchParams: () => new URLSearchParams(search),
 }))
 
@@ -36,19 +36,19 @@ describe("useUrlState", () => {
     search = "q=hola&view=week"
     const { result } = renderHook(() => useUrlState(schema))
     act(() => result.current[1]({ date: "2026-12-03" }))
-    expect(replace).toHaveBeenCalledWith("/dashboard/interviews?q=hola&view=week&date=2026-12-03", { scroll: false })
+    expect(replace).toHaveBeenCalledWith("/calendario?q=hola&view=week&date=2026-12-03", { scroll: false })
   })
   it("borra los que vuelven al default", () => {
     search = "q=hola&view=week"
     const { result } = renderHook(() => useUrlState(schema))
     act(() => result.current[1]({ view: "month" }))
-    expect(replace).toHaveBeenCalledWith("/dashboard/interviews?q=hola", { scroll: false })
+    expect(replace).toHaveBeenCalledWith("/calendario?q=hola", { scroll: false })
   })
   it("sin parámetros deja solo el pathname", () => {
     search = "view=week"
     const { result } = renderHook(() => useUrlState(schema))
     act(() => result.current[1]({ view: "month" }))
-    expect(replace).toHaveBeenCalledWith("/dashboard/interviews", { scroll: false })
+    expect(replace).toHaveBeenCalledWith("/calendario", { scroll: false })
   })
   it("setState estable entre renders y cambios de URL, sin bucle de render", () => {
     let renders = 0
@@ -65,7 +65,7 @@ describe("useUrlState", () => {
     rerender()
     expect(result.current[1]).toBe(set1)
     act(() => result.current[1]({ view: "year" }))
-    expect(replace).toHaveBeenCalledWith("/dashboard/interviews?view=year", { scroll: false })
+    expect(replace).toHaveBeenCalledWith("/calendario?view=year", { scroll: false })
     expect(renders).toBeLessThan(6)
   })
   it("dos setState en el mismo tick no se pisan", () => {
@@ -74,7 +74,7 @@ describe("useUrlState", () => {
       result.current[1]({ view: "week" })
       result.current[1]({ date: "2026-12-03" })
     })
-    expect(replace).toHaveBeenLastCalledWith("/dashboard/interviews?view=week&date=2026-12-03", { scroll: false })
+    expect(replace).toHaveBeenLastCalledWith("/calendario?view=week&date=2026-12-03", { scroll: false })
   })
   it("distingue ausente de ?k= vacío", () => {
     const s = { q: { default: "x", parse: (r: string) => r } }
@@ -90,7 +90,7 @@ describe("useUrlState", () => {
     rerender()
     replace.mockClear()
     act(() => result.current[1]({ view: "month" }))
-    expect(replace).toHaveBeenCalledWith("/dashboard/interviews?date=2026-01-02", { scroll: false })
+    expect(replace).toHaveBeenCalledWith("/calendario?date=2026-01-02", { scroll: false })
   })
   it("el pendiente sobrevive a un render urgente intermedio sin cambio de URL", async () => {
     const { result, rerender } = renderHook(() => useUrlState(schema))
@@ -98,7 +98,7 @@ describe("useUrlState", () => {
     await Promise.resolve()
     rerender()
     act(() => result.current[1]({ date: "2026-12-03" }))
-    expect(replace).toHaveBeenLastCalledWith("/dashboard/interviews?view=week&date=2026-12-03", { scroll: false })
+    expect(replace).toHaveBeenLastCalledWith("/calendario?view=week&date=2026-12-03", { scroll: false })
   })
   it("un replace que no cambia la URL no contamina el setState posterior", () => {
     search = "view=week"
@@ -106,9 +106,9 @@ describe("useUrlState", () => {
     act(() => result.current[1]({ view: "week" })) // sin cambio real
     rerender()
     act(() => result.current[1]({ date: "2026-12-03" }))
-    expect(replace).toHaveBeenLastCalledWith("/dashboard/interviews?view=week&date=2026-12-03", { scroll: false })
+    expect(replace).toHaveBeenLastCalledWith("/calendario?view=week&date=2026-12-03", { scroll: false })
     act(() => result.current[1]({ view: "month" })) // default: pendiente lleva date
-    expect(replace).toHaveBeenLastCalledWith("/dashboard/interviews?date=2026-12-03", { scroll: false })
+    expect(replace).toHaveBeenLastCalledWith("/calendario?date=2026-12-03", { scroll: false })
   })
   it("atrás/adelante: tras una URL nueva, setState parte de ella y no de lo pendiente", () => {
     const { result, rerender } = renderHook(() => useUrlState(schema))
@@ -117,6 +117,6 @@ describe("useUrlState", () => {
     rerender()
     replace.mockClear()
     act(() => result.current[1]({ view: "month" }))
-    expect(replace).toHaveBeenCalledWith("/dashboard/interviews?date=2026-01-02", { scroll: false })
+    expect(replace).toHaveBeenCalledWith("/calendario?date=2026-01-02", { scroll: false })
   })
 })

@@ -1,13 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AuditService } from '../../../core/audit/audit.service.js';
-import type { Prisma } from '../../../generated/prisma/client.js';
+import type { AgentPlan, Prisma } from '../../../generated/prisma/client.js';
 import { NotificationsService } from '../../notifications/notifications.service.js';
-import { PrismaService } from '../../../core/prisma/prisma.service.js';
+import type { Who } from '../../../core/context/identity.js';
+import type { TenantTx } from '../../../core/prisma/prisma.service.js';
+import { TenantDb } from '../../../core/prisma/tenant-db.js';
 import { toolDef, type ToolDef } from '../../assistant/tools/tool-catalog.js';
 import type { ToolingOverride } from '../../assistant/runtime/claude-args.js';
 import { SystemSettingsService } from '../../../core/system-settings/system-settings.service.js';
 import { ClaudeRunner } from '../claude-runner.js';
-import { PlanEventsService } from '../plans/plan-events.service.js';
+import { PlanEventsService, type PlanEvent } from '../plans/plan-events.service.js';
 import { PlanProcesses } from '../plans/plan-processes.js';
 import type { SubagentType } from '../subagents/subagent-types.js';
 import { subagentType } from '../subagents/subagent-types.js';
@@ -30,14 +32,16 @@ const OK = ['DONE', 'DONE_WITH_CONCERNS'];
 const LIVE_PLAN = ['APPROVED', 'RUNNING'] as const;
 const include = { steps: { orderBy: { order: 'asc' as const } } };
 
-type Db = PrismaService | Prisma.TransactionClient;
 type Budget = { maxClaudeCalls: number; maxTurnsPerStep: number; maxMinutes: number };
 type Settings = Awaited<ReturnType<SystemSettingsService['get']>>;
 type Step = {
-  id: string; planId: string; order: number; wave: number; subagentType: string; title: string; instructions: string;
+  id: string; tenantId: string; planId: string; order: number; wave: number; subagentType: string; title: string; instructions: string;
   tools: string[]; skills: string[]; dependsOn: number[]; status: string; report: unknown; error: string | null;
 };
-type Plan = NonNullable<Awaited<ReturnType<PrismaService['agentPlan']['findUnique']>>> & { steps: Step[] };
+type Plan = AgentPlan & { steps: Step[] };
+type PlanRef = { id: string; tenantId: string; userId: string | null };
+/** Por quién actúa el plan: quien lo aprobó; antes de aprobarse, quien lo pidió. */
+const whoOf = (p: PlanRef & { approvedBy?: string | null }): Who => ({ tenantId: p.tenantId, userId: p.approvedBy ?? p.userId });
 type Block = { key: string; text: string; own: boolean };
 type Outcome = 'OK' | 'INVALID' | 'SKIPPED_BUDGET' | 'ABORTED';
 
@@ -68,7 +72,7 @@ export class PlanOrchestrator {
   private readonly usage = new Map<string, Record<string, number>>();
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: TenantDb,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly settings: SystemSettingsService,
@@ -83,22 +87,28 @@ export class PlanOrchestrator {
 
   // Registro de acciones (sección «Registro» del chat): una fila por tool_use, cerrada por su tool_result.
   // Las escrituras de un paso van en cadena (el resultado nunca adelanta a su uso) y no bloquean al subagente.
-  private logToolUse(planId: string, stepId: string, order: number, tool: string, use?: { id: string; summary: string }) {
+  private logToolUse(plan: PlanRef, step: Step, tool: string, use?: { id: string; summary: string }) {
     if (!use?.id) return;
+    const stepId = step.id;
     const n = (this.loggedActions.get(stepId) ?? 0) + 1;
     this.loggedActions.set(stepId, n);
     if (n > MAX_LOGGED_ACTIONS) return;
     this.chainLog(stepId, () =>
-      this.prisma.agentPlanStepAction.create({ data: { stepId, toolUseId: use.id, tool: tool.slice(0, 120), input: use.summary?.slice(0, LOG_TEXT_MAX) || null } }),
+      this.db.run(plan.tenantId, (tx) =>
+        tx.agentPlanStepAction.create({ data: { stepId, toolUseId: use.id, tool: tool.slice(0, 120), input: use.summary?.slice(0, LOG_TEXT_MAX) || null } }),
+      ),
     );
-    this.events.emit({ planId, stepOrder: order, type: 'step.action', status: 'RUNNING', action: tool.slice(0, 120) });
+    this.emit(plan, { stepOrder: step.order, type: 'step.action', status: 'RUNNING', action: tool.slice(0, 120) });
   }
 
-  private logToolResult(planId: string, stepId: string, order: number, r: { id: string; isError: boolean; summary: string }) {
+  private logToolResult(plan: PlanRef, step: Step, r: { id: string; isError: boolean; summary: string }) {
+    const stepId = step.id;
     if ((this.loggedActions.get(stepId) ?? 0) <= MAX_LOGGED_ACTIONS) this.chainLog(stepId, () =>
-      this.prisma.agentPlanStepAction.updateMany({ where: { stepId, toolUseId: r.id }, data: { ok: !r.isError, result: r.summary?.slice(0, LOG_TEXT_MAX) || null, finishedAt: new Date() } }),
+      this.db.run(plan.tenantId, (tx) =>
+        tx.agentPlanStepAction.updateMany({ where: { stepId, toolUseId: r.id }, data: { ok: !r.isError, result: r.summary?.slice(0, LOG_TEXT_MAX) || null, finishedAt: new Date() } }),
+      ),
     );
-    this.events.emit({ planId, stepOrder: order, type: 'step.action', status: 'RUNNING', action: null });
+    this.emit(plan, { stepOrder: step.order, type: 'step.action', status: 'RUNNING', action: null });
   }
 
   private chainLog(stepId: string, write: () => Promise<unknown>) {
@@ -116,23 +126,23 @@ export class PlanOrchestrator {
   private readonly pendingAction = new Map<string, Promise<unknown>>();
 
   // Acción en vivo para la web (otro proceso la lee de la BD). Con throttle y sin bloquear al subagente.
-  private recordAction(stepId: string, tool: string) {
+  private recordAction(tenantId: string, stepId: string, tool: string) {
     const now = Date.now();
     if (now - (this.lastAction.get(stepId) ?? 0) < ACTION_THROTTLE_MS) return;
     this.lastAction.set(stepId, now);
-    const write = this.prisma.agentPlanStep
-      .updateMany({ where: { id: stepId, status: 'RUNNING' }, data: { currentAction: tool.slice(0, 120), currentActionAt: new Date(now) } })
+    const write = this.db
+      .run(tenantId, (tx) => tx.agentPlanStep.updateMany({ where: { id: stepId, status: 'RUNNING' }, data: { currentAction: tool.slice(0, 120), currentActionAt: new Date(now) } }))
       .catch((err: Error) => this.logger.warn(`acción del paso ${stepId}: ${err.message}`));
     this.pendingAction.set(stepId, write);
   }
 
   // Al acabar el paso: espera la última escritura (que no llegue tarde) y limpia. Nunca lanza.
-  private async clearAction(stepId: string) {
+  private async clearAction(tenantId: string, stepId: string) {
     await this.pendingAction.get(stepId);
     this.pendingAction.delete(stepId);
     this.lastAction.delete(stepId);
-    await this.prisma.agentPlanStep
-      .updateMany({ where: { id: stepId }, data: { currentAction: null, currentActionAt: null } })
+    await this.db
+      .run(tenantId, (tx) => tx.agentPlanStep.updateMany({ where: { id: stepId }, data: { currentAction: null, currentActionAt: null } }))
       .catch((err: Error) => this.logger.warn(`limpiar acción del paso ${stepId}: ${err.message}`));
   }
 
@@ -143,8 +153,25 @@ export class PlanOrchestrator {
 
   // Pasos RUNNING sin proceso vivo en este worker (caída): vuelven a PENDING; a la 3.ª, FAILED.
   async recover() {
+    await this.eachTenant((tenantId) => this.recoverTenant(tenantId));
+  }
+
+  /** El fallo de una empresa no detiene a las demás. */
+  private async eachTenant(fn: (tenantId: string) => Promise<void>) {
+    for (const tenantId of await this.db.activeTenantIds()) {
+      try {
+        await fn(tenantId);
+      } catch (err) {
+        this.logger.error(`planes de la empresa ${tenantId}: ${(err as Error).message}`);
+      }
+    }
+  }
+
+  private async recoverTenant(tenantId: string) {
     const live = new Set(this.processes.stepIds());
-    const rows = (await this.prisma.agentPlanStep.findMany({ where: { status: 'RUNNING' } })) as unknown as Step[];
+    const rows = await this.db.run(tenantId, (tx) =>
+      tx.agentPlanStep.findMany({ where: { status: 'RUNNING' }, include: { plan: { select: { id: true, tenantId: true, userId: true } } } }),
+    );
     for (const s of rows.filter((r) => !live.has(r.id))) {
       const m = meta(s);
       const recoveries = m.recoveries + 1;
@@ -154,109 +181,154 @@ export class PlanOrchestrator {
         nextStatus === 'FAILED'
           ? { status: 'FAILED', error: `paso huérfano recuperado ${recoveries} veces`, report, finishedAt: new Date() }
           : { status: 'PENDING', startedAt: null, report };
-      const res = await this.prisma.agentPlanStep.updateMany({ where: { id: s.id, status: 'RUNNING' }, data });
+      const res = await this.updateStep(tenantId, { id: s.id, status: 'RUNNING' }, data);
       if (res.count) {
         this.logger.warn(`paso ${s.id} huérfano → ${nextStatus} (recuperación ${recoveries})`);
-        this.events.emit({ planId: s.planId, stepOrder: s.order, type: 'step.status', status: nextStatus });
+        this.emit(s.plan, { stepOrder: s.order, type: 'step.status', status: nextStatus });
       }
     }
   }
 
   async tick() {
-    await this.abortCancelled();
-    await this.expireProposed();
-    const settings = await this.settings.get();
-    if (settings.killSwitch) {
-      // Parada de emergencia: se matan todos los claude en curso; sus pasos vuelven a PENDING.
-      this.processes.abortAll('kill_switch');
-      return;
+    const ready: { plan: Plan; settings: Settings }[] = [];
+    await this.eachTenant(async (tenantId) => void ready.push(...(await this.prepare(tenantId))));
+    // El más antiguo primero, sea de la empresa que sea: el tope de pasos a la vez es de todas.
+    ready.sort((a, b) => a.plan.createdAt.getTime() - b.plan.createdAt.getTime());
+    for (const { plan, settings } of ready) {
+      try {
+        if (!(await this.launch(plan, settings))) break;
+      } catch (err) {
+        this.logger.error(`plan ${plan.id}: ${(err as Error).message}`);
+      }
     }
-    if (!this.claude.enabled) return;
-    const plans = (await this.prisma.agentPlan.findMany({ where: { status: { in: [...LIVE_PLAN] } }, include, orderBy: { createdAt: 'asc' } })) as unknown as Plan[];
+  }
 
-    // Fase 1 (sin lock): cierres, olas por coordinar y pasos sin salida.
-    const ready: Plan[] = [];
+  // Fase 1 (sin lock), por empresa: cancelados, caducados, cierres, olas por coordinar y pasos
+  // sin salida. Devuelve los planes que pueden arrancar algún paso.
+  private async prepare(tenantId: string): Promise<{ plan: Plan; settings: Settings }[]> {
+    await this.abortCancelled(tenantId);
+    await this.expireProposed(tenantId);
+    const settings = await this.settings.get(tenantId);
+    if (settings.killSwitch) {
+      // Parada de emergencia de la empresa: se matan sus claude en curso; sus pasos vuelven a PENDING.
+      this.processes.abortTenant(tenantId, 'kill_switch');
+      return [];
+    }
+    if (!this.claude.enabled) return [];
+    const plans: Plan[] = await this.db.run(tenantId, (tx) =>
+      tx.agentPlan.findMany({ where: { status: { in: [...LIVE_PLAN] } }, include, orderBy: { createdAt: 'asc' } }),
+    );
+    const ready: { plan: Plan; settings: Settings }[] = [];
     for (const plan of plans) {
       if (this.coordinating.has(plan.id)) continue;
       await this.settleSkips(plan);
       const idle = !(this.active.get(plan.id) ?? 0);
       const wave = uncoordinatedWave(plan);
       if (idle && wave !== undefined) {
-        this.background(plan.id, () => this.serial(plan.id, () => this.afterStep(plan.id, wave)));
+        this.background(plan.id, () => this.serial(plan.id, () => this.afterStep(plan, wave)));
         continue;
       }
       if (idle && plan.steps.every((s) => TERMINAL.includes(s.status))) {
         await this.finalize(plan);
         continue;
       }
-      ready.push(plan);
+      ready.push({ plan, settings });
     }
+    return ready;
+  }
 
-    // Fase 2: contar y reservar bajo advisory lock (un solo orquestador a la vez).
-    const started: { plan: Plan; step: Step; first: boolean }[] = [];
-    const exhausted: { plan: Plan; block: Block }[] = [];
-    await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PLAN_TICK_LOCK_KEY}::bigint)`; // void: $queryRaw no lo deserializa
-      let running = await tx.agentPlanStep.count({ where: { status: 'RUNNING' } });
-      const day = { calls: -1, tokens: 0 };
-      for (const plan of ready) {
-        for (const step of plan.steps) {
-          if (running >= MAX_RUNNING_STEPS) return;
-          if (!this.eligible(plan, step)) continue;
-          const block = await this.budgetBlock(tx, plan, settings, day);
-          if (block) {
-            const busy = plan.steps.some((s) => s.status === 'RUNNING') || (this.active.get(plan.id) ?? 0) > 0;
-            if (block.own) {
-              if (!busy) exhausted.push({ plan, block });
-            } else await this.notifyBudget(plan, block);
-            break;
-          }
-          const guard = await tx.agentPlan.updateMany({ where: { id: plan.id, status: { in: [...LIVE_PLAN] } }, data: { claudeCalls: { increment: 1 } } });
-          if (guard.count === 0) break; // cancelado entre la lectura y la reserva
-          const claim = await tx.agentPlanStep.updateMany({ where: { id: step.id, status: 'PENDING' }, data: { status: 'RUNNING', startedAt: new Date(), error: null, currentAction: null, currentActionAt: null, claudeCalls: { increment: 1 } } });
-          if (claim.count === 0) {
-            await tx.agentPlan.updateMany({ where: { id: plan.id }, data: { claudeCalls: { decrement: 1 } } });
-            continue;
-          }
-          const first = plan.status === 'APPROVED';
-          if (first) await tx.agentPlan.updateMany({ where: { id: plan.id, status: 'APPROVED' }, data: { status: 'RUNNING', startedAt: new Date() } });
-          else if (!plan.startedAt) await tx.agentPlan.updateMany({ where: { id: plan.id, startedAt: null }, data: { startedAt: new Date() } });
-          plan.status = 'RUNNING';
-          plan.startedAt ??= new Date();
-          step.status = 'RUNNING';
-          plan.claudeCalls++;
-          day.calls++;
-          running++;
-          started.push({ plan, step, first });
-        }
-      }
-    });
-
-    for (const { plan, step, first } of started) {
-      if (first) {
-        await this.record(plan.id, 'agent_plan.started', { status: 'RUNNING' });
-        this.events.emit({ planId: plan.id, type: 'plan.status', status: 'RUNNING' });
-      }
-      this.events.emit({ planId: plan.id, stepOrder: step.order, type: 'step.status', status: 'RUNNING' });
+  /** Fase 2: reserva y lanza los pasos posibles de un plan. false = ya no caben más pasos. */
+  private async launch(plan: Plan, settings: Settings): Promise<boolean> {
+    const { started, block, full } = await this.reserve(plan, settings);
+    if (started.length && plan.status === 'APPROVED') {
+      await this.record(plan, 'agent_plan.started', { status: 'RUNNING' });
+      this.emit(plan, { type: 'plan.status', status: 'RUNNING' });
+    }
+    if (started.length) {
+      plan.status = 'RUNNING';
+      plan.startedAt ??= new Date();
+      plan.claudeCalls += started.length;
+    }
+    for (const step of started) step.status = 'RUNNING';
+    for (const step of started) {
+      this.emit(plan, { stepOrder: step.order, type: 'step.status', status: 'RUNNING' });
       this.start(plan, step);
     }
-    for (const { plan, block } of exhausted) {
-      await this.notifyBudget(plan, block);
-      await this.prisma.agentPlanStep.updateMany({ where: { planId: plan.id, status: { in: ['PENDING', 'QUEUED'] } }, data: { status: 'SKIPPED', error: 'presupuesto del plan agotado', finishedAt: new Date() } });
-      plan.steps.forEach((s) => (s.status === 'PENDING' ? (s.status = 'SKIPPED') : undefined));
-      await this.finalize(plan, { summary: `Presupuesto del plan agotado: ${block.text}`, forceStatus: 'FAILED' });
+    if (block) {
+      const busy = plan.steps.some((s) => s.status === 'RUNNING') || (this.active.get(plan.id) ?? 0) > 0;
+      if (!block.own) await this.notifyBudget(plan, block);
+      else if (!busy) await this.exhaust(plan, block);
     }
+    return !full;
+  }
+
+  // Contar y reservar bajo advisory lock (un solo orquestador a la vez). El tope de pasos es de
+  // todas las empresas, así que se cuenta en cada una; `plan` no cambia hasta que se confirma.
+  private async reserve(plan: Plan, settings: Settings): Promise<{ started: Step[]; block: Block | null; full: boolean }> {
+    const tenantIds = await this.db.activeTenantIds();
+    return this.db.runAcross(async (tx, use) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PLAN_TICK_LOCK_KEY}::bigint)`; // void: $queryRaw no lo deserializa
+      let running = 0;
+      for (const tenantId of tenantIds) {
+        await use(tenantId);
+        running += await tx.agentPlanStep.count({ where: { status: 'RUNNING' } });
+      }
+      await use(plan.tenantId);
+      const started: Step[] = [];
+      const now = { claudeCalls: plan.claudeCalls, startedAt: plan.startedAt };
+      const day = { calls: -1, tokens: 0 };
+      for (const step of plan.steps) {
+        if (running >= MAX_RUNNING_STEPS) return { started, block: null, full: true };
+        if (!this.eligible(plan, step)) continue;
+        const block = await this.budgetBlock(tx, { ...plan, ...now }, settings, day);
+        if (block) return { started, block, full: false };
+        const guard = await tx.agentPlan.updateMany({ where: { id: plan.id, status: { in: [...LIVE_PLAN] } }, data: { claudeCalls: { increment: 1 } } });
+        if (guard.count === 0) break; // cancelado entre la lectura y la reserva
+        const claim = await tx.agentPlanStep.updateMany({ where: { id: step.id, status: 'PENDING' }, data: { status: 'RUNNING', startedAt: new Date(), error: null, currentAction: null, currentActionAt: null, claudeCalls: { increment: 1 } } });
+        if (claim.count === 0) {
+          await tx.agentPlan.updateMany({ where: { id: plan.id }, data: { claudeCalls: { decrement: 1 } } });
+          continue;
+        }
+        if (!started.length) {
+          if (plan.status === 'APPROVED') await tx.agentPlan.updateMany({ where: { id: plan.id, status: 'APPROVED' }, data: { status: 'RUNNING', startedAt: new Date() } });
+          else if (!plan.startedAt) await tx.agentPlan.updateMany({ where: { id: plan.id, startedAt: null }, data: { startedAt: new Date() } });
+        }
+        now.startedAt ??= new Date();
+        now.claudeCalls++;
+        day.calls++;
+        running++;
+        started.push(step);
+      }
+      return { started, block: null, full: false };
+    });
+  }
+
+  private async exhaust(plan: Plan, block: Block) {
+    await this.notifyBudget(plan, block);
+    await this.updateStep(plan.tenantId, { planId: plan.id, status: { in: ['PENDING', 'QUEUED'] } }, { status: 'SKIPPED', error: 'presupuesto del plan agotado', finishedAt: new Date() });
+    plan.steps.forEach((s) => (s.status === 'PENDING' ? (s.status = 'SKIPPED') : undefined));
+    await this.finalize(plan, { summary: `Presupuesto del plan agotado: ${block.text}`, forceStatus: 'FAILED' });
+  }
+
+  private updateStep(tenantId: string, where: Prisma.AgentPlanStepWhereInput, data: Prisma.AgentPlanStepUpdateManyMutationInput) {
+    return this.db.run(tenantId, (tx) => tx.agentPlanStep.updateMany({ where, data }));
+  }
+
+  private emit(plan: PlanRef, event: Omit<PlanEvent, 'planId' | 'tenantId' | 'userId'>) {
+    this.events.emit({ tenantId: plan.tenantId, userId: plan.userId, planId: plan.id, ...event });
   }
 
   // --- caducidad ---
 
-  private async expireProposed() {
-    const rows = await this.prisma.agentPlan.findMany({ where: { status: 'PROPOSED', expiresAt: { lt: new Date() } }, select: { id: true } });
-    for (const { id } of rows) {
-      const res = await this.prisma.agentPlan.updateMany({ where: { id, status: 'PROPOSED' }, data: { status: 'EXPIRED' } });
+  private async expireProposed(tenantId: string) {
+    const rows = await this.db.run(tenantId, (tx) =>
+      tx.agentPlan.findMany({ where: { status: 'PROPOSED', expiresAt: { lt: new Date() } }, select: { id: true, tenantId: true, userId: true } }),
+    );
+    for (const plan of rows) {
+      const res = await this.db.run(tenantId, (tx) => tx.agentPlan.updateMany({ where: { id: plan.id, status: 'PROPOSED' }, data: { status: 'EXPIRED' } }));
       if (!res.count) continue;
-      await this.record(id, 'agent_plan.expired', { status: 'EXPIRED' }, 'SYSTEM');
-      this.events.emit({ planId: id, type: 'plan.status', status: 'EXPIRED' });
+      await this.record(plan, 'agent_plan.expired', { status: 'EXPIRED' }, 'SYSTEM');
+      this.emit(plan, { type: 'plan.status', status: 'EXPIRED' });
     }
   }
 
@@ -284,23 +356,21 @@ export class PlanOrchestrator {
         if (dead === undefined) continue;
         s.status = 'SKIPPED';
         changed = true;
-        await this.prisma.agentPlanStep.updateMany({ where: { id: s.id, status: 'PENDING' }, data: { status: 'SKIPPED', error: `la dependencia ${dead} no se completó`, finishedAt: new Date() } });
-        this.events.emit({ planId: plan.id, stepOrder: s.order, type: 'step.status', status: 'SKIPPED' });
+        await this.updateStep(plan.tenantId, { id: s.id, status: 'PENDING' }, { status: 'SKIPPED', error: `la dependencia ${dead} no se completó`, finishedAt: new Date() });
+        this.emit(plan, { stepOrder: s.order, type: 'step.status', status: 'SKIPPED' });
       }
     }
   }
 
-  private async budgetBlock(db: Db, plan: Plan, settings: Settings, day: { calls: number; tokens: number }): Promise<Block | null> {
+  private async budgetBlock(db: TenantTx, plan: Plan, settings: Settings, day: { calls: number; tokens: number }): Promise<Block | null> {
     const budget = plan.budget as Budget;
     if (plan.claudeCalls >= budget.maxClaudeCalls) return { key: 'plan-calls', own: true, text: `el plan agotó sus ${budget.maxClaudeCalls} llamadas a Claude` };
     if (plan.startedAt && Date.now() - plan.startedAt.getTime() >= budget.maxMinutes * 60_000) return { key: 'plan-time', own: true, text: `el plan superó sus ${budget.maxMinutes} minutos` };
     if (day.calls < 0) {
       const since = startOfDayUtc(new Date());
-      const [runs, plans] = await Promise.all([
-        db.agentRun.aggregate({ where: { createdAt: { gte: since } }, _sum: { claudeCalls: true, tokensUsed: true } }),
-        // Planes con actividad hoy (no solo los que empezaron hoy).
-        db.agentPlan.aggregate({ where: { updatedAt: { gte: since } }, _sum: { claudeCalls: true, tokensUsed: true } }),
-      ]);
+      const runs = await db.agentRun.aggregate({ where: { createdAt: { gte: since } }, _sum: { claudeCalls: true, tokensUsed: true } });
+      // Planes con actividad hoy (no solo los que empezaron hoy).
+      const plans = await db.agentPlan.aggregate({ where: { updatedAt: { gte: since } }, _sum: { claudeCalls: true, tokensUsed: true } });
       day.calls = (runs._sum.claudeCalls ?? 0) + (plans._sum.claudeCalls ?? 0);
       day.tokens = (runs._sum.tokensUsed ?? 0) + (plans._sum.tokensUsed ?? 0);
     }
@@ -311,7 +381,7 @@ export class PlanOrchestrator {
   }
 
   private async notifyBudget(plan: Plan, b: Block) {
-    await this.notifications.notify({
+    await this.notifications.notify(whoOf(plan), {
       kind: 'BUDGET_EXHAUSTED',
       severity: 'WARNING',
       title: b.own ? `Plan detenido: ${plan.title}` : `Plan en espera: ${plan.title}`,
@@ -346,13 +416,14 @@ export class PlanOrchestrator {
     } catch (err) {
       this.logger.error(`paso ${step.order} del plan ${plan.id}: ${(err as Error).message}`);
       this.processes.release(step.id);
-      const res = await this.prisma.agentPlanStep.updateMany({
-        where: { id: step.id, status: 'RUNNING' },
-        data: { status: 'FAILED', error: `error interno: ${(err as Error).message}`.slice(0, 1000), report: meta(step) as Prisma.InputJsonValue, finishedAt: new Date() },
-      });
+      const res = await this.updateStep(
+        plan.tenantId,
+        { id: step.id, status: 'RUNNING' },
+        { status: 'FAILED', error: `error interno: ${(err as Error).message}`.slice(0, 1000), report: meta(step) as Prisma.InputJsonValue, finishedAt: new Date() },
+      );
       if (res.count) {
-        this.events.emit({ planId: plan.id, stepOrder: step.order, type: 'step.status', status: 'FAILED' });
-        await this.serial(plan.id, () => this.afterStep(plan.id, step.wave));
+        this.emit(plan, { stepOrder: step.order, type: 'step.status', status: 'FAILED' });
+        await this.serial(plan.id, () => this.afterStep(plan, step.wave));
       }
     }
   }
@@ -362,7 +433,7 @@ export class PlanOrchestrator {
     if (!type) throw new Error(`subagente desconocido: ${step.subagentType}`);
     const budget = plan.budget as Budget;
     const controller = new AbortController();
-    this.processes.register(plan.id, step.id, controller);
+    this.processes.register(plan.tenantId, plan.id, step.id, controller);
     const previous = plan.steps.filter((s) => step.dependsOn.includes(s.order)).map((s) => ({ order: s.order, title: s.title, summary: summaryOf(s) }));
     // Topes por tool aplicados aquí: se cuentan los tool_use del stream (todo el plan) y, al pasarse, se mata el proceso.
     // Lo que no está aprobado en el tooling ya lo impide --allowedTools.
@@ -379,25 +450,27 @@ export class PlanOrchestrator {
         maxTurns: Math.min(type.maxTurns, budget.maxTurnsPerStep),
         signal: controller.signal,
         onToolUse: (name, use) => {
-          this.recordAction(step.id, name);
-          this.logToolUse(plan.id, step.id, step.order, name, use);
+          this.recordAction(plan.tenantId, step.id, name);
+          this.logToolUse(plan, step, name, use);
           planUsage[name] = (planUsage[name] ?? 0) + 1;
           local[name] = (local[name] ?? 0) + 1;
           const cap = limits[name];
           if (cap !== undefined && planUsage[name] > cap) return `tool_limit:${name}`;
         },
-        onToolResult: (r) => this.logToolResult(plan.id, step.id, step.order, r),
+        onToolResult: (r) => this.logToolResult(plan, step, r),
       });
     } finally {
       this.processes.release(step.id);
-      await this.clearAction(step.id);
+      await this.clearAction(plan.tenantId, step.id);
       await this.flushLog(step.id);
     }
     // Los tokens se suman siempre, también si el paso se canceló.
     const tokens = result.usage ? result.usage.inputTokens + result.usage.outputTokens : 0;
     if (tokens) {
-      await this.prisma.agentPlanStep.updateMany({ where: { id: step.id }, data: { tokensUsed: { increment: tokens } } });
-      await this.prisma.agentPlan.update({ where: { id: plan.id }, data: { tokensUsed: { increment: tokens } } });
+      await this.db.run(plan.tenantId, async (tx) => {
+        await tx.agentPlanStep.updateMany({ where: { id: step.id }, data: { tokensUsed: { increment: tokens } } });
+        await tx.agentPlan.update({ where: { id: plan.id }, data: { tokensUsed: { increment: tokens } } });
+      });
     }
     const m = meta(step);
     const toolUsage = { ...m.toolUsage };
@@ -406,8 +479,8 @@ export class PlanOrchestrator {
     if (result.error === 'cancelled') {
       if (controller.signal.reason === 'kill_switch') {
         // Parada de emergencia: el paso no falla, se reanuda al desactivarla.
-        const res = await this.prisma.agentPlanStep.updateMany({ where: { id: step.id, status: 'RUNNING' }, data: { status: 'PENDING', startedAt: null, report: base as Prisma.InputJsonValue } });
-        if (res.count) this.events.emit({ planId: plan.id, stepOrder: step.order, type: 'step.status', status: 'PENDING' });
+        const res = await this.updateStep(plan.tenantId, { id: step.id, status: 'RUNNING' }, { status: 'PENDING', startedAt: null, report: base as Prisma.InputJsonValue });
+        if (res.count) this.emit(plan, { stepOrder: step.order, type: 'step.status', status: 'PENDING' });
       }
       return;
     }
@@ -424,13 +497,13 @@ export class PlanOrchestrator {
       data = { status: finalStatus as never, report: { ...base, ...report } as Prisma.InputJsonValue, finishedAt: new Date() };
     }
     // Si la persona canceló mientras corría, no se pisa el estado.
-    const saved = await this.prisma.agentPlanStep.updateMany({ where: { id: step.id, status: 'RUNNING' }, data });
+    const saved = await this.updateStep(plan.tenantId, { id: step.id, status: 'RUNNING' }, data);
     if (saved.count === 0) return;
-    this.events.emit({ planId: plan.id, stepOrder: step.order, type: 'step.status', status: finalStatus });
+    this.emit(plan, { stepOrder: step.order, type: 'step.status', status: finalStatus });
     if (parsed?.ok && parsed.report.outOfScope.length) {
-      await createOutOfScopeProposals({ prisma: this.prisma, audit: this.audit, log: (m2) => this.logger.warn(m2) }, plan.id, step.order, parsed.report.outOfScope);
+      await createOutOfScopeProposals({ db: this.db, audit: this.audit, log: (m2) => this.logger.warn(m2) }, whoOf(plan), plan.id, step.order, parsed.report.outOfScope);
     }
-    await this.serial(plan.id, () => this.afterStep(plan.id, step.wave));
+    await this.serial(plan.id, () => this.afterStep(plan, step.wave));
   }
 
   private planUsage(plan: Plan) {
@@ -451,11 +524,12 @@ export class PlanOrchestrator {
     return next;
   }
 
-  private async afterStep(planId: string, wave: number) {
-    const plan = await this.reload(planId);
+  private async afterStep(ref: PlanRef, wave: number) {
+    const planId = ref.id;
+    const plan = await this.reload(ref);
     if (!plan || !(LIVE_PLAN as readonly string[]).includes(plan.status)) return;
     // Con la parada de emergencia no se llama a Claude: la ola se coordinará al desactivarla (el tick la recoge).
-    if ((await this.settings.get()).killSwitch) return;
+    if ((await this.settings.get(plan.tenantId)).killSwitch) return;
     const inWave = plan.steps.filter((s) => s.wave === wave);
     if (!inWave.every((s) => TERMINAL.includes(s.status)) || inWave.every(isCoordinated)) return;
     this.coordinating.add(planId);
@@ -463,25 +537,25 @@ export class PlanOrchestrator {
       const last = plan.steps.every((s) => s.wave <= wave);
       const { decision, outcome } = await this.coordinate(plan, wave, inWave, last);
       if (outcome === 'ABORTED') return;
-      this.events.emit({ planId, type: 'wave.coordinated', status: outcome === 'OK' ? (decision?.decision ?? 'CONTINUE') : outcome });
-      if (outcome !== 'OK') await this.record(planId, 'agent_plan.coordinator', { wave, outcome }, 'AGENT');
+      this.emit(plan, { type: 'wave.coordinated', status: outcome === 'OK' ? (decision?.decision ?? 'CONTINUE') : outcome });
+      if (outcome !== 'OK') await this.record(plan, 'agent_plan.coordinator', { wave, outcome }, 'AGENT');
       if (decision?.decision === 'STOP') {
-        await this.prisma.agentPlanStep.updateMany({ where: { planId, status: { in: ['PENDING', 'QUEUED'] } }, data: { status: 'SKIPPED', error: 'plan detenido por el coordinador', finishedAt: new Date() } });
-        await this.finalize((await this.reload(planId))!, { summary: `Detenido por el coordinador: ${decision.reason || decision.summary || 'sin motivo'}`, stopped: true });
+        await this.updateStep(plan.tenantId, { planId, status: { in: ['PENDING', 'QUEUED'] } }, { status: 'SKIPPED', error: 'plan detenido por el coordinador', finishedAt: new Date() });
+        await this.finalize((await this.reload(plan))!, { summary: `Detenido por el coordinador: ${decision.reason || decision.summary || 'sin motivo'}`, stopped: true });
         return;
       }
       if (decision?.decision === 'RETRY_STEP') {
         const target = inWave.find((s) => s.order === decision.stepOrder);
         if (target && meta(target).retries < 1 && !['CANCELLED', 'SKIPPED'].includes(target.status)) {
-          const res = await this.prisma.agentPlanStep.updateMany({ where: { id: target.id, status: target.status as never }, data: { status: 'PENDING', error: null, finishedAt: null, report: { ...meta(target), retries: meta(target).retries + 1 } } });
+          const res = await this.updateStep(plan.tenantId, { id: target.id, status: target.status as never }, { status: 'PENDING', error: null, finishedAt: null, report: { ...meta(target), retries: meta(target).retries + 1 } });
           if (res.count) {
-            this.events.emit({ planId, stepOrder: target.order, type: 'step.status', status: 'PENDING' });
+            this.emit(plan, { stepOrder: target.order, type: 'step.status', status: 'PENDING' });
             return;
           }
         }
       }
       await this.markCoordinated(inWave);
-      const fresh = (await this.reload(planId))!;
+      const fresh = (await this.reload(plan))!;
       await this.settleSkips(fresh);
       if (fresh.steps.every((s) => TERMINAL.includes(s.status))) await this.finalize(fresh, { summary: decision?.summary ?? decision?.reason });
     } finally {
@@ -491,18 +565,19 @@ export class PlanOrchestrator {
 
   // La decisión del coordinador queda en BD (report.waveCoordinated): la ola siguiente no arranca sin ella.
   private async markCoordinated(steps: Step[]) {
-    for (const s of steps) await this.prisma.agentPlanStep.updateMany({ where: { id: s.id }, data: { report: { ...((s.report ?? {}) as object), waveCoordinated: true } } });
+    for (const s of steps) await this.updateStep(s.tenantId, { id: s.id }, { report: { ...((s.report ?? {}) as object), waveCoordinated: true } });
   }
 
   private async coordinate(plan: Plan, wave: number, inWave: Step[], last: boolean): Promise<{ decision: CoordinatorDecision | null; outcome: Outcome }> {
-    const blocked = await this.budgetBlock(this.prisma, plan, await this.settings.get(), { calls: -1, tokens: 0 });
+    const settings = await this.settings.get(plan.tenantId);
+    const blocked = await this.db.run(plan.tenantId, (tx) => this.budgetBlock(tx, plan, settings, { calls: -1, tokens: 0 }));
     if (blocked) {
       await this.notifyBudget(plan, blocked);
       return { decision: null, outcome: 'SKIPPED_BUDGET' };
     }
-    await this.prisma.agentPlan.update({ where: { id: plan.id }, data: { claudeCalls: { increment: 1 } } });
+    await this.db.run(plan.tenantId, (tx) => tx.agentPlan.update({ where: { id: plan.id }, data: { claudeCalls: { increment: 1 } } }));
     const controller = new AbortController();
-    this.processes.registerCoordinator(plan.id, controller);
+    this.processes.registerCoordinator(plan.tenantId, plan.id, controller);
     let res;
     try {
       res = await this.claude.run({
@@ -517,14 +592,14 @@ export class PlanOrchestrator {
       this.processes.releaseCoordinator(plan.id);
     }
     const tokens = res.usage ? res.usage.inputTokens + res.usage.outputTokens : 0;
-    await this.prisma.agentPlan.update({ where: { id: plan.id }, data: { tokensUsed: { increment: tokens } } });
+    await this.db.run(plan.tenantId, (tx) => tx.agentPlan.update({ where: { id: plan.id }, data: { tokensUsed: { increment: tokens } } }));
     if (res.error === 'cancelled') return { decision: null, outcome: 'ABORTED' };
     const decision = res.error ? null : parseCoordinatorDecision(res.text);
     return { decision, outcome: decision ? 'OK' : 'INVALID' };
   }
 
-  private async reload(planId: string) {
-    return (await this.prisma.agentPlan.findUnique({ where: { id: planId }, include })) as unknown as Plan | null;
+  private reload(plan: PlanRef): Promise<Plan | null> {
+    return this.db.run(plan.tenantId, (tx) => tx.agentPlan.findUnique({ where: { id: plan.id }, include }));
   }
 
   private async finalize(plan: Plan, opts: { summary?: string; stopped?: boolean; forceStatus?: 'FAILED' } = {}) {
@@ -537,31 +612,31 @@ export class PlanOrchestrator {
       status === 'NEEDS_ATTENTION'
         ? `Requiere atención: ${missing}${failed.length ? `. Fallaron: ${failed.map((s) => s.order).join(', ')}` : ''}.`.slice(0, 3000)
         : opts.summary || `${done}/${plan.steps.length} pasos completados${failed.length ? `; fallaron: ${failed.map((s) => s.order).join(', ')}` : ''}.`;
-    const res = await this.prisma.agentPlan.updateMany({
+    const res = await this.db.run(plan.tenantId, (tx) => tx.agentPlan.updateMany({
       where: { id: plan.id, status: { in: [...LIVE_PLAN] } },
       data: { status, summary: text, error: status === 'FAILED' ? `pasos fallidos o presupuesto: ${failed.map((s) => `${s.order} (${s.error ?? 'sin detalle'})`).join('; ')}`.slice(0, 900) : null, finishedAt: new Date() },
-    });
+    }));
     // El plan está cerrado: se liberan sus estructuras en memoria.
     this.chains.delete(plan.id);
     this.usage.delete(plan.id);
     if (res.count === 0) return;
-    await this.record(plan.id, `agent_plan.${status === 'DONE' ? 'done' : status === 'FAILED' ? 'failed' : 'needs_attention'}`, { status, summary: text });
+    await this.record(plan, `agent_plan.${status === 'DONE' ? 'done' : status === 'FAILED' ? 'failed' : 'needs_attention'}`, { status, summary: text });
     if (status === 'NEEDS_ATTENTION') {
-      await this.notifications.notify({ kind: 'APPROVAL_PENDING', severity: 'WARNING', title: `Plan necesita tu atención: ${plan.title}`, body: text.slice(0, 500), entityType: 'AgentPlan', entityId: plan.id, dedupeKey: `plan-attention:${plan.id}` });
+      await this.notifications.notify(whoOf(plan), { kind: 'APPROVAL_PENDING', severity: 'WARNING', title: `Plan necesita tu atención: ${plan.title}`, body: text.slice(0, 500), entityType: 'AgentPlan', entityId: plan.id, dedupeKey: `plan-attention:${plan.id}` });
     }
-    this.events.emit({ planId: plan.id, type: 'plan.status', status });
+    this.emit(plan, { type: 'plan.status', status });
   }
 
   // Un paso CANCELLED en BD (cancelado desde la API, otro proceso) aborta su claude.
-  private async abortCancelled() {
+  private async abortCancelled(tenantId: string) {
     const ids = this.processes.stepIds();
     if (!ids.length) return;
-    const cancelled = await this.prisma.agentPlanStep.findMany({ where: { id: { in: ids }, status: 'CANCELLED' }, select: { id: true } });
+    const cancelled = await this.db.run(tenantId, (tx) => tx.agentPlanStep.findMany({ where: { id: { in: ids }, status: 'CANCELLED' }, select: { id: true } }));
     for (const s of cancelled) this.processes.abortStep(s.id);
   }
 
-  private record(id: string, action: string, after: Prisma.InputJsonValue, actorType: 'AGENT' | 'SYSTEM' = 'AGENT') {
-    return this.audit.record({ actorType, actorId: 'plan-orchestrator', action, entityType: 'AgentPlan', entityId: id, after });
+  private record(plan: PlanRef & { approvedBy?: string | null }, action: string, after: Prisma.InputJsonValue, actorType: 'AGENT' | 'SYSTEM' = 'AGENT') {
+    return this.audit.record({ ...whoOf(plan), actorType, actorId: 'plan-orchestrator', action, entityType: 'AgentPlan', entityId: plan.id, after });
   }
 }
 

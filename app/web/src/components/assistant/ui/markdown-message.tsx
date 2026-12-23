@@ -4,7 +4,7 @@ import { Streamdown } from "streamdown";
 import "streamdown/styles.css";
 
 // Respuesta del asistente con formato Markdown, también a medio llegar. El
-// texto puede arrastrar contenido externo (CV, webs): sin HTML incrustado ni
+// texto puede arrastrar contenido externo (documentos, webs): sin HTML incrustado ni
 // imágenes, que harían peticiones a direcciones ajenas.
 // `streaming`: el mensaje se está escribiendo; las palabras nuevas entran con
 // un fundido y un cursor marca el final (sin fundido si se pide menos movimiento).

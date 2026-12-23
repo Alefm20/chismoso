@@ -1,6 +1,6 @@
 // La API no documenta los esquemas de respuesta de /knowledge/* en OpenAPI
 // (igual que agent-types.ts); estos tipos reflejan el contrato de
-// KnowledgeController en findwork-api (commit d8d9d28), fechas como string.
+// KnowledgeController en app/api (commit d8d9d28), fechas como string.
 
 export type KnowledgeStatus = "CONFIRMED" | "INFERRED" | "PENDING" | "REJECTED" | "OBSOLETE"
 export type KnowledgeLayer = "SEMANTIC" | "EPISODIC" | "STRATEGIC"

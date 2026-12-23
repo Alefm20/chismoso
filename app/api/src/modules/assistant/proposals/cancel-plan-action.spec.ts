@@ -1,13 +1,16 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { proposalAction, type ProposalContext } from './proposal-actions.js';
+import { fakeTenantDb, viewer } from '../../../core/prisma/fake-tenant-db.js';
+
+const ME = viewer('ia.usar');
 
 const PLAN = '11111111-1111-4111-8111-111111111111';
 const action = proposalAction('cancel_plan')!;
 
 function ctx(plan: Record<string, unknown> | null) {
   const cancel = vi.fn(async () => ({ status: 'CANCELLED' }));
-  const c = { prisma: { agentPlan: { findUnique: vi.fn(async () => plan) } }, plans: { cancel } } as unknown as ProposalContext;
+  const c = { db: fakeTenantDb({ agentPlan: { findFirst: vi.fn(async () => plan) } }), who: ME, plans: { cancel } } as unknown as ProposalContext;
   return { c, cancel };
 }
 
@@ -44,9 +47,9 @@ describe('ProposalsService · ctx.plans', () => {
     const cancel = vi.fn(async () => ({}));
     const moduleRef = { get: vi.fn(() => ({ cancel })) };
     const deps = Array.from({ length: 4 }, () => undefined);
-    const svc = new (ProposalsService as unknown as new (...a: unknown[]) => { ctx: ProposalContext })(...deps, moduleRef);
-    await svc.ctx.plans!.cancel(PLAN);
+    const svc = new (ProposalsService as unknown as new (...a: unknown[]) => { ctx(v: typeof ME): ProposalContext })(...deps, moduleRef);
+    await svc.ctx(ME).plans!.cancel(PLAN);
     expect(moduleRef.get).toHaveBeenCalledWith(AgentPlansService, { strict: false });
-    expect(cancel).toHaveBeenCalledWith(PLAN, 'web');
+    expect(cancel).toHaveBeenCalledWith(ME, PLAN);
   });
 });

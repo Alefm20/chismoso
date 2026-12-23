@@ -1,5 +1,5 @@
 // La API no documenta los esquemas de respuesta en OpenAPI (solo los de
-// petición, ver DEC-027/zod-openapi en findwork-api); estos tipos reflejan
+// petición, ver DEC-027/zod-openapi en app/api); estos tipos reflejan
 // el modelo Prisma tal como serializa Nest sobre JSON (fechas -> string).
 
 export type BackgroundTaskStatus =

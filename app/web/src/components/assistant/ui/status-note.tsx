@@ -41,11 +41,14 @@ export function DisabledBanner() {
   );
 }
 
-export function ScopeMismatchNote({ label, disabled, onNew }: { label: string; disabled?: boolean; onNew: () => void }) {
+/** `label` null: la pantalla de la conversación ya no existe y la API solo le deja consultar. */
+export function ScopeMismatchNote({ label, disabled, onNew }: { label: string | null; disabled?: boolean; onNew: () => void }) {
   return (
     <p className="flex items-center gap-2 border-t border-border bg-muted px-3 py-2 text-xs">
       <span className="min-w-0 flex-1">
-        Esta conversación es de «{label}» y conserva sus herramientas. Para las de esta pantalla, abre una nueva.
+        {label === null
+          ? "Esta conversación es de una pantalla que ya no existe: aquí solo puedes consultar la memoria y los planes."
+          : `Esta conversación es de «${label}» y conserva sus herramientas. Para las de esta pantalla, abre una nueva.`}
       </span>
       <Button type="button" size="xs" variant="outline" disabled={disabled} onClick={onNew}>Nueva aquí</Button>
     </p>

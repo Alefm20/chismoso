@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client.js';
-import { PrismaService } from '../../core/prisma/prisma.service.js';
+import type { Who } from '../../core/context/identity.js';
+import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { KnowledgeProjector } from './knowledge.projector.js';
 
 // Contratos del ledger (DEC-067). El tipo dice qué cambió; el payload, qué
@@ -30,41 +31,48 @@ export class KnowledgeLedger {
   private readonly logger = new Logger(KnowledgeLedger.name);
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: TenantDb,
     private readonly projector: KnowledgeProjector,
   ) {}
 
   /** Registra un evento. Idempotente por idempotencyKey (repetir no duplica). */
-  async record(type: KnowledgeEventType, payload: KnowledgeEventPayload, idempotencyKey: string, occurredAt?: Date): Promise<number> {
-    const res = await this.prisma.knowledgeEvent.createMany({
-      data: [{ type, payload: payload as unknown as Prisma.InputJsonValue, idempotencyKey, ...(occurredAt ? { occurredAt } : {}) }],
-      skipDuplicates: true,
-    });
+  async record(who: Who, type: KnowledgeEventType, payload: KnowledgeEventPayload, idempotencyKey: string, occurredAt?: Date): Promise<number> {
+    const res = await this.db.run(who.tenantId, (tx) =>
+      tx.knowledgeEvent.createMany({
+        data: [{ type, payload: payload as unknown as Prisma.InputJsonValue, idempotencyKey, userId: who.userId, ...(occurredAt ? { occurredAt } : {}) }],
+        skipDuplicates: true,
+      }),
+    );
     return res.count; // 0 si ya estaba: el cursor relee con >=
   }
 
   // Cursor: el último evento ingerido de esa procedencia. Se relee desde ese
   // instante (>=) y la idempotencia descarta lo ya visto en el mismo segundo.
-  private async cursor(prefix: string): Promise<Date> {
-    const last = await this.prisma.knowledgeEvent.findFirst({
-      where: { idempotencyKey: { startsWith: prefix } },
-      orderBy: { occurredAt: 'desc' },
-      select: { occurredAt: true },
-    });
+  private async cursor(tenantId: string, prefix: string): Promise<Date> {
+    const last = await this.db.run(tenantId, (tx) =>
+      tx.knowledgeEvent.findFirst({
+        where: { idempotencyKey: { startsWith: prefix } },
+        orderBy: { occurredAt: 'desc' },
+        select: { occurredAt: true },
+      }),
+    );
     return last?.occurredAt ?? new Date(0);
   }
 
-  /** Lleva al ledger las auditorías nuevas que son conocimiento. */
-  async ingestAudit(): Promise<number> {
-    const since = await this.cursor('audit:');
-    const events = await this.prisma.auditEvent.findMany({
-      where: { occurredAt: { gte: since }, entityType: { in: Object.keys(AUDIT_MAP) } },
-      orderBy: { occurredAt: 'asc' },
-      take: BATCH,
-    });
+  /** Lleva al ledger las auditorías nuevas de una empresa que son conocimiento. */
+  async ingestAudit(tenantId: string): Promise<number> {
+    const since = await this.cursor(tenantId, 'audit:');
+    const events = await this.db.run(tenantId, (tx) =>
+      tx.auditEvent.findMany({
+        where: { occurredAt: { gte: since }, entityType: { in: Object.keys(AUDIT_MAP) } },
+        orderBy: { occurredAt: 'asc' },
+        take: BATCH,
+      }),
+    );
     let inserted = 0;
     for (const e of events) {
       inserted += await this.record(
+        { tenantId: e.tenantId, userId: e.userId },
         AUDIT_MAP[e.entityType],
         { entityType: e.entityType, entityId: e.entityId, action: e.action, auditEventId: e.id },
         `audit:${e.id}`,
@@ -74,10 +82,10 @@ export class KnowledgeLedger {
     return inserted;
   }
 
-  private async dispatch(type: string, p: KnowledgeEventPayload) {
+  private async dispatch(tenantId: string, type: string, p: KnowledgeEventPayload) {
     switch (type as KnowledgeEventType) {
       case 'PLAN_CHANGED':
-        return this.projector.projectPlan(p.entityId);
+        return this.projector.projectPlan(tenantId, p.entityId);
       case 'KNOWLEDGE_PROPOSED':
         return 0; // el nodo ya lo escribió KnowledgeService; queda la traza
       default:
@@ -86,38 +94,51 @@ export class KnowledgeLedger {
   }
 
   /** Procesa los eventos pendientes en orden. Un fallo no bloquea al resto. */
-  async processPending(): Promise<{ processed: number; failed: number }> {
-    const pending = await this.prisma.knowledgeEvent.findMany({
-      where: { processedAt: null, attempts: { lt: MAX_EVENT_ATTEMPTS } },
-      orderBy: { occurredAt: 'asc' },
-      take: BATCH,
-    });
+  async processPending(tenantId: string): Promise<{ processed: number; failed: number }> {
+    const pending = await this.db.run(tenantId, (tx) =>
+      tx.knowledgeEvent.findMany({
+        where: { processedAt: null, attempts: { lt: MAX_EVENT_ATTEMPTS } },
+        orderBy: { occurredAt: 'asc' },
+        take: BATCH,
+      }),
+    );
     let processed = 0;
     let failed = 0;
     for (const ev of pending) {
       try {
-        await this.dispatch(ev.type, ev.payload as unknown as KnowledgeEventPayload);
-        await this.prisma.knowledgeEvent.update({
-          where: { id: ev.id },
-          data: { processedAt: new Date(), attempts: { increment: 1 }, error: null },
-        });
+        await this.dispatch(ev.tenantId, ev.type, ev.payload as unknown as KnowledgeEventPayload);
+        await this.db.run(ev.tenantId, (tx) =>
+          tx.knowledgeEvent.update({
+            where: { id: ev.id },
+            data: { processedAt: new Date(), attempts: { increment: 1 }, error: null },
+          }),
+        );
         processed++;
       } catch (err) {
         failed++;
         const message = (err as Error).message.slice(0, 500);
         this.logger.warn(`evento ${ev.type} ${ev.id}: ${message}`);
-        await this.prisma.knowledgeEvent.update({
-          where: { id: ev.id },
-          data: { attempts: { increment: 1 }, error: message },
-        });
+        await this.db.run(ev.tenantId, (tx) =>
+          tx.knowledgeEvent.update({ where: { id: ev.id }, data: { attempts: { increment: 1 }, error: message } }),
+        );
       }
     }
     return { processed, failed };
   }
 
+  /** Una pasada por cada empresa activa; el fallo de una no detiene a las demás. */
   async tick() {
-    const ingested = await this.ingestAudit();
-    const result = await this.processPending();
-    return { ingested, ...result };
+    const total = { ingested: 0, processed: 0, failed: 0 };
+    for (const tenantId of await this.db.activeTenantIds()) {
+      try {
+        total.ingested += await this.ingestAudit(tenantId);
+        const { processed, failed } = await this.processPending(tenantId);
+        total.processed += processed;
+        total.failed += failed;
+      } catch (err) {
+        this.logger.error(`cerebro de la empresa ${tenantId}: ${(err as Error).message}`);
+      }
+    }
+    return total;
   }
 }

@@ -1,4 +1,4 @@
-// Único acceso del plugin al sistema: la API de FindWork (DEC-016).
+// Único acceso del plugin al sistema: la API de Chismoso (DEC-016).
 // Sin acceso a la BD ni a credenciales de correo.
 export interface ApiClientOptions {
   baseUrl: string;

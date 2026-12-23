@@ -3,30 +3,35 @@ import { Test } from '@nestjs/testing';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { KnowledgeService } from '../src/modules/knowledge/knowledge.service.js';
-import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import type { PrismaClient } from '../src/generated/prisma/client.js';
+import { principalTenantId } from './helpers/owner-session.js';
+import { createOwnerPrisma, testDbUrl } from './db/helpers.js';
+import { purgeAudit } from './helpers/purge-audit.js';
 
 // S1 · Cerebro: upserts idempotentes, RULE-016 (el agente no confirma ni pisa
 // decisiones de la persona) y curación auditada.
 describe('Knowledge service (e2e)', () => {
   let app: INestApplication<App>;
-  let prisma: PrismaService;
+  let prisma: PrismaClient; // rol dueño: solo prepara y comprueba datos
   let knowledge: KnowledgeService;
-  const person = { kind: 'PERSON' as const, id: 'web' };
-  const agent = { kind: 'AGENT' as const, id: 'assistant' };
-  const system = { kind: 'SYSTEM' as const };
+  const person = { kind: 'PERSON' as const, id: 'web', tenantId: '', userId: null };
+  const agent = { kind: 'AGENT' as const, id: 'assistant', tenantId: '', userId: null };
+  const system = { kind: 'SYSTEM' as const, tenantId: '', userId: null };
 
   async function cleanup() {
     const nodes = await prisma.knowledgeNode.findMany({ where: { key: { startsWith: 'kgt-' } }, select: { id: true } });
-    await prisma.auditEvent.deleteMany({ where: { entityType: 'KnowledgeNode', entityId: { in: nodes.map((n) => n.id) } } });
+    await purgeAudit(prisma, { entityType: 'KnowledgeNode', entityId: { in: nodes.map((n) => n.id) } });
     await prisma.knowledgeNode.deleteMany({ where: { key: { startsWith: 'kgt-' } } });
   }
 
   beforeAll(async () => {
-    process.env.DATABASE_URL = process.env.DATABASE_URL_TEST;
+    process.env.DATABASE_URL = testDbUrl(); // chismoso_api: con RLS, como en producción
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
-    prisma = app.get(PrismaService);
+    prisma = await createOwnerPrisma();
+    const tenantId = await principalTenantId(prisma);
+    for (const actor of [person, agent, system]) actor.tenantId = tenantId;
     knowledge = app.get(KnowledgeService);
     await cleanup();
   });
@@ -34,6 +39,7 @@ describe('Knowledge service (e2e)', () => {
   afterAll(async () => {
     await cleanup();
     await app.close();
+    await prisma.$disconnect();
   });
 
   it('upsertNode es idempotente por (type, key)', async () => {
@@ -68,6 +74,27 @@ describe('Knowledge service (e2e)', () => {
     );
     expect(again.status).toBe('REJECTED');
     expect(again.label).toBe('No trabajar con WordPress');
+  });
+
+  it('lo que quedó obsoleto sin que lo decidiera la persona se puede volver a proponer; lo que ella marcó obsoleto, no', async () => {
+    const me = await knowledge.upsertNode({ type: 'Person', key: 'me', label: 'Yo', status: 'CONFIRMED', origin: 'SYSTEM' }, system);
+    const old = (label: string) => ({ type: 'Technology' as const, key: label, label: 'Antiguo', status: 'CONFIRMED' as const, origin: 'DOCUMENT' as const, refEntityType: 'Retirada', refEntityId: '1' });
+    const auto = await knowledge.upsertNode(old('kgt-auto'), system);
+    await knowledge.upsertEdge({ fromId: me.id, toId: auto.id, relation: 'USES_TECHNOLOGY', status: 'CONFIRMED', origin: 'DOCUMENT' }, system);
+    await prisma.knowledgeNode.update({ where: { id: auto.id }, data: { status: 'OBSOLETE', validTo: new Date() } });
+    const byPerson = await knowledge.upsertNode(old('kgt-mano'), system);
+    await knowledge.curate(byPerson.id, { decision: 'OBSOLETE' }, person);
+
+    const [a, b] = await knowledge.propose({ items: [{ type: 'Technology', label: 'kgt-auto' }, { type: 'Technology', label: 'kgt-mano' }] }, agent);
+    expect(a).toMatchObject({ id: auto.id, status: 'PENDING', known: false });
+    expect(b).toMatchObject({ id: byPerson.id, status: 'OBSOLETE', known: true });
+    expect(await prisma.knowledgeNode.findUniqueOrThrow({ where: { id: auto.id } })).toMatchObject({
+      label: 'kgt-auto', origin: 'AGENT', validTo: null, refEntityType: null, refEntityId: null,
+    });
+    // La relación con la persona vuelve a estar sin confirmar: no entra como hecho en la memoria.
+    expect((await prisma.knowledgeEdge.findFirstOrThrow({ where: { fromId: me.id, toId: auto.id } })).status).toBe('PENDING');
+    const audit = await prisma.auditEvent.findFirst({ where: { entityId: auto.id, action: 'knowledge.node.reproposed' } });
+    expect(audit?.actorType).toBe('AGENT');
   });
 
   it('curate: confirmar, corregir y marcar obsoleto dejan before/after en auditoría', async () => {

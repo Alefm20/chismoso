@@ -23,12 +23,16 @@ const RETIRED_WORDS: [string, RegExp][] = [
   ['empresas antiguas', /company_?(id|target|search|enrichment|research)|propose_companies|(enrich|list|get)_compan|prospect(o|ar|ing|_)|clasificador-(clientes|empleadores)|\bemployer\b/i],
   ['buscadores', /search_?definition|discovery_?run|trigger_search|start_web_search|osm_search|overture|duckdb|adzuna|greenhouse|google_?places/i],
   ['evaluación', /scoring_?config|hiring_?signal|evidence_?(record|link)|assessments?\b/i],
+  ['búsqueda de trabajo', /reclutad|recruit|postulaci[oó]n|curr[ií]cul|cover_?letter|carta de presentaci|salario|salary|job_?(source|search|board|opening)/i],
+  ['skills y plugins antiguos', /buscar-emple|buscador-emple|evaluar-empresa|evaluador-empresa|investigar-empresa|gestionar-correos|ingenieria-cv|findwork-(busqueda|perfil|correo|empresas)/i],
   ['variables con el nombre anterior', /FINDWORK_/],
 ];
 
 // core/system-settings conserva las claves de política guardadas en la base y usadas por
 // la pantalla de ajustes; las sustituye el encargo de objetivos y autonomía (S14-B).
-const PENDING = ['src/core/system-settings/'];
+const PENDING = ['src/core/system-settings/system-settings.schemas.ts', 'src/core/system-settings/system-settings.service.spec.ts'];
+// Este archivo nombra lo que busca.
+const SELF = 'test/sin-legado.spec.ts';
 
 function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -43,12 +47,19 @@ describe('sin legado', () => {
     expect(existsSync(join(ROOT, 'src/modules', name))).toBe(false);
   });
 
-  const targets = [...files(join(ROOT, 'src')), join(ROOT, 'prisma/schema.prisma')]
+  const targets = [...files(join(ROOT, 'src')), ...files(join(ROOT, 'test')), join(ROOT, 'prisma/schema.prisma')]
     .map((path) => ({ path: relative(ROOT, path), lines: readFileSync(path, 'utf8').split('\n') }))
-    .filter((f) => !PENDING.some((p) => f.path.startsWith(p)));
+    .filter((f) => f.path !== SELF && !PENDING.includes(f.path));
 
-  it.each(RETIRED_WORDS)('src y schema.prisma no nombran: %s', (_area, pattern) => {
+  it.each(RETIRED_WORDS)('src, test y schema.prisma no nombran: %s', (_area, pattern) => {
     const hits = targets.flatMap((f) => f.lines.flatMap((line, i) => (pattern.test(line) ? [`${f.path}:${i + 1}`] : [])));
     expect(hits).toEqual([]);
+  });
+
+  it('las excepciones siguen existiendo y siguen haciendo falta', () => {
+    for (const p of PENDING) {
+      const text = readFileSync(join(ROOT, p), 'utf8');
+      expect(RETIRED_WORDS.some(([, w]) => w.test(text)), p).toBe(true);
+    }
   });
 });

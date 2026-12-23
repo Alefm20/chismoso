@@ -25,7 +25,7 @@ const MAX_BODY = 16 * 1024
 const apiUrl = (id: string, suffix = "") =>
   `${process.env.API_URL ?? "http://127.0.0.1:4000"}/agent-plans/${encodeURIComponent(id)}${suffix}`
 
-const unreachable = () => Response.json({ message: "La API de FindWork no responde" }, { status: 502 })
+const unreachable = () => Response.json({ message: "La API de Chismoso no responde" }, { status: 502 })
 
 // Devuelve el cuerpo y el estado de la API tal cual (los 409/410 los muestra la tarjeta).
 async function passthrough(res: Response): Promise<Response> {

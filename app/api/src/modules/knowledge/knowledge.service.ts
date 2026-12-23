@@ -2,7 +2,8 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { AuditService } from '../../core/audit/audit.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { KnowledgeOrigin, KnowledgeStatus } from '../../generated/prisma/enums.js';
-import { PrismaService } from '../../core/prisma/prisma.service.js';
+import type { Who } from '../../core/context/identity.js';
+import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { LAYER_BY_TYPE, NODE_TYPES, PERSON_KEY, RELATIONS, normalizeKey, type NodeType, type Relation } from './knowledge.catalog.js';
 import type { ProposeKnowledgeInput } from './knowledge.schemas.js';
 
@@ -18,7 +19,8 @@ const PROPOSAL_RELATION: Record<ProposeKnowledgeInput['items'][number]['type'], 
 
 // Quién escribe en el cerebro. RULE-016: AGENT nunca confirma; SYSTEM refleja
 // el estado de la fuente que proyecta (p. ej. un plan terminado).
-export type KnowledgeActor = { kind: 'PERSON' | 'AGENT' | 'SYSTEM'; id?: string };
+// El cerebro es de la empresa; `userId` es la persona por la que se escribe.
+export type KnowledgeActor = Who & { kind: 'PERSON' | 'AGENT' | 'SYSTEM'; id?: string };
 
 export interface UpsertNodeInput {
   type: NodeType;
@@ -53,7 +55,7 @@ const PERSON_DECIDED: KnowledgeStatus[] = ['CONFIRMED', 'REJECTED', 'OBSOLETE'];
 @Injectable()
 export class KnowledgeService {
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: TenantDb,
     private readonly audit: AuditService,
   ) {}
 
@@ -64,85 +66,97 @@ export class KnowledgeService {
   }
 
   /**
-   * Crea o actualiza un nodo por (type, key). Idempotente. Si la persona ya
+   * Crea o actualiza un nodo por (type, key) en su empresa. Idempotente. Si la persona ya
    * decidió sobre el nodo (confirmó, rechazó, marcó obsoleto), una escritura
    * del agente no cambia su estado; la del sistema solo si refleja la fuente.
    */
   async upsertNode(input: UpsertNodeInput, actor: KnowledgeActor) {
     if (!NODE_TYPES.includes(input.type)) throw new BadRequestException(`tipo de nodo desconocido: ${input.type}`);
     this.assertAllowed(actor, input.status);
-    const existing = await this.prisma.knowledgeNode.findUnique({
-      where: { type_key: { type: input.type, key: input.key } },
-    });
-    const base = {
-      label: input.label.slice(0, 300),
-      value: input.value ?? {},
-      confidence: input.confidence ?? null,
-      refEntityType: input.refEntityType ?? null,
-      refEntityId: input.refEntityId ?? null,
-    };
-
-    if (!existing) {
-      const node = await this.prisma.knowledgeNode.create({
-        data: {
-          ...base,
-          type: input.type,
-          key: input.key,
-          layer: LAYER_BY_TYPE[input.type],
-          status: input.status,
-          origin: input.origin,
-        },
+    const { tenantId } = actor;
+    return this.db.run(tenantId, async (tx) => {
+      const existing = await tx.knowledgeNode.findUnique({
+        where: { tenantId_type_key: { tenantId, type: input.type, key: input.key } },
       });
-      if (actor.kind !== 'SYSTEM') {
-        await this.audit.record({
-          actorType: actor.kind,
-          actorId: actor.id,
-          action: 'knowledge.node.created',
-          entityType: 'KnowledgeNode',
-          entityId: node.id,
-          after: { type: node.type, label: node.label, status: node.status, origin: node.origin },
+      const base = {
+        label: input.label.slice(0, 300),
+        value: input.value ?? {},
+        confidence: input.confidence ?? null,
+        refEntityType: input.refEntityType ?? null,
+        refEntityId: input.refEntityId ?? null,
+      };
+
+      if (!existing) {
+        const node = await tx.knowledgeNode.create({
+          data: {
+            ...base,
+            type: input.type,
+            key: input.key,
+            layer: LAYER_BY_TYPE[input.type],
+            status: input.status,
+            origin: input.origin,
+            userId: actor.userId,
+          },
+        });
+        if (actor.kind !== 'SYSTEM') {
+          await this.audit.record({
+            tenantId,
+            userId: actor.userId,
+            actorType: actor.kind,
+            actorId: actor.id,
+            action: 'knowledge.node.created',
+            entityType: 'KnowledgeNode',
+            entityId: node.id,
+            after: { type: node.type, label: node.label, status: node.status, origin: node.origin },
+          }, tx);
+        }
+        return node;
+      }
+
+      // Obsoleto sin que la persona lo decidiera (su fuente desapareció): se puede
+      // volver a proponer, y pasa a ser una propuesta del agente.
+      const retired = existing.status === 'OBSOLETE' && existing.curatedAt === null;
+
+      // El agente no reabre ni pisa lo que la persona decidió, ni reescribe un
+      // nodo que no propuso él (los datos del sistema conservan su procedencia).
+      if (actor.kind === 'AGENT' && !retired && (PERSON_DECIDED.includes(existing.status) || existing.origin !== 'AGENT')) {
+        return existing;
+      }
+
+      // Un nodo curado a mano en el Cerebro es de la persona: la proyección ya
+      // no cambia ni su estado ni su etiqueta ni su valor (RULE-016).
+      if (actor.kind === 'SYSTEM' && existing.curatedAt !== null) {
+        return tx.knowledgeNode.update({
+          where: { id: existing.id },
+          data: { refEntityType: base.refEntityType ?? existing.refEntityType, refEntityId: base.refEntityId ?? existing.refEntityId },
         });
       }
-      return node;
-    }
 
-    // El agente no reabre ni pisa lo que la persona decidió, ni reescribe un
-    // nodo que no propuso él (los datos del sistema conservan su procedencia).
-    if (actor.kind === 'AGENT' && (PERSON_DECIDED.includes(existing.status) || existing.origin !== 'AGENT')) {
-      return existing;
-    }
-
-    // Un nodo curado a mano en el Cerebro es de la persona: la proyección ya
-    // no cambia ni su estado ni su etiqueta ni su valor (RULE-016).
-    if (actor.kind === 'SYSTEM' && existing.curatedAt !== null) {
-      return this.prisma.knowledgeNode.update({
+      const keepStatus = actor.kind === 'AGENT' && existing.status === 'INFERRED' && input.status === 'PENDING';
+      const updated = await tx.knowledgeNode.update({
         where: { id: existing.id },
-        data: { refEntityType: base.refEntityType ?? existing.refEntityType, refEntityId: base.refEntityId ?? existing.refEntityId },
+        data: {
+          ...(actor.kind === 'AGENT' && !retired ? { label: base.label, value: base.value } : base),
+          status: keepStatus ? existing.status : input.status,
+          ...(actor.kind === 'AGENT' && !retired ? {} : { origin: input.origin }),
+          validTo: input.status === 'OBSOLETE' ? (existing.validTo ?? new Date()) : null,
+        },
       });
-    }
-
-    const keepStatus = actor.kind === 'AGENT' && existing.status === 'INFERRED' && input.status === 'PENDING';
-    const updated = await this.prisma.knowledgeNode.update({
-      where: { id: existing.id },
-      data: {
-        ...(actor.kind === 'AGENT' ? { label: base.label, value: base.value } : base),
-        status: keepStatus ? existing.status : input.status,
-        ...(actor.kind === 'AGENT' ? {} : { origin: input.origin }),
-        validTo: input.status === 'OBSOLETE' ? (existing.validTo ?? new Date()) : null,
-      },
+      if (actor.kind === 'AGENT' && (updated.label !== existing.label || updated.status !== existing.status)) {
+        await this.audit.record({
+          tenantId,
+          userId: actor.userId,
+          actorType: 'AGENT',
+          actorId: actor.id,
+          action: 'knowledge.node.reproposed',
+          entityType: 'KnowledgeNode',
+          entityId: existing.id,
+          before: { status: existing.status, label: existing.label },
+          after: { status: updated.status, label: updated.label },
+        }, tx);
+      }
+      return updated;
     });
-    if (actor.kind === 'AGENT' && (updated.label !== existing.label || updated.status !== existing.status)) {
-      await this.audit.record({
-        actorType: 'AGENT',
-        actorId: actor.id,
-        action: 'knowledge.node.reproposed',
-        entityType: 'KnowledgeNode',
-        entityId: existing.id,
-        before: { status: existing.status, label: existing.label },
-        after: { status: updated.status, label: updated.label },
-      });
-    }
-    return updated;
   }
 
   /**
@@ -151,18 +165,21 @@ export class KnowledgeService {
    * persona).
    */
   async ensureNode(input: UpsertNodeInput, actor: KnowledgeActor) {
-    const existing = await this.prisma.knowledgeNode.findUnique({
-      where: { type_key: { type: input.type, key: input.key } },
-    });
+    const { tenantId } = actor;
+    const existing = await this.db.run(tenantId, (tx) =>
+      tx.knowledgeNode.findUnique({ where: { tenantId_type_key: { tenantId, type: input.type, key: input.key } } }),
+    );
     return existing ?? this.upsertNode(input, actor);
   }
 
   /** Una entidad fuente desapareció: sus nodos quedan obsoletos, no se borran. */
-  async obsoleteByRef(refEntityType: string, refEntityId: string) {
-    const res = await this.prisma.knowledgeNode.updateMany({
-      where: { refEntityType, refEntityId, status: { notIn: ['OBSOLETE', 'REJECTED'] } },
-      data: { status: 'OBSOLETE', validTo: new Date() },
-    });
+  async obsoleteByRef(tenantId: string, refEntityType: string, refEntityId: string) {
+    const res = await this.db.run(tenantId, (tx) =>
+      tx.knowledgeNode.updateMany({
+        where: { refEntityType, refEntityId, status: { notIn: ['OBSOLETE', 'REJECTED'] } },
+        data: { status: 'OBSOLETE', validTo: new Date() },
+      }),
+    );
     return res.count;
   }
 
@@ -170,45 +187,52 @@ export class KnowledgeService {
     if (!RELATIONS.includes(input.relation)) throw new BadRequestException(`relación desconocida: ${input.relation}`);
     if (input.fromId === input.toId) throw new BadRequestException('una relación no puede apuntar a su propio nodo');
     this.assertAllowed(actor, input.status);
-    const where = { fromId_relation_toId: { fromId: input.fromId, relation: input.relation, toId: input.toId } };
-    const existing = await this.prisma.knowledgeEdge.findUnique({ where });
-    if (existing && actor.kind === 'AGENT' && PERSON_DECIDED.includes(existing.status)) return existing;
-    // La relación persona→nodo de un nodo curado sigue a la decisión de la
-    // persona, no a la fuente proyectada.
-    if (existing && actor.kind === 'SYSTEM') {
-      const target = await this.prisma.knowledgeNode.findUnique({ where: { id: input.toId }, select: { curatedAt: true } });
-      if (target?.curatedAt) return existing;
-    }
-    return this.prisma.knowledgeEdge.upsert({
-      where,
-      create: { ...input, evidenceId: input.evidenceId ?? null },
-      update: { status: input.status, origin: input.origin, evidenceId: input.evidenceId ?? existing?.evidenceId ?? null },
+    return this.db.run(actor.tenantId, async (tx) => {
+      const where = { fromId_relation_toId: { fromId: input.fromId, relation: input.relation, toId: input.toId } };
+      const existing = await tx.knowledgeEdge.findUnique({ where });
+      if (existing && actor.kind === 'AGENT' && PERSON_DECIDED.includes(existing.status)) {
+        // Si el nodo se acaba de volver a proponer, su relación también queda por confirmar.
+        const target = await tx.knowledgeNode.findUnique({ where: { id: input.toId }, select: { status: true, curatedAt: true } });
+        const reproposed = existing.status !== 'REJECTED' && target?.status === 'PENDING' && target.curatedAt === null;
+        if (!reproposed) return existing;
+      }
+      // La relación persona→nodo de un nodo curado sigue a la decisión de la
+      // persona, no a la fuente proyectada.
+      if (existing && actor.kind === 'SYSTEM') {
+        const target = await tx.knowledgeNode.findUnique({ where: { id: input.toId }, select: { curatedAt: true } });
+        if (target?.curatedAt) return existing;
+      }
+      return tx.knowledgeEdge.upsert({
+        where,
+        create: { ...input, evidenceId: input.evidenceId ?? null },
+        update: { status: input.status, origin: input.origin, evidenceId: input.evidenceId ?? existing?.evidenceId ?? null },
+      });
     });
   }
 
   /** Curación desde el Cerebro: solo la persona. Queda en AuditEvent. */
   async curate(id: string, input: CurationDecision, actor: KnowledgeActor) {
     if (actor.kind !== 'PERSON') throw new ForbiddenException('solo la persona cura el conocimiento');
-    const node = await this.prisma.knowledgeNode.findUnique({ where: { id } });
-    if (!node) throw new NotFoundException('nodo no encontrado');
-    if (node.type === 'Person') throw new BadRequestException('el nodo raíz (la persona) no se cura');
+    return this.db.run(actor.tenantId, async (tx) => {
+      const node = await tx.knowledgeNode.findUnique({ where: { id } });
+      if (!node) throw new NotFoundException('nodo no encontrado');
+      if (node.type === 'Person') throw new BadRequestException('el nodo raíz (la persona) no se cura');
 
-    const data: Prisma.KnowledgeNodeUpdateInput =
-      input.decision === 'CONFIRM'
-        ? { status: 'CONFIRMED', validTo: null }
-        : input.decision === 'CORRECT'
-          ? {
-              status: 'CONFIRMED',
-              origin: 'USER',
-              validTo: null,
-              ...(input.label !== undefined ? { label: input.label.slice(0, 300) } : {}),
-              ...(input.value !== undefined ? { value: input.value } : {}),
-            }
-          : input.decision === 'REJECT'
-            ? { status: 'REJECTED' }
-            : { status: 'OBSOLETE', validTo: new Date() };
+      const data: Prisma.KnowledgeNodeUpdateInput =
+        input.decision === 'CONFIRM'
+          ? { status: 'CONFIRMED', validTo: null }
+          : input.decision === 'CORRECT'
+            ? {
+                status: 'CONFIRMED',
+                origin: 'USER',
+                validTo: null,
+                ...(input.label !== undefined ? { label: input.label.slice(0, 300) } : {}),
+                ...(input.value !== undefined ? { value: input.value } : {}),
+              }
+            : input.decision === 'REJECT'
+              ? { status: 'REJECTED' }
+              : { status: 'OBSOLETE', validTo: new Date() };
 
-    const updated = await this.prisma.$transaction(async (tx) => {
       // La relación de la persona con este nodo sigue la misma decisión: lo
       // confirmado entra en la memoria y lo rechazado sale.
       const edgeStatus = input.decision === 'CORRECT' || input.decision === 'CONFIRM' ? 'CONFIRMED' : input.decision === 'REJECT' ? 'REJECTED' : 'OBSOLETE';
@@ -216,18 +240,20 @@ export class KnowledgeService {
         where: { toId: id, from: { type: 'Person' } },
         data: { status: edgeStatus },
       });
-      return tx.knowledgeNode.update({ where: { id }, data: { ...data, curatedAt: new Date() } });
+      const updated = await tx.knowledgeNode.update({ where: { id }, data: { ...data, curatedAt: new Date() } });
+      await this.audit.record({
+        tenantId: actor.tenantId,
+        userId: actor.userId,
+        actorType: 'PERSON',
+        actorId: actor.userId ?? actor.id,
+        action: `knowledge.node.${input.decision.toLowerCase()}`,
+        entityType: 'KnowledgeNode',
+        entityId: id,
+        before: { status: node.status, label: node.label, value: node.value as Prisma.InputJsonValue },
+        after: { status: updated.status, label: updated.label, value: updated.value as Prisma.InputJsonValue },
+      }, tx);
+      return updated;
     });
-    await this.audit.record({
-      actorType: 'PERSON',
-      actorId: actor.id,
-      action: `knowledge.node.${input.decision.toLowerCase()}`,
-      entityType: 'KnowledgeNode',
-      entityId: id,
-      before: { status: node.status, label: node.label, value: node.value as Prisma.InputJsonValue },
-      after: { status: updated.status, label: updated.label, value: updated.value as Prisma.InputJsonValue },
-    });
-    return updated;
   }
 
   /**
@@ -239,13 +265,17 @@ export class KnowledgeService {
     if (actor.kind !== 'AGENT') throw new ForbiddenException('solo el agente propone conocimiento');
     const me = await this.ensureNode(
       { type: 'Person', key: PERSON_KEY, label: 'Yo', status: 'CONFIRMED', origin: 'SYSTEM' },
-      { kind: 'SYSTEM' },
+      // La raíz es de la empresa, no de quien propone primero.
+      { kind: 'SYSTEM', tenantId: actor.tenantId, userId: null },
     );
+    const { tenantId } = actor;
     const results = [];
     for (const item of input.items) {
       const norm = normalizeKey(item.label);
       const key = item.type === 'Technology' ? norm : `${item.type.toLowerCase()}:${norm}`;
-      const before = await this.prisma.knowledgeNode.findUnique({ where: { type_key: { type: item.type, key } } });
+      const before = await this.db.run(tenantId, (tx) =>
+        tx.knowledgeNode.findUnique({ where: { tenantId_type_key: { tenantId, type: item.type, key } } }),
+      );
       const node = await this.upsertNode(
         {
           type: item.type,
@@ -267,7 +297,7 @@ export class KnowledgeService {
         type: node.type,
         label: node.label,
         status: node.status,
-        known: before !== null && before.status !== 'PENDING' && before.status !== 'INFERRED',
+        known: before !== null && node.status !== 'PENDING' && node.status !== 'INFERRED',
       });
     }
     return results;

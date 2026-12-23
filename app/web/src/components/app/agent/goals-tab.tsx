@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dialog"
 import type { AgentGoal, AgentGoalStatus } from "@/lib/api/autonomy-types"
 import { pauseGoal, resumeGoal, stopGoal } from "@/server-actions/agent-goals"
-import { GoalForm, goalKindLabel, type SearchOption } from "./goal-form"
+import { GoalForm } from "./goal-form"
 
 const statusLabel: Record<AgentGoalStatus, string> = {
   ACTIVE: "Activo",
@@ -46,7 +46,7 @@ function GoalRow({ goal }: { goal: AgentGoal }) {
       <div>
         <p className="text-sm font-medium">{goal.title}</p>
         <p className="text-xs text-muted-foreground">
-          {goalKindLabel[goal.kind]} · Avance: {progress}
+          Avance: {progress}
         </p>
       </div>
       <div className="flex items-center gap-2">
@@ -95,10 +95,10 @@ function GoalRow({ goal }: { goal: AgentGoal }) {
   )
 }
 
-export function GoalsTab({ goals, searches }: { goals: AgentGoal[]; searches: SearchOption[] }) {
+export function GoalsTab({ goals }: { goals: AgentGoal[] }) {
   return (
     <div className="space-y-6">
-      <GoalForm searches={searches} />
+      <GoalForm />
       {goals.length === 0 ? (
         <p className="text-sm text-muted-foreground">Aún no hay objetivos.</p>
       ) : (

@@ -1,19 +1,8 @@
-import type { SendLimits } from "./send-types"
-
 // Tipos de respuesta de la base de autonomía (system-settings, goals,
 // agent-runs, notifications). La API no documenta respuestas en OpenAPI
 // (DEC-027): reflejan el modelo Prisma serializado por Nest (fechas -> string).
 
-export const ACTION_TYPES = [
-  "search",
-  "enrich_company",
-  "assess",
-  "propose_companies",
-  "create_company_target",
-  "draft_outreach",
-  "resume_version",
-  "send",
-] as const
+export const ACTION_TYPES = ["search", "assess", "send"] as const
 export type ActionType = (typeof ACTION_TYPES)[number]
 
 export type AutonomyLevel = "AUTONOMOUS" | "PREPARE" | "EXTERNAL"
@@ -22,31 +11,26 @@ export type AutonomyPolicies = Record<ActionType, AutonomyLevel>
 export interface Budgets {
   claudeRunsPerDay: number
   tokensPerDay: number
-  draftsPerDay: number
   searchesPerDay: number
 }
 
 export interface SystemSettings {
   autonomyPolicies: AutonomyPolicies
   budgets: Budgets
-  sendLimits: SendLimits
   killSwitch: boolean
   killSwitchAt: string | null
   updatedAt: string | null
 }
 
-export type AgentGoalKind = "JOBS" | "EMPLOYER" | "CLIENT"
 export type AgentGoalStatus = "ACTIVE" | "PAUSED" | "STOPPED" | "COMPLETED"
 
 export interface AgentGoal {
   id: string
-  kind: AgentGoalKind
   title: string
   description: string | null
   targetCount: number | null
   progressCount: number
   status: AgentGoalStatus
-  searchDefinitionIds: string[]
   createdAt: string
   updatedAt: string
   stoppedAt: string | null
@@ -56,23 +40,13 @@ export type AgentRunStatus = "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED" | "CA
 export type AgentRunStepStatus = "PENDING" | "RUNNING" | "DONE" | "FAILED" | "SKIPPED"
 export type AgentRunStepKind = "check" | "searches" | "collect" | "claude" | "progress"
 
-export type SuggestionType =
-  | "create_company_target"
-  | "draft_outreach"
-  | "resume_version"
-  | "apply"
-  | "trigger_search"
-  | "enrich_company"
-  | "run_osm_search"
-  | "other"
-
 export type SuggestionStatus = "PENDING" | "ACCEPTED" | "DISMISSED" | "EXPIRED" | "FAILED"
 
 export interface AgentSuggestion {
-  type: SuggestionType
+  type: string
   title: string
   reason: string
-  // Ids reales del sistema: companyId, opportunityId, companyTargetId…
+  // Ids reales del sistema, por nombre.
   refs: Record<string, string>
   // Si hay `proposalId`, el estado es el de su propuesta (la API es la fuente de verdad).
   status?: SuggestionStatus
@@ -108,7 +82,7 @@ export interface AgentRun {
   startedAt: string | null
   finishedAt: string | null
   // GET /agent-runs incluye un resumen del objetivo.
-  goal?: Pick<AgentGoal, "id" | "title" | "kind">
+  goal?: Pick<AgentGoal, "id" | "title">
 }
 
 export interface AgentRunDetail extends AgentRun {
@@ -123,8 +97,6 @@ export type NotificationKind =
   | "BUDGET_EXHAUSTED"
   | "GOAL_COMPLETED"
   | "KILL_SWITCH"
-  | "SEND_QUEUE"
-  | "INTERVIEW"
 
 export interface AppNotification {
   id: string

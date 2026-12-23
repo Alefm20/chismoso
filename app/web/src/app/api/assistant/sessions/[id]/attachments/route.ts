@@ -26,6 +26,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     )
     return new Response(await res.text(), { status: res.status, headers: { "Content-Type": "application/json" } })
   } catch {
-    return Response.json({ message: "La API de FindWork no responde" }, { status: 502 })
+    return Response.json({ message: "La API de Chismoso no responde" }, { status: 502 })
   }
 }

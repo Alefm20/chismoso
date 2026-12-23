@@ -1,8 +1,7 @@
 "use client"
 
 import { useEffect, useState, type ReactNode } from "react"
-import Link from "next/link"
-import { ExternalLink, Info } from "lucide-react"
+import { Info } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { KnowledgeNodeDetail, KnowledgeNodeSummary } from "@/lib/api/knowledge-types"
 import { getKnowledgeNode } from "@/server-actions/knowledge"
@@ -13,7 +12,6 @@ import {
   ORIGIN_EXPLANATIONS,
   ORIGIN_LABELS,
   formatDateTime,
-  refEntityHref,
   relationLabel,
   typeLabel,
 } from "./labels"
@@ -172,7 +170,6 @@ export function NodeDetail({ nodeId, onNavigate, refreshKey, onChanged }: NodeDe
   }
 
   const node = state.node
-  const href = refEntityHref(node.refEntityType, node.label)
   const proposed = node.status === "INFERRED" || node.status === "PENDING"
 
   return (
@@ -232,14 +229,6 @@ export function NodeDetail({ nodeId, onNavigate, refreshKey, onChanged }: NodeDe
         <Section title="Entidad de referencia">
           <p className="flex flex-wrap items-center gap-2 text-sm">
             <span>{node.refEntityType}</span>
-            {href && (
-              <Link
-                href={href}
-                className="inline-flex items-center gap-1 text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                Ver en la aplicación <ExternalLink className="size-3" aria-hidden />
-              </Link>
-            )}
           </p>
         </Section>
       )}

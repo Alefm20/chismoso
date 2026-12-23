@@ -7,14 +7,18 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
-import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import type { PrismaClient } from '../src/generated/prisma/client.js';
+import { createOwnerPrisma, testDbUrl } from './db/helpers.js';
 import { AssistantService } from '../src/modules/assistant/assistant.service.js';
 import { buildSkillPlugins } from '../src/modules/assistant/chat-loader.js';
+import { RETIRED_TOOLS } from '../src/modules/assistant/scopes/test-plan-table.js';
+import { SCOPE_KEYS } from '../src/modules/assistant/scopes/scope-keys.js';
 import { SummaryService } from '../src/modules/summary/summary.service.js';
 import { CLAUDE_SPAWNER, type ClaudeChild, type ClaudeSpawner } from '../src/modules/assistant/runtime/claude-spawner.js';
+import { ownerSession } from './helpers/owner-session.js';
+import { purgeAudit } from './helpers/purge-audit.js';
 
 // Slice S4 (DEC-042/DEC-041): chat del asistente. El subproceso `claude -p`
 // se sustituye por uno falso: los tests nunca lanzan Claude de verdad.
@@ -53,7 +57,7 @@ const SCRIPTED = (c: FakeChild) => {
     message: {
       content: [
         { type: 'text', text: 'Te propongo un tema.' },
-        { type: 'tool_use', id: 'tu1', name: 'mcp__findwork__knowledge_context', input: { focus: 'neveras' } },
+        { type: 'tool_use', id: 'tu1', name: 'mcp__chismoso__knowledge_context', input: { focus: 'neveras' } },
       ],
     },
   });
@@ -82,9 +86,10 @@ function parseSse(text: string) {
 
 describe('Assistant (e2e)', () => {
   let app: INestApplication<App>;
-  let prisma: PrismaService;
+  let prisma: PrismaClient; // rol dueño: solo prepara y comprueba datos
+  let session: Awaited<ReturnType<typeof ownerSession>>;
   const webKey = () => process.env.WEB_CLIENT_KEY as string;
-  const http = () => request(app.getHttpServer());
+  const http = () => session.http(app);
   const calls: { command: string; args: string[]; env: Record<string, string>; input: string; child: FakeChild }[] = [];
   let behaviour: (c: FakeChild) => void = SCRIPTED;
 
@@ -97,7 +102,7 @@ describe('Assistant (e2e)', () => {
 
   async function cleanup() {
     await prisma.assistantSession.deleteMany({});
-    await prisma.auditEvent.deleteMany({ where: { entityType: 'AssistantSession' } });
+    await purgeAudit(prisma, { entityType: 'AssistantSession' });
   }
 
   async function newSession() {
@@ -110,7 +115,7 @@ describe('Assistant (e2e)', () => {
   }
 
   beforeAll(async () => {
-    process.env.DATABASE_URL = process.env.DATABASE_URL_TEST;
+    process.env.DATABASE_URL = testDbUrl(); // chismoso_api: con RLS, como en producción
     process.env.ASSISTANT_TIMEOUT_MS = '400';
     // S5: el ámbito por defecto (all) usa el límite de investigación.
     process.env.ASSISTANT_TIMEOUT_RESEARCH_MS = '400';
@@ -122,13 +127,16 @@ describe('Assistant (e2e)', () => {
       .compile();
     app = moduleRef.createNestApplication();
     await app.init();
-    prisma = app.get(PrismaService);
+    session = await ownerSession();
+    prisma = await createOwnerPrisma();
     await cleanup();
   });
 
   afterAll(async () => {
     await cleanup();
     await app.close();
+    await prisma.$disconnect();
+    await session.cleanup();
     delete process.env.ASSISTANT_TIMEOUT_MS;
     delete process.env.ASSISTANT_TIMEOUT_RESEARCH_MS;
     delete process.env.ASSISTANT_KILL_GRACE_MS;
@@ -240,11 +248,11 @@ describe('Assistant (e2e)', () => {
     expect(res.body.models.map((m: { id: string }) => m.id)).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5']);
     expect(res.body.defaultModel).toBe('claude-sonnet-5-5');
     const keys = res.body.scopes.map((s: { key: string }) => s.key);
-    expect(keys.sort()).toEqual(['agent', 'all', 'settings', 'summary']);
+    expect(keys).toEqual([...SCOPE_KEYS]);
     const summary = res.body.scopes.find((s: { key: string }) => s.key === 'summary');
     expect(summary.paths).toEqual(['/']);
     expect(summary.tools).toContain('knowledge_context');
-    expect(summary.tools).not.toContain('propose_plan');
+    expect(res.body.scopes.find((s: { key: string }) => s.key === 'rates').tools).not.toContain('system_health');
     await http().get('/assistant/scopes').set('x-client-key', process.env.PLUGIN_CLIENT_KEY as string).expect(403);
   });
 
@@ -347,9 +355,9 @@ describe('Assistant (e2e)', () => {
     const created = await http()
       .post('/assistant/sessions')
       .set('x-client-key', webKey())
-      .send({ scope: 'summary', model: 'claude-haiku-5-5' })
+      .send({ scope: 'rates', model: 'claude-haiku-5-5' })
       .expect(201);
-    expect(created.body.scope).toBe('summary');
+    expect(created.body.scope).toBe('rates');
     expect(created.body.model).toBe('claude-haiku-5-5');
     const before = calls.length;
     await http().post(`/assistant/sessions/${created.body.id}/messages`).set('x-client-key', webKey()).send({ content: 'hola' }).expect(200);
@@ -358,10 +366,10 @@ describe('Assistant (e2e)', () => {
     expect(at('--model')).toBe('claude-haiku-5-5');
     expect(at('--tools')).toBe('');
     expect(at('--allowedTools')).not.toMatch(/Skill|WebSearch/);
-    expect(at('--allowedTools')).toContain('mcp__findwork__knowledge_context');
-    expect(at('--allowedTools')).not.toContain('propose_plan');
-    expect(JSON.parse(at('--mcp-config')).mcpServers.findwork.env.CHISMOSO_TOOLS).toContain('knowledge_context');
-    expect(at('--append-system-prompt')).not.toContain('- propose_plan:');
+    expect(at('--allowedTools')).toContain('mcp__chismoso__knowledge_context');
+    expect(at('--allowedTools')).not.toContain('system_health');
+    expect(JSON.parse(at('--mcp-config')).mcpServers.chismoso.env.CHISMOSO_TOOLS).toContain('knowledge_context');
+    expect(at('--append-system-prompt')).not.toContain('- system_health:');
     // Cambiar de modelo desde un mensaje lo guarda en la sesión.
     await http()
       .post(`/assistant/sessions/${created.body.id}/messages`)
@@ -371,6 +379,18 @@ describe('Assistant (e2e)', () => {
     expect(calls[before + 1].args[calls[before + 1].args.indexOf('--model') + 1]).toBe('claude-opus-5-5');
     const saved = await prisma.assistantSession.findUnique({ where: { id: created.body.id } });
     expect(saved?.model).toBe('claude-opus-5-5');
+  });
+
+  it('una sesión guardada con un ámbito retirado solo lee: ni web, ni propuestas, ni skills', async () => {
+    const old = await prisma.assistantSession.create({ data: { userId: session.user.id, title: 'Antigua', scope: 'profile', context: {} } });
+    await http().post(`/assistant/sessions/${old.id}/messages`).set('x-client-key', webKey()).send({ content: 'hola' }).expect(200);
+    const at = (f: string) => calls[0].args[calls[0].args.indexOf(f) + 1];
+    expect(at('--tools')).toBe('');
+    expect(at('--allowedTools').split(',').sort()).toEqual(
+      [...RETIRED_TOOLS].sort().map((x) => `mcp__chismoso__${x}`),
+    );
+    expect(JSON.parse(at('--mcp-config')).mcpServers.chismoso.env.CHISMOSO_TOOLS.split(',').sort()).toEqual([...RETIRED_TOOLS].sort());
+    expect(at('--append-system-prompt')).toMatch(/pantalla que ya no existe/);
   });
 
   it('rechaza ámbitos y modelos fuera del catálogo (400)', async () => {

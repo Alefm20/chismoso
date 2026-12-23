@@ -25,7 +25,7 @@ export function DockedSidebar() {
 
   return (
     <motion.aside
-      aria-label="Asistente de FindWork"
+      aria-label="Asistente de Chismoso"
       initial={{ width: 0 }}
       animate={{ width: a.open ? DOCK_WIDTH : 0 }}
       transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 400, damping: 36 }}

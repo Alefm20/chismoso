@@ -7,7 +7,7 @@ import { SubagentsChipView } from "./subagents-chip";
 afterEach(cleanup);
 
 const step = (planId: string, order: number, currentAction: string | null = null) => ({
-  planId, planTitle: `Plan ${planId}`, order, wave: 1, subagentType: "clasificador-clientes", title: `Paso ${order}`,
+  planId, planTitle: `Plan ${planId}`, order, wave: 1, subagentType: "redactor-informe", title: `Paso ${order}`,
   status: "RUNNING" as const, startedAt: new Date().toISOString(), currentAction,
 });
 const plan = (id: string, status: "APPROVED" | "RUNNING" = "RUNNING") => ({ id, title: `Plan ${id}`, status, startedAt: null, approvedAt: null });
@@ -35,7 +35,7 @@ describe("SubagentsChipView", () => {
 
   it("varios planes: lista con la acción en curso; cada fila abre su plan", () => {
     const onOpen = vi.fn();
-    const activity: AgentPlanActivity = { steps: [step("p1", 1, "start_web_search")], plans: [plan("p1"), plan("p2", "APPROVED")] };
+    const activity: AgentPlanActivity = { steps: [step("p1", 1, "WebSearch")], plans: [plan("p1"), plan("p2", "APPROVED")] };
     render(<SubagentsChipView activity={activity} onOpenPlan={onOpen} />);
     fireEvent.click(screen.getByTestId("subagents-chip"));
     expect(screen.getByText(/Buscando en la web…/)).toBeTruthy();
@@ -55,8 +55,9 @@ describe("chipText con pasos en cola", () => {
 
 describe("actionLabel", () => {
   it("traduce tools conocidas, acepta el prefijo MCP y cae en un texto genérico", () => {
-    expect(actionLabel("create_company_target")).toBe("Guardando una empresa…");
-    expect(actionLabel("mcp__findwork__enrich_company")).toBe("Enriqueciendo una empresa…");
+    expect(actionLabel("knowledge_context")).toBe("Consultando la memoria…");
+    expect(actionLabel("mcp__chismoso__knowledge_neighbors")).toBe("Consultando la memoria…");
+    expect(actionLabel("mcp__findwork__knowledge_neighbors")).toBe("Consultando la memoria…");
     expect(actionLabel("tool_rara")).toBe("Trabajando…");
     expect(actionLabel(null)).toBeNull();
   });

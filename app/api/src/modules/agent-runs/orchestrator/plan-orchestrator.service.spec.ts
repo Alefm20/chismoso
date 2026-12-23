@@ -10,6 +10,9 @@ import { planFakeDb } from '../plans/plan-fake-db.js';
 import { PlanProcesses } from '../plans/plan-processes.js';
 import { fixtureTemplatesDir, validInput } from '../plans/plan-fixtures.js';
 import { PLAN_TICK_LOCK_KEY, PlanOrchestrator } from './plan-orchestrator.service.js';
+import { fakeTenantDb, viewer, TENANT, WHO } from '../../../core/prisma/fake-tenant-db.js';
+
+const ME = viewer('ia.aprobar');
 
 // Una acción de propuesta mínima: el catálogo real necesita BD para preparar.
 vi.mock('../../assistant/proposals/proposal-actions.js', () => ({
@@ -43,7 +46,7 @@ function setup(handler: (i: Info) => Promise<Reply> | Reply, opts: { killSwitch?
     const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), kill: () => (killed.push(info), true) });
     void Promise.resolve(handler(info)).then((r) => {
       child.stdout.write(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: r.text }] } }) + '\n');
-      if (r.tools) child.stdout.write(JSON.stringify({ type: 'assistant', message: { content: r.tools.map((n, k) => ({ type: 'tool_use', id: `tu${k}`, name: `mcp__findwork__${n}`, input: { q: n } })) } }) + '\n');
+      if (r.tools) child.stdout.write(JSON.stringify({ type: 'assistant', message: { content: r.tools.map((n, k) => ({ type: 'tool_use', id: `tu${k}`, name: `mcp__chismoso__${n}`, input: { q: n } })) } }) + '\n');
       if (r.results) child.stdout.write(JSON.stringify({ type: 'user', message: { content: r.results.map((x) => ({ type: 'tool_result', tool_use_id: x.id, is_error: x.isError ?? false, content: x.text })) } }) + '\n');
       child.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', usage: r.usage ?? { input_tokens: 10, output_tokens: 5 } }) + '\n');
       setImmediate(() => child.emit('close', r.error ? 1 : 0));
@@ -59,13 +62,13 @@ function setup(handler: (i: Info) => Promise<Reply> | Reply, opts: { killSwitch?
   const seen: PlanEvent[] = [];
   events.events$.subscribe((e) => seen.push(e));
   const processes = new PlanProcesses();
-  const planSvc = new AgentPlansService(db.prisma, db.audit as never, events, processes, fixtureTemplatesDir());
-  const orch = new PlanOrchestrator(db.prisma, db.audit as never, db.notificationsService as never, settings as never, claude, events, processes);
+  const planSvc = new AgentPlansService(fakeTenantDb(db.prisma), db.audit as never, events, processes, fixtureTemplatesDir());
+  const orch = new PlanOrchestrator(fakeTenantDb(db.prisma), db.audit as never, db.notificationsService as never, settings as never, claude, events, processes);
   const approvedPlan = async (mod: (i: ReturnType<typeof validInput>) => void = () => undefined) => {
     const input = validInput();
     mod(input);
-    const p = await planSvc.createProposed(input);
-    await planSvc.approve(p.id, p.hash);
+    const p = await planSvc.createProposed(WHO, input);
+    await planSvc.approve(ME, p.id, p.hash);
     return p.id;
   };
   const run = async () => {
@@ -128,9 +131,9 @@ describe('PlanOrchestrator', () => {
     expect(s1.system).toContain('knowledge_context');
     expect(s1.system).toContain('outOfScope');
     expect(s1.args[s1.args.indexOf('--max-turns') + 1]).toBe('10'); // min(20, maxTurnsPerStep 10)
-    expect(s1.args[s1.args.indexOf('--allowedTools') + 1]).toContain('mcp__findwork__knowledge_context');
+    expect(s1.args[s1.args.indexOf('--allowedTools') + 1]).toContain('mcp__chismoso__knowledge_context');
     const s2 = t.spawned.find((s) => s.order === 2)!;
-    expect(s2.args[s2.args.indexOf('--allowedTools') + 1]).not.toContain('mcp__findwork__');
+    expect(s2.args[s2.args.indexOf('--allowedTools') + 1]).not.toContain('mcp__chismoso__');
   });
 
   it('como máximo 2 pasos RUNNING en todo el sistema', async () => {
@@ -313,14 +316,13 @@ describe('PlanOrchestrator', () => {
     t = setup(ok);
     const id = await t.approvedPlan();
     t.prisma.agentPlanStep.count.mockImplementationOnce(async () => {
-      await t.planSvc.cancel(id);
+      await t.planSvc.cancel(ME, id);
       return 0;
     });
     await t.run();
     expect(t.spawned).toHaveLength(0);
     expect(planOf(t).status).toBe('CANCELLED');
     expect(stepStatuses(t)).toEqual(['CANCELLED', 'CANCELLED', 'CANCELLED']);
-    expect(t.prisma.$transaction).toHaveBeenCalled();
   });
 
   it('cuenta y reserva bajo pg_advisory_xact_lock con clave fija', async () => {
@@ -382,7 +384,7 @@ describe('PlanOrchestrator', () => {
     await t.run();
     const allowed = t.spawned.find((s) => s.order === 1)!.args;
     const v = allowed[allowed.indexOf('--allowedTools') + 1];
-    expect(v).toContain('mcp__findwork__knowledge_context');
+    expect(v).toContain('mcp__chismoso__knowledge_context');
     expect(v).not.toContain('knowledge_neighbors');
     expect(v).not.toContain('herramienta_vieja');
     expect(v).not.toContain('Skill');
@@ -397,7 +399,7 @@ describe('PlanOrchestrator', () => {
     t.steps[0].status = 'RUNNING';
     t.steps[0].report = { recoveries: 2 };
     t.steps[1].status = 'RUNNING';
-    t.processes.register(planOf(t).id, t.steps[1].id, new AbortController());
+    t.processes.register(TENANT, planOf(t).id, t.steps[1].id, new AbortController());
     await t.orch.recover();
     warn.mockRestore();
     expect(t.steps[0]).toMatchObject({ status: 'FAILED' });
@@ -407,7 +409,7 @@ describe('PlanOrchestrator', () => {
 
   it('un plan PROPOSED caducado pasa a EXPIRED con auditoría', async () => {
     t = setup(ok);
-    const p = await t.planSvc.createProposed(validInput());
+    const p = await t.planSvc.createProposed(WHO, validInput());
     t.plans[0].expiresAt = new Date(Date.now() - 1000);
     await t.orch.tick();
     expect(t.plans[0].status).toBe('EXPIRED');
@@ -564,7 +566,7 @@ describe('PlanOrchestrator', () => {
     await t.approvedPlan();
     await t.run();
     const s2 = t.spawned.find((s) => s.order === 2)!; // investigador-web: sin tools de Chismoso
-    expect(s2.args[s2.args.indexOf('--allowedTools') + 1]).not.toContain('mcp__findwork__');
+    expect(s2.args[s2.args.indexOf('--allowedTools') + 1]).not.toContain('mcp__chismoso__');
     const s1 = t.spawned.find((s) => s.order === 1)!;
     expect(s1.args[s1.args.indexOf('--allowedTools') + 1]).not.toContain('send_mail');
   });

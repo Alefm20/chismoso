@@ -1,25 +1,36 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// El chat carga las skills por área (un plugin por área); el plugin completo
-// `findwork` sigue sirviéndolas todas desde skills/.
+// El chat carga las skills por área (un plugin por área); el plugin principal
+// las sirve todas desde skills/. Hasta S8 no hay ninguna: estas comprobaciones
+// admiten carpetas vacías y vigilan las que se añadan.
 const root = new URL('../', import.meta.url);
 const json = (path: string) => JSON.parse(readFileSync(new URL(path, root), 'utf8')) as { name: string };
-const list = (path: string) => readdirSync(new URL(path, root)).sort();
+// Sin los .gitkeep que conservan en git las carpetas vacías.
+const list = (path: string) => readdirSync(new URL(path, root)).filter((name) => name !== '.gitkeep').sort();
 
 describe('plugins de skills por área', () => {
-  it('el plugin principal conserva su nombre y sus 7 skills', () => {
-    expect(json('.claude-plugin/plugin.json').name).toBe('findwork');
-    expect(list('skills/')).toEqual(['buscar-empleadores', 'buscar-empleos', 'evaluar-empresa', 'gestionar-correos', 'ingenieria-cv', 'investigar-empresa', 'prospectar-clientes']);
+  // La API permite las tools como `mcp__chismoso__*`: los dos nombres cambian a la vez.
+  it('el plugin principal y su servidor MCP se llaman chismoso', () => {
+    expect(json('.claude-plugin/plugin.json').name).toBe('chismoso');
+    const mcp = JSON.parse(readFileSync(new URL('.mcp.json', root), 'utf8')) as { mcpServers: object };
+    expect(Object.keys(mcp.mcpServers)).toEqual(['chismoso']);
+    expect(json('package.json').name).toBe('chismoso-claude');
+    expect(json('package-lock.json').name).toBe('chismoso-claude');
+  });
+
+  it('solo existen las áreas mercado y segundo-plano, con su nombre y sin MCP propio', () => {
+    const areas = list('plugins/');
+    expect(areas).toEqual(['mercado', 'segundo-plano']);
+    for (const area of areas) {
+      expect(json(`plugins/${area}/.claude-plugin/plugin.json`).name).toBe(`chismoso-${area}`);
+      expect(existsSync(new URL(`plugins/${area}/.mcp.json`, root))).toBe(false);
+    }
   });
 
   it('cada skill está en un solo área y es la misma de skills/', () => {
-    const areas = list('plugins/');
-    expect(areas).toEqual(['busqueda', 'correo', 'empresas', 'perfil', 'segundo-plano']);
     const found: string[] = [];
-    for (const area of areas) {
-      expect(json(`plugins/${area}/.claude-plugin/plugin.json`).name).toBe(`findwork-${area}`);
-      expect(existsSync(new URL(`plugins/${area}/.mcp.json`, root))).toBe(false);
+    for (const area of list('plugins/')) {
       for (const skill of list(`plugins/${area}/skills/`)) {
         found.push(skill);
         const file = `skills/${skill}/SKILL.md`;
@@ -27,21 +38,5 @@ describe('plugins de skills por área', () => {
       }
     }
     expect(found.sort()).toEqual(list('skills/'));
-  });
-});
-
-describe('rúbrica de prospección', () => {
-  it('las tres skills tienen exactamente la misma tabla de niveles', () => {
-    const table = (skill: string) => {
-      const lines = readFileSync(new URL(`skills/${skill}/SKILL.md`, root), 'utf8').split('\n');
-      const start = lines.findIndex((l) => l.startsWith('| Criterio (`scoreBreakdown`)'));
-      expect(start).toBeGreaterThan(-1);
-      const end = lines.findIndex((l, i) => i > start && !l.startsWith('|'));
-      return lines.slice(start, end).join('\n');
-    };
-    const base = table('prospectar-clientes');
-    expect(base.split('\n')).toHaveLength(8);
-    expect(table('evaluar-empresa')).toBe(base);
-    expect(table('investigar-empresa')).toBe(base);
   });
 });

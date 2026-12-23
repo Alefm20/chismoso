@@ -12,6 +12,12 @@ import { GoalsModule } from './modules/goals/goals.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { AgentRunsModule } from './modules/agent-runs/agent-runs.module.js';
 import { TasksModule } from './core/tasks/tasks.module.js';
+import { CatalogModule } from './modules/catalog/catalog.module.js';
+import { FxModule } from './modules/fx/fx.module.js';
+import { MarketModule } from './modules/market/market.module.js';
+import { CollectionModule } from './modules/collection/collection.module.js';
+import { StoreModule } from './modules/store/store.module.js';
+import { StudyModule } from './modules/study/study.module.js';
 
 @Module({
   imports: [
@@ -28,6 +34,12 @@ import { TasksModule } from './core/tasks/tasks.module.js';
     AgentRunsModule,
     HealthModule,
     AssistantModule,
+    CatalogModule,
+    FxModule,
+    MarketModule,
+    CollectionModule,
+    StoreModule,
+    StudyModule,
   ],
 })
 export class AppModule {}
