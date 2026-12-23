@@ -115,6 +115,8 @@ const BLOCK_TOOLS: Record<string, string> = {
   // Productos: crear uno o cambiarlo.
   propose_product: 'proposal',
   propose_product_update: 'proposal',
+  // Agentes programados: crear uno.
+  propose_scheduled_agent: 'proposal',
 };
 
 const UUID = /^[0-9a-f-]{36}$/i;
