@@ -484,6 +484,182 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CategoriesController_list"];
+        put?: never;
+        post: operations["CategoriesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["CategoriesController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["CategoriesController_update"];
+        trace?: never;
+    };
+    "/fx/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FxController_convert"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fx/rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FxController_rates"];
+        put?: never;
+        post: operations["FxController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fx/rates/at": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FxController_rateAt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fx/rates/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FxController_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fx/rates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["FxController_update"];
+        trace?: never;
+    };
+    "/fx/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FxController_series"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fx/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FxController_today"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fx/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FxController_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fx/usage/{usage}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["FxController_setUsage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/goals": {
         parameters: {
             query?: never;
@@ -708,6 +884,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/markets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MarketsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/markets/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MarketsController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["MarketsController_update"];
+        trace?: never;
+    };
+    "/master-products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MasterProductsController_list"];
+        put?: never;
+        post: operations["MasterProductsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/master-products/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MasterProductsController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["MasterProductsController_update"];
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -818,6 +1058,70 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductsController_list"];
+        put?: never;
+        post: operations["ProductsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/products/import/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProductsController_commit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/products/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProductsController_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/products/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductsController_get"];
+        put?: never;
+        post?: never;
+        delete: operations["ProductsController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["ProductsController_update"];
         trace?: never;
     };
     "/roles": {
@@ -1921,6 +2225,499 @@ export interface operations {
             };
         };
     };
+    CategoriesController_list: {
+        parameters: {
+            query?: {
+                market?: string;
+            };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        marketKey: string;
+                        parentId: string | null;
+                        name: string;
+                        path: string;
+                        depth: number;
+                        productCount: number;
+                    }[];
+                };
+            };
+        };
+    };
+    CategoriesController_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    marketKey: string;
+                    /** Format: uuid */
+                    parentId?: string | null;
+                    name: string;
+                    slug?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        marketKey: string;
+                        parentId: string | null;
+                        name: string;
+                        path: string;
+                        depth: number;
+                        productCount: number;
+                    };
+                };
+            };
+        };
+    };
+    CategoriesController_remove: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+        };
+    };
+    CategoriesController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        marketKey: string;
+                        parentId: string | null;
+                        name: string;
+                        path: string;
+                        depth: number;
+                        productCount: number;
+                    };
+                };
+            };
+        };
+    };
+    FxController_convert: {
+        parameters: {
+            query?: {
+                amount?: string;
+                from?: unknown;
+                to?: unknown;
+                date?: string;
+                usage?: "IMPORTACION" | "VENTAS" | "MERCADO";
+                series?: string;
+            };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        amount: string;
+                        rate: string;
+                        rateDate: string;
+                        seriesKey: string | null;
+                        inverse: boolean;
+                    };
+                };
+            };
+        };
+    };
+    FxController_rates: {
+        parameters: {
+            query?: {
+                series?: string;
+                from?: unknown;
+                to?: unknown;
+                desde?: string;
+                hasta?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            seriesKey: string;
+                            from: string;
+                            to: string;
+                            rate: string;
+                            date: string;
+                        }[];
+                        total: number;
+                        page: number;
+                        pageSize: number;
+                    };
+                };
+            };
+        };
+    };
+    FxController_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    seriesKey: string;
+                    from: unknown;
+                    to: unknown;
+                    date: string;
+                    rate: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        seriesKey: string;
+                        from: string;
+                        to: string;
+                        rate: string;
+                        date: string;
+                    };
+                };
+            };
+        };
+    };
+    FxController_rateAt: {
+        parameters: {
+            query?: {
+                series?: string;
+                from?: unknown;
+                to?: unknown;
+                date?: string;
+            };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rate: string;
+                        date: string;
+                    };
+                };
+            };
+        };
+    };
+    FxController_import: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    seriesKey: string;
+                    /**
+                     * @default csv
+                     * @enum {string}
+                     */
+                    format: "csv" | "xlsx";
+                    content: string;
+                    /** @default true */
+                    dryRun: boolean;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        dryRun: boolean;
+                        rows: {
+                            line: number;
+                            date: string | null;
+                            from: string | null;
+                            to: string | null;
+                            rate: string | null;
+                            /** @enum {string} */
+                            status: "NUEVA" | "EXISTE" | "ERROR";
+                            storedRate: string | null;
+                            errorCode: string | null;
+                            error: string | null;
+                        }[];
+                        created: number;
+                        skipped: number;
+                        errors: number;
+                    };
+                };
+            };
+        };
+    };
+    FxController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    rate: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        seriesKey: string;
+                        from: string;
+                        to: string;
+                        rate: string;
+                        date: string;
+                    };
+                };
+            };
+        };
+    };
+    FxController_series: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        key: string;
+                        name: string;
+                    }[];
+                };
+            };
+        };
+    };
+    FxController_today: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        date: string;
+                        timezone: string;
+                    };
+                };
+            };
+        };
+    };
+    FxController_usage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        usage: "IMPORTACION" | "VENTAS" | "MERCADO";
+                        seriesKey: string | null;
+                        seriesName: string | null;
+                        current: {
+                            rate: string;
+                            date: string;
+                        } | null;
+                    }[];
+                };
+            };
+        };
+    };
+    FxController_setUsage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                usage: "IMPORTACION" | "VENTAS" | "MERCADO";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    seriesKey: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        usage: "IMPORTACION" | "VENTAS" | "MERCADO";
+                        seriesKey: string | null;
+                        seriesName: string | null;
+                        current: {
+                            rate: string;
+                            date: string;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
     GoalsController_list: {
         parameters: {
             query?: never;
@@ -2294,6 +3091,346 @@ export interface operations {
             };
         };
     };
+    MarketsController_list: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        key: string;
+                        name: string;
+                        comparableUnit: string;
+                        attributeSchema: {
+                            [key: string]: unknown;
+                        };
+                    }[];
+                };
+            };
+        };
+    };
+    MarketsController_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        key: string;
+                        name: string;
+                        comparableUnit: string;
+                        attributeSchema: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    MarketsController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    comparableUnit?: string;
+                    attributeSchema?: {
+                        /**
+                         * @default object
+                         * @enum {string}
+                         */
+                        type: "object";
+                        "x-comparable"?: string;
+                        required?: string[];
+                        /** @default {} */
+                        properties: {
+                            [key: string]: {
+                                /** @enum {string} */
+                                type: "number" | "integer" | "string" | "boolean" | "array";
+                                title?: string;
+                                description?: string;
+                                minimum?: number;
+                                maximum?: number;
+                                enum?: string[];
+                                items?: {
+                                    /** @enum {string} */
+                                    type: "string" | "number";
+                                };
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        key: string;
+                        name: string;
+                        comparableUnit: string;
+                        attributeSchema: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    MasterProductsController_list: {
+        parameters: {
+            query?: {
+                q?: string;
+                market?: string;
+                category?: string;
+                attr?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            brand: string;
+                            model: string;
+                            aliases: string[];
+                            attributes: {
+                                [key: string]: unknown;
+                            };
+                            /** @description Decimal(18,4) como texto */
+                            comparableQty: string | null;
+                            comparableUnit: string;
+                            market: {
+                                key: string;
+                                name: string;
+                            };
+                            category: {
+                                id: string;
+                                name: string;
+                                path: string;
+                            };
+                            archivedAt: string | null;
+                        }[];
+                        total: number;
+                        page: number;
+                        pageSize: number;
+                    };
+                };
+            };
+        };
+    };
+    MasterProductsController_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    categoryId: string;
+                    brand: string;
+                    model: string;
+                    /** @default [] */
+                    aliases: string[];
+                    /** @default {} */
+                    attributes: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        brand: string;
+                        model: string;
+                        aliases: string[];
+                        attributes: {
+                            [key: string]: unknown;
+                        };
+                        /** @description Decimal(18,4) como texto */
+                        comparableQty: string | null;
+                        comparableUnit: string;
+                        market: {
+                            key: string;
+                            name: string;
+                        };
+                        category: {
+                            id: string;
+                            name: string;
+                            path: string;
+                        };
+                        archivedAt: string | null;
+                    };
+                };
+            };
+        };
+    };
+    MasterProductsController_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        brand: string;
+                        model: string;
+                        aliases: string[];
+                        attributes: {
+                            [key: string]: unknown;
+                        };
+                        /** @description Decimal(18,4) como texto */
+                        comparableQty: string | null;
+                        comparableUnit: string;
+                        market: {
+                            key: string;
+                            name: string;
+                        };
+                        category: {
+                            id: string;
+                            name: string;
+                            path: string;
+                        };
+                        archivedAt: string | null;
+                    };
+                };
+            };
+        };
+    };
+    MasterProductsController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    categoryId?: string;
+                    brand?: string;
+                    model?: string;
+                    aliases?: string[];
+                    attributes?: {
+                        [key: string]: unknown;
+                    };
+                    archived?: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        brand: string;
+                        model: string;
+                        aliases: string[];
+                        attributes: {
+                            [key: string]: unknown;
+                        };
+                        /** @description Decimal(18,4) como texto */
+                        comparableQty: string | null;
+                        comparableUnit: string;
+                        market: {
+                            key: string;
+                            name: string;
+                        };
+                        category: {
+                            id: string;
+                            name: string;
+                            path: string;
+                        };
+                        archivedAt: string | null;
+                    };
+                };
+            };
+        };
+    };
     MeController_me: {
         parameters: {
             query?: never;
@@ -2479,6 +3616,324 @@ export interface operations {
                         /** @enum {string} */
                         risk: "BAJO" | "MEDIO" | "ALTO";
                     }[];
+                };
+            };
+        };
+    };
+    ProductsController_list: {
+        parameters: {
+            query?: {
+                q?: string;
+                market?: string;
+                category?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            /** @description Decimal(18,4) como texto */
+                            stockOnHand: string;
+                            master: {
+                                id: string;
+                                brand: string;
+                                model: string;
+                                /** @description Decimal(18,4) como texto */
+                                comparableQty: string | null;
+                                comparableUnit: string;
+                                marketKey: string;
+                                categoryPath: string;
+                            } | null;
+                            archivedAt: string | null;
+                        }[];
+                        total: number;
+                        page: number;
+                        pageSize: number;
+                    };
+                };
+            };
+        };
+    };
+    ProductsController_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    sku: string;
+                    name: string;
+                    /** @default 0 */
+                    stockOnHand: string;
+                    /** Format: uuid */
+                    masterProductId?: string | null;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        sku: string;
+                        name: string;
+                        /** @description Decimal(18,4) como texto */
+                        stockOnHand: string;
+                        master: {
+                            id: string;
+                            brand: string;
+                            model: string;
+                            /** @description Decimal(18,4) como texto */
+                            comparableQty: string | null;
+                            comparableUnit: string;
+                            marketKey: string;
+                            categoryPath: string;
+                        } | null;
+                        archivedAt: string | null;
+                    };
+                };
+            };
+        };
+    };
+    ProductsController_commit: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    previewId: string;
+                    /** @default true */
+                    applyMatches: boolean;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        created: number;
+                        matched: number;
+                        skipped: number;
+                    };
+                };
+            };
+        };
+    };
+    ProductsController_preview: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description Excel .xlsx, máximo 5 MB
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        previewId: string;
+                        fileName: string;
+                        sheet: string;
+                        headerRow: number;
+                        columns: {
+                            name: string;
+                            sku?: string;
+                            stock?: string;
+                        };
+                        total: number;
+                        valid: number;
+                        invalid: number;
+                        expiresAt: string;
+                        rows: {
+                            row: number;
+                            sku: string;
+                            name: string;
+                            /** @description Decimal(18,4) como texto */
+                            stockOnHand: string;
+                            skuGenerated: boolean;
+                            errors: string[];
+                            match: {
+                                masterProductId: string;
+                                brand: string;
+                                model: string;
+                                /** @enum {string} */
+                                by: "marca+modelo" | "alias";
+                            } | null;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    ProductsController_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        sku: string;
+                        name: string;
+                        /** @description Decimal(18,4) como texto */
+                        stockOnHand: string;
+                        master: {
+                            id: string;
+                            brand: string;
+                            model: string;
+                            /** @description Decimal(18,4) como texto */
+                            comparableQty: string | null;
+                            comparableUnit: string;
+                            marketKey: string;
+                            categoryPath: string;
+                        } | null;
+                        archivedAt: string | null;
+                    };
+                };
+            };
+        };
+    };
+    ProductsController_remove: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+        };
+    };
+    ProductsController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    sku?: string;
+                    name?: string;
+                    stockOnHand?: string;
+                    /** Format: uuid */
+                    masterProductId?: string | null;
+                    /** @enum {boolean} */
+                    archived?: false;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        sku: string;
+                        name: string;
+                        /** @description Decimal(18,4) como texto */
+                        stockOnHand: string;
+                        master: {
+                            id: string;
+                            brand: string;
+                            model: string;
+                            /** @description Decimal(18,4) como texto */
+                            comparableQty: string | null;
+                            comparableUnit: string;
+                            marketKey: string;
+                            categoryPath: string;
+                        } | null;
+                        archivedAt: string | null;
+                    };
                 };
             };
         };
