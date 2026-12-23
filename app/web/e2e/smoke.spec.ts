@@ -14,6 +14,7 @@ const SCREENS = {
   "/products": "Productos",
   "/collection": "Recogida de precios",
   "/rates": "Tasas",
+  "/rates/usage": "Tasas",
   "/assistant": "Todo el sistema",
   "/agent": "Centro del agente",
   "/settings": "Configuración",

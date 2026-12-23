@@ -78,7 +78,7 @@ export const NAV: readonly NavItem[] = [
   { scope: "store", group: "Nuestra tienda", label: "Conexión TioDomin", href: "/settings/tiodomin", icon: PlugZapIcon, permission: "tienda.ver", ready: false },
 
   { scope: "collection", group: "Datos", label: "Recogida de precios", href: "/collection", icon: CloudDownloadIcon, permission: "canales.ver", ready: false },
-  { scope: "rates", group: "Datos", label: "Tasas", href: "/rates", icon: CircleDollarSignIcon, permission: "tasas.ver", ready: false },
+  { scope: "rates", group: "Datos", label: "Tasas", href: "/rates", icon: CircleDollarSignIcon, permission: "tasas.ver", ready: true },
 
   { scope: "all", group: "IA", label: "Asistente", href: "/assistant", icon: SparklesIcon, permission: "ia.usar", ready: true },
   { scope: "agent", group: "IA", label: "Centro del agente", href: "/agent", icon: BotIcon, permission: "ia.usar", ready: true },

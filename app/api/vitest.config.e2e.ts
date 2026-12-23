@@ -23,5 +23,8 @@ export default defineConfig({
     // paralelo, el cleanup sin filtro de un spec puede borrar filas que
     // otro spec está usando a mitad de camino. Secuencial evita la carrera.
     fileParallelism: false,
+    // Base real y procesos aparte: con el equipo ocupado, 5 s cortaban pruebas buenas.
+    testTimeout: 20_000,
+    hookTimeout: 60_000,
   },
 });

@@ -1,19 +1,33 @@
 import type { ScreenHelp } from "../help-types"
 
-// app/(app)/rates/page.tsx · en preparación
+// app/(app)/rates · rates/usage · components/app/rates
 export const ratesHelp: ScreenHelp = {
   title: "Tasas",
-  summary: "Las tasas de cambio con las que se comparan los precios en distintas monedas.",
+  summary: "Cuántos CUP vale cada moneda cada día. Con ellas, Chismoso pasa los precios a USD para compararlos.",
   sections: [
     {
-      title: "Qué podrás hacer",
-      description: "Esta pantalla está en preparación: todavía no muestra datos.",
+      title: "La tasa que se aplica",
       actions: [
-        { label: "Consultar las tasas y su historial", detail: "Cada serie con su fecha y su origen." },
-        { label: "Registrar una tasa nueva", detail: "Para los días en que haga falta anotarla a mano." },
-        { label: "Convertir un importe de una moneda a otra", detail: "Con la tasa de la fecha que elijas." },
+        { label: "Elegir qué tasa se usa", detail: "Una serie (de dónde sale la tasa) para Importación, otra para Ventas y otra para Mercado. Sin serie elegida, esos precios no se pueden pasar a USD." },
+        { label: "Fecha de la tasa", detail: "Cada precio usa la tasa de su día. Si ese día no hay, la última anterior." },
+        { label: "Antigua", detail: "Han pasado más de 7 días desde esa tasa. Se sigue usando: carga una nueva si ya no vale." },
+        { label: "Probar", detail: "En «Qué tasa se usa», escribe un importe y mira cuánto sale y con qué tasa. No guarda nada." },
       ],
     },
+    {
+      title: "Cargar tasas",
+      actions: [
+        { label: "Nueva tasa", detail: "Elige la serie, la moneda y el día, y escribe cuántos CUP vale 1 unidad: 1 USD = 420 CUP. El cambio al revés lo calcula Chismoso." },
+        { label: "Corregir", detail: "Cambia una tasa mal escrita. Queda anotado en Auditoría." },
+        { label: "Importar", detail: "Sube un .csv o un .xlsx con las columnas fecha, desde, hasta y tasa. Verás qué pasará con cada fila antes de guardar. Las que ya existen no se cambian." },
+      ],
+    },
+  ],
+  tips: [
+    "En un CSV separado por comas, los decimales van con punto: 420.5.",
+    "En Excel, las celdas combinadas solo valen en la primera fila: rellena todas las celdas. Se lee la primera hoja.",
+    "Las fechas de un CSV se escriben año-mes-día: 2026-12-23.",
+    "«1.234» se puede leer de dos maneras y no se acepta: escribe 1234 si son miles, o 1.2340 si son decimales.",
   ],
   related: [
     { label: "Estudio de mercado", href: "/market" },

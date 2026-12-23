@@ -33,6 +33,22 @@ export const CODE_TEXT: Record<string, string> = {
   PASSWORD_REQUIRED: "Elige una contraseña para crear tu cuenta.",
   USER_DISABLED: "Tu cuenta está desactivada. Habla con quien administra los usuarios.",
   RESET_TOKEN_INVALID: "Este enlace no vale: ya se usó o ha caducado. Pide otro.",
+  // FX_DATE_RANGE no está: el texto de la API ya dice qué fechas se admiten.
+  FX_PRINCIPAL_ONLY: "Las tasas solo las carga la empresa principal. Desde la tuya puedes elegir cuál se usa.",
+  FX_RATE_EXISTS: "Ya hay una tasa de esa moneda para ese día. Búscala en la lista y corrígela.",
+  FX_OPPOSITE_DIRECTION: "Esta serie ya guarda esas dos monedas en el sentido contrario.",
+  FX_CUP_ORIGIN: "Las tasas se cargan en CUP: escribe cuántos CUP vale 1 unidad de la otra moneda.",
+  FX_NO_SERIES: "No hay una serie de tasas elegida para esto, o ya no se usa. Elige otra.",
+  FX_NO_RATE: "No hay ninguna tasa para esa fecha ni para antes.",
+  FX_INVALID_DATE: "La fecha no vale.",
+  FX_INVALID_AMOUNT: "El importe no vale.",
+  FX_IMPORT_COLUMNS: "El archivo tiene que tener las columnas fecha, desde, hasta y tasa, una vez cada una.",
+  FX_IMPORT_EMPTY: "El archivo no tiene ninguna fila con datos.",
+  FX_IMPORT_TOO_LARGE: "El archivo tiene más de 5000 filas. Divídelo en varios.",
+  IMPORT_TOO_LARGE: "El archivo es demasiado grande. Divídelo en varios.",
+  IMPORT_INVALID_FILE: "No se pudo abrir el archivo. Comprueba que es un Excel (.xlsx) sin contraseña.",
+  IMPORT_UNREADABLE: "No se pudo leer el Excel. Copia solo los datos en un libro nuevo y vuelve a subirlo.",
+  IMPORT_BUSY: "Se están leyendo otros archivos. Prueba otra vez en un minuto.",
 }
 
 /** Con estos, el enlace de invitación o de contraseña ya no sirve. Con cualquier otro fallo sigue valiendo y se puede repetir. */
