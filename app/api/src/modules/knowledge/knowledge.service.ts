@@ -3,6 +3,7 @@ import { AuditService } from '../../core/audit/audit.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { KnowledgeOrigin, KnowledgeStatus } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../core/prisma/prisma.service.js';
+import { currentTenantId } from '../../core/prisma/tenant-db.js';
 import { LAYER_BY_TYPE, NODE_TYPES, PERSON_KEY, RELATIONS, normalizeKey, type NodeType, type Relation } from './knowledge.catalog.js';
 import type { ProposeKnowledgeInput } from './knowledge.schemas.js';
 
@@ -64,7 +65,7 @@ export class KnowledgeService {
   }
 
   /**
-   * Crea o actualiza un nodo por (type, key). Idempotente. Si la persona ya
+   * Crea o actualiza un nodo por (type, key) en su empresa. Idempotente. Si la persona ya
    * decidió sobre el nodo (confirmó, rechazó, marcó obsoleto), una escritura
    * del agente no cambia su estado; la del sistema solo si refleja la fuente.
    */
@@ -72,7 +73,7 @@ export class KnowledgeService {
     if (!NODE_TYPES.includes(input.type)) throw new BadRequestException(`tipo de nodo desconocido: ${input.type}`);
     this.assertAllowed(actor, input.status);
     const existing = await this.prisma.knowledgeNode.findUnique({
-      where: { type_key: { type: input.type, key: input.key } },
+      where: { tenantId_type_key: { tenantId: await currentTenantId(this.prisma), type: input.type, key: input.key } },
     });
     const base = {
       label: input.label.slice(0, 300),
@@ -156,7 +157,7 @@ export class KnowledgeService {
    */
   async ensureNode(input: UpsertNodeInput, actor: KnowledgeActor) {
     const existing = await this.prisma.knowledgeNode.findUnique({
-      where: { type_key: { type: input.type, key: input.key } },
+      where: { tenantId_type_key: { tenantId: await currentTenantId(this.prisma), type: input.type, key: input.key } },
     });
     return existing ?? this.upsertNode(input, actor);
   }
@@ -250,11 +251,12 @@ export class KnowledgeService {
       { type: 'Person', key: PERSON_KEY, label: 'Yo', status: 'CONFIRMED', origin: 'SYSTEM' },
       { kind: 'SYSTEM' },
     );
+    const tenantId = await currentTenantId(this.prisma);
     const results = [];
     for (const item of input.items) {
       const norm = normalizeKey(item.label);
       const key = item.type === 'Technology' ? norm : `${item.type.toLowerCase()}:${norm}`;
-      const before = await this.prisma.knowledgeNode.findUnique({ where: { type_key: { type: item.type, key } } });
+      const before = await this.prisma.knowledgeNode.findUnique({ where: { tenantId_type_key: { tenantId, type: item.type, key } } });
       const node = await this.upsertNode(
         {
           type: item.type,

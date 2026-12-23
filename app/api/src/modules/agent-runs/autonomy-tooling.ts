@@ -14,6 +14,10 @@ const READ_TOOLS = ['system_health', 'knowledge_context', 'knowledge_neighbors']
 
 const SKILLS_BY_KIND: Record<AgentGoalKind, readonly SkillName[]> = {
   CLIENT: [],
+  // Sus skills las pone S14-B; hasta entonces la API no deja crear estos tipos.
+  VIGILAR_PRECIOS: [],
+  INFORME_SEMANAL: [],
+  REPARAR_CANALES: [],
 };
 
 export function autonomyTooling(kind: AgentGoalKind, policies: AutonomyPolicies): ToolingOverride {

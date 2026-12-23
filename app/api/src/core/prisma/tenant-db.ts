@@ -10,3 +10,13 @@ export class TenantDb {
     return this.prisma.withTenant(tenantId, fn);
   }
 }
+
+/**
+ * Empresa de la transacción (`TenantDb.run`); fuera de ella, la principal. Es el
+ * mismo valor con el que la base rellena `tenant_id`.
+ */
+export async function currentTenantId(db: Pick<TenantTx, '$queryRaw'>): Promise<string> {
+  const [row] = await db.$queryRaw<{ id: string | null }[]>`SELECT public.app_default_tenant_id() AS id`;
+  if (!row?.id) throw new Error('No hay empresa en la transacción ni empresa principal');
+  return row.id;
+}
