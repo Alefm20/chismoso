@@ -532,6 +532,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/channels/web": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CollectionChannelsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/channels/{id}": {
         parameters: {
             query?: never;
@@ -558,6 +574,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["CollectionChannelsController_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/{id}/strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CollectionChannelsController_strategies"];
+        put?: never;
+        post: operations["CollectionChannelsController_createStrategy"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1348,6 +1380,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pages/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PagesController_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/permissions": {
         parameters: {
             query?: never;
@@ -1598,6 +1646,70 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["StoreController_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategies/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StrategiesController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategies/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StrategiesController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategies/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StrategiesController_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategies/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StrategiesController_test"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2914,6 +3026,87 @@ export interface operations {
             };
         };
     };
+    CollectionChannelsController_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    url: string;
+                    name?: string;
+                    /**
+                     * @default COMPETIDOR
+                     * @enum {string}
+                     */
+                    type: "COMPETIDOR" | "COMPRAVENTA";
+                    /** Format: uuid */
+                    competitorId?: string | null;
+                    currency?: string | null;
+                    /**
+                     * @description Hora de Cuba; null: no se lee sola
+                     * @default 6
+                     */
+                    dailyHour: number | null;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        name: string;
+                        type: string;
+                        baseUrl: string | null;
+                        status: string;
+                        /**
+                         * @description null: todavía no se ha leído
+                         * @enum {string|null}
+                         */
+                        health: "OK" | "DEGRADADO" | "ROTO" | null;
+                        competitorId: string | null;
+                        offerCount: number;
+                        /** @description Hora de Cuba (0-23); null: no se lee sola */
+                        dailyHour: number | null;
+                        method: string | null;
+                        /** @description Receta aprobada y activa; null: no hay ninguna */
+                        recipeVersion: number | null;
+                        nextRunAt: string | null;
+                        lastRun: {
+                            id: string;
+                            /** @enum {string} */
+                            status: "EN_CURSO" | "COMPLETADA" | "FALLIDA" | "CANCELADA";
+                            /** @description Pedida y todavía sin empezar */
+                            queued: boolean;
+                            startedAt: string;
+                            endedAt: string | null;
+                            itemsExtracted: number;
+                            itemsWithoutPrice: number;
+                        } | null;
+                        /** @description Fin de la última lectura con productos */
+                        lastSuccessAt: string | null;
+                        /** @description Solo con estrategias.ver */
+                        recipe: {
+                            version: number;
+                            json: unknown;
+                            approvedBy: string | null;
+                            approvedAt: string | null;
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
     CollectionChannelsController_get: {
         parameters: {
             query?: never;
@@ -3110,6 +3303,186 @@ export interface operations {
                             url: string | null;
                             status?: number;
                         }[];
+                    };
+                };
+            };
+        };
+    };
+    CollectionChannelsController_strategies: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        channel: {
+                            id: string;
+                            name: string;
+                        };
+                        version: number;
+                        /** @enum {string} */
+                        status: "BORRADOR" | "PROPUESTA" | "APROBADA" | "RETIRADA";
+                        isActive: boolean;
+                        /** @enum {string} */
+                        createdBy: "PERSONA" | "AGENTE";
+                        reason: string | null;
+                        parentVersion: number | null;
+                        createdAt: string;
+                        approvedBy: string | null;
+                        approvedAt: string | null;
+                        /** @description La receta lo permite; además hace falta estrategias.aprobar */
+                        canApprove: boolean;
+                        canRestore: boolean;
+                        /** @enum {string|null} */
+                        testing: "EN_COLA" | "EN_CURSO" | null;
+                        /** @description Por qué no se pudo hacer la última prueba pedida */
+                        testError: string | null;
+                        lastTest: {
+                            id: string;
+                            passed: boolean;
+                            createdAt: string;
+                            /** @description Por qué no vale; vacío si es correcta */
+                            problems: string[];
+                            found: number;
+                            withTitle: number;
+                            withPrice: number;
+                            withErrors: number;
+                            skipped: number;
+                            pagesRead: number;
+                            stopReason: string;
+                            complete: boolean;
+                            seconds: number;
+                            errors: {
+                                code: string;
+                                message: string;
+                                url: string | null;
+                                status?: number;
+                            }[];
+                            /** @description Hasta 20 productos */
+                            sample: {
+                                title: string | null;
+                                price: string | null;
+                                currency: string | null;
+                                sku: string | null;
+                                brand: string | null;
+                                available: boolean | null;
+                                url: string | null;
+                                category: string | null;
+                                problems: {
+                                    field: string;
+                                    code: string;
+                                }[];
+                            }[];
+                        } | null;
+                    }[];
+                };
+            };
+        };
+    };
+    CollectionChannelsController_createStrategy: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    json: {
+                        [key: string]: unknown;
+                    };
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        channel: {
+                            id: string;
+                            name: string;
+                        };
+                        version: number;
+                        /** @enum {string} */
+                        status: "BORRADOR" | "PROPUESTA" | "APROBADA" | "RETIRADA";
+                        isActive: boolean;
+                        /** @enum {string} */
+                        createdBy: "PERSONA" | "AGENTE";
+                        reason: string | null;
+                        parentVersion: number | null;
+                        createdAt: string;
+                        approvedBy: string | null;
+                        approvedAt: string | null;
+                        /** @description La receta lo permite; además hace falta estrategias.aprobar */
+                        canApprove: boolean;
+                        canRestore: boolean;
+                        /** @enum {string|null} */
+                        testing: "EN_COLA" | "EN_CURSO" | null;
+                        /** @description Por qué no se pudo hacer la última prueba pedida */
+                        testError: string | null;
+                        lastTest: {
+                            id: string;
+                            passed: boolean;
+                            createdAt: string;
+                            /** @description Por qué no vale; vacío si es correcta */
+                            problems: string[];
+                            found: number;
+                            withTitle: number;
+                            withPrice: number;
+                            withErrors: number;
+                            skipped: number;
+                            pagesRead: number;
+                            stopReason: string;
+                            complete: boolean;
+                            seconds: number;
+                            errors: {
+                                code: string;
+                                message: string;
+                                url: string | null;
+                                status?: number;
+                            }[];
+                            /** @description Hasta 20 productos */
+                            sample: {
+                                title: string | null;
+                                price: string | null;
+                                currency: string | null;
+                                sku: string | null;
+                                brand: string | null;
+                                available: boolean | null;
+                                url: string | null;
+                                category: string | null;
+                                problems: {
+                                    field: string;
+                                    code: string;
+                                }[];
+                            }[];
+                        } | null;
+                        json: unknown;
                     };
                 };
             };
@@ -5815,6 +6188,87 @@ export interface operations {
             };
         };
     };
+    PagesController_read: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    url: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        note: string;
+                        page: {
+                            /** @description Dirección final, tras las redirecciones */
+                            url: string;
+                            status: number;
+                            /** @enum {string} */
+                            kind: "html" | "json" | "xml";
+                            /** @description Tamaño de la página original */
+                            bytes: number;
+                            title: string | null;
+                            jsonLd: {
+                                types: string[];
+                                /** @description Productos en datos estructurados (JSON-LD) */
+                                products: number;
+                                samples: unknown[];
+                            };
+                            grids: {
+                                /** @description Contenedor que se repite */
+                                selector: string;
+                                count: number;
+                                hasPrice: boolean;
+                                /** @description Lo que hay dentro del primero */
+                                fields: {
+                                    selector: string;
+                                    text: string;
+                                    attrs: {
+                                        [key: string]: string;
+                                    };
+                                }[];
+                            }[];
+                            /** @description Enlaces del mismo sitio */
+                            links: {
+                                text: string;
+                                url: string;
+                            }[];
+                            nextLink: {
+                                selector: string;
+                                url: string;
+                            } | null;
+                            sitemap: {
+                                total: number;
+                                sample: string[];
+                                prefixes: {
+                                    path: string;
+                                    count: number;
+                                }[];
+                            } | null;
+                            /** @description Muestra recortada si la página es JSON */
+                            json: unknown;
+                            text: string;
+                            truncated: boolean;
+                        };
+                    };
+                };
+            };
+        };
+    };
     PermissionsController_list: {
         parameters: {
             query?: never;
@@ -7156,6 +7610,356 @@ export interface operations {
                             code: string;
                             message: string;
                         }[];
+                    };
+                };
+            };
+        };
+    };
+    StrategiesController_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        channel: {
+                            id: string;
+                            name: string;
+                        };
+                        version: number;
+                        /** @enum {string} */
+                        status: "BORRADOR" | "PROPUESTA" | "APROBADA" | "RETIRADA";
+                        isActive: boolean;
+                        /** @enum {string} */
+                        createdBy: "PERSONA" | "AGENTE";
+                        reason: string | null;
+                        parentVersion: number | null;
+                        createdAt: string;
+                        approvedBy: string | null;
+                        approvedAt: string | null;
+                        /** @description La receta lo permite; además hace falta estrategias.aprobar */
+                        canApprove: boolean;
+                        canRestore: boolean;
+                        /** @enum {string|null} */
+                        testing: "EN_COLA" | "EN_CURSO" | null;
+                        /** @description Por qué no se pudo hacer la última prueba pedida */
+                        testError: string | null;
+                        lastTest: {
+                            id: string;
+                            passed: boolean;
+                            createdAt: string;
+                            /** @description Por qué no vale; vacío si es correcta */
+                            problems: string[];
+                            found: number;
+                            withTitle: number;
+                            withPrice: number;
+                            withErrors: number;
+                            skipped: number;
+                            pagesRead: number;
+                            stopReason: string;
+                            complete: boolean;
+                            seconds: number;
+                            errors: {
+                                code: string;
+                                message: string;
+                                url: string | null;
+                                status?: number;
+                            }[];
+                            /** @description Hasta 20 productos */
+                            sample: {
+                                title: string | null;
+                                price: string | null;
+                                currency: string | null;
+                                sku: string | null;
+                                brand: string | null;
+                                available: boolean | null;
+                                url: string | null;
+                                category: string | null;
+                                problems: {
+                                    field: string;
+                                    code: string;
+                                }[];
+                            }[];
+                        } | null;
+                        json: unknown;
+                    };
+                };
+            };
+        };
+    };
+    StrategiesController_approve: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dailyHour?: number;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        channel: {
+                            id: string;
+                            name: string;
+                        };
+                        version: number;
+                        /** @enum {string} */
+                        status: "BORRADOR" | "PROPUESTA" | "APROBADA" | "RETIRADA";
+                        isActive: boolean;
+                        /** @enum {string} */
+                        createdBy: "PERSONA" | "AGENTE";
+                        reason: string | null;
+                        parentVersion: number | null;
+                        createdAt: string;
+                        approvedBy: string | null;
+                        approvedAt: string | null;
+                        /** @description La receta lo permite; además hace falta estrategias.aprobar */
+                        canApprove: boolean;
+                        canRestore: boolean;
+                        /** @enum {string|null} */
+                        testing: "EN_COLA" | "EN_CURSO" | null;
+                        /** @description Por qué no se pudo hacer la última prueba pedida */
+                        testError: string | null;
+                        lastTest: {
+                            id: string;
+                            passed: boolean;
+                            createdAt: string;
+                            /** @description Por qué no vale; vacío si es correcta */
+                            problems: string[];
+                            found: number;
+                            withTitle: number;
+                            withPrice: number;
+                            withErrors: number;
+                            skipped: number;
+                            pagesRead: number;
+                            stopReason: string;
+                            complete: boolean;
+                            seconds: number;
+                            errors: {
+                                code: string;
+                                message: string;
+                                url: string | null;
+                                status?: number;
+                            }[];
+                            /** @description Hasta 20 productos */
+                            sample: {
+                                title: string | null;
+                                price: string | null;
+                                currency: string | null;
+                                sku: string | null;
+                                brand: string | null;
+                                available: boolean | null;
+                                url: string | null;
+                                category: string | null;
+                                problems: {
+                                    field: string;
+                                    code: string;
+                                }[];
+                            }[];
+                        } | null;
+                        json: unknown;
+                    };
+                };
+            };
+        };
+    };
+    StrategiesController_restore: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        channel: {
+                            id: string;
+                            name: string;
+                        };
+                        version: number;
+                        /** @enum {string} */
+                        status: "BORRADOR" | "PROPUESTA" | "APROBADA" | "RETIRADA";
+                        isActive: boolean;
+                        /** @enum {string} */
+                        createdBy: "PERSONA" | "AGENTE";
+                        reason: string | null;
+                        parentVersion: number | null;
+                        createdAt: string;
+                        approvedBy: string | null;
+                        approvedAt: string | null;
+                        /** @description La receta lo permite; además hace falta estrategias.aprobar */
+                        canApprove: boolean;
+                        canRestore: boolean;
+                        /** @enum {string|null} */
+                        testing: "EN_COLA" | "EN_CURSO" | null;
+                        /** @description Por qué no se pudo hacer la última prueba pedida */
+                        testError: string | null;
+                        lastTest: {
+                            id: string;
+                            passed: boolean;
+                            createdAt: string;
+                            /** @description Por qué no vale; vacío si es correcta */
+                            problems: string[];
+                            found: number;
+                            withTitle: number;
+                            withPrice: number;
+                            withErrors: number;
+                            skipped: number;
+                            pagesRead: number;
+                            stopReason: string;
+                            complete: boolean;
+                            seconds: number;
+                            errors: {
+                                code: string;
+                                message: string;
+                                url: string | null;
+                                status?: number;
+                            }[];
+                            /** @description Hasta 20 productos */
+                            sample: {
+                                title: string | null;
+                                price: string | null;
+                                currency: string | null;
+                                sku: string | null;
+                                brand: string | null;
+                                available: boolean | null;
+                                url: string | null;
+                                category: string | null;
+                                problems: {
+                                    field: string;
+                                    code: string;
+                                }[];
+                            }[];
+                        } | null;
+                        json: unknown;
+                    };
+                };
+            };
+        };
+    };
+    StrategiesController_test: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        channel: {
+                            id: string;
+                            name: string;
+                        };
+                        version: number;
+                        /** @enum {string} */
+                        status: "BORRADOR" | "PROPUESTA" | "APROBADA" | "RETIRADA";
+                        isActive: boolean;
+                        /** @enum {string} */
+                        createdBy: "PERSONA" | "AGENTE";
+                        reason: string | null;
+                        parentVersion: number | null;
+                        createdAt: string;
+                        approvedBy: string | null;
+                        approvedAt: string | null;
+                        /** @description La receta lo permite; además hace falta estrategias.aprobar */
+                        canApprove: boolean;
+                        canRestore: boolean;
+                        /** @enum {string|null} */
+                        testing: "EN_COLA" | "EN_CURSO" | null;
+                        /** @description Por qué no se pudo hacer la última prueba pedida */
+                        testError: string | null;
+                        lastTest: {
+                            id: string;
+                            passed: boolean;
+                            createdAt: string;
+                            /** @description Por qué no vale; vacío si es correcta */
+                            problems: string[];
+                            found: number;
+                            withTitle: number;
+                            withPrice: number;
+                            withErrors: number;
+                            skipped: number;
+                            pagesRead: number;
+                            stopReason: string;
+                            complete: boolean;
+                            seconds: number;
+                            errors: {
+                                code: string;
+                                message: string;
+                                url: string | null;
+                                status?: number;
+                            }[];
+                            /** @description Hasta 20 productos */
+                            sample: {
+                                title: string | null;
+                                price: string | null;
+                                currency: string | null;
+                                sku: string | null;
+                                brand: string | null;
+                                available: boolean | null;
+                                url: string | null;
+                                category: string | null;
+                                problems: {
+                                    field: string;
+                                    code: string;
+                                }[];
+                            }[];
+                        } | null;
+                        json: unknown;
                     };
                 };
             };
