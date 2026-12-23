@@ -1,7 +1,7 @@
-// Pruebas que hace infra/probar.sh dentro del contenedor de la API, con su propio
-// Node y sus librerías (llega por la entrada estándar). Uso: node - <prueba> <correo>,
+// Pruebas que hace infra/probar.sh dentro del contenedor de la API o del worker, con su
+// propio Node y sus librerías (llega por la entrada estándar). Uso: node - <prueba> <correo>,
 // con la contraseña en PROBAR_CLAVE.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { deflateRawSync } from 'node:zlib';
 import { encode } from '@auth/core/jwt';
@@ -142,6 +142,46 @@ const pruebas = {
     const ruta = `/datos/attachments/${conversacion.id}/${id}.txt`;
     if (statSync(ruta).size !== 18) throw new Error('el adjunto no está entero');
     console.log(ruta);
+  },
+
+  /** Skills, plugin y lector de webs: lo que se busca al trabajar y no al arrancar. */
+  async asistente() {
+    const { resolveSkillPluginRoot } = await import('/app/api/dist/modules/assistant/chat-loader.js');
+    const { ALL_SKILLS, hasSkills } = await import('/app/api/dist/modules/assistant/scopes/scope-skills.js');
+    const raiz = resolveSkillPluginRoot(process.env.ASSISTANT_PLUGIN_DIR);
+    comprobar(Boolean(raiz) && ALL_SKILLS.length > 0 && hasSkills(raiz, ALL_SKILLS), `skills del asistente en la imagen: ${ALL_SKILLS.length}`);
+
+    const plugin = spawn(process.execPath, ['/app/claude/dist/main.js'], {
+      env: { API_URL: API, PLUGIN_CLIENT_KEY: process.env.PLUGIN_CLIENT_KEY, CHISMOSO_AGENT_TOKEN: 'a.b.c' },
+      stdio: ['pipe', 'pipe', 'ignore'],
+    });
+    const respuesta = new Promise((ok) => {
+      plugin.stdout.once('data', (d) => ok(String(d)));
+      plugin.once('close', () => ok(''));
+      setTimeout(ok, 10_000, '').unref();
+    });
+    plugin.stdin.on('error', () => undefined);
+    plugin.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'prueba', version: '1' } } })}\n`);
+    comprobar((await respuesta).includes('"serverInfo"'), 'el plugin de Chismoso arranca y contesta');
+    plugin.kill();
+
+    // La propia API: el lector no abre direcciones privadas, así que no sale a Internet.
+    const { RecipeProcess } = await import('/app/api/dist/modules/collection/recipe-process.js');
+    const pagina = await new RecipeProcess().readPage(`${API}/health`, new AbortController().signal).catch((e) => ({ error: e.message }));
+    comprobar(pagina.problem === 'READ_FAILED', `el lector de webs arranca en su proceso y no abre una dirección interna (${pagina.problem ?? pagina.error})`);
+  },
+
+  /** Tres procesos como los del lector, con su memoria llena a la vez. */
+  async lecturas() {
+    const llenar = 'const a=[];while(process.memoryUsage().heapUsed<430e6)a.push(new Array(1e5).fill(a.length+.5));setTimeout(()=>process.exit(a.length?0:1),5000)';
+    const antes = muertes();
+    let maximo = 0;
+    const reloj = setInterval(() => (maximo = Math.max(maximo, Number(cgroup('memory.current')))), 200);
+    const salidas = await Promise.all(
+      [1, 2, 3].map(() => new Promise((ok) => spawn('/bin/sh', ['-c', 'exec "$@"', 'sh', process.execPath, '--max-old-space-size=500', '-e', llenar], { env: {}, stdio: 'ignore' }).on('close', ok))),
+    );
+    clearInterval(reloj);
+    comprobar(salidas.every((s) => s === 0) && muertes() === antes, `tres lecturas llenas a la vez: contenedor hasta ${mb(maximo)} MB de ${mb(cgroup('memory.max'))} MB`);
   },
 
   async claude() {
