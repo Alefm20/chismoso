@@ -756,6 +756,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/health/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["HealthDetailsController_details"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/knowledge/context": {
         parameters: {
             query?: never;
@@ -2870,6 +2886,55 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    HealthDetailsController_details: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "ok" | "degraded";
+                        /** @enum {string} */
+                        db: "up";
+                        worker: {
+                            /** @enum {string} */
+                            status: "up" | "down" | "unknown";
+                            /** Format: date-time */
+                            lastSeenAt: string | null;
+                        };
+                        collection: {
+                            /** @enum {string} */
+                            status: "not_scheduled" | "waiting" | "ok" | "late";
+                            dailyChannels: number;
+                            staleAfterHours: number;
+                            /** Format: date-time */
+                            lastSuccessAt: string | null;
+                            lastRun: {
+                                /** @enum {string} */
+                                status: "EN_CURSO" | "COMPLETADA" | "FALLIDA" | "CANCELADA";
+                                /** Format: date-time */
+                                startedAt: string;
+                                /** Format: date-time */
+                                endedAt: string | null;
+                            } | null;
+                        };
+                    };
+                };
             };
         };
     };
