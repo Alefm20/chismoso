@@ -170,6 +170,38 @@ const RATE_SERIES = [
   { key: 'MANUAL', name: 'Manual (introducida por el tenant)' },
 ];
 
+// Tasas a CUP de elTOQUE. La de 925 es de mediados de noviembre, según el Excel de ofertas
+// de tóner; se fecha el 2026-09-29, su anuncio más antiguo, para que cubra todos los suyos.
+const RATES = [
+  { from: 'USD', rate: '925', date: '2026-09-29' },
+  { from: 'USD', rate: '970', date: '2026-12-23' },
+  { from: 'EUR', rate: '1015', date: '2026-12-23' },
+  { from: 'CAD', rate: '627.47', date: '2026-12-23' },
+  { from: 'MXN', rate: '52.83', date: '2026-12-23' },
+];
+
+/** elTOQUE como tasa de mercado y sus tasas. Lo que ya exista, también archivado, no se toca. */
+async function seedCurrency(tenantId: string) {
+  const series = await prisma.exchangeRateSeries.findUniqueOrThrow({ where: { key: 'ELTOQUE' } });
+  const audit = (action: string, entityType: string, entityId: string, after: object) => ({
+    data: { tenantId, actorType: 'SYSTEM' as const, actorId: 'db:seed', origin: 'SISTEMA' as const, action, entityType, entityId, after },
+  });
+  for (const { from, rate, date } of RATES) {
+    const key = { seriesId: series.id, from, to: 'CUP', date: new Date(`${date}T00:00:00.000Z`) };
+    if (await prisma.exchangeRate.findUnique({ where: { seriesId_from_to_date: key } })) continue;
+    await prisma.$transaction(async (tx) => {
+      const { id } = await tx.exchangeRate.create({ data: { ...key, rate } });
+      await tx.auditEvent.create(audit('tasas.crear', 'exchange_rate', id, { seriesKey: series.key, from, to: 'CUP', rate, date }));
+    });
+  }
+  const usage = { tenantId, usage: 'MERCADO' as const };
+  if (await prisma.tenantRateUsage.findUnique({ where: { tenantId_usage: usage } })) return;
+  await prisma.$transaction(async (tx) => {
+    const { id } = await tx.tenantRateUsage.create({ data: { ...usage, seriesId: series.id } });
+    await tx.auditEvent.create(audit('tasas.uso', 'tenant_rate_usage', id, { usage: usage.usage, seriesKey: series.key }));
+  });
+}
+
 async function seedCategories(marketId: string, nodes: CatNode[], parent: { id: string; path: string } | null, marketKey: string) {
   for (const [name, slug, children] of nodes) {
     const path = `${parent ? parent.path : marketKey}/${slug}`;
@@ -250,7 +282,8 @@ async function main() {
   // La crea la migración; se busca por is_principal porque su slug puede cambiar.
   const principal =
     (await prisma.tenant.findFirst({ where: { isPrincipal: true } })) ??
-    (await prisma.tenant.create({ data: { name: 'Ingenius', slug: 'ingenius', isPrincipal: true } }));
+    (await prisma.tenant.create({ data: { name: 'Ingenius', slug: 'ingenius', isPrincipal: true, baseCurrency: 'USD' } }));
+  await seedCurrency(principal.id);
 
   if (!ownerData) {
     console.log(`Semilla aplicada: empresa ${principal.slug}, sin dueño. Para crearlo, repítela con SEED_OWNER_EMAIL y SEED_OWNER_PASSWORD`);
