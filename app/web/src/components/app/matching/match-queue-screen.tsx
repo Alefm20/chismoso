@@ -254,10 +254,16 @@ export function MatchQueueScreen({ offerId }: { /** Solo esta oferta, para empar
     if (offerId || busy || busyRef.current || !item) return
     const next = turn.position + step
     if (next < 1) return
+    // Sin su mejor sugerencia, la oferta puede bajar en la cola: en su sitio habría otra sin ver.
+    if (step === 1 && rejected.length > 0) {
+      void act(async () => {
+        const now = await loadTurn(turn.filters, turn.position)
+        go({ position: now.item?.offer.id === item.offer.id ? next : turn.position })
+      })
+      return
+    }
     actedRef.current = true
-    // Sin su mejor sugerencia, la oferta baja en la cola y en su sitio hay otra que no se ha visto.
-    const moved = step === 1 && item.suggestions.length > 0 && rejected.includes(item.suggestions[0].id)
-    go({ position: moved ? turn.position : next })
+    go({ position: next })
   }
 
   useEffect(() => {

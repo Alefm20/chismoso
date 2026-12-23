@@ -21,7 +21,7 @@ Direcciones y selectores inventados: copia la forma, no los valores.
     "brand": { "from": "json-ld", "path": "brand.name" },
     "availability": { "from": "json-ld", "path": "offers.availability" }
   },
-  "validation": { "required": ["title", "price", "currency"], "minItems": 120 },
+  "validation": { "required": ["title", "price", "currency", "sku"], "minItems": 120, "priceRange": { "min": "1", "max": "20000" } },
   "limits": { "delayMs": 1500, "maxPages": 400, "maxMinutes": 20 }
 }
 ```
@@ -44,7 +44,7 @@ Direcciones y selectores inventados: copia la forma, no los valores.
     "sku": { "from": "css", "path": "[data-sku]", "attr": "data-sku" },
     "availability": { "from": "css", "path": ".existencias" }
   },
-  "validation": { "minItems": 40, "priceRange": { "min": "1", "max": "20000" } },
+  "validation": { "required": ["title", "price", "sku"], "minItems": 40, "priceRange": { "min": "1", "max": "20000" } },
   "limits": { "delayMs": 2000, "maxPages": 30, "maxMinutes": 10 }
 }
 ```
@@ -63,7 +63,7 @@ La moneda es constante porque la web dice en su pie que todos los precios son en
     "price": { "from": "json", "path": "precio.valor", "transform": ["number-dot-decimal"] },
     "currency": { "from": "json", "path": "precio.moneda", "transform": ["currency"] }
   },
-  "validation": { "required": ["title", "price", "currency"], "minItems": 15 },
+  "validation": { "required": ["title", "price", "currency"], "minItems": 15, "priceRange": { "min": "1", "max": "20000" } },
   "limits": { "delayMs": 1500, "maxPages": 20, "maxMinutes": 5 }
 }
 ```
