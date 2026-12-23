@@ -76,6 +76,7 @@ export interface KnowledgeAuditEvent {
   id: string
   action: string
   actorType: string
+  actorId: string | null
   before: unknown
   after: unknown
   occurredAt: string

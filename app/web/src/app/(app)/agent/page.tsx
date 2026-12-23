@@ -51,7 +51,7 @@ async function AgentCenterData({ searchParams }: { searchParams: SearchParams })
     <KillSwitchBanner active={Boolean(system.data?.killSwitch)} since={system.data?.killSwitchAt} />
     <Tabs key={`${activeTab}:${runId ?? ""}`} defaultValue={activeTab}>
       <TabsList>
-        <TabsTrigger value="brain">Cerebro</TabsTrigger>
+        <TabsTrigger value="brain">Memoria</TabsTrigger>
         <TabsTrigger value="tasks">Tareas {tasks.data?.length ? `(${tasks.data.length})` : ""}</TabsTrigger>
         <TabsTrigger value="audit">Auditoría</TabsTrigger>
         <TabsTrigger value="approvals">
@@ -64,7 +64,7 @@ async function AgentCenterData({ searchParams }: { searchParams: SearchParams })
       </TabsList>
 
       <TabsContent value="brain" reveal={false}>
-        <BrainTab overview={knowledge.data} error={knowledge.error} />
+        <BrainTab overview={knowledge.data} error={knowledge.error} status={knowledge.error === null ? undefined : knowledge.status} />
       </TabsContent>
 
       <TabsContent value="tasks">
@@ -127,8 +127,8 @@ export default function AgentCenterPage({ searchParams }: { searchParams: Search
         <div>
           <h1 className="text-2xl font-bold">Centro del agente</h1>
           <p className="text-sm text-muted-foreground">
-            Lo que el agente sabe de ti (conocimiento confirmado, propuesto y su procedencia),
-            sus tareas, ejecuciones, resultados, errores y aprobaciones pendientes.
+            La memoria de la empresa (lo que se sabe, lo que falta por confirmar y de dónde salió)
+            y lo que hace el agente: tareas, ejecuciones, resultados, errores y aprobaciones pendientes.
           </p>
         </div>
 
