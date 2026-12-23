@@ -298,6 +298,20 @@ test.describe("con sesión", () => {
     await luis.context.close()
   })
 
+  test("cambiar de rol con permisos sin guardar pregunta antes de descartarlos", async ({ page }) => {
+    const role = await createRole(page, ["Tasas: Ver"])
+    const list = page.getByRole("list", { name: "Roles" })
+    await page.getByRole("checkbox", { name: "Ofertas: Ver", exact: true }).click()
+    await list.getByRole("button", { name: /^Dueño/ }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Cancelar" }).click()
+    await expect(page.getByRole("checkbox", { name: "Ofertas: Ver", exact: true })).toBeChecked()
+    await list.getByRole("button", { name: /^Dueño/ }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Descartar y cambiar" }).click()
+    await expect(page.getByRole("heading", { level: 2, name: "Dueño" })).toBeVisible()
+    await list.getByRole("button", { name: role }).click()
+    await expect(page.getByRole("checkbox", { name: "Ofertas: Ver", exact: true })).not.toBeChecked()
+  })
+
   test("la auditoría filtra y enseña qué cambió", async ({ page }) => {
     const errors = consoleErrors(page)
     const role = await createRole(page, ["Tasas: Ver"])
