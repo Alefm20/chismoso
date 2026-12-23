@@ -28,10 +28,12 @@ export function parseRate(input: string): { rate: string; error: null } | { rate
 }
 
 /** 2 decimales, o 4 (o los que traiga) si hacen falta. Con 3, «1.234» parecería mil doscientos treinta y cuatro. */
-export function formatRate(rate: string): string {
-  const decimals = (rate.split(".")[1] ?? "").replace(/0+$/, "").length
-  return formatAmount(rate, decimals <= 2 ? 2 : Math.max(RATE_DECIMALS, decimals))
+export function rateDecimals(value: string): number {
+  const used = (value.split(".")[1] ?? "").replace(/0+$/, "").length
+  return used <= 2 ? 2 : Math.max(RATE_DECIMALS, used)
 }
+
+export const formatRate = (rate: string) => formatAmount(rate, rateDecimals(rate))
 
 const utc = (day: string) => Date.parse(`${day}T00:00:00Z`)
 
