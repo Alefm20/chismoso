@@ -1,6 +1,6 @@
 "use client"
 // Registro de auditoría: quién hizo qué y cuándo, con filtros y el antes y el después.
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { DateRange, isValidRange, type DateRangeValue } from "@/components/ds/forms/date-range"
 import { usePermissions } from "@/components/ds/permissions/permissions"
 import { DEFAULT_PAGE_SIZE, ListScreen, type ListQuery } from "@/components/ds/screens/list-screen"
@@ -51,15 +51,18 @@ export function AuditScreen() {
   }, [q, range])
 
   const names = useMemo(() => new Map((people.data ?? []).map((m) => [m.userId, m.name ?? m.email])), [people.data])
-  const who = (e: AuditEntry) => (e.actorType === "PERSON" ? (names.get(e.actorId ?? "") ?? "Una persona") : ACTOR_LABEL[e.actorType])
+  const who = useCallback((e: AuditEntry) => (e.actorType === "PERSON" ? (names.get(e.actorId ?? "") ?? "Una persona") : ACTOR_LABEL[e.actorType]), [names])
 
-  const columns: DataTableColumn<AuditEntry>[] = [
-    { id: "when", header: "Cuándo", meta: { fixed: true, align: "start" }, cell: ({ row }) => formatZonedDateTime(row.original.occurredAt, TZ) },
-    { id: "who", header: "Quién", meta: { align: "start" }, cell: ({ row }) => who(row.original) },
-    { id: "action", header: "Qué", size: 240, meta: { align: "start" }, cell: ({ row }) => <span className="font-medium">{actionOf(row.original)}</span> },
-    { id: "entity", header: "Sobre", meta: { align: "start" }, cell: ({ row }) => ENTITY_LABEL[row.original.entityType] ?? row.original.entityType },
-    { id: "origin", header: "Desde", cell: ({ row }) => (row.original.origin ? <Badge variant="outline">{ORIGIN_LABEL[row.original.origin]}</Badge> : "—") },
-  ]
+  const columns = useMemo<DataTableColumn<AuditEntry>[]>(
+    () => [
+      { id: "when", header: "Cuándo", meta: { fixed: true, align: "start" }, cell: ({ row }) => formatZonedDateTime(row.original.occurredAt, TZ) },
+      { id: "who", header: "Quién", meta: { align: "start" }, cell: ({ row }) => who(row.original) },
+      { id: "action", header: "Qué", size: 240, meta: { align: "start" }, cell: ({ row }) => <span className="font-medium">{actionOf(row.original)}</span> },
+      { id: "entity", header: "Sobre", meta: { align: "start" }, cell: ({ row }) => ENTITY_LABEL[row.original.entityType] ?? row.original.entityType },
+      { id: "origin", header: "Desde", cell: ({ row }) => (row.original.origin ? <Badge variant="outline">{ORIGIN_LABEL[row.original.origin]}</Badge> : "—") },
+    ],
+    [who],
+  )
 
   return (
     <>

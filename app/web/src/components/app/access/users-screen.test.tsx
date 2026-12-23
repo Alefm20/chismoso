@@ -83,6 +83,14 @@ describe("pantalla de usuarios", () => {
     expect(within(row("luis@example.com")).getByRole("button", { name: "Enlace de contraseña para Luis" })).toBeTruthy()
   })
 
+  it("si no se puede desactivar, el aviso sigue abierto y dice por qué", async () => {
+    actions.updateUser.mockResolvedValue({ data: null, error: "Es la única persona con el rol Dueño", status: 409 })
+    await show()
+    fireEvent.click(await screen.findByRole("button", { name: "Desactivar a Luis" }))
+    await act(async () => fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Desactivar" })))
+    expect(within(screen.getByRole("dialog")).getByRole("alert").textContent).toContain("única persona")
+  })
+
   it("una invitación pendiente se retira tras confirmarlo, solo si su rol no te supera", async () => {
     const pending = (id: string, email: string, roleId: string) => ({ id, email, roleId, roleName: roleId, expiresAt: "2026-12-30T12:00:00Z" })
     actions.listUsers.mockResolvedValue(ok({ members, invitations: [pending("i1", "nueva@example.com", "r2"), pending("i2", "otra-jefa@example.com", "r3")] }))
