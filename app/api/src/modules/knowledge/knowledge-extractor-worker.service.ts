@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { KnowledgeLedger } from './knowledge.ledger.js';
 
-// Solo en el proceso worker (como MailSyncWorkerService): ingiere al ledger
+// Solo en el proceso worker: ingiere al ledger
 // lo nuevo y lo proyecta al cerebro cada 30 s (DEC-067).
 @Injectable()
 export class KnowledgeExtractorWorker {

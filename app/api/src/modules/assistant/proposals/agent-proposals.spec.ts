@@ -1,99 +1,105 @@
-import { describe, expect, it, vi } from 'vitest';
-import { ForbiddenException } from '@nestjs/common';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { z } from 'zod';
 import { createAgentProposals, suggestionToProposal } from './agent-proposals.js';
 import { proposalHash, ProposalsService, PROPOSAL_TTL_MS } from './proposals.service.js';
 import { PROPOSAL_ACTIONS } from './proposal-actions.js';
 
-const COMPANY = '00000000-0000-4000-8000-0000000000c1';
-const DEF = '00000000-0000-4000-8000-0000000000d1';
+const ITEM = '00000000-0000-4000-8000-0000000000c1';
+const OTHER = '00000000-0000-4000-8000-0000000000d1';
 const RUN = '00000000-0000-4000-8000-0000000000a1';
-const sug = (type: string, refs: Record<string, string> = {}, over = {}) => ({ type, title: `t ${type}`, reason: 'porque sí', refs, ...over }) as never;
+const sug = (type: string, refs: Record<string, string> = {}) => ({ type, title: `t ${type}`, reason: 'porque sí', refs });
+
+// El catálogo real solo tiene cancel_plan (no la sugiere un agente): acción de
+// ejemplo, con efectos y sugerible, para probar el mecanismo.
+const demo = {
+  effects: true,
+  suggestedByAgent: true,
+  schema: z.object({ itemId: z.string().uuid() }).strict(),
+  prepare: vi.fn(async (p: { itemId: string }) => ({ summary: `Hacer algo con ${p.itemId}`, risk: 'write' as const })),
+  execute: vi.fn(async (_p: unknown, _ctx: { fromAgentRun?: boolean }) => ({ ok: true })),
+};
+const actions = PROPOSAL_ACTIONS as Record<string, unknown>;
+beforeEach(() => {
+  vi.clearAllMocks();
+  actions.demo_action = demo;
+});
+afterEach(() => void delete actions.demo_action);
 
 function deps(existing: { id: string }[] = []) {
   let n = 0;
   const prisma = {
-    company: { findUnique: vi.fn().mockResolvedValue({ id: COMPANY, name: 'Acme' }) },
-    searchDefinition: { findUnique: vi.fn().mockResolvedValue({ id: DEF, name: 'Backend Madrid' }) },
     actionProposal: {
       findFirst: vi.fn().mockImplementation(() => Promise.resolve(existing.shift() ?? null)),
       create: vi.fn().mockImplementation(({ data }) => Promise.resolve({ id: `p${++n}`, createdAt: new Date(), status: 'PENDING', ...data })),
     },
   };
   const audit = { record: vi.fn().mockResolvedValue({}) };
-  const notifications = { notify: vi.fn().mockResolvedValue({}) };
-  return { prisma, audit, notifications, d: { prisma: prisma as never, audit: audit as never, notifications: notifications as never } };
+  return { prisma, audit, d: { prisma: prisma as never, audit: audit as never } };
 }
 
 describe('suggestionToProposal (AC11 · DEC-103)', () => {
-  it('mapea solo lo que tiene acción interna y ids válidos', () => {
-    expect(suggestionToProposal(sug('create_company_target', { companyId: COMPANY }))).toMatchObject({ tool: 'create_company_target', params: { companyId: COMPANY } });
-    expect(suggestionToProposal(sug('enrich_company', { companyId: COMPANY }))).toEqual({ tool: 'enrich_company', params: { companyId: COMPANY } });
-    expect(suggestionToProposal(sug('trigger_search', { searchDefinitionId: DEF }))).toEqual({ tool: 'trigger_search', params: { searchDefinitionId: DEF } });
-    expect(suggestionToProposal(sug('run_osm_search', { zone: 'Madrid', categories: 'restaurantes, bares' }))).toMatchObject({ tool: 'run_osm_search', params: { zone: 'Madrid' } });
+  it('mapea solo las acciones que un agente puede sugerir', () => {
+    expect(suggestionToProposal(sug('demo_action', { itemId: ITEM }))).toEqual({ tool: 'demo_action', params: { itemId: ITEM } });
   });
-  it('nunca hay acción de envío ni de candidatura: draft_outreach, apply, other y resume_version se quedan como sugerencia', () => {
-    for (const t of ['draft_outreach', 'apply', 'other', 'resume_version']) expect(suggestionToProposal(sug(t, { companyId: COMPANY }))).toBeNull();
-    // B2: la única acción de correo es application_email (la propone el chat/plugin y la ejecuta la persona);
-    // el agente autónomo nunca la sugiere.
-    // S4: outreach_email (correo a un prospecto) tampoco lo puede sugerir el agente autónomo.
-    // Paquete correo: discard_email_draft (descartar un borrador) tampoco lo sugiere el agente autónomo.
-    expect(Object.keys(PROPOSAL_ACTIONS).filter((k) => /send|mail|outreach|apply/.test(k))).toEqual(['application_email', 'outreach_email', 'discard_email_draft']);
-    expect(suggestionToProposal(sug('discard_email_draft', { draftId: COMPANY }))).toBeNull();
-    expect(suggestionToProposal(sug('application_email', { draftId: COMPANY }))).toBeNull();
-    expect(suggestionToProposal(sug('outreach_email', { draftId: COMPANY }))).toBeNull();
-    expect(suggestionToProposal(sug('draft_outreach', { draftId: COMPANY, companyTargetId: COMPANY }))).toBeNull();
+
+  it('cancel_plan, `other` y nombres desconocidos o heredados se quedan como sugerencia', () => {
+    for (const t of ['cancel_plan', 'other', 'no_existe', 'constructor', '__proto__']) expect(suggestionToProposal(sug(t, { planId: ITEM })), t).toBeNull();
   });
-  it('ids no válidos o ausentes: no se convierte', () => {
-    expect(suggestionToProposal(sug('create_company_target', { companyId: 'nope' }))).toBeNull();
-    expect(suggestionToProposal(sug('trigger_search', {}))).toBeNull();
-    expect(suggestionToProposal(sug('run_osm_search', { zone: 'Madrid', categories: 'no-existe' }))).toBeNull();
+
+  it('en el catálogo real ninguna acción envía ni la puede sugerir un agente', () => {
+    delete actions.demo_action;
+    expect(Object.keys(PROPOSAL_ACTIONS)).toEqual(['cancel_plan']);
+    expect(Object.values(actions).some((a) => (a as { suggestedByAgent?: boolean }).suggestedByAgent)).toBe(false);
   });
 });
 
 describe('createAgentProposals', () => {
-  it('crea una ActionProposal PENDING de 24 h con hash, origen del run, auditoría AGENT y aviso APPROVAL_PENDING', async () => {
-    const { d, prisma, audit, notifications } = deps();
+  it('crea una ActionProposal PENDING de 24 h con hash, origen del run y auditoría AGENT', async () => {
+    const { d, prisma, audit } = deps();
     const before = Date.now();
-    const out = await createAgentProposals(d, RUN, [sug('create_company_target', { companyId: COMPANY })]);
+    const out = await createAgentProposals(d, RUN, [sug('demo_action', { itemId: ITEM })]);
     expect(out).toEqual([{ index: 0, proposalId: 'p1', created: true }]);
     const data = prisma.actionProposal.create.mock.calls[0][0].data;
-    expect(data).toMatchObject({ tool: 'create_company_target', sessionId: `agent-run:${RUN}`, risk: 'write' });
-    expect(data.hash).toBe(proposalHash('create_company_target', data.params));
+    expect(data).toMatchObject({ tool: 'demo_action', sessionId: `agent-run:${RUN}`, risk: 'write' });
+    expect(data.hash).toBe(proposalHash('demo_action', data.params));
     expect(data.expiresAt.getTime() - before).toBeGreaterThanOrEqual(PROPOSAL_TTL_MS - 1000);
-    expect(data.summary).toContain('Acme');
+    expect(data.summary).toContain(ITEM);
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ actorType: 'AGENT', action: 'assistant.proposal.created', after: expect.objectContaining({ runId: RUN, origin: 'AGENT' }) }));
-    // Una sola notificación por run (la agregada la emite el run): aquí no hay una por propuesta.
-    expect(notifications.notify).not.toHaveBeenCalled();
   });
 
-  it('deduplica: si ya hay una pendiente vigente con el mismo tool+params no crea otra ni avisa', async () => {
-    const { d, prisma, notifications } = deps([{ id: 'previa' }]);
-    const out = await createAgentProposals(d, RUN, [sug('enrich_company', { companyId: COMPANY })]);
+  it('ids no válidos o ausentes: sin propuesta', async () => {
+    const { d, prisma } = deps();
+    expect(await createAgentProposals(d, RUN, [sug('demo_action', { itemId: 'nope' }), sug('demo_action')])).toEqual([]);
+    expect(prisma.actionProposal.create).not.toHaveBeenCalled();
+  });
+
+  it('deduplica: si ya hay una pendiente vigente con el mismo tool+params no crea otra', async () => {
+    const { d, prisma } = deps([{ id: 'previa' }]);
+    const out = await createAgentProposals(d, RUN, [sug('demo_action', { itemId: ITEM })]);
     expect(out).toEqual([{ index: 0, proposalId: 'previa', created: false }]);
     expect(prisma.actionProposal.create).not.toHaveBeenCalled();
-    expect(notifications.notify).not.toHaveBeenCalled();
-    expect(prisma.actionProposal.findFirst.mock.calls[0][0].where).toMatchObject({ status: 'PENDING', hash: proposalHash('enrich_company', { companyId: COMPANY }) });
+    expect(prisma.actionProposal.findFirst.mock.calls[0][0].where).toMatchObject({ status: 'PENDING', hash: proposalHash('demo_action', { itemId: ITEM }) });
   });
 
   it('dos sugerencias iguales en el mismo run dan una sola propuesta', async () => {
     const { d, prisma } = deps();
     prisma.actionProposal.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'p1' });
-    const out = await createAgentProposals(d, RUN, [sug('enrich_company', { companyId: COMPANY }), sug('enrich_company', { companyId: COMPANY })]);
+    const out = await createAgentProposals(d, RUN, [sug('demo_action', { itemId: ITEM }), sug('demo_action', { itemId: ITEM })]);
     expect(out.map((o) => o.proposalId)).toEqual(['p1', 'p1']);
     expect(prisma.actionProposal.create).toHaveBeenCalledTimes(1);
   });
 
-  it('si preparar falla (la empresa ya no existe), esa sugerencia queda sin propuesta y las demás siguen', async () => {
-    const { d, prisma } = deps();
-    prisma.company.findUnique.mockResolvedValueOnce(null);
-    const out = await createAgentProposals(d, RUN, [sug('enrich_company', { companyId: COMPANY }), sug('trigger_search', { searchDefinitionId: DEF })]);
+  it('si preparar falla (el dato ya no existe), esa sugerencia queda sin propuesta y las demás siguen', async () => {
+    const { d } = deps();
+    demo.prepare.mockRejectedValueOnce(new NotFoundException());
+    const out = await createAgentProposals(d, RUN, [sug('demo_action', { itemId: ITEM }), sug('demo_action', { itemId: OTHER })]);
     expect(out).toEqual([{ index: 1, proposalId: 'p1', created: true }]);
   });
 });
 
 describe('ProposalsService.confirm · parada de emergencia (AC14)', () => {
-  const FACT = '00000000-0000-4000-8000-000000000001';
-  function build(tool: string, params: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+  function build(tool: string, params: Record<string, unknown>, extra: Record<string, unknown> = {}, stopped = true) {
     const row = { id: 'p1', status: 'PENDING', tool, params, hash: proposalHash(tool, params), expiresAt: new Date(Date.now() + 1e6), result: null, summary: 's', sessionId: null, ...extra };
     const prisma = {
       actionProposal: {
@@ -102,58 +108,33 @@ describe('ProposalsService.confirm · parada de emergencia (AC14)', () => {
         update: vi.fn().mockImplementation(({ data }) => Promise.resolve({ ...row, ...data })),
       },
     };
-    const settings = { assertEffectsAllowed: vi.fn().mockRejectedValue(new ForbiddenException({ reason: 'kill_switch' })) };
-    const profile = { deleteFact: vi.fn().mockResolvedValue(undefined), reviewFact: vi.fn() };
-    const targets = { create: vi.fn().mockResolvedValue({}) };
-    const svc = new ProposalsService(prisma as never, { record: vi.fn() } as never, profile as never, {} as never, {} as never, settings as never, targets as never, {} as never, {} as never, {} as never);
-    return { svc, prisma, settings, profile, targets };
+    const settings = { assertEffectsAllowed: stopped ? vi.fn().mockRejectedValue(new ForbiddenException({ reason: 'kill_switch' })) : vi.fn().mockResolvedValue(undefined) };
+    const cancel = vi.fn().mockResolvedValue({});
+    const svc = new ProposalsService(prisma as never, { record: vi.fn() } as never, settings as never, undefined, { get: () => ({ cancel }) } as never);
+    return { svc, prisma, settings, cancel };
   }
 
-  it.each([
-    ['create_company_target', { companyId: FACT }],
-    ['enrich_company', { companyId: FACT }],
-    ['trigger_search', { searchDefinitionId: FACT }],
-    ['run_osm_search', { categories: ['bares'], zone: 'Madrid', relationship: 'CLIENT', limit: 5 }],
-  ])('%s con la parada activa: 403 kill_switch, sigue PENDING y no se ejecuta', async (tool, params) => {
-    const { svc, prisma, settings, targets } = build(tool, params);
+  it('una acción con efectos con la parada activa: 403 kill_switch, sigue PENDING y no se ejecuta', async () => {
+    const { svc, prisma, settings } = build('demo_action', { itemId: ITEM });
     await expect(svc.confirm('p1', 'web')).rejects.toBeInstanceOf(ForbiddenException);
     expect(settings.assertEffectsAllowed).toHaveBeenCalledWith('assistant.proposal.confirm', { type: 'PERSON', id: 'web' });
     expect(prisma.actionProposal.updateMany).not.toHaveBeenCalled();
-    expect(targets.create).not.toHaveBeenCalled();
+    expect(demo.execute).not.toHaveBeenCalled();
+  });
+
+  it('cancel_plan (acción interna de la persona) se confirma aunque la parada esté activa', async () => {
+    const { svc, settings, cancel } = build('cancel_plan', { planId: ITEM });
+    await svc.confirm('p1', 'web');
+    expect(settings.assertEffectsAllowed).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledWith(ITEM, 'web');
   });
 
   it.each([
-    ['delete_fact', { factId: FACT }],
-    ['review_fact', { factId: FACT, decision: 'CONFIRM' }],
-  ])('%s (acción interna de la persona) se confirma aunque la parada esté activa', async (tool, params) => {
-    const { svc, settings, profile } = build(tool, params);
+    [`agent-run:${RUN}`, true],
+    [ITEM, false],
+  ])('origen %s: lo que lanza la acción cuenta como del agente = %s (AC11)', async (sessionId, fromAgentRun) => {
+    const { svc } = build('demo_action', { itemId: ITEM }, { sessionId }, false);
     await svc.confirm('p1', 'web');
-    expect(settings.assertEffectsAllowed).not.toHaveBeenCalled();
-    expect(profile.deleteFact.mock.calls.length + profile.reviewFact.mock.calls.length).toBe(1);
-  });
-});
-
-describe('acciones sugeridas por el agente · origen de lo que lanzan (AC11/AC14)', () => {
-  const ctx = (fromAgentRun: boolean) => ({
-    fromAgentRun,
-    definitions: { triggerRuns: vi.fn().mockResolvedValue([]) },
-    companySearches: { launch: vi.fn().mockResolvedValue({}) },
-  });
-  const osm = { categories: ['bares'], zone: 'Madrid', relationship: 'CLIENT', limit: 5 };
-
-  it('al confirmar una propuesta del agente, las búsquedas se lanzan con trigger AGENT (cuentan para searchesPerDay)', async () => {
-    const c = ctx(true);
-    await PROPOSAL_ACTIONS.trigger_search.execute({ searchDefinitionId: DEF }, c as never, {});
-    await PROPOSAL_ACTIONS.run_osm_search.execute(osm as never, c as never, {});
-    expect(c.definitions.triggerRuns).toHaveBeenCalledWith(DEF, 'web', 'AGENT');
-    expect(c.companySearches.launch).toHaveBeenCalledWith(osm, 'web', 'AGENT');
-  });
-
-  it('una propuesta del chat sigue lanzándose como MANUAL', async () => {
-    const c = ctx(false);
-    await PROPOSAL_ACTIONS.trigger_search.execute({ searchDefinitionId: DEF }, c as never, {});
-    await PROPOSAL_ACTIONS.run_osm_search.execute(osm as never, c as never, {});
-    expect(c.definitions.triggerRuns).toHaveBeenCalledWith(DEF, 'web', 'MANUAL');
-    expect(c.companySearches.launch).toHaveBeenCalledWith(osm, 'web', 'MANUAL');
+    expect(demo.execute.mock.calls[0][1]).toMatchObject({ fromAgentRun });
   });
 });

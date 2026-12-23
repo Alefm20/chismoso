@@ -1,8 +1,11 @@
+import { TEST_SKILL, testSkillsSource } from './test-skills.js';
 import { SCOPES, scopeDef, scopeViews } from './scope-registry.js';
+import * as registry from './scope-registry.js';
 import { SCOPE_KEYS } from './scope-keys.js';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
+import { buildSkillPlugins } from '../chat-loader.js';
 import { skillView } from './scope-skills.js';
 
 describe('scope registry', () => {
@@ -25,42 +28,48 @@ describe('scope registry', () => {
 
   it('la vista pública incluye los ids de tools de cada ámbito', () => {
     const views = scopeViews();
-    const profile = views.find((v) => v.key === 'profile');
-    expect(profile?.tools).toContain('get_profile');
-    expect(profile?.tools).not.toContain('trigger_search');
-    expect(views.find((v) => v.key === 'all')?.tools.length).toBeGreaterThan(profile!.tools.length);
+    const settings = views.find((v) => v.key === 'settings');
+    expect(settings?.tools).toContain('knowledge_context');
+    expect(settings?.tools).not.toContain('propose_plan');
+    expect(views.find((v) => v.key === 'all')?.tools.length).toBeGreaterThan(settings!.tools.length);
   });
 
-  it('reparte las skills por ámbito; `all` las tiene todas', () => {
-    const search = ['buscar-empleadores', 'buscar-empleos', 'prospectar-clientes'];
-    const every = [...search, 'evaluar-empresa', 'gestionar-correos', 'ingenieria-cv'];
-    expect(scopeDef('all').skills).toEqual(every);
-    expect(scopeDef('companies').skills).toEqual([...search, 'evaluar-empresa', 'gestionar-correos']);
-    // Paquete correo: la skill gestionar-correos va donde están sus tools.
-    expect(scopeDef('communications').skills).toEqual(['gestionar-correos']);
-    expect(scopeDef('applications').skills).toEqual(['gestionar-correos']);
-    expect(scopeDef('profile').skills).toEqual(['ingenieria-cv']);
-    expect(scopeDef('search').skills).toEqual(search);
-    for (const k of SCOPE_KEYS.filter((x) => !['all', 'companies', 'profile', 'search', 'communications', 'applications'].includes(x))) {
-      expect(scopeDef(k).skills).toEqual([]);
-    }
+  it('reparte las skills por ámbito; `all` tiene todas las del chat', () => {
+    expect(scopeDef('all').skills).toEqual([TEST_SKILL]);
+    for (const k of SCOPE_KEYS.filter((x) => x !== 'all')) expect(scopeDef(k).skills).toEqual([]);
   });
 
   it('la vista pública da nombre y descripción (del SKILL.md) de cada skill', () => {
-    const views = scopeViews(resolve(process.cwd(), '../claude'));
-    const skills = views.find((v) => v.key === 'search')!.skills;
-    expect(skills.map((s) => s.name)).toEqual(['buscar-empleadores', 'buscar-empleos', 'prospectar-clientes']);
-    expect(skills[1].description).toMatch(/^Busca y resume ofertas de empleo/);
-    expect(views.find((v) => v.key === 'profile')!.skills.map((s) => s.name)).toEqual(['ingenieria-cv']);
+    const source = testSkillsSource();
+    const root = buildSkillPlugins(source);
+    expect(scopeViews(root).find((v) => v.key === 'all')!.skills).toEqual([{ name: TEST_SKILL, description: `Descripción de ${TEST_SKILL}` }]);
     // Sin plugin configurado no hay skills que ofrecer.
     expect(scopeViews().find((v) => v.key === 'all')!.skills).toEqual([]);
+    for (const d of [source, root]) rmSync(d, { recursive: true, force: true });
   });
 
   it('la descripción solo se lee del frontmatter, no del cuerpo', () => {
     const root = mkdtempSync(join(tmpdir(), 'skill-'));
-    mkdirSync(join(root, 'skills', 'buscar-empleos'), { recursive: true });
-    writeFileSync(join(root, 'skills', 'buscar-empleos', 'SKILL.md'), '---\nname: buscar-empleos\n---\n\ndescription: texto del cuerpo\n');
-    expect(skillView(root, 'buscar-empleos').description).toBe('');
+    mkdirSync(join(root, 'skills', TEST_SKILL), { recursive: true });
+    writeFileSync(join(root, 'skills', TEST_SKILL, 'SKILL.md'), '---\nname: x\n---\n\ndescription: texto del cuerpo\n');
+    expect(skillView(root, TEST_SKILL).description).toBe('');
     rmSync(root, { recursive: true, force: true });
+  });
+});
+
+describe('ámbito de una sesión guardada', () => {
+  it('uno retirado cae en el de menos permisos y sin web, nunca en `all`', () => {
+    for (const old of ['profile', 'companies', '', 'constructor']) {
+      const key = registry.sessionScope(old);
+      expect(key, old).toBe('summary');
+    }
+    const { web, skills } = registry.scopeDef('summary');
+    expect([web, skills]).toEqual([false, []]);
+    const fewest = Math.min(...registry.SCOPES.map((s) => registry.toolsForScope(s.key).length));
+    expect(registry.toolsForScope('summary')).toHaveLength(fewest);
+  });
+
+  it('los vigentes se respetan, también `all`', () => {
+    for (const s of registry.SCOPES) expect(registry.sessionScope(s.key)).toBe(s.key);
   });
 });

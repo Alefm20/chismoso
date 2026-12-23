@@ -4,7 +4,7 @@ import { AppModule } from '../src/app.module.js';
 import { AuditService } from '../src/core/audit/audit.service.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
 
-// Integración contra Postgres real (DEC-028): base findwork_test.
+// Integración contra Postgres real (DEC-028): base de pruebas.
 describe('AuditService (e2e)', () => {
   let app: INestApplication;
   let audit: AuditService;

@@ -17,10 +17,10 @@ describe('acción cancel_plan (propose_cancel_plan)', () => {
   });
 
   it('resume el plan activo como cambio que confirma la persona, con pasos en marcha y pendientes', async () => {
-    const { c } = ctx({ title: 'Buscar empleadores', status: 'RUNNING', steps: [{ status: 'RUNNING' }, { status: 'PENDING' }, { status: 'DONE' }] });
+    const { c } = ctx({ title: 'Estudiar neveras', status: 'RUNNING', steps: [{ status: 'RUNNING' }, { status: 'PENDING' }, { status: 'DONE' }] });
     const p = await action.prepare({ planId: PLAN }, c);
     expect(p.risk).toBe('write');
-    expect(p.summary).toContain('«Buscar empleadores»');
+    expect(p.summary).toContain('«Estudiar neveras»');
     expect(p.summary).toContain('1 paso en marcha');
     expect(p.summary).toContain('1 pendientes');
   });
@@ -43,7 +43,7 @@ describe('ProposalsService · ctx.plans', () => {
     const { AgentPlansService } = await import('../../agent-runs/plans/agent-plans.service.js');
     const cancel = vi.fn(async () => ({}));
     const moduleRef = { get: vi.fn(() => ({ cancel })) };
-    const deps = Array.from({ length: 15 }, () => undefined);
+    const deps = Array.from({ length: 4 }, () => undefined);
     const svc = new (ProposalsService as unknown as new (...a: unknown[]) => { ctx: ProposalContext })(...deps, moduleRef);
     await svc.ctx.plans!.cancel(PLAN);
     expect(moduleRef.get).toHaveBeenCalledWith(AgentPlansService, { strict: false });

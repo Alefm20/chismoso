@@ -7,8 +7,8 @@ import { skillId, skillPluginDirs, type SkillName } from '../scopes/scope-skills
 // puras para poder testearlas sin lanzar Claude.
 
 // DEC-016/DEC-019: el asistente solo actúa vía la API (MCP de app/claude)
-// y puede consultar la web donde el ámbito lo pide. Nada de Bash/Edit/Write ni
-// Gmail; nunca envía.
+// y puede consultar la web donde el ámbito lo pide. Nada de Bash/Edit/Write;
+// nunca envía.
 export interface ScopeTooling {
   /** ids de las tools MCP de findwork que ve este ámbito. */
   mcp: string[];
@@ -73,7 +73,7 @@ export function buildClaudeArgs(input: ClaudeArgsInput): string[] {
   const tooling = scopeTooling(input.scope, Boolean(input.pluginDir), input.tooling);
   // Los valores secretos del MCP se resuelven por expansión de variables de
   // entorno de Claude: la clave del plugin nunca aparece en argv (visible en
-  // ps). FINDWORK_TOOLS no es secreto: el servidor MCP solo registra esas tools
+  // ps). CHISMOSO_TOOLS no es secreto: el servidor MCP solo registra esas tools
   // (sus definiciones no ocupan contexto en cada petición).
   const mcpConfig = {
     mcpServers: {
@@ -81,10 +81,10 @@ export function buildClaudeArgs(input: ClaudeArgsInput): string[] {
         command: process.execPath,
         args: [input.mcpServerPath],
         env: {
-          API_URL: '${FINDWORK_API_URL}',
+          API_URL: '${CHISMOSO_API_URL}',
           PLUGIN_CLIENT_KEY: '${PLUGIN_CLIENT_KEY}',
-          FINDWORK_TOOLS: tooling.mcp.join(','),
-          ...(input.sessionId ? { FINDWORK_SESSION_ID: input.sessionId } : {}),
+          CHISMOSO_TOOLS: tooling.mcp.join(','),
+          ...(input.sessionId ? { CHISMOSO_SESSION_ID: input.sessionId } : {}),
         },
       },
     },
@@ -132,7 +132,7 @@ export function buildClaudeArgs(input: ClaudeArgsInput): string[] {
 
 // Lista blanca: lo justo para que `claude` funcione con la suscripción del
 // usuario (HOME para sus credenciales) y para que el MCP llame a la API.
-// No pasa DATABASE_URL, claves web, secretos de correo ni ANTHROPIC_API_KEY
+// No pasa DATABASE_URL, claves web ni ANTHROPIC_API_KEY
 // (DEC-041: suscripción, no API key).
 const PASSTHROUGH = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR', 'TERM', 'CLAUDE_CONFIG_DIR'];
 
@@ -147,7 +147,7 @@ export function buildClaudeEnv(
       if (v !== undefined) env[key] = v;
     }
   }
-  env.FINDWORK_API_URL = opts.apiUrl;
+  env.CHISMOSO_API_URL = opts.apiUrl;
   // `@ruta` en un mensaje (o en la memoria) adjuntaría ficheros del equipo aun
   // sin tools: así llega como texto.
   env.CLAUDE_CODE_DISABLE_ATTACHMENTS = '1';

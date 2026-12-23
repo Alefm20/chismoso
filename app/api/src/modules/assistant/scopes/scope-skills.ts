@@ -1,32 +1,29 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// Skills de app/claude que el chat puede cargar. Cada área es un plugin
-// aparte (app/claude/plugins/<área>) para que un ámbito no cargue las de
-// otro; el orden agrupa por área.
-export const SKILL_AREAS = {
-  'buscar-empleadores': 'busqueda',
-  'buscar-empleos': 'busqueda',
-  'prospectar-clientes': 'busqueda',
-  'evaluar-empresa': 'empresas',
-  'gestionar-correos': 'correo',
-  'investigar-empresa': 'segundo-plano',
-  'ingenieria-cv': 'perfil',
-} as const;
+// Skills de app/claude que el asistente puede cargar, con su área. Cada área es
+// un plugin aparte (app/claude/plugins/<área>) para que un ámbito no cargue las
+// de otro; el orden agrupa por área. Hoy no hay ninguna: todo lo de aquí tiene
+// que funcionar con la lista vacía.
+export type SkillArea = 'mercado' | 'segundo-plano';
+export const SKILL_AREAS: Record<string, SkillArea> = {};
 
-export type SkillName = keyof typeof SKILL_AREAS;
+export type SkillName = string;
 
-export const ALL_SKILLS = Object.keys(SKILL_AREAS) as SkillName[];
+export const ALL_SKILLS: SkillName[] = Object.keys(SKILL_AREAS);
 
-// Skills solo de ejecuciones en segundo plano (enriquecimiento con IA): el chat no las expone.
-export const BACKGROUND_SKILLS: readonly SkillName[] = ['investigar-empresa'];
-export const CHAT_SKILLS = ALL_SKILLS.filter((s) => !BACKGROUND_SKILLS.includes(s));
+// Skills solo de ejecuciones en segundo plano: el chat no las expone.
+export const BACKGROUND_SKILLS: SkillName[] = [];
+export const CHAT_SKILLS: SkillName[] = ALL_SKILLS.filter((s) => !BACKGROUND_SKILLS.includes(s));
+
+const areaOf = (name: SkillName): SkillArea | undefined => (Object.hasOwn(SKILL_AREAS, name) ? SKILL_AREAS[name] : undefined);
 
 /** Nombre con el que Claude Code conoce la skill: `<plugin>:<skill>`. */
-export const skillId = (name: SkillName) => `findwork-${SKILL_AREAS[name]}:${name}`;
+export const skillId = (name: SkillName) => `chismoso-${areaOf(name) ?? 'desconocida'}:${name}`;
 
 export function skillPluginDirs(root: string, skills: readonly SkillName[]): string[] {
-  return [...new Set(skills.map((s) => SKILL_AREAS[s]))].map((area) => join(root, 'plugins', area));
+  const areas = skills.map(areaOf).filter((a): a is SkillArea => a !== undefined);
+  return [...new Set(areas)].map((area) => join(root, 'plugins', area));
 }
 
 /**
@@ -35,7 +32,9 @@ export function skillPluginDirs(root: string, skills: readonly SkillName[]): str
  */
 export function hasSkills(root: string, skills: readonly SkillName[] = CHAT_SKILLS): boolean {
   return skills.every((name) => {
-    const plugin = join(root, 'plugins', SKILL_AREAS[name]);
+    const area = areaOf(name);
+    if (!area) return false;
+    const plugin = join(root, 'plugins', area);
     return [
       join(root, 'skills', name, 'SKILL.md'),
       join(plugin, '.claude-plugin', 'plugin.json'),

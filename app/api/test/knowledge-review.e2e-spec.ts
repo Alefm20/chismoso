@@ -6,6 +6,7 @@ import { ContextBuilder } from '../src/modules/knowledge/context-builder.js';
 import { KnowledgeLedger } from '../src/modules/knowledge/knowledge.ledger.js';
 import { KnowledgeProjector } from '../src/modules/knowledge/knowledge.projector.js';
 import { KnowledgeService } from '../src/modules/knowledge/knowledge.service.js';
+import { planData } from './helpers/plan-data.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
 
 // Regresiones de la revisión del Cerebro: curar un nodo cura su relación con
@@ -27,7 +28,7 @@ describe('Knowledge review regressions (e2e)', () => {
     await prisma.auditEvent.deleteMany({ where: { entityType: 'KnowledgeNode' } });
     await prisma.knowledgeEdge.deleteMany({});
     await prisma.knowledgeNode.deleteMany({});
-    await prisma.jobPreference.deleteMany({});
+    await prisma.agentPlan.deleteMany({});
   }
 
   beforeAll(async () => {
@@ -66,35 +67,29 @@ describe('Knowledge review regressions (e2e)', () => {
     expect((await prisma.knowledgeEdge.findFirstOrThrow({ where: { toId: item.id } })).status).toBe('REJECTED');
   });
 
-  it('una preferencia corregida a mano no vuelve a la versión de la fuente al reproyectar', async () => {
-    const profile = (await prisma.candidateProfile.findFirst()) ?? (await prisma.candidateProfile.create({ data: {} }));
-    await prisma.jobPreference.create({ data: { profileId: profile.id, data: { modality: 'REMOTE' }, confirmedFields: [] } });
-    await projector.projectPreferences();
-    const node = await prisma.knowledgeNode.findFirstOrThrow({ where: { key: 'pref:modality' } });
-    expect(node.status).toBe('INFERRED');
-
-    await knowledge.curate(node.id, { decision: 'CORRECT', label: 'Remoto 100%' }, person);
-    await projector.projectPreferences();
+  it('un nodo de plan corregido a mano no vuelve a la versión de la fuente al reproyectar', async () => {
+    const plan = await prisma.agentPlan.create({ data: planData({ title: 'Estudiar neveras' }) });
+    await projector.projectPlan(plan.id);
+    const node = await prisma.knowledgeNode.findFirstOrThrow({ where: { type: 'Plan', key: plan.id } });
+    await knowledge.curate(node.id, { decision: 'CORRECT', label: 'Neveras de 7 pies' }, person);
+    await projector.projectAll();
     const after = await prisma.knowledgeNode.findUniqueOrThrow({ where: { id: node.id } });
-    expect(after).toMatchObject({ label: 'Remoto 100%', status: 'CONFIRMED' });
-    const edge = await prisma.knowledgeEdge.findFirstOrThrow({ where: { toId: node.id } });
-    expect(edge.status).toBe('CONFIRMED');
-    expect((await builder.build()).text).toContain('Prefiere: Remoto 100%');
+    expect(after).toMatchObject({ label: 'Neveras de 7 pies', status: 'CONFIRMED', origin: 'USER' });
   });
 
   it('el agente no pisa la etiqueta ni el valor de un nodo que creó el sistema', async () => {
     const tech = await knowledge.upsertNode(
-      { type: 'Technology', key: 'svelte', label: 'Svelte', value: { from: 'search' }, status: 'INFERRED', origin: 'ACTIVITY', refEntityType: 'SearchDefinition', refEntityId: 'x' },
+      { type: 'Technology', key: 'svelte', label: 'Svelte', value: { from: 'plan' }, status: 'INFERRED', origin: 'ACTIVITY', refEntityType: 'AgentPlan', refEntityId: 'x' },
       system,
     );
     await knowledge.propose({ items: [{ type: 'Technology', label: 'svelte', reason: 'lo dijo' }] }, agent);
     const after = await prisma.knowledgeNode.findUniqueOrThrow({ where: { id: tech.id } });
-    expect(after).toMatchObject({ label: 'Svelte', value: { from: 'search' }, refEntityType: 'SearchDefinition', status: 'INFERRED' });
+    expect(after).toMatchObject({ label: 'Svelte', value: { from: 'plan' }, refEntityType: 'AgentPlan', status: 'INFERRED' });
   });
 
   it('el extractor solo cuenta como ingerido lo que de verdad es nuevo', async () => {
     while ((await ledger.tick()).ingested > 0); // vacía el histórico de la base de test
-    await prisma.auditEvent.create({ data: { actorType: 'PERSON', action: 'kgr.x', entityType: 'JobPreference', entityId: 'p' } });
+    await prisma.auditEvent.create({ data: { actorType: 'PERSON', action: 'kgr.x', entityType: 'AgentPlan', entityId: 'p' } });
     expect((await ledger.tick()).ingested).toBe(1);
     const again = await ledger.tick();
     expect(again.ingested).toBe(0);

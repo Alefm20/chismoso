@@ -6,15 +6,15 @@ import { ConfigService } from '@nestjs/config';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { ClientName } from '../../../core/auth/client-key.guard.js';
 import { PrismaService } from '../../../core/prisma/prisma.service.js';
-import { sanitizePhoto } from '../../profile/photo-sanitize.js';
+import { sanitizePhoto } from './photo-sanitize.js';
 import { cleanName, detectType, EXTENSIONS, type AttachmentFile, type AttachmentMime } from './attachment-input.js';
 
 export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 export const MAX_ATTACHMENTS = 4;
 const UUID = /^[0-9a-f-]{36}$/i;
 
-// Archivos que la persona adjunta en una conversación. Viven junto a los CV, en
-// una carpeta por conversación, y se borran con ella.
+// Archivos que la persona adjunta en una conversación. Viven en una
+// carpeta por conversación y se borran con ella.
 @Injectable()
 export class AttachmentsService {
   private readonly dir: string;

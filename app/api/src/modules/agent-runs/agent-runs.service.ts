@@ -3,16 +3,15 @@ import { PrismaService } from '../../core/prisma/prisma.service.js';
 import { AuditService } from '../../core/audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { SystemSettingsService, type SystemSettingsView } from '../../core/system-settings/system-settings.service.js';
-import { SearchDefinitionsService } from '../search-definitions/search-definitions.service.js';
 import type { ClientName } from '../../core/auth/client-key.guard.js';
 import type { AgentGoal, AgentRun, Prisma } from '../../generated/prisma/client.js';
 import { createAgentProposals } from '../assistant/proposals/agent-proposals.js';
 import { autonomyTooling } from './autonomy-tooling.js';
-import { buildSystemPrompt, buildUserPrompt, parseRunOutput, type CollectedItem, type Suggestion } from './agent-prompt.js';
+import { buildSystemPrompt, buildUserPrompt, parseRunOutput, type Suggestion } from './agent-prompt.js';
 import { ClaudeRunner } from './claude-runner.js';
 
 // Pasos fijos de cada ejecución (REQ-055): el orden es la clave de reanudación.
-export const STEPS = ['check', 'searches', 'collect', 'claude', 'progress'] as const;
+export const STEPS = ['check', 'claude', 'progress'] as const;
 export type StepKind = (typeof STEPS)[number];
 
 const WINDOW_HOURS = 4; // DEC-090
@@ -48,7 +47,6 @@ export class AgentRunsService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly settings: SystemSettingsService,
-    private readonly searches: SearchDefinitionsService,
     @Optional() private readonly claude?: ClaudeRunner,
   ) {}
 
@@ -101,7 +99,7 @@ export class AgentRunsService {
       await this.audit.record({ actorType: 'AGENT', actorId: client, action: 'agent_run.suggestion_denied', entityType: 'AgentRun', entityId: runId });
       throw new ForbiddenException('only the person decides suggestions');
     }
-    const step = await this.prisma.agentRunStep.findUnique({ where: { runId_order: { runId, order: STEPS.indexOf('claude') } } });
+    const step = await this.prisma.agentRunStep.findFirst({ where: { runId, kind: 'claude' } });
     const output = (step?.output ?? null) as { suggestions?: Suggestion[] } | null;
     const suggestion = output?.suggestions?.[index];
     if (!step || !suggestion) throw new NotFoundException('suggestion not found');
@@ -248,7 +246,7 @@ export class AgentRunsService {
           throw err;
         }
       }
-      const raw = outputs.claude?.summary ?? outputs.collect?.note;
+      const raw = outputs.claude?.summary;
       const summary = typeof raw === 'string' && raw ? raw : 'Ejecución completada.';
       await this.finish(run, 'COMPLETED', { summary });
     } catch (err) {
@@ -271,10 +269,6 @@ export class AgentRunsService {
     switch (kind) {
       case 'check':
         return { status: 'DONE', output: await this.checkBudgets(settings, now) };
-      case 'searches':
-        return this.runSearches(goal, settings, now);
-      case 'collect':
-        return { status: 'DONE', output: await this.collect(goal, run) };
       case 'claude':
         return this.runClaude(goal, run, settings, outputs);
       case 'progress':
@@ -297,74 +291,12 @@ export class AgentRunsService {
         kind: 'BUDGET_EXHAUSTED',
         severity: 'WARNING',
         title: 'Presupuesto diario del agente agotado',
-        body: `Hoy: ${claudeCalls}/${settings.budgets.claudeRunsPerDay} ejecuciones de Claude, ${tokens}/${settings.budgets.tokensPerDay} tokens. Sigue buscando sin IA hasta mañana.`,
+        body: `Hoy: ${claudeCalls}/${settings.budgets.claudeRunsPerDay} ejecuciones de Claude, ${tokens}/${settings.budgets.tokensPerDay} tokens. El agente sigue mañana.`,
         link: '/settings',
         dedupeKey: `budget:${since.toISOString().slice(0, 10)}`,
       });
     }
     return { claudeAllowed, claudeCalls, tokens };
-  }
-
-  private async runSearches(goal: AgentGoal, settings: SystemSettingsView, now: Date) {
-    if (!goal.searchDefinitionIds.length) return { status: 'SKIPPED' as const, output: { note: 'sin búsquedas vinculadas' } };
-    const decision = await this.settings.check('search');
-    if (!decision.allowed) throw new Cancelled('parada de emergencia');
-    if (decision.level !== 'AUTONOMOUS') {
-      return { status: 'SKIPPED' as const, output: { note: 'la política de búsqueda no es autónoma' } };
-    }
-    const today = await this.prisma.discoveryRun.count({
-      where: { trigger: 'AGENT', startedAt: { gte: startOfDayUtc(now) } },
-    });
-    let budgetLeft = settings.budgets.searchesPerDay - today;
-    const results: { id: string; ok: boolean; error?: string }[] = [];
-    for (const id of goal.searchDefinitionIds) {
-      if (budgetLeft <= 0) {
-        results.push({ id, ok: false, error: 'presupuesto de búsquedas agotado' });
-        continue;
-      }
-      try {
-        // Una búsqueda crea una DiscoveryRun por fuente: es la unidad del presupuesto.
-        const created = await this.searches.triggerRuns(id, 'system', 'AGENT');
-        budgetLeft -= Array.isArray(created) ? Math.max(created.length, 1) : 1;
-        results.push({ id, ok: true });
-      } catch (err) {
-        results.push({ id, ok: false, error: (err as Error).message });
-      }
-    }
-    return { status: 'DONE' as const, output: { results, searchBudgetLeft: Math.max(budgetLeft, 0) } };
-  }
-
-  private async collect(goal: AgentGoal, run: AgentRun) {
-    const last = await this.prisma.agentRun.findFirst({
-      where: { goalId: goal.id, status: 'COMPLETED', id: { not: run.id } },
-      orderBy: { createdAt: 'desc' },
-      select: { startedAt: true },
-    });
-    const since = last?.startedAt ?? new Date(Date.now() - 24 * 60 * 60 * 1000);
-    let items: CollectedItem[];
-    if (goal.kind === 'JOBS') {
-      const opps = await this.prisma.jobOpportunity.findMany({
-        where: { detectedAt: { gte: since } },
-        orderBy: { detectedAt: 'desc' },
-        take: 50,
-        include: { company: { select: { name: true } }, assessments: { orderBy: { createdAt: 'desc' }, take: 1, select: { score: true, disqualified: true } } },
-      });
-      items = opps
-        .filter((o) => !o.assessments[0]?.disqualified)
-        .map((o) => ({ kind: 'opportunity' as const, id: o.id, title: o.title, company: o.company.name, score: o.assessments[0]?.score ?? null }));
-    } else {
-      const targets = await this.prisma.companyTarget.findMany({
-        where: { createdAt: { gte: since } },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-        include: { company: { select: { name: true } }, assessments: { orderBy: { createdAt: 'desc' }, take: 1, select: { score: true, disqualified: true } } },
-      });
-      items = targets
-        .filter((t) => !t.assessments[0]?.disqualified)
-        .map((t) => ({ kind: 'company_target' as const, id: t.id, title: t.company.name, company: t.company.name, score: t.assessments[0]?.score ?? null }));
-    }
-    items.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
-    return { since: since.toISOString(), count: items.length, items: items.slice(0, 15) };
   }
 
   private async runClaude(
@@ -378,11 +310,10 @@ export class AgentRunsService {
     if (!outputs.check?.claudeAllowed || !fresh.claudeAllowed || !this.claude) {
       return { status: 'SKIPPED' as const, output: { note: 'sin presupuesto de IA o IA desactivada' } };
     }
-    const items = (outputs.collect?.items ?? []) as CollectedItem[];
     const result = await this.claude.run({
-      systemPrompt: buildSystemPrompt(goal, settings.autonomyPolicies),
-      prompt: buildUserPrompt(goal, items),
-      tooling: autonomyTooling(goal.kind, settings.autonomyPolicies, await this.blockedActions(settings, outputs)),
+      systemPrompt: buildSystemPrompt(goal),
+      prompt: buildUserPrompt(goal),
+      tooling: autonomyTooling(goal.kind, settings.autonomyPolicies),
     });
     const tokens = (result.usage?.inputTokens ?? 0) + (result.usage?.outputTokens ?? 0);
     await this.prisma.agentRun.update({
@@ -413,16 +344,6 @@ export class AgentRunsService {
       status: 'DONE' as const,
       output: { summary: parsed.summary, progressDelta: parsed.progressDelta, suggestions, tokens, warning: result.error },
     };
-  }
-
-  // Sin presupuesto de búsquedas, Claude no recibe trigger_search/run_osm_search.
-  private async blockedActions(settings: SystemSettingsView, outputs: Partial<Record<StepKind, StepOutput>>) {
-    const left =
-      typeof outputs.searches?.searchBudgetLeft === 'number'
-        ? outputs.searches.searchBudgetLeft
-        : settings.budgets.searchesPerDay -
-          (await this.prisma.discoveryRun.count({ where: { trigger: 'AGENT', startedAt: { gte: startOfDayUtc(new Date()) } } }));
-    return left > 0 ? [] : (['search'] as const);
   }
 
   private async updateProgress(goal: AgentGoal, outputs: Partial<Record<StepKind, StepOutput>>) {

@@ -4,12 +4,6 @@
 export const SCOPE_KEYS = [
   'all',
   'summary',
-  'profile',
-  'opportunities',
-  'companies',
-  'search',
-  'applications',
-  'communications',
   'agent',
   'settings',
 ] as const;
