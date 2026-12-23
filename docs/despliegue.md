@@ -6,7 +6,8 @@ Chismoso es una aplicación web para vigilar precios de la competencia. Se insta
 
 | Quiero… | Apartado |
 |---|---|
-| Instalarlo por primera vez | «Primera instalación» |
+| Instalarlo con una sola orden | «Con un solo programa» |
+| Instalarlo paso a paso | «Primera instalación» |
 | Poner una versión nueva | «Actualizar» |
 | Deshacer una actualización | «Volver a la versión anterior» |
 | Guardar o recuperar los datos | «Copias» y «Restaurar una copia» |
@@ -37,6 +38,45 @@ Estos cuatro aparecen como «Exited (0)»: es lo correcto. Si falla uno de los t
 - Los puertos 80 y 443 abiertos. Ningún otro, salvo el de SSH.
 - La clave de la API de Claude de la empresa. Sin ella todo funciona menos el asistente.
 - `git` y `openssl`, que casi todos los servidores ya traen.
+
+## Con un solo programa
+
+`deploy-vps.sh`, en la raíz del proyecto, hace todo lo de esta guía: comprueba el servidor, crea `.env` con claves nuevas, construye, arranca con los datos sembrados y comprueba que la web responde. Se puede repetir sin perder datos.
+
+1. El repositorio es privado: el servidor necesita su propia llave, solo de lectura. Créala en el servidor y pega lo que muestra la segunda orden en GitHub, en el repositorio, «Settings → Deploy keys → Add deploy key», sin marcar «Allow write access»:
+
+   ```bash
+   ssh-keygen -t ed25519 -f ~/.ssh/chismoso -N ''
+   cat ~/.ssh/chismoso.pub
+   ```
+
+2. Descarga el proyecto:
+
+   ```bash
+   git clone -c core.sshCommand='ssh -i ~/.ssh/chismoso' git@github.com:<cuenta>/chismoso.git
+   cd chismoso
+   ```
+
+3. Desde **tu equipo**, lleva los Excel de la competencia:
+
+   ```bash
+   scp *.xlsx persona@chismoso.example.com:chismoso/datos-iniciales/
+   ```
+
+4. En el servidor, instala. Pregunta el dominio, el correo, la clave de Claude y la cuenta dueña:
+
+   ```bash
+   bash deploy-vps.sh
+   ```
+
+| Orden | Para… |
+|---|---|
+| `bash deploy-vps.sh probar` | Verlo antes por un túnel, sin abrirlo a Internet |
+| `bash deploy-vps.sh` | Instalar, o aplicar un cambio de `.env` |
+| `bash deploy-vps.sh actualizar` | Copia de seguridad, versión nueva y arranque |
+| `bash deploy-vps.sh estado` | Ver cómo está cada servicio |
+
+Al terminar, guarda `BACKUP_KEY` y `CONTACTS_ENC_KEY` **fuera del servidor**. Los apartados siguientes explican lo mismo paso a paso.
 
 ## Primera instalación
 

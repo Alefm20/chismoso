@@ -9,10 +9,10 @@ title: Buscar el contexto público de varios mercados
 - ¿Para qué es el informe: comprar, fijar precios o entender el mercado?
 
 ## Pasos
-1. Buscar el contexto público del primer mercado en Cuba: normas, disponibilidad, novedades y precios publicados, con dirección y fecha (máximo 12 consultas web) | subagente: investigador-web | ola: 1
-2. Buscar lo mismo del segundo mercado (máximo 12 consultas web) | subagente: investigador-web | ola: 1
-3. Buscar lo mismo del tercer mercado (máximo 12 consultas web) | subagente: investigador-web | ola: 2
-4. Buscar lo mismo del cuarto mercado (máximo 12 consultas web) | subagente: investigador-web | ola: 2
+1. Buscar el contexto público del primer mercado en Cuba: normas, disponibilidad, novedades y precios publicados, con dirección y fecha (máximo 4 consultas web) | subagente: investigador-web | ola: 1
+2. Buscar lo mismo del segundo mercado (máximo 4 consultas web) | subagente: investigador-web | ola: 1
+3. Buscar lo mismo del tercer mercado (máximo 4 consultas web) | subagente: investigador-web | ola: 2
+4. Buscar lo mismo del cuarto mercado (máximo 4 consultas web) | subagente: investigador-web | ola: 2
 
 ## Límites
 <!-- investigador-web no tiene tools de Chismoso: su tope va escrito en cada paso. Un paso por mercado: quita los que sobren. Las cifras guardadas se consultan en la conversación, con los permisos de quien pregunta. -->

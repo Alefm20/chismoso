@@ -85,7 +85,7 @@ describe("CurationActions", () => {
     await waitFor(() => expect(curateKnowledgeNode).toHaveBeenCalledWith(ID_B, { decision: "REJECT" }))
     rerender(<CurationActions node={detail({ status: "CONFIRMED" })} onChanged={vi.fn()} />)
     // La acción anterior puede seguir en curso: hasta que acaba, el botón está desactivado.
-    const obsolete = screen.getByRole<HTMLButtonElement>("button", { name: "Marcar como obsoleto" })
+    const obsolete = await screen.findByRole<HTMLButtonElement>("button", { name: "Marcar como obsoleto" })
     await waitFor(() => expect(obsolete.disabled).toBe(false))
     fireEvent.click(obsolete)
     await waitFor(() => expect(curateKnowledgeNode).toHaveBeenCalledWith(ID_B, { decision: "OBSOLETE" }))

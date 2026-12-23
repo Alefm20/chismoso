@@ -8,8 +8,8 @@ title: Comprobar fichas técnicas públicas para emparejar
 - ¿Qué dato decide en cada uno: potencia, capacidad, longitud, páginas o voltaje?
 
 ## Pasos
-1. Buscar la ficha técnica pública de la primera mitad de los modelos, mejor la del fabricante: medida, voltaje y variantes, con su dirección (máximo 12 consultas web) | subagente: investigador-web | ola: 1
-2. Buscar lo mismo de la segunda mitad (máximo 12 consultas web) | subagente: investigador-web | ola: 1
+1. Buscar la ficha técnica pública de la primera mitad de los modelos, mejor la del fabricante: medida, voltaje y variantes, con su dirección (máximo 8 consultas web) | subagente: investigador-web | ola: 1
+2. Buscar lo mismo de la segunda mitad (máximo 8 consultas web) | subagente: investigador-web | ola: 1
 
 ## Límites
 <!-- investigador-web no tiene tools de Chismoso: su tope va escrito en cada paso. La cola y nuestros productos se consultan en la conversación, con los permisos de quien pregunta. -->

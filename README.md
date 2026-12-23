@@ -19,6 +19,11 @@ Requisitos: Node 24 y PostgreSQL en `localhost:5432`.
 3. Web: en `app/web`, copia `.env.example` a `.env.local` con la misma `WEB_CLIENT_KEY` que la API y ejecuta `npm ci` y `npm run dev`.
 4. Plugin: en `app/claude`, copia `.env.example` a `.env` con la misma `PLUGIN_CLIENT_KEY` que la API y ejecuta `npm ci --force` y `npm run build`. En `app/api/.env`, usa `ASSISTANT_MCP_SERVER=../claude/dist/main.js` y `ASSISTANT_PLUGIN_DIR=../claude`.
 
+## Docker y servidor
+
+- En tu equipo, con datos: `bash infra/arrancar.sh`.
+- En un servidor: `bash deploy-vps.sh`. Guía: [docs/despliegue.md](docs/despliegue.md).
+
 ## Tipos de la API en la web
 
 Si cambia la API: `npm run gen:openapi` en `app/api` y después `npm run gen:api` en `app/web`.

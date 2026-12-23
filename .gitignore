@@ -16,3 +16,7 @@ dist/
 coverage/
 .vitest/
 *.tsbuildinfo
+
+# Copias que la guía de despliegue deja en la carpeta
+*.dump.enc
+adjuntos*.tar.gz
