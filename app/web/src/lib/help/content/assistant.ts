@@ -8,7 +8,7 @@ export const assistantHelp: ScreenHelp = {
     {
       title: "Conversar",
       actions: [
-        { label: "Escribir y adjuntar", detail: "Intro envía. Puedes adjuntar hasta 4 archivos por mensaje, de 5 MB cada uno: JPG, PNG, PDF, TXT o MD." },
+        { label: "Escribir y adjuntar", detail: "Intro envía y Mayús + Intro pasa a otra línea. Puedes adjuntar hasta 4 archivos por mensaje, de 5 MB cada uno: JPG, PNG, PDF, TXT o MD." },
         { label: "Skills con «/»", detail: "Una skill es una guía para una tarea concreta, como comparar un producto o hacer un estudio. Escribe / para ver las que hay." },
         { label: "Modelo", detail: "Cada uno dice para qué va mejor. Se puede cambiar cuando no está respondiendo." },
       ],
@@ -17,7 +17,7 @@ export const assistantHelp: ScreenHelp = {
       title: "Lo que propone",
       actions: [
         { label: "Confirmar o rechazar", detail: "El asistente no cambia nada: lo propone en una tarjeta. Si puedes aprobar, la confirmas ahí mismo. Caduca a las 24 horas." },
-        { label: "Si no puedes aprobar", detail: "La tarjeta dice que espera a quien aprueba y, después, en qué quedó y quién lo decidió." },
+        { label: "Si no puedes aprobar", detail: "La tarjeta dice que espera a quien aprueba y, después, en qué quedó y quién lo decidió. Mientras espera, puedes retirarla." },
       ],
     },
     {

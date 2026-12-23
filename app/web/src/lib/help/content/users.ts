@@ -19,13 +19,13 @@ export const usersHelp: ScreenHelp = {
       title: "Roles",
       actions: [
         { label: "Ver los permisos", detail: "Elige un rol y mira la tabla. Los de fábrica no se cambian." },
-        { label: "Crear uno propio", detail: "Ponle nombre y marca lo que puede hacer. Pulsa «Guardar permisos» al terminar. Solo puedes dar permisos que tú tienes." },
+        { label: "Nuevo rol", detail: "Ponle nombre y marca lo que puede hacer. Pulsa «Guardar permisos» al terminar. Solo puedes dar permisos que tú tienes." },
         { label: "Dar más permisos a un rol", detail: "Anula las invitaciones y los enlaces de contraseña pendientes de ese rol." },
         { label: "Archivar", detail: "Solo si nadie lo tiene." },
       ],
     },
   ],
-  tips: ["El asistente ve y hace lo mismo que el rol de quien lo usa. Usarlo y confirmar lo que propone son dos permisos distintos, los dos en el grupo de IA.", "No puedes cambiar tu propio rol ni desactivarte: tiene que hacerlo otra persona.", "Tu contraseña se cambia desde el icono de tu cuenta, arriba a la derecha.", "Al salir se cierra tu sesión en todos tus equipos."],
+  tips: ["El asistente ve y hace lo mismo que el rol de quien lo usa. Usarlo y confirmar lo que propone son dos permisos distintos, los dos en la fila «Asistente» de la tabla de permisos.", "No puedes cambiar tu propio rol ni desactivarte: tiene que hacerlo otra persona.", "Tu contraseña se cambia desde el icono de tu cuenta, arriba a la derecha.", "Al salir se cierra tu sesión en todos tus equipos."],
   related: [
     { label: "Usuarios", href: "/settings/users" },
     { label: "Roles", href: "/settings/roles" },

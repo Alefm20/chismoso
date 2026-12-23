@@ -28,7 +28,7 @@ export const productsHelp: ScreenHelp = {
       actions: [
         { label: "Ver antes de guardar", detail: "Sube un .xlsx con las columnas Nombre y SKU o Stock. Verás qué pasará con cada fila y por qué." },
         { label: "Productos que ya están", detail: "Se omiten: su nombre y sus existencias no cambian. Puedes subir el mismo archivo dos veces sin repetir productos." },
-        { label: "Unir a la marca y modelo reconocidos", detail: "Si el nombre coincide con una marca y modelo del catálogo, puedes marcar la casilla para unirlos al importar." },
+        { label: "Unir a la marca y modelo reconocidos", detail: "Si el nombre coincide con una marca y modelo del catálogo, se unen al importar. La casilla viene marcada: quítala si no quieres." },
       ],
     },
   ],

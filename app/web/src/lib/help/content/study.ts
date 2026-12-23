@@ -20,7 +20,7 @@ export const studyHelp: ScreenHelp = {
         { label: "Lo más ofertado", detail: "Los productos y las categorías con más anuncios. Pulsa un producto de la tabla para compararlo con nuestro precio." },
         { label: "Tendencias", detail: "Cómo cambia la mediana de cada producto en los últimos 7 o 30 días. Solo salen los productos con ofertas emparejadas y confirmadas." },
         { label: "Quién oferta", detail: "Qué parte de los anuncios es de cada competencia." },
-        { label: "Nuestro precio", detail: "Dónde queda el precio de nuestra tienda entre los que piden los demás por la misma marca y modelo. Hace falta permiso para ver la tienda y que tu producto esté unido a TioDomin." },
+        { label: "Nuestro precio", detail: "Dónde queda el precio de nuestra tienda entre los que piden los demás por la misma marca y modelo. Hace falta permiso para ver la tienda y que tu producto tenga esa marca y modelo y esté unido a TioDomin." },
         { label: "Informes", detail: "Los estudios guardados, con sus cifras y sus fuentes. Los prepara el asistente y se guardan cuando los confirmas." },
       ],
     },
