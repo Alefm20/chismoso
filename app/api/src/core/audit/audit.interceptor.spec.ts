@@ -4,8 +4,7 @@ import { Reflector } from '@nestjs/core';
 import type { CallHandler, ExecutionContext } from '@nestjs/common';
 import { lastValueFrom, of, throwError } from 'rxjs';
 import { requestScope, writeScope } from '../context/request-context.js';
-import { PROVISIONAL_OWNER } from '../auth/decorators.js';
-import { AUDIT_META, AuditInterceptor } from './audit.interceptor.js';
+import { AUDIT_META, AuditInterceptor, SKIP_AUDIT_TX } from './audit.interceptor.js';
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
 
@@ -73,9 +72,9 @@ describe('AuditInterceptor', () => {
     }
   });
 
-  it('una ruta provisional no se envuelve en una transacción: audita por su cuenta con el contexto de la persona', async () => {
+  it('una ruta con @SkipAuditTx no se envuelve en una transacción: audita por su cuenta con el contexto de la persona', async () => {
     const { prisma, audit, interceptor, context } = setup('POST');
-    Reflect.defineMetadata(PROVISIONAL_OWNER, true, context.getHandler());
+    Reflect.defineMetadata(SKIP_AUDIT_TX, true, context.getHandler());
     let seen: unknown;
     const next: CallHandler = {
       handle: () => {

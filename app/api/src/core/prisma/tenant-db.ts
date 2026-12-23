@@ -16,19 +16,23 @@ export class TenantDb {
     return this.prisma.withTenant(tenantId, fn);
   }
 
+  /**
+   * Transacción de un trabajador que necesita contar en varias empresas (límites
+   * globales): `use` fija cada empresa antes de leerla o escribirla, siempre con RLS.
+   */
+  runAcross<T>(fn: (tx: TenantTx, use: (tenantId: string) => Promise<void>) => Promise<T>): Promise<T> {
+    return this.prisma.withAppRole((tx) => fn(tx, (tenantId) => this.prisma.setTenant(tx, tenantId)));
+  }
+
+  /** Empresas activas: los trabajadores las recorren y abren `run` en cada una. */
+  async activeTenantIds(): Promise<string[]> {
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`SELECT id FROM public.app_active_tenant_ids()`;
+    return rows.map((r) => r.id);
+  }
+
   /** Antes/después de la escritura en curso para su AuditEvent. */
   describe(draft: AuditDraft): void {
     const scope = writeScope.getStore();
     if (scope) Object.assign(scope.audit, draft);
   }
-}
-
-/**
- * Empresa de la transacción (`TenantDb.run`); fuera de ella, la principal. Es el
- * mismo valor con el que la base rellena `tenant_id`.
- */
-export async function currentTenantId(db: Pick<TenantTx, '$queryRaw'>): Promise<string> {
-  const [row] = await db.$queryRaw<{ id: string | null }[]>`SELECT public.app_default_tenant_id() AS id`;
-  if (!row?.id) throw new Error('No hay empresa en la transacción ni empresa principal');
-  return row.id;
 }

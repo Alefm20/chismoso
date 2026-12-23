@@ -1,5 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '../../core/prisma/prisma.service.js';
+import { requirePerson, visiblePlans, type Viewer } from '../../core/context/identity.js';
+import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { bareToolName } from '../assistant/runtime/mcp-tool-name.js';
 import type { ListAgentPlansQuery } from './agent-plans.schemas.js';
 
@@ -107,13 +108,15 @@ export function planView(p: any, detail = true) {
 export class AgentPlansReadService {
   private readonly logger = new Logger(AgentPlansReadService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly db: TenantDb) {}
 
-  // El ámbito del plan es el de la sesión del chat; sin sesión, «agent».
-  async scopeFor(sessionId?: string): Promise<{ scope: string; sessionId?: string }> {
+  // El ámbito del plan es el de la conversación, si es de esta persona; si no, «agent».
+  async scopeFor(viewer: Viewer, sessionId?: string): Promise<{ scope: string; sessionId?: string }> {
     if (!sessionId) return { scope: 'agent' };
     try {
-      const session = await this.prisma.assistantSession.findUnique({ where: { id: sessionId }, select: { scope: true } });
+      const session = await this.db.run(viewer.tenantId, (tx) =>
+        tx.assistantSession.findFirst({ where: { id: sessionId, userId: requirePerson(viewer) }, select: { scope: true } }),
+      );
       if (session) return { scope: session.scope, sessionId };
       this.logger.warn(`scopeFor: la sesión ${sessionId} no existe; el plan usa el ámbito «agent»`);
     } catch (err) {
@@ -122,37 +125,39 @@ export class AgentPlansReadService {
     return { scope: 'agent' };
   }
 
-  async list(q: ListAgentPlansQuery) {
-    const where: Record<string, unknown> = {};
+  async list(viewer: Viewer, q: ListAgentPlansQuery) {
+    const where: Record<string, unknown> = { ...visiblePlans(viewer) };
     if (q.status) where.status = q.status;
     else if (q.active === 'true') where.status = { in: [...ACTIVE_PLAN_STATUSES] };
     if (q.sessionId) where.sessionId = q.sessionId;
-    const [rows, total] = await Promise.all([
-      this.prisma.agentPlan.findMany({ where, orderBy: { createdAt: 'desc' }, skip: q.offset, take: q.limit, include: { steps: { orderBy: { order: 'asc' } } } }),
-      this.prisma.agentPlan.count({ where }),
-    ]);
+    const { rows, total } = await this.db.run(viewer.tenantId, async (tx) => ({
+      rows: await tx.agentPlan.findMany({ where, orderBy: { createdAt: 'desc' }, skip: q.offset, take: q.limit, include: { steps: { orderBy: { order: 'asc' } } } }),
+      total: await tx.agentPlan.count({ where }),
+    }));
     return { items: rows.map((p) => planView(p, false)), total, limit: q.limit, offset: q.offset };
   }
 
-  async get(id: string) {
-    const plan = await this.prisma.agentPlan.findUnique({
-      where: { id },
-      include: { steps: { orderBy: { order: 'asc' }, include: { actions: { orderBy: { startedAt: 'asc' }, take: 200 } } } },
-    });
+  async get(viewer: Viewer, id: string) {
+    const plan = await this.db.run(viewer.tenantId, (tx) =>
+      tx.agentPlan.findFirst({
+        where: { id, ...visiblePlans(viewer) },
+        include: { steps: { orderBy: { order: 'asc' }, include: { actions: { orderBy: { startedAt: 'asc' }, take: 200 } } } },
+      }),
+    );
     if (!plan) throw new NotFoundException('plan no encontrado');
     return planView(plan, true);
   }
 
   // Indicador global de la web: pasos en curso/en cola y planes aprobados o corriendo.
-  async activity() {
-    const [steps, plans] = await Promise.all([
-      this.prisma.agentPlanStep.findMany({
-        where: { status: { in: ['RUNNING', 'QUEUED'] } },
+  async activity(viewer: Viewer) {
+    const { steps, plans } = await this.db.run(viewer.tenantId, async (tx) => ({
+      steps: await tx.agentPlanStep.findMany({
+        where: { status: { in: ['RUNNING', 'QUEUED'] }, plan: visiblePlans(viewer) },
         orderBy: [{ planId: 'asc' }, { order: 'asc' }],
         include: { plan: { select: { id: true, title: true } } },
       }),
-      this.prisma.agentPlan.findMany({ where: { status: { in: ['APPROVED', 'RUNNING'] } }, orderBy: { createdAt: 'desc' } }),
-    ]);
+      plans: await tx.agentPlan.findMany({ where: { status: { in: ['APPROVED', 'RUNNING'] }, ...visiblePlans(viewer) }, orderBy: { createdAt: 'desc' } }),
+    }));
     return {
       steps: steps.map((s) => ({ planId: s.planId, planTitle: s.plan.title, order: s.order, wave: s.wave, subagentType: s.subagentType, title: s.title, status: s.status, startedAt: s.startedAt, currentAction: s.status === 'RUNNING' ? s.currentAction : null })),
       plans: plans.map((p) => ({ id: p.id, title: p.title, status: p.status, startedAt: p.startedAt, approvedAt: p.approvedAt })),

@@ -1,5 +1,6 @@
 import { Suspense } from "react"
-import { ApiError } from "@/lib/api/client"
+import { apiFetch } from "@/lib/api/client"
+import { attempt } from "@/server-actions/result"
 import type { AuditEvent, BackgroundTask } from "@/lib/api/agent-types"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -17,52 +18,29 @@ import { RunDetail } from "@/components/app/agent/run-detail"
 import type { ProposalBlockData } from "@/lib/api/assistant-types"
 import type { SystemSettings } from "@/lib/api/autonomy-types"
 import { KillSwitchBanner } from "@/components/app/header/kill-switch-banner"
+import { PageGuard } from "@/components/app/access/page-guard"
 
 const TABS = ["brain", "tasks", "audit", "approvals", "goals", "runs", "planes"] as const
 type SearchParams = Promise<{ tab?: string; run?: string }>
 
-// TasksController/AuditController declaran su query (status/entityType)
-// como obligatoria (les falta @ApiQuery({ required: false })); se llama con
-// fetch directo sin filtros.
-async function fetchJson<T>(path: string): Promise<T> {
-  const res = await fetch(`${process.env.API_URL}${path}`, {
-    headers: { "X-Client-Key": process.env.WEB_CLIENT_KEY ?? "" },
-  })
-  if (!res.ok) throw new ApiError(res.status, res.statusText)
-  return res.json() as Promise<T>
-}
-
-// Si falla una lectura de autonomía, su pestaña muestra el error sin romper
-// las demás.
-function settle<T>(p: Promise<T>): Promise<{ data: T | null; error: string | null }> {
-  return p.then(
-    (data) => ({ data, error: null }),
-    (err: unknown) => ({ data: null, error: err instanceof Error ? err.message : "Error inesperado" }),
-  )
-}
+// Rutas sin query ni respuesta en OpenAPI: apiFetch. Si falla una lectura, su pestaña
+// muestra el error sin romper las demás.
+const read = <T,>(path: string) => attempt(() => apiFetch<T>(path))
 
 async function AgentCenterData({ searchParams }: { searchParams: SearchParams }) {
   const { tab, run } = await searchParams
   const runId = run && /^[0-9a-f-]{36}$/i.test(run) ? run : undefined
   const activeTab = runId ? "runs" : TABS.find((t) => t === tab) ?? "brain"
-  const [tasks, auditEvents, knowledge, goals, runs, runDetail, proposals, system] = await Promise.all([
-    fetchJson<BackgroundTask[]>("/tasks"),
-    fetchJson<AuditEvent[]>("/audit"),
-    // Si /knowledge/* falla no rompe las otras pestañas: la de Cerebro
-    // muestra su propio estado de error.
-    fetchJson<KnowledgeOverview>("/knowledge/overview").then(
-      (overview) => ({ overview, error: null }),
-      (err: unknown) => ({
-        overview: null,
-        error: err instanceof Error ? err.message : "Error inesperado",
-      }),
-    ),
-    settle(fetchJson<AgentGoal[]>("/goals")),
-    settle(fetchJson<AgentRun[]>("/agent-runs")),
-    runId ? settle(fetchJson<AgentRunDetail>(`/agent-runs/${runId}`)) : Promise.resolve(null),
+  const [tasks, audit, knowledge, goals, runs, runDetail, proposals, system] = await Promise.all([
+    read<BackgroundTask[]>("/tasks"),
+    read<{ items: AuditEvent[] }>("/audit"),
+    read<KnowledgeOverview>("/knowledge/overview"),
+    read<AgentGoal[]>("/goals"),
+    read<AgentRun[]>("/agent-runs"),
+    runId ? read<AgentRunDetail>(`/agent-runs/${runId}`) : Promise.resolve(null),
     // Acciones que el agente propone y la persona confirma (AC11), junto a las del chat.
-    settle(fetchJson<ProposalBlockData[]>("/assistant/proposals?status=PENDING")),
-    settle(fetchJson<SystemSettings>("/system-settings")),
+    read<ProposalBlockData[]>("/assistant/proposals?status=PENDING"),
+    read<SystemSettings>("/system-settings"),
   ])
   const pendingProposals = proposals.data ?? []
 
@@ -74,7 +52,7 @@ async function AgentCenterData({ searchParams }: { searchParams: SearchParams })
     <Tabs key={`${activeTab}:${runId ?? ""}`} defaultValue={activeTab}>
       <TabsList>
         <TabsTrigger value="brain">Cerebro</TabsTrigger>
-        <TabsTrigger value="tasks">Tareas {tasks.length > 0 ? `(${tasks.length})` : ""}</TabsTrigger>
+        <TabsTrigger value="tasks">Tareas {tasks.data?.length ? `(${tasks.data.length})` : ""}</TabsTrigger>
         <TabsTrigger value="audit">Auditoría</TabsTrigger>
         <TabsTrigger value="approvals">
           Aprobaciones pendientes{" "}
@@ -86,15 +64,23 @@ async function AgentCenterData({ searchParams }: { searchParams: SearchParams })
       </TabsList>
 
       <TabsContent value="brain" reveal={false}>
-        <BrainTab overview={knowledge.overview} error={knowledge.error} />
+        <BrainTab overview={knowledge.data} error={knowledge.error} />
       </TabsContent>
 
       <TabsContent value="tasks">
-        <TasksTable tasks={tasks} />
+        {tasks.error ? (
+          <p className="text-sm text-destructive">No se pudieron cargar las tareas: {tasks.error}</p>
+        ) : (
+          <TasksTable tasks={tasks.data ?? []} />
+        )}
       </TabsContent>
 
       <TabsContent value="audit">
-        <AuditTable events={auditEvents} />
+        {audit.error ? (
+          <p className="text-sm text-destructive">No se pudo cargar la auditoría: {audit.error}</p>
+        ) : (
+          <AuditTable events={audit.data?.items ?? []} />
+        )}
       </TabsContent>
 
       <TabsContent value="approvals">
@@ -136,18 +122,20 @@ async function AgentCenterData({ searchParams }: { searchParams: SearchParams })
 
 export default function AgentCenterPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <RevealGroup className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Centro del agente</h1>
-        <p className="text-sm text-muted-foreground">
-          Lo que el agente sabe de ti (conocimiento confirmado, propuesto y su procedencia),
-          sus tareas, ejecuciones, resultados, errores y aprobaciones pendientes.
-        </p>
-      </div>
+    <PageGuard permission="ia.usar">
+      <RevealGroup className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold">Centro del agente</h1>
+          <p className="text-sm text-muted-foreground">
+            Lo que el agente sabe de ti (conocimiento confirmado, propuesto y su procedencia),
+            sus tareas, ejecuciones, resultados, errores y aprobaciones pendientes.
+          </p>
+        </div>
 
-      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-        <AgentCenterData searchParams={searchParams} />
-      </Suspense>
-    </RevealGroup>
+        <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+          <AgentCenterData searchParams={searchParams} />
+        </Suspense>
+      </RevealGroup>
+    </PageGuard>
   )
 }

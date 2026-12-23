@@ -7,6 +7,9 @@ import { buildSystemPrompt, buildUserPrompt, parseRunOutput } from './agent-prom
 import { READER_DENYLIST } from '../collection/reader/safe-reader.js';
 import { PROPOSAL_ACTIONS } from '../assistant/proposals/proposal-actions.js';
 import { ACTION_TYPES, DEFAULT_BUDGETS, DEFAULT_POLICIES } from '../../core/system-settings/system-settings.schemas.js';
+import { fakeTenantDb, PERSON, TENANT, viewer, WHO } from '../../core/prisma/fake-tenant-db.js';
+
+const ME = viewer('ia.aprobar');
 
 // Hoy el agente solo sugiere `other`: parseRunOutput se envuelve para poder simular
 // una sugerencia con acción interna (demo_action) y probar su propuesta enlazada.
@@ -48,7 +51,7 @@ function memoryDb(goal: Record<string, unknown>) {
     agentRun: {
       create: vi.fn(async ({ data }: any) => {
         if (runs.some((r) => r.goalId === data.goalId && r.window === data.window)) throw dup();
-        const r = { id: id('r'), status: 'QUEUED', claudeCalls: 0, tokensUsed: 0, createdAt: NOW, startedAt: null, ...data };
+        const r = { id: id('r'), tenantId: TENANT, status: 'QUEUED', claudeCalls: 0, tokensUsed: 0, createdAt: NOW, startedAt: null, ...data };
         runs.push(r);
         return r;
       }),
@@ -57,13 +60,13 @@ function memoryDb(goal: Record<string, unknown>) {
         return r ? { ...r, goal: goals.find((g) => g.id === r.goalId), steps: steps.filter((s) => s.runId === r.id) } : null;
       }),
       findMany: vi.fn(async ({ where }: any) =>
-        runs.filter((r) =>
+        runs.map((r) => ({ ...r, goal: goals.find((g) => g.id === r.goalId) })).filter((r: Record<string, any>) =>
           where.status?.in
             ? where.status.in.includes(r.status) && (!where.window || r.window === where.window)
             : r.status === where.status && r.startedAt < where.startedAt.lt,
         ),
       ),
-      findFirst: vi.fn(async () => null),
+      findFirst: vi.fn(async (a: any) => prisma.agentRun.findUnique(a)),
       update: vi.fn(async ({ where, data }: any) => {
         const r = runs.find((x) => x.id === where.id)!;
         for (const [k, v] of Object.entries(data)) r[k] = (v as any)?.increment !== undefined ? r[k] + (v as any).increment : v;
@@ -90,13 +93,12 @@ function memoryDb(goal: Record<string, unknown>) {
       findMany: vi.fn(async (): Promise<any[]> => []),
       create: vi.fn(async ({ data }: any) => ({ id: `ap${++proposalSeq}`, status: 'PENDING', createdAt: NOW, ...data })),
     },
-    $transaction: vi.fn(async (fn: any) => fn(prisma)),
   };
   return { prisma, runs, steps, tasks, goals };
 }
 
 function setup(opts: { kill?: boolean | (() => boolean); budgets?: Partial<typeof DEFAULT_BUDGETS>; claudeText?: string; goal?: Record<string, unknown> } = {}) {
-  const goal = { id: 'g1', kind: 'CLIENT', title: 'Estudiar neveras', description: null, targetCount: 3, progressCount: 1, status: 'ACTIVE', ...opts.goal };
+  const goal = { id: 'g1', tenantId: TENANT, userId: PERSON, kind: 'CLIENT', title: 'Estudiar neveras', description: null, targetCount: 3, progressCount: 1, status: 'ACTIVE', ...opts.goal };
   const db = memoryDb(goal);
   const kill = typeof opts.kill === 'function' ? opts.kill : () => Boolean(opts.kill);
   const settingsView = () => ({ autonomyPolicies: DEFAULT_POLICIES, budgets: { ...DEFAULT_BUDGETS, ...opts.budgets }, killSwitch: kill(), killSwitchAt: null, updatedAt: null });
@@ -110,7 +112,7 @@ function setup(opts: { kill?: boolean | (() => boolean); budgets?: Partial<typeo
     opts.claudeText ??
     'Revisé.\n```json\n{"summary":"2 datos buenos","progressDelta":2,"suggestions":[{"type":"other","title":"Revisar los precios","reason":"han cambiado","refs":{}}]}\n```';
   const claude = { enabled: true, run: vi.fn(async () => ({ text, usage: { inputTokens: 100, outputTokens: 50 } })) };
-  const service = new AgentRunsService(db.prisma, audit as never, notifications as never, settings as never, claude as never);
+  const service = new AgentRunsService(fakeTenantDb(db.prisma), audit as never, notifications as never, settings as never, claude as never);
   return { ...db, service, settings, notifications, audit, claude };
 }
 
@@ -203,7 +205,7 @@ describe('AgentRunsService', () => {
     expect(s.tasks[0].idempotencyKey).toBe('goal:g1:2026-11-27T08');
     expect(s.steps.map((x) => x.kind)).toEqual([...STEPS]);
     expect(s.steps.every((x) => x.status === 'DONE')).toBe(true);
-    expect(s.audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'agent_run.completed' }));
+    expect(s.audit.record).toHaveBeenCalledWith(expect.objectContaining({ ...WHO, action: 'agent_run.completed' }), expect.anything());
   });
 
   it('dos ticks en la misma ventana no duplican la ejecución', async () => {
@@ -219,7 +221,7 @@ describe('AgentRunsService', () => {
     await s.service.tick(NOW);
     const claudeStep = s.steps.find((x) => x.kind === 'claude')!;
     expect(claudeStep.output.suggestions[0]).toMatchObject({ type: 'other', status: 'PENDING' });
-    expect(s.notifications.notify).toHaveBeenCalledWith(expect.objectContaining({ kind: 'APPROVAL_PENDING', dedupeKey: `run:${s.runs[0].id}:suggestions` }));
+    expect(s.notifications.notify).toHaveBeenCalledWith(WHO, expect.objectContaining({ kind: 'APPROVAL_PENDING', dedupeKey: `run:${s.runs[0].id}:suggestions` }));
   });
 
   it('AC11: la sugerencia con acción interna se convierte en una ActionProposal PENDING y la sugerencia la enlaza; el resto queda como sugerencia', async () => {
@@ -231,14 +233,14 @@ describe('AgentRunsService', () => {
     expect(s.prisma.actionProposal.create.mock.calls[0][0].data).toMatchObject({ tool: 'demo_action', sessionId: `agent-run:${s.runs[0].id}` });
     expect(out[0]).toMatchObject({ status: 'PENDING', proposalId: expect.stringMatching(/^ap/) });
     expect(out[1].proposalId).toBeUndefined();
-    expect(s.notifications.notify).toHaveBeenCalledWith(expect.objectContaining({ kind: 'APPROVAL_PENDING', entityType: 'AgentRun', body: expect.stringMatching(/1 propuesta/) }));
+    expect(s.notifications.notify).toHaveBeenCalledWith(WHO, expect.objectContaining({ kind: 'APPROVAL_PENDING', entityType: 'AgentRun', body: expect.stringMatching(/1 propuesta/) }));
   });
 
   it('avanza el objetivo y lo marca COMPLETED al llegar a la meta', async () => {
     const s = setup();
     await s.service.tick(NOW);
     expect(s.goals[0]).toMatchObject({ progressCount: 3, status: 'COMPLETED' });
-    expect(s.notifications.notify).toHaveBeenCalledWith(expect.objectContaining({ kind: 'GOAL_COMPLETED' }));
+    expect(s.notifications.notify).toHaveBeenCalledWith(WHO, expect.objectContaining({ kind: 'GOAL_COMPLETED' }));
   });
 
   it('CA-2: al reanudar no repite los pasos completados', async () => {
@@ -262,12 +264,12 @@ describe('AgentRunsService', () => {
     run.status = 'RUNNING';
     await s.service.recover(NOW);
     expect(s.runs[0].status).toBe('FAILED');
-    expect(s.notifications.notify).toHaveBeenCalledWith(expect.objectContaining({ kind: 'RUN_FAILED' }));
+    expect(s.notifications.notify).toHaveBeenCalledWith(WHO, expect.objectContaining({ kind: 'RUN_FAILED' }));
   });
 
   it('CA-4: con la parada activa el tick no crea nada ni lanza Claude', async () => {
     const s = setup({ kill: true });
-    expect(await s.service.tick(NOW)).toEqual({ started: 0, reason: 'kill_switch' });
+    expect(await s.service.tick(NOW)).toEqual({ started: 0 });
     expect(s.runs).toHaveLength(0);
     expect(s.claude.run).not.toHaveBeenCalled();
   });
@@ -287,7 +289,7 @@ describe('AgentRunsService', () => {
     expect(s.claude.run).not.toHaveBeenCalled();
     expect(s.steps.find((x) => x.kind === 'claude')!.status).toBe('SKIPPED');
     expect(s.runs[0].status).toBe('COMPLETED');
-    expect(s.notifications.notify).toHaveBeenCalledWith(expect.objectContaining({ kind: 'BUDGET_EXHAUSTED', dedupeKey: 'budget:2026-11-27' }));
+    expect(s.notifications.notify).toHaveBeenCalledWith({ tenantId: TENANT, userId: null }, expect.objectContaining({ kind: 'BUDGET_EXHAUSTED', dedupeKey: 'budget:2026-11-27' }));
   });
 
   it('si Claude falla sin texto, la ejecución queda FAILED y se notifica', async () => {
@@ -302,11 +304,11 @@ describe('AgentRunsService', () => {
   it('solo web decide sugerencias; el plugin recibe 403 auditado', async () => {
     const s = setup();
     await s.service.tick(NOW);
-    await expect(s.service.decideSuggestion(s.runs[0].id, 0, 'ACCEPTED', 'plugin')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(s.service.decideSuggestion(ME, s.runs[0].id, 0, 'ACCEPTED', 'plugin')).rejects.toBeInstanceOf(ForbiddenException);
     expect(s.audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'agent_run.suggestion_denied' }));
-    const r = await s.service.decideSuggestion(s.runs[0].id, 0, 'ACCEPTED', 'web');
+    const r = await s.service.decideSuggestion(ME, s.runs[0].id, 0, 'ACCEPTED', 'web');
     expect(r.status).toBe('ACCEPTED');
-    await expect(s.service.decideSuggestion(s.runs[0].id, 0, 'DISMISSED', 'web')).rejects.toThrow(/already decided/);
+    await expect(s.service.decideSuggestion(ME, s.runs[0].id, 0, 'DISMISSED', 'web')).rejects.toThrow(/ya está decidida/);
   });
 
   describe('sugerencia ↔ propuesta (una sola fuente de verdad)', () => {
@@ -320,8 +322,8 @@ describe('AgentRunsService', () => {
       const pr = proposals();
       stateOf(s, 'PENDING');
       pr.confirm.mockImplementation(async () => stateOf(s, 'CONFIRMED'));
-      const r = await s.service.decideSuggestion(s.runs[0].id, 0, 'ACCEPTED', 'web', pr as never);
-      expect(pr.confirm).toHaveBeenCalledWith(expect.stringMatching(/^ap/), 'web');
+      const r = await s.service.decideSuggestion(ME, s.runs[0].id, 0, 'ACCEPTED', 'web', pr as never);
+      expect(pr.confirm).toHaveBeenCalledWith(ME, expect.stringMatching(/^ap/), 'web');
       expect(r.status).toBe('ACCEPTED');
       const stored = s.steps.find((x) => x.kind === 'claude')!.output.suggestions[0];
       expect(stored.status).toBe('PENDING');
@@ -333,18 +335,18 @@ describe('AgentRunsService', () => {
       const pr = proposals();
       stateOf(s, 'PENDING');
       pr.reject.mockImplementation(async () => stateOf(s, 'REJECTED'));
-      expect((await s.service.decideSuggestion(s.runs[0].id, 0, 'DISMISSED', 'web', pr as never)).status).toBe('DISMISSED');
-      expect(pr.reject).toHaveBeenCalledWith(expect.stringMatching(/^ap/), 'web');
+      expect((await s.service.decideSuggestion(ME, s.runs[0].id, 0, 'DISMISSED', 'web', pr as never)).status).toBe('DISMISSED');
+      expect(pr.reject).toHaveBeenCalledWith(ME, expect.stringMatching(/^ap/), 'web');
       const failing = { confirm: vi.fn().mockRejectedValue(new ForbiddenException({ reason: 'kill_switch' })), reject: vi.fn() };
       stateOf(s, 'PENDING');
-      await expect(s.service.decideSuggestion(s.runs[0].id, 0, 'ACCEPTED', 'web', failing as never)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(s.service.decideSuggestion(ME, s.runs[0].id, 0, 'ACCEPTED', 'web', failing as never)).rejects.toBeInstanceOf(ForbiddenException);
     });
 
     it('el plugin sigue sin poder decidir aunque haya propuesta', async () => {
       const s = setup();
       await s.service.tick(NOW);
       const pr = proposals();
-      await expect(s.service.decideSuggestion(s.runs[0].id, 0, 'ACCEPTED', 'plugin', pr as never)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(s.service.decideSuggestion(ME, s.runs[0].id, 0, 'ACCEPTED', 'plugin', pr as never)).rejects.toBeInstanceOf(ForbiddenException);
       expect(pr.confirm).not.toHaveBeenCalled();
     });
 
@@ -358,7 +360,7 @@ describe('AgentRunsService', () => {
       const s = setup();
       await s.service.tick(NOW);
       stateOf(s, proposal);
-      const run = await s.service.get(s.runs[0].id);
+      const run = await s.service.get(ME, s.runs[0].id);
       const out = (run.steps.find((x: { kind: string }) => x.kind === 'claude')!.output as { suggestions: { status: string }[] }).suggestions;
       expect(out[0].status).toBe(suggestion);
       expect(out[1].status).toBe('PENDING'); // sin propuesta, conserva su propio estado
@@ -367,7 +369,7 @@ describe('AgentRunsService', () => {
     it('una sola notificación del run, con el número de propuestas; ninguna por propuesta', async () => {
       const s = setup();
       await s.service.tick(NOW);
-      const calls = s.notifications.notify.mock.calls.map((c: any) => c[0]).filter((n: any) => n.kind === 'APPROVAL_PENDING');
+      const calls = s.notifications.notify.mock.calls.map((c: any) => c[1]).filter((n: any) => n.kind === 'APPROVAL_PENDING');
       expect(calls).toHaveLength(1);
       expect(calls[0]).toMatchObject({ dedupeKey: `run:${s.runs[0].id}:suggestions`, entityType: 'AgentRun' });
       expect(calls[0].body).toMatch(/1 propuesta/);
@@ -376,7 +378,7 @@ describe('AgentRunsService', () => {
 
   it('un objetivo que revienta no impide procesar los demás', async () => {
     const s = setup();
-    s.goals.push({ id: 'g2', kind: 'CLIENT', title: 'Otro', targetCount: null, progressCount: 0, status: 'ACTIVE' });
+    s.goals.push({ id: 'g2', tenantId: TENANT, userId: PERSON, kind: 'CLIENT', title: 'Otro', targetCount: null, progressCount: 0, status: 'ACTIVE' });
     s.prisma.agentRun.findUnique.mockRejectedValueOnce(new Error('boom'));
     await s.service.tick(NOW);
     expect(s.runs).toHaveLength(2);

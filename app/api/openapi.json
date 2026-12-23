@@ -4,7 +4,17 @@
     "/agent-plans": {
       "post": {
         "operationId": "AgentPlansController_create",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -185,7 +195,7 @@
         "tags": [
           "agent-plans"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       },
       "get": {
         "operationId": "AgentPlansController_list",
@@ -252,72 +262,12 @@
               "minimum": 0,
               "maximum": 9007199254740991
             }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
+          },
           {
-            "session": []
-          }
-        ],
-        "tags": [
-          "agent-plans"
-        ],
-        "x-permission": "provisional.dueno"
-      }
-    },
-    "/agent-plans/activity": {
-      "get": {
-        "operationId": "AgentPlansController_activity",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "tags": [
-          "agent-plans"
-        ],
-        "x-permission": "provisional.dueno"
-      }
-    },
-    "/agent-plans/events": {
-      "get": {
-        "operationId": "AgentPlansController_allEvents",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "tags": [
-          "agent-plans"
-        ],
-        "x-permission": "provisional.dueno"
-      }
-    },
-    "/agent-plans/{id}": {
-      "get": {
-        "operationId": "AgentPlansController_get",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -336,7 +286,105 @@
         "tags": [
           "agent-plans"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
+      }
+    },
+    "/agent-plans/activity": {
+      "get": {
+        "operationId": "AgentPlansController_activity",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "agent-plans"
+        ],
+        "x-permission": "ia.usar"
+      }
+    },
+    "/agent-plans/events": {
+      "get": {
+        "operationId": "AgentPlansController_allEvents",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "agent-plans"
+        ],
+        "x-permission": "ia.usar"
+      }
+    },
+    "/agent-plans/{id}": {
+      "get": {
+        "operationId": "AgentPlansController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "agent-plans"
+        ],
+        "x-permission": "ia.usar"
       }
     },
     "/agent-plans/{id}/approve": {
@@ -347,6 +395,15 @@
             "name": "id",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -386,7 +443,7 @@
         "tags": [
           "agent-plans"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.aprobar"
       }
     },
     "/agent-plans/{id}/cancel": {
@@ -400,6 +457,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -415,7 +481,7 @@
         "tags": [
           "agent-plans"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       }
     },
     "/agent-plans/{id}/events": {
@@ -429,6 +495,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -444,7 +519,7 @@
         "tags": [
           "agent-plans"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       }
     },
     "/agent-plans/{id}/reject": {
@@ -458,6 +533,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -473,7 +557,7 @@
         "tags": [
           "agent-plans"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       }
     },
     "/agent-runs": {
@@ -487,32 +571,12 @@
             "schema": {
               "type": "string"
             }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
+          },
           {
-            "session": []
-          }
-        ],
-        "tags": [
-          "agent-runs"
-        ],
-        "x-permission": "provisional.dueno"
-      }
-    },
-    "/agent-runs/{id}": {
-      "get": {
-        "operationId": "AgentRunsController_get",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -531,7 +595,45 @@
         "tags": [
           "agent-runs"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
+      }
+    },
+    "/agent-runs/{id}": {
+      "get": {
+        "operationId": "AgentRunsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "agent-runs"
+        ],
+        "x-permission": "ia.usar"
       }
     },
     "/agent-runs/{id}/suggestions/{index}": {
@@ -552,6 +654,15 @@
             "in": "path",
             "schema": {
               "type": "number"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -591,13 +702,23 @@
         "tags": [
           "agent-runs"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.aprobar"
       }
     },
     "/assistant/proposals": {
       "post": {
         "operationId": "ProposalsController_create",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -643,11 +764,21 @@
         "tags": [
           "assistant"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       },
       "get": {
         "operationId": "ProposalsController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
@@ -661,7 +792,7 @@
         "tags": [
           "assistant"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       }
     },
     "/assistant/proposals/{id}": {
@@ -675,6 +806,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -690,7 +830,7 @@
         "tags": [
           "assistant"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       }
     },
     "/assistant/proposals/{id}/confirm": {
@@ -704,32 +844,12 @@
             "schema": {
               "type": "string"
             }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
+          },
           {
-            "session": []
-          }
-        ],
-        "tags": [
-          "assistant"
-        ],
-        "x-permission": "provisional.dueno"
-      }
-    },
-    "/assistant/proposals/{id}/reject": {
-      "post": {
-        "operationId": "ProposalsController_reject",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -748,13 +868,31 @@
         "tags": [
           "assistant"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.aprobar"
       }
     },
-    "/assistant/scopes": {
-      "get": {
-        "operationId": "AssistantController_scopes",
-        "parameters": [],
+    "/assistant/proposals/{id}/reject": {
+      "post": {
+        "operationId": "ProposalsController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
@@ -768,13 +906,53 @@
         "tags": [
           "assistant"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
+      }
+    },
+    "/assistant/scopes": {
+      "get": {
+        "operationId": "AssistantController_scopes",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "ia.usar"
       }
     },
     "/assistant/sessions": {
       "post": {
         "operationId": "AssistantController_create",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -838,35 +1016,16 @@
         "tags": [
           "assistant"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       },
       "get": {
         "operationId": "AssistantController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "tags": [
-          "assistant"
-        ],
-        "x-permission": "provisional.dueno"
-      }
-    },
-    "/assistant/sessions/{id}": {
-      "get": {
-        "operationId": "AssistantController_get",
         "parameters": [
           {
-            "name": "id",
-            "required": true,
-            "in": "path",
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -885,7 +1044,45 @@
         "tags": [
           "assistant"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
+      }
+    },
+    "/assistant/sessions/{id}": {
+      "get": {
+        "operationId": "AssistantController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "ia.usar"
       },
       "delete": {
         "operationId": "AssistantController_remove",
@@ -894,6 +1091,15 @@
             "name": "id",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -912,7 +1118,7 @@
         "tags": [
           "assistant"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       }
     },
     "/assistant/sessions/{id}/attachments": {
@@ -923,6 +1129,15 @@
             "name": "id",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -941,7 +1156,7 @@
         "tags": [
           "assistant"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       }
     },
     "/assistant/sessions/{id}/messages": {
@@ -952,6 +1167,15 @@
             "name": "id",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -1008,7 +1232,7 @@
         "tags": [
           "assistant"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       }
     },
     "/assistant/sessions/{id}/run": {
@@ -1019,6 +1243,15 @@
             "name": "id",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -1037,13 +1270,23 @@
         "tags": [
           "assistant"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       }
     },
     "/assistant/status": {
       "get": {
         "operationId": "AssistantController_status",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
@@ -1057,7 +1300,7 @@
         "tags": [
           "assistant"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       }
     },
     "/assistant/suggestions": {
@@ -1089,6 +1332,15 @@
                 "audit"
               ]
             }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1104,7 +1356,7 @@
         "tags": [
           "assistant"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       }
     },
     "/audit": {
@@ -2747,7 +2999,17 @@
     "/goals": {
       "get": {
         "operationId": "GoalsController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
@@ -2761,11 +3023,21 @@
         "tags": [
           "goals"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       },
       "post": {
         "operationId": "GoalsController_create",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2817,7 +3089,7 @@
         "tags": [
           "goals"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.configurar"
       }
     },
     "/goals/{id}": {
@@ -2828,6 +3100,15 @@
             "name": "id",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -2846,7 +3127,7 @@
         "tags": [
           "goals"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       }
     },
     "/goals/{id}/pause": {
@@ -2860,6 +3141,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2875,7 +3165,7 @@
         "tags": [
           "goals"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.configurar"
       }
     },
     "/goals/{id}/resume": {
@@ -2889,32 +3179,12 @@
             "schema": {
               "type": "string"
             }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
+          },
           {
-            "session": []
-          }
-        ],
-        "tags": [
-          "goals"
-        ],
-        "x-permission": "provisional.dueno"
-      }
-    },
-    "/goals/{id}/stop": {
-      "post": {
-        "operationId": "GoalsController_stop",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -2933,7 +3203,45 @@
         "tags": [
           "goals"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.configurar"
+      }
+    },
+    "/goals/{id}/stop": {
+      "post": {
+        "operationId": "GoalsController_stop",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "goals"
+        ],
+        "x-permission": "ia.configurar"
       }
     },
     "/health": {
@@ -2953,71 +3261,12 @@
     "/knowledge/context": {
       "get": {
         "operationId": "KnowledgeController_context",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "tags": [
-          "knowledge"
-        ],
-        "x-permission": "provisional.dueno"
-      }
-    },
-    "/knowledge/export": {
-      "get": {
-        "operationId": "KnowledgeController_export",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "tags": [
-          "knowledge"
-        ],
-        "x-permission": "provisional.dueno"
-      }
-    },
-    "/knowledge/nodes": {
-      "get": {
-        "operationId": "KnowledgeController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "tags": [
-          "knowledge"
-        ],
-        "x-permission": "provisional.dueno"
-      }
-    },
-    "/knowledge/nodes/{id}": {
-      "get": {
-        "operationId": "KnowledgeController_detail",
         "parameters": [
           {
-            "name": "id",
-            "required": true,
-            "in": "path",
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -3036,7 +3285,105 @@
         "tags": [
           "knowledge"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "cerebro.ver"
+      }
+    },
+    "/knowledge/export": {
+      "get": {
+        "operationId": "KnowledgeController_export",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "knowledge"
+        ],
+        "x-permission": "cerebro.ver"
+      }
+    },
+    "/knowledge/nodes": {
+      "get": {
+        "operationId": "KnowledgeController_list",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "knowledge"
+        ],
+        "x-permission": "cerebro.ver"
+      }
+    },
+    "/knowledge/nodes/{id}": {
+      "get": {
+        "operationId": "KnowledgeController_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "knowledge"
+        ],
+        "x-permission": "cerebro.ver"
       },
       "patch": {
         "operationId": "KnowledgeController_curate",
@@ -3045,6 +3392,15 @@
             "name": "id",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -3144,7 +3500,7 @@
         "tags": [
           "knowledge"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "cerebro.editar"
       }
     },
     "/knowledge/nodes/{id}/neighbors": {
@@ -3155,6 +3511,15 @@
             "name": "id",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -3173,13 +3538,23 @@
         "tags": [
           "knowledge"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "cerebro.ver"
       }
     },
     "/knowledge/overview": {
       "get": {
         "operationId": "KnowledgeController_overview",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
@@ -3193,13 +3568,23 @@
         "tags": [
           "knowledge"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "cerebro.ver"
       }
     },
     "/knowledge/project": {
       "post": {
         "operationId": "KnowledgeController_project",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "201": {
             "description": ""
@@ -3213,13 +3598,23 @@
         "tags": [
           "knowledge"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "cerebro.editar"
       }
     },
     "/knowledge/proposals": {
       "post": {
         "operationId": "KnowledgeController_propose",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3290,7 +3685,7 @@
         "tags": [
           "knowledge"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       }
     },
     "/me": {
@@ -3530,6 +3925,15 @@
             "schema": {
               "type": "number"
             }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3545,57 +3949,18 @@
         "tags": [
           "notifications"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "avisos.ver"
       }
     },
     "/notifications/read-all": {
       "post": {
         "operationId": "NotificationsController_markAllRead",
-        "parameters": [],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "tags": [
-          "notifications"
-        ],
-        "x-permission": "provisional.dueno"
-      }
-    },
-    "/notifications/unread-count": {
-      "get": {
-        "operationId": "NotificationsController_unreadCount",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "tags": [
-          "notifications"
-        ],
-        "x-permission": "provisional.dueno"
-      }
-    },
-    "/notifications/{id}/read": {
-      "post": {
-        "operationId": "NotificationsController_markRead",
         "parameters": [
           {
-            "name": "id",
-            "required": true,
-            "in": "path",
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -3614,7 +3979,75 @@
         "tags": [
           "notifications"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "avisos.ver"
+      }
+    },
+    "/notifications/unread-count": {
+      "get": {
+        "operationId": "NotificationsController_unreadCount",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "avisos.ver"
+      }
+    },
+    "/notifications/{id}/read": {
+      "post": {
+        "operationId": "NotificationsController_markRead",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "notifications"
+        ],
+        "x-permission": "avisos.ver"
       }
     },
     "/permissions": {
@@ -3809,6 +4242,9 @@
                         "tienda.ver",
                         "tienda.configurar",
                         "estudio.ver",
+                        "avisos.ver",
+                        "cerebro.ver",
+                        "cerebro.editar",
                         "ia.usar",
                         "ia.aprobar",
                         "ia.configurar"
@@ -3948,6 +4384,9 @@
                         "tienda.ver",
                         "tienda.configurar",
                         "estudio.ver",
+                        "avisos.ver",
+                        "cerebro.ver",
+                        "cerebro.editar",
                         "ia.usar",
                         "ia.aprobar",
                         "ia.configurar"
@@ -4081,6 +4520,15 @@
             "required": false,
             "in": "query",
             "schema": {}
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4096,13 +4544,23 @@
         "tags": [
           "summary"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "empresa.ver"
       }
     },
     "/system-settings": {
       "get": {
         "operationId": "SystemSettingsController_get",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
@@ -4116,11 +4574,21 @@
         "tags": [
           "system-settings"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.usar"
       },
       "put": {
         "operationId": "SystemSettingsController_update",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4270,13 +4738,23 @@
         "tags": [
           "system-settings"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.configurar"
       }
     },
     "/system-settings/kill-switch": {
       "post": {
         "operationId": "SystemSettingsController_killSwitch",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4309,7 +4787,7 @@
         "tags": [
           "system-settings"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ia.configurar"
       }
     },
     "/tasks": {
@@ -4320,6 +4798,15 @@
             "name": "status",
             "required": true,
             "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -4338,7 +4825,7 @@
         "tags": [
           "tasks"
         ],
-        "x-permission": "provisional.dueno"
+        "x-permission": "ejecuciones.ver"
       }
     },
     "/tenant": {

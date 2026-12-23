@@ -13,7 +13,7 @@ import { Reflector } from '@nestjs/core';
 import type { CtxRequest, RequestCtx } from '../context/request-context.js';
 import { forbidden, unauthenticated } from '../errors/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { PROVISIONAL_OWNER, REQUIRED_PERMISSION, TENANT_HEADER } from './decorators.js';
+import { REQUIRED_PERMISSION, TENANT_HEADER } from './decorators.js';
 import { IS_PUBLIC } from './public.decorator.js';
 import { loadRole } from './role-permissions.js';
 import { decodeSession, isSecureOrigin, readSessionCookie, requireAuthSecret } from './session-token.js';
@@ -45,7 +45,7 @@ export class AuthGuard implements CanActivate {
     if (!user || user.status !== 'ACTIVO' || user.session_version !== claims.sv) throw unauthenticated();
 
     const ctx: RequestCtx = {
-      userId: claims.userId, sessionVersion: claims.sv, tenantId: null, roleId: null, permissions: new Set(), ownerOfPrincipal: false, client, ip: req.ip ?? null,
+      userId: claims.userId, sessionVersion: claims.sv, tenantId: null, roleId: null, permissions: new Set(), client, ip: req.ip ?? null,
     };
     // Solo empresas activas en las que es miembro activo.
     const own = await this.prisma.$queryRaw<{ tenant_id: string; role_id: string }[]>`
@@ -56,7 +56,7 @@ export class AuthGuard implements CanActivate {
     if (asked && !active) throw forbidden('TENANT_FORBIDDEN', 'No perteneces a esa empresa');
     if (active) {
       await this.loadRole(ctx, active.tenant_id, active.role_id);
-    } else if (this.reflector.get<string>(REQUIRED_PERMISSION, handler) || this.reflector.get<boolean>(PROVISIONAL_OWNER, context.getClass())) {
+    } else if (this.reflector.get<string>(REQUIRED_PERMISSION, handler)) {
       throw own.length ? forbidden('TENANT_REQUIRED', 'Elige una empresa') : forbidden('NO_TENANT', 'No perteneces a ninguna empresa activa');
     }
     req.ctx = ctx;
@@ -64,13 +64,9 @@ export class AuthGuard implements CanActivate {
   }
 
   private async loadRole(ctx: RequestCtx, tenantId: string, roleId: string): Promise<void> {
-    const { role, tenant } = await this.prisma.withTenant(tenantId, async (tx) => ({
-      role: await loadRole(tx, roleId, ctx.client),
-      tenant: await tx.tenant.findFirst({ where: { id: tenantId }, select: { isPrincipal: true } }),
-    }));
+    const role = await this.prisma.withTenant(tenantId, (tx) => loadRole(tx, roleId, ctx.client));
     ctx.tenantId = tenantId;
     ctx.roleId = roleId;
     ctx.permissions = role.permissions;
-    ctx.ownerOfPrincipal = ctx.client === 'web' && role.isOwner && tenant?.isPrincipal === true;
   }
 }

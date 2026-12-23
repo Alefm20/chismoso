@@ -111,7 +111,7 @@ describe('Seed idempotente (integración)', () => {
     });
     const keys = (role: string) => roles.find((r) => r.key === role)!.permissions.map((p) => p.permission.key).sort();
     const seeded = (await prisma.permission.findMany({ where: { NOT: { key: { startsWith: 'test.' } } } })).map((p) => p.key).sort();
-    expect(seeded).toHaveLength(29);
+    expect(seeded).toHaveLength(32);
     expect(keys('dueno')).toEqual(seeded);
     const readOnly = seeded.filter((k) => k.endsWith('.ver') && k !== 'contactos.ver');
     expect(keys('solo-lectura')).toEqual(readOnly);

@@ -30,6 +30,9 @@ export const PERMISSION_REGISTRY = [
   { key: 'tienda.ver', description: 'Ver la conexión con la tienda y la evolución de sus productos', risk: 'BAJO' },
   { key: 'tienda.configurar', description: 'Configurar la conexión con la tienda, leerla y unir productos', risk: 'MEDIO' },
   { key: 'estudio.ver', description: 'Ver el estudio de mercado y sus informes', risk: 'BAJO' },
+  { key: 'avisos.ver', description: 'Ver los avisos y marcarlos como leídos', risk: 'BAJO' },
+  { key: 'cerebro.ver', description: 'Ver y exportar la memoria de la empresa', risk: 'BAJO' },
+  { key: 'cerebro.editar', description: 'Confirmar, corregir y reconstruir la memoria de la empresa', risk: 'MEDIO' },
   { key: 'ia.usar', description: 'Usar el asistente de IA', risk: 'BAJO' },
   { key: 'ia.aprobar', description: 'Aprobar propuestas de acción de la IA', risk: 'ALTO' },
   { key: 'ia.configurar', description: 'Configurar autonomía y presupuesto de IA', risk: 'ALTO' },
@@ -50,4 +53,5 @@ export function isPermissionKey(key: string): key is PermissionKey {
 export const PLUGIN_DENIED_PERMISSIONS: ReadonlySet<string> = new Set<PermissionKey>([
   'usuarios.gestionar', 'roles.gestionar', 'empresa.editar', 'ia.aprobar', 'ia.configurar',
   'estrategias.aprobar', 'catalogo.maestro', 'tienda.configurar', 'contactos.ver',
+  'cerebro.editar',
 ]);

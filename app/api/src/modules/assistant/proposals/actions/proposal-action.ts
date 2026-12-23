@@ -1,5 +1,6 @@
 import type { z } from 'zod';
-import type { PrismaService } from '../../../../core/prisma/prisma.service.js';
+import type { Viewer } from '../../../../core/context/identity.js';
+import type { TenantDb } from '../../../../core/prisma/tenant-db.js';
 
 // Acciones que el asistente PROPONE y solo la persona ejecuta. Cada una dice
 // qué parámetros acepta, cómo se describe a la persona (calculado desde los
@@ -9,7 +10,10 @@ import type { PrismaService } from '../../../../core/prisma/prisma.service.js';
 export type ProposalRisk = 'write' | 'destructive';
 
 export interface ProposalContext {
-  prisma: PrismaService;
+  /** Datos de la empresa: siempre `db.run(who.tenantId, …)`. */
+  db: TenantDb;
+  /** Persona a la que se le propone: la acción solo alcanza lo que ella puede ver. */
+  who: Viewer;
   // cancel_plan: la cancelación normal del plan (instantánea, RISK-024), como PERSON.
   plans?: { cancel(id: string): Promise<unknown> };
   /** Conversación desde la que se propone. */

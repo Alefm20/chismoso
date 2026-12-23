@@ -3,7 +3,8 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { AuditModule } from '../src/core/audit/audit.module.js';
 import { NotificationsModule } from '../src/modules/notifications/notifications.module.js';
 import { PrismaModule } from '../src/core/prisma/prisma.module.js';
-import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import type { PrismaClient } from '../src/generated/prisma/client.js';
+import { createOwnerPrisma, testDbUrl } from './db/helpers.js';
 import { AgentRunsWorkerModule } from '../src/modules/agent-runs/agent-runs.module.js';
 import { ClaudeRunner } from '../src/modules/agent-runs/claude-runner.js';
 import { PlanOrchestrator } from '../src/modules/agent-runs/orchestrator/plan-orchestrator.service.js';
@@ -13,7 +14,7 @@ import { PlanOrchestrator } from '../src/modules/agent-runs/orchestrator/plan-or
 // plan aprobado arrancaba nunca. El fake de Prisma de los tests unitarios lo ocultaba.
 describe('PlanOrchestrator.tick (e2e, Postgres real)', () => {
   let moduleRef: TestingModule;
-  let prisma: PrismaService;
+  let prisma: PrismaClient; // rol dueño: solo prepara y comprueba datos
   let orch: PlanOrchestrator;
   // Claude simulado: el paso falla en el acto; aquí solo importa que se reserve y se lance.
   let seenAction: string | null | undefined;
@@ -36,14 +37,14 @@ describe('PlanOrchestrator.tick (e2e, Postgres real)', () => {
   }
 
   beforeAll(async () => {
-    process.env.DATABASE_URL = process.env.DATABASE_URL_TEST;
+    process.env.DATABASE_URL = testDbUrl(); // chismoso_api: con RLS, como en producción
     moduleRef = await Test.createTestingModule({
       imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuditModule, NotificationsModule, AgentRunsWorkerModule],
     })
       .overrideProvider(ClaudeRunner)
       .useValue(claude)
       .compile();
-    prisma = moduleRef.get(PrismaService);
+    prisma = await createOwnerPrisma();
     orch = moduleRef.get(PlanOrchestrator);
     await cleanup();
   });
@@ -52,6 +53,7 @@ describe('PlanOrchestrator.tick (e2e, Postgres real)', () => {
     await orch.idle();
     await cleanup();
     await moduleRef.close();
+    await prisma.$disconnect();
   });
 
   it('un plan aprobado arranca su primer paso: tick() no lanza y reserva el paso', async () => {

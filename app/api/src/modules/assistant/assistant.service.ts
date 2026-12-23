@@ -18,7 +18,9 @@ import { AuditService } from '../../core/audit/audit.service.js';
 import { ContextBuilder } from '../knowledge/context-builder.js';
 import type { ClientName } from '../../core/auth/client-key.guard.js';
 import type { Prisma } from '../../generated/prisma/client.js';
-import { PrismaService } from '../../core/prisma/prisma.service.js';
+import { requirePerson, type Viewer } from '../../core/context/identity.js';
+import type { TenantTx } from '../../core/prisma/prisma.service.js';
+import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { UNTITLED_SESSION, buildSystemPrompt, titleFromMessage, withMemory } from './prompts/assistant-prompt.js';
 import { hasSkills } from './scopes/scope-skills.js';
 import { resolveSkillPluginRoot } from './chat-loader.js';
@@ -47,6 +49,8 @@ export type AssistantStreamEvent = AssistantEvent | { type: 'error'; message: st
 
 interface RunningRun {
   sessionId: string;
+  // De quién es la conversación: solo esa persona la ve en curso y la detiene.
+  viewer: Viewer;
   // Modelo con el que corre este turno (se guarda con la respuesta).
   model?: string;
   child?: ClaudeChild;
@@ -80,7 +84,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
   private warnedPluginDir?: string;
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: TenantDb,
     private readonly audit: AuditService,
     private readonly config: ConfigService,
     private readonly contextBuilder: ContextBuilder,
@@ -92,7 +96,9 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
 
   // Un reinicio de la API pierde los subprocesos: nada puede seguir RUNNING.
   async onModuleInit() {
-    await this.prisma.assistantSession.updateMany({ where: { status: 'RUNNING' }, data: { status: 'IDLE' } });
+    for (const tenantId of await this.db.activeTenantIds()) {
+      await this.db.run(tenantId, (tx) => tx.assistantSession.updateMany({ where: { status: 'RUNNING' }, data: { status: 'IDLE' } }));
+    }
   }
 
   // Apagado de la API (enableShutdownHooks en main.ts): no dejar Claude ni su
@@ -157,8 +163,8 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
     if (client !== 'web') throw new ForbiddenException('el asistente solo se usa desde el dashboard');
   }
 
-  status() {
-    return { enabled: this.settings.enabled, running: this.running?.sessionId ?? null };
+  status(viewer: Viewer) {
+    return { enabled: this.settings.enabled, running: this.running && isOwn(this.running, viewer) ? this.running.sessionId : null };
   }
 
   // Ámbitos (prompt + tools + sugerencias por página) y modelos elegibles.
@@ -173,12 +179,12 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
 
   // Señales del Resumen (últimos 7 días) solo en los ámbitos con reglas. Si
   // el Resumen falla, se devuelven las fijas: el chat nunca queda sin tarjetas.
-  async suggestions(scope: ScopeKey): Promise<{ scope: ScopeKey; suggestions: AssistantSuggestion[] }> {
+  async suggestions(viewer: Viewer, scope: ScopeKey): Promise<{ scope: ScopeKey; suggestions: AssistantSuggestion[] }> {
     const fallback = scopeDef(scope).suggestions;
     let signals = null;
     if (hasDynamicSuggestions(scope)) {
       try {
-        signals = await this.summary.get(7);
+        signals = await this.summary.get(viewer, 7);
       } catch (err) {
         this.logger.warn(`Sugerencias sin señales del Resumen: ${(err as Error).message}`);
       }
@@ -186,47 +192,60 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
     return { scope, suggestions: buildSuggestions(scope, signals, fallback) };
   }
 
-  async createSession(input: CreateAssistantSessionInput, client: ClientName) {
-    const session = await this.prisma.assistantSession.create({
-      data: {
-        scope: input.scope,
-        model: input.model ?? null,
-        title: input.title ?? UNTITLED_SESSION,
-        // El chat empieza en blanco; la columna es obligatoria.
-        context: {},
-      },
-    });
-    await this.audit.record({
-      actorType: 'PERSON',
-      actorId: client,
-      action: 'assistant.session.created',
-      entityType: 'AssistantSession',
-      entityId: session.id,
-      after: { title: session.title, scope: session.scope, model: session.model },
-    });
-    return session;
-  }
-
-  listSessions() {
-    return this.prisma.assistantSession.findMany({
-      orderBy: { updatedAt: 'desc' },
-      take: 50,
-      select: { id: true, title: true, status: true, createdAt: true, updatedAt: true },
+  async createSession(viewer: Viewer, input: CreateAssistantSessionInput) {
+    return this.db.run(viewer.tenantId, async (tx) => {
+      const session = await tx.assistantSession.create({
+        data: {
+          userId: requirePerson(viewer),
+          scope: input.scope,
+          model: input.model ?? null,
+          title: input.title ?? UNTITLED_SESSION,
+          // El chat empieza en blanco; la columna es obligatoria.
+          context: {},
+        },
+      });
+      // Sin el título: la auditoría la ve más gente que la conversación.
+      await this.record(tx, viewer, session.id, 'assistant.session.created', { after: { scope: session.scope, model: session.model } });
+      return session;
     });
   }
 
-  async getSession(id: string) {
-    const session = await this.prisma.assistantSession.findUnique({
-      where: { id },
-      include: { messages: { orderBy: { createdAt: 'asc' } } },
-    });
+  listSessions(viewer: Viewer) {
+    return this.db.run(viewer.tenantId, (tx) =>
+      tx.assistantSession.findMany({
+        where: { userId: requirePerson(viewer) },
+        orderBy: { updatedAt: 'desc' },
+        take: 50,
+        select: { id: true, title: true, status: true, createdAt: true, updatedAt: true },
+      }),
+    );
+  }
+
+  async getSession(viewer: Viewer, id: string) {
+    const session = await this.db.run(viewer.tenantId, (tx) =>
+      tx.assistantSession.findFirst({
+        where: { id, userId: requirePerson(viewer) },
+        include: { messages: { orderBy: { createdAt: 'asc' } } },
+      }),
+    );
     if (!session) throw new NotFoundException('sesión no encontrada');
-    return { ...session, messages: await this.withLiveProposals(session.messages) };
+    return { ...session, messages: await this.withLiveProposals(viewer, session.messages) };
+  }
+
+  private record(
+    tx: TenantTx,
+    viewer: Viewer,
+    entityId: string,
+    action: string,
+    data: { before?: Prisma.InputJsonValue; after?: Prisma.InputJsonValue },
+  ) {
+    const userId = requirePerson(viewer);
+    return this.audit.record({ tenantId: viewer.tenantId, userId, actorType: 'PERSON', actorId: userId, action, entityType: 'AssistantSession', entityId, ...data }, tx);
   }
 
   // Las tarjetas de propuesta se guardan con el estado del momento (PENDING);
   // al reabrir la conversación se repintan con el estado real.
-  private async withLiveProposals<M extends { data: unknown }>(messages: M[]): Promise<M[]> {
+  private async withLiveProposals<M extends { data: unknown }>(viewer: Viewer, messages: M[]): Promise<M[]> {
     const ids = new Set<string>();
     for (const m of messages) {
       for (const b of ((m.data as { blocks?: AssistantBlock[] } | null)?.blocks ?? [])) {
@@ -234,7 +253,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
       }
     }
     if (ids.size === 0) return messages;
-    const live = await this.proposals.statuses([...ids]);
+    const live = await this.proposals.statuses(viewer, [...ids]);
     return messages.map((m) => {
       const data = m.data as { blocks?: AssistantBlock[] } | null;
       if (!data?.blocks) return m;
@@ -248,24 +267,16 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
 
   // Borra la conversación (los mensajes caen en cascada) y la copia local que
   // guarda Claude para --resume. No se borra mientras está en ejecución.
-  async deleteSession(id: string, client: ClientName) {
-    const session = await this.prisma.assistantSession.findUnique({ where: { id } });
+  async deleteSession(viewer: Viewer, id: string) {
+    const session = await this.db.run(viewer.tenantId, (tx) => tx.assistantSession.findFirst({ where: { id, userId: requirePerson(viewer) } }));
     if (!session) throw new NotFoundException('sesión no encontrada');
     if (this.running?.sessionId === id) {
       throw new ConflictException('la conversación está en ejecución; detenla antes de borrarla');
     }
-    await this.prisma.assistantSession.delete({ where: { id } });
+    await this.db.run(viewer.tenantId, (tx) => tx.assistantSession.delete({ where: { id } }));
     await this.attachments.removeSessionFiles(id);
     const transcriptRemoved = this.removeClaudeTranscript(session.claudeSessionId);
-    await this.audit.record({
-      actorType: 'PERSON',
-      actorId: client,
-      action: 'assistant.session.deleted',
-      entityType: 'AssistantSession',
-      entityId: id,
-      before: { title: session.title },
-      after: { transcriptRemoved },
-    });
+    await this.db.run(viewer.tenantId, (tx) => this.record(tx, viewer, id, 'assistant.session.deleted', { after: { transcriptRemoved } }));
   }
 
   // ~/.claude/projects/<cwd codificado>/<claudeSessionId>.jsonl (CLAUDE_CONFIG_DIR
@@ -290,16 +301,16 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  cancel(sessionId: string) {
-    if (!this.running || this.running.sessionId !== sessionId) {
+  cancel(viewer: Viewer, sessionId: string) {
+    if (!this.running || this.running.sessionId !== sessionId || !isOwn(this.running, viewer)) {
       throw new NotFoundException('no hay ninguna ejecución en curso para esta sesión');
     }
     this.running.stop('cancelled');
   }
 
   // S5: la memoria sale del cerebro (independiente de --resume).
-  private async memory(): Promise<string> {
-    return (await this.contextBuilder.build()).text;
+  private async memory(tenantId: string): Promise<string> {
+    return (await this.contextBuilder.build(tenantId)).text;
   }
 
   /**
@@ -307,9 +318,9 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
    * nada, para que el controlador pueda responder con un código HTTP normal.
    */
   async start(
+    viewer: Viewer,
     sessionId: string,
     content: string,
-    client: ClientName,
     emit: (event: AssistantStreamEvent) => void,
     model?: string,
     attachmentIds?: string[],
@@ -325,6 +336,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
     let limits = settings.limitsFor('all');
     const run: RunningRun = {
       sessionId,
+      viewer,
       timers: [],
       stop: (reason) => {
         if (stopReason) return;
@@ -332,13 +344,16 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
         if (run.child) this.terminate(run, settings.killGraceMs);
       },
     };
+    // Escrituras cortas: ninguna transacción queda abierta mientras Claude trabaja.
+    const db = <T>(fn: (tx: TenantTx) => Promise<T>) => this.db.run(viewer.tenantId, fn);
+    const own = { id: sessionId, userId: requirePerson(viewer) };
     // Reserva síncrona: dos peticiones simultáneas no pueden pasar ambas.
     this.running = run;
 
     try {
-      const session = await this.prisma.assistantSession.findUnique({ where: { id: sessionId } });
+      const session = await db((tx) => tx.assistantSession.findFirst({ where: own }));
       if (!session) throw new NotFoundException('sesión no encontrada');
-      const isFirst = (await this.prisma.assistantMessage.count({ where: { sessionId } })) === 0;
+      const isFirst = (await db((tx) => tx.assistantMessage.count({ where: { sessionId } }))) === 0;
       // El ámbito queda fijo en la sesión.
       const scope = sessionScope(session.scope);
       const modelId = resolveModel(model ?? session.model, settings.defaultModel);
@@ -350,37 +365,32 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
       // Antes de guardar nada: un «/» no permitido responde 400.
       const message = toClaudeMessage(content, scopeSkills(scope, Boolean(settings.pluginDir)));
 
-      const files = await this.attachments.load(sessionId, attachmentIds ?? []);
+      const files = await this.attachments.load(viewer, sessionId, attachmentIds ?? []);
 
-      await this.prisma.assistantMessage.create({
-        data: {
-          sessionId,
-          role: 'USER',
-          content,
-          ...(files.length ? { data: { attachments: files.map(({ id, name, mime }) => ({ id, name, mime })) } } : {}),
-        },
-      });
-      await this.audit.record({
-        actorType: 'PERSON',
-        actorId: client,
-        action: 'assistant.message',
-        entityType: 'AssistantSession',
-        entityId: sessionId,
-        after: { role: 'USER', length: content.length },
-      });
-      await this.prisma.assistantSession.update({
-        where: { id: sessionId },
-        data: {
-          status: 'RUNNING',
-          // Chat en blanco: el título sale del primer mensaje.
-          ...(isFirst && session.title === UNTITLED_SESSION ? { title: titleFromMessage(content) } : {}),
-          ...(modelId !== session.model ? { model: modelId } : {}),
-        },
+      await db(async (tx) => {
+        await tx.assistantMessage.create({
+          data: {
+            sessionId,
+            role: 'USER',
+            content,
+            ...(files.length ? { data: { attachments: files.map(({ id, name, mime }) => ({ id, name, mime })) } } : {}),
+          },
+        });
+        await this.record(tx, viewer, sessionId, 'assistant.message', { after: { role: 'USER', length: content.length } });
+        await tx.assistantSession.update({
+          where: { id: sessionId },
+          data: {
+            status: 'RUNNING',
+            // Chat en blanco: el título sale del primer mensaje.
+            ...(isFirst && session.title === UNTITLED_SESSION ? { title: titleFromMessage(content) } : {}),
+            ...(modelId !== session.model ? { model: modelId } : {}),
+          },
+        });
       });
 
       const cwd = assistantCwd();
       mkdirSync(cwd, { recursive: true });
-      const text = firstTurn ? withMemory(await this.memory(), message) : message;
+      const text = firstTurn ? withMemory(await this.memory(viewer.tenantId), message) : message;
       // Con archivos, la entrada es una línea JSON con los bloques.
       const input = files.length ? attachmentInput(text, files) : text;
       const args = buildClaudeArgs({
@@ -399,8 +409,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
       run.child = this.spawner(settings.claudeBin, args, { env, cwd, input });
     } catch (err) {
       this.running = null;
-      await this.prisma.assistantSession
-        .updateMany({ where: { id: sessionId, status: 'RUNNING' }, data: { status: 'ERROR' } })
+      await db((tx) => tx.assistantSession.updateMany({ where: { ...own, status: 'RUNNING' }, data: { status: 'ERROR' } }))
         .catch(() => undefined);
       throw err;
     }
@@ -411,11 +420,9 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
         this.logger.error(`fallo del asistente: ${err.message}`);
         run.child?.kill('SIGKILL');
         const message = 'Error interno del asistente.';
-        await this.prisma.assistantMessage
-          .create({ data: { sessionId, role: 'SYSTEM', content: message, data: { code: 'internal' } } })
+        await db((tx) => tx.assistantMessage.create({ data: { sessionId, role: 'SYSTEM', content: message, data: { code: 'internal' } } }))
           .catch(() => undefined);
-        await this.prisma.assistantSession
-          .update({ where: { id: sessionId }, data: { status: 'ERROR' } })
+        await db((tx) => tx.assistantSession.update({ where: { id: sessionId }, data: { status: 'ERROR' } }))
           .catch(() => undefined);
         emit({ type: 'error', code: 'internal', message });
       })
@@ -451,6 +458,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
     timeoutMs: number,
     stopReason: () => 'cancelled' | 'timeout' | null,
   ) {
+    const db = <T>(fn: (tx: TenantTx) => Promise<T>) => this.db.run(run.viewer.tenantId, fn);
     const child = run.child as ClaudeChild;
     const parser = new ClaudeStreamParser();
     const knowledge: AssistantKnowledgeCard[] = [];
@@ -458,7 +466,11 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
     let finalEvent: AssistantStreamEvent | null = null;
     let usage: AssistantUsage | undefined;
     let stderr = '';
-    const pending: Promise<unknown>[] = [];
+    // Una escritura detrás de otra: conservan el orden y no agotan las conexiones.
+    let writes: Promise<unknown> = Promise.resolve();
+    const save = (fn: (tx: TenantTx) => Promise<unknown>) => {
+      writes = writes.then(() => db(fn)).catch((err: Error) => this.logger.warn(`mensaje sin guardar: ${err.message}`));
+    };
 
     const timer = setTimeout(() => run.stop('timeout'), timeoutMs);
     child.stderr.on('data', (d: Buffer) => {
@@ -481,12 +493,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
     for await (const line of rl) {
       for (const event of parser.push(line)) {
         if (event.type === 'session') {
-          pending.push(
-            this.prisma.assistantSession.update({
-              where: { id: run.sessionId },
-              data: { claudeSessionId: event.claudeSessionId },
-            }),
-          );
+          save((tx) => tx.assistantSession.update({ where: { id: run.sessionId }, data: { claudeSessionId: event.claudeSessionId } }));
           continue;
         }
         if (event.type === 'done' || event.type === 'error') {
@@ -495,8 +502,8 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
           continue;
         }
         if (event.type === 'tool_result') {
-          pending.push(
-            this.prisma.assistantMessage.create({
+          save((tx) =>
+            tx.assistantMessage.create({
               data: {
                 sessionId: run.sessionId,
                 role: 'TOOL',
@@ -530,7 +537,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
       };
     }
 
-    await Promise.allSettled(pending);
+    await writes;
     const hasCards = knowledge.length > 0 || blocks.length > 0;
     // El uso solo se guarda si hay respuesta que lo lleve (texto o tarjetas).
     const withUsage = (parser.text || hasCards) && usage;
@@ -542,23 +549,27 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
             ...(withUsage ? { usage, model: run.model } : {}),
           } as unknown as Prisma.InputJsonValue)
         : undefined;
+    // Cada mensaje en su transacción: la hora de creación los ordena.
     if (parser.text || data) {
-      await this.prisma.assistantMessage.create({
-        data: { sessionId: run.sessionId, role: 'ASSISTANT', content: parser.text, data },
-      });
+      await db((tx) =>
+        tx.assistantMessage.create({ data: { sessionId: run.sessionId, role: 'ASSISTANT', content: parser.text, data } }),
+      );
     }
     if (finalEvent.type === 'error') {
-      await this.prisma.assistantMessage.create({
-        data: { sessionId: run.sessionId, role: 'SYSTEM', content: finalEvent.message, data: { code: (finalEvent as { code?: string }).code ?? 'error' } },
-      });
+      const { message, code } = finalEvent as { message: string; code?: string };
+      await db((tx) =>
+        tx.assistantMessage.create({ data: { sessionId: run.sessionId, role: 'SYSTEM', content: message, data: { code: code ?? 'error' } } }),
+      );
     }
-    await this.prisma.assistantSession.update({
-      where: { id: run.sessionId },
-      data: {
-        status: finalEvent.type === 'error' && reason !== 'cancelled' ? 'ERROR' : 'IDLE',
-        ...(parser.claudeSessionId ? { claudeSessionId: parser.claudeSessionId } : {}),
-      },
-    });
+    const status = finalEvent.type === 'error' && reason !== 'cancelled' ? 'ERROR' : 'IDLE';
+    await db((tx) =>
+      tx.assistantSession.update({
+        where: { id: run.sessionId },
+        data: { status, ...(parser.claudeSessionId ? { claudeSessionId: parser.claudeSessionId } : {}) },
+      }),
+    );
     emit(finalEvent);
   }
 }
+
+const isOwn = (run: RunningRun, viewer: Viewer) => run.viewer.tenantId === viewer.tenantId && run.viewer.userId === viewer.userId;

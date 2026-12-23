@@ -2,8 +2,6 @@
 // - @Public() (public.decorator.ts): sin sesión.
 // - @SessionOnly(): sesión válida, sin permiso concreto (GET /me).
 // - @RequirePermission('recurso.acción'): sesión, empresa activa y permiso.
-// - @ProvisionalOwner(): solo rutas anteriores a S2-B, hasta que S2-D les ponga
-//   su permiso. Va en la clase; lo declarado en el método manda.
 // @WebOnly() se suma a cualquiera de ellas y rechaza la clave del plugin.
 // Quedan escritas en OpenAPI (security y x-permission) para el test que recorre
 // todas las rutas.
@@ -13,7 +11,6 @@ import type { PermissionKey } from './permission-registry.js';
 
 export const REQUIRED_PERMISSION = 'requiredPermission';
 export const SESSION_ONLY = 'sessionOnly';
-export const PROVISIONAL_OWNER = 'provisionalOwner';
 export const WEB_ONLY = 'webOnly';
 export const SESSION_SECURITY = 'session';
 export const TENANT_HEADER = 'x-tenant-id';
@@ -30,8 +27,5 @@ export const RequirePermission = (permission: PermissionKey) =>
   );
 
 export const SessionOnly = () => applyDecorators(SetMetadata(SESSION_ONLY, true), ApiSecurity(SESSION_SECURITY), TenantHeader());
-
-export const ProvisionalOwner = (): ClassDecorator =>
-  applyDecorators(SetMetadata(PROVISIONAL_OWNER, true), ApiSecurity(SESSION_SECURITY), ApiExtension('x-permission', 'provisional.dueno'));
 
 export const WebOnly = () => SetMetadata(WEB_ONLY, true);
