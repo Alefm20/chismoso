@@ -11,7 +11,7 @@ import { buildOpenApi } from '../../src/openapi.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { cleanupTenants, createOwnerPrisma } from '../db/helpers.js';
 import { realRoutes } from '../helpers/real-routes.js';
-import { bootApi, createEmptyRole, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient, webKey } from './helpers.js';
+import { bootApi, createEmptyRole, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient } from './helpers.js';
 
 // Únicas rutas sin sesión. Una ruta nueva sin @RequirePermission/@SessionOnly
 // sale aquí y hace fallar el test.
