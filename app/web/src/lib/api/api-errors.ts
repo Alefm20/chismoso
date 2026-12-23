@@ -77,6 +77,8 @@ export const CODE_TEXT: Record<string, string> = {
   CONTACT_EMPTY: "El contacto se quedaría vacío. Si ya no sirve, archívalo.",
   CONTACTS_NOT_CONFIGURED: "No se pueden guardar ni ver contactos: falta configurar su cifrado en el servidor. Avisa a quien administra Chismoso. Lo demás funciona.",
   CONTACTS_UNREADABLE: "No se puede leer un contacto: se guardó con otra clave de cifrado o está dañado. Avisa a quien administra Chismoso. Lo demás funciona.",
+  MATCH_NOT_PENDING: "Otra persona ya decidió sobre esta sugerencia.",
+  // MATCH_EXISTS y MATCH_NOT_EQUIVALENT no están: la API dice con qué producto o por qué.
   IMPORT_BUSY: "Se están leyendo otros archivos. Prueba otra vez en un minuto.",
 }
 
