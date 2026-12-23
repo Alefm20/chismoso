@@ -25,7 +25,7 @@ export const usersHelp: ScreenHelp = {
       ],
     },
   ],
-  tips: ["No puedes cambiar tu propio rol ni desactivarte: tiene que hacerlo otra persona.", "Tu contraseña se cambia desde el icono de tu cuenta, arriba a la derecha.", "Al salir se cierra tu sesión en todos tus equipos."],
+  tips: ["El asistente ve y hace lo mismo que el rol de quien lo usa. Usarlo y confirmar lo que propone son dos permisos distintos, los dos en el grupo de IA.", "No puedes cambiar tu propio rol ni desactivarte: tiene que hacerlo otra persona.", "Tu contraseña se cambia desde el icono de tu cuenta, arriba a la derecha.", "Al salir se cierra tu sesión en todos tus equipos."],
   related: [
     { label: "Usuarios", href: "/settings/users" },
     { label: "Roles", href: "/settings/roles" },

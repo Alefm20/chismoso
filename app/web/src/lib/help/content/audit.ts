@@ -13,7 +13,7 @@ export const auditHelp: ScreenHelp = {
       ],
     },
   ],
-  tips: ["Si alguien olvidó su contraseña, busca «Alguien pidió recuperar su contraseña» y dale un enlace desde Usuarios."],
+  tips: ["Si el asistente propuso un cambio, verás quién lo pidió y quién lo confirmó o lo rechazó.", "Si alguien olvidó su contraseña, busca «Alguien pidió recuperar su contraseña» y dale un enlace desde Usuarios."],
   related: [
     { label: "Usuarios", href: "/settings/users" },
     { label: "Centro del agente", href: "/agent" },

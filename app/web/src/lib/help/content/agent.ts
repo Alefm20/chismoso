@@ -47,11 +47,16 @@ export const agentHelp: ScreenHelp = {
     {
       title: "Aprobaciones pendientes",
       actions: [
-        { label: "Acciones propuestas", detail: "Lo que el agente (o el chat) propone y solo tú confirmas: caducan a las 24 h y se confirman una vez. Con la parada de emergencia activa, las que tienen efectos no se pueden confirmar." },
+        { label: "Si apruebas", detail: "Ves lo que el asistente propone hacer en toda tu empresa: qué, quién lo pidió, si se puede deshacer y cuándo caduca (24 h). La conversación de la otra persona es privada y no se enseña." },
+        { label: "Si no apruebas", detail: "Ves tus propuestas mientras esperan y puedes retirarlas. Te llega un aviso con el resultado." },
+        { label: "Confirmar", detail: "Se hace en ese momento y una sola vez. Hace falta también el permiso para hacer ese cambio a mano. Con la parada de emergencia activa, algunas no se pueden confirmar." },
       ],
     },
   ],
-  tips: ["Recarga la página para ver tareas y eventos nuevos."],
+  tips: [
+    "Las propuestas y los planes se actualizan solos. Para ver tareas y eventos nuevos, recarga la página.",
+    "Un plan que pidió otra persona se aprueba en Planes: ábrelo y verás los botones.",
+  ],
   related: [
     { label: "Notificaciones", href: "/notifications" },
     { label: "Configuración", href: "/settings" },
