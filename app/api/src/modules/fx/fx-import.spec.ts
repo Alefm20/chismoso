@@ -31,6 +31,9 @@ describe('parseRatesCsv', () => {
   it.each(['fecha,desde,hasta,tasa,', 'fecha,desde,hasta,tasa,nota'])('con la cabecera %s tampoco se trunca la tasa', (header) => {
     expect(parseRatesCsv(`${header}\n2026-12-01,USD,CUP,300,5,`)[0]).toMatchObject({ ok: false, errorCode: 'FX_ROW_CELLS' });
   });
+  it('con comas, 1.234 es 1.234', () => {
+    expect(parseRatesCsv('fecha,desde,hasta,tasa\n2026-12-01,EUR,USD,1.234')[0]).toMatchObject({ ok: true, rate: '1.234' });
+  });
   it('los separadores vacíos al final y las columnas con cabecera propia no molestan', () => {
     expect(parseRatesCsv('fecha,desde,hasta,tasa\n2026-12-01,USD,CUP,300,,')[0]).toMatchObject({ ok: true, rate: '300' });
     expect(parseRatesCsv('fecha,desde,hasta,tasa,nota\n2026-12-01,USD,CUP,300.5,cierre')[0]).toMatchObject({ ok: true, rate: '300.5' });
@@ -65,6 +68,16 @@ describe('parseRatesFile .xlsx', () => {
       [4, '2026-12-02', 'USD', '310', true],
       [5, '2026-13-01', 'USD', '1', false],
     ]);
+  });
+
+  it('una tasa escrita como texto con tres decimales es ambigua; la celda numérica 1.234 vale', async () => {
+    const day = (i: number) => `2026-12-0${i + 1}`;
+    const texts = ['1.234', '1,234', { formula: 'A1', result: '1.234' }, { richText: [{ text: '1.' }, { text: '234' }] }];
+    const bad = await parseRatesFile('xlsx', await xlsx([['fecha', 'desde', 'hasta', 'tasa'], ...texts.map((t, i) => [day(i), 'USD', 'CUP', t])]));
+    expect(bad.map((r) => [r.ok, r.errorCode])).toEqual(texts.map(() => [false, 'FX_AMBIGUOUS_RATE']));
+    const good = [1.234, { formula: 'A1', result: 1.234 }, '1.2340', '1234', '0.125'];
+    const rows = await parseRatesFile('xlsx', await xlsx([['fecha', 'desde', 'hasta', 'tasa'], ...good.map((t, i) => [day(i), 'USD', 'CUP', t])]));
+    expect(rows.map((r) => [r.ok, r.rate])).toEqual([[true, '1.234'], [true, '1.234'], [true, '1.2340'], [true, '1234'], [true, '0.125']]);
   });
 
   it('una fecha de Excel fuera de rango es un error de su fila, no tumba la importación', async () => {

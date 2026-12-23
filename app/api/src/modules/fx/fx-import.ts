@@ -9,7 +9,8 @@ import type { ImportRow } from './fx.schemas.js';
 
 export const MAX_ROWS = 5000;
 
-// En un CSV con punto y coma, «1,234» puede ser 1,234 o 1.234 (miles).
+// En un CSV con punto y coma, o en una celda de texto de Excel, «1,234» y «1.234»
+// pueden ser miles o decimales.
 const AMBIGUOUS_RATE = /^[1-9]\d{0,2}[.,]\d{3}$/;
 
 export type ParsedRow = Omit<ImportRow, 'status'> & { ok: boolean };
@@ -43,14 +44,17 @@ function splitLine(line: string, sep: string): string[] {
   return out.map((s) => s.trim());
 }
 
-/** Valida las filas ya separadas en celdas (texto); `lineOf` da el número de línea. */
-function parseRateCells(headerCells: string[], body: { line: number; cells: string[] }[], { csv, decimalComma }: { csv: boolean; decimalComma: boolean }): ParsedRow[] {
+/** `numeric`: índices de las celdas que en Excel son números, no texto. */
+type BodyRow = { line: number; cells: string[]; numeric?: Set<number> };
+
+/** Valida las filas ya separadas en celdas (texto). */
+function parseRateCells(headerCells: string[], body: BodyRow[], { csv, decimalComma }: { csv: boolean; decimalComma: boolean }): ParsedRow[] {
   const header = headerCells.map((h) => HEADERS[h.trim().toLowerCase()]);
   for (const col of REQUIRED) {
     if (!header.includes(col)) throw unprocessable('FX_IMPORT_COLUMNS', 'Faltan columnas: se esperan fecha, desde, hasta y tasa');
   }
   const rows: ParsedRow[] = [];
-  for (const { line, cells } of body) {
+  for (const { line, cells, numeric } of body) {
     if (cells.every((c) => c.trim() === '')) continue;
     if (rows.length >= MAX_ROWS) throw unprocessable('FX_IMPORT_TOO_LARGE', `Máximo ${MAX_ROWS} filas por importación`);
     const get = (col: Column) => (cells[header.indexOf(col)] ?? '').trim();
@@ -68,6 +72,9 @@ function parseRateCells(headerCells: string[], body: { line: number; cells: stri
       if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) return ['FX_INVALID_CURRENCY', 'Moneda no válida (código ISO de 3 letras)'];
       if (from === to) return ['FX_SAME_CURRENCY', 'Las monedas deben ser distintas'];
       if (decimalComma && AMBIGUOUS_RATE.test(get('rate'))) return ['FX_AMBIGUOUS_RATE', 'Tasa ambigua: escribe 1234 o 1,2340 para distinguir miles de decimales'];
+      if (!csv && !numeric?.has(header.indexOf('rate')) && AMBIGUOUS_RATE.test(rate)) {
+        return ['FX_AMBIGUOUS_RATE', 'Tasa ambigua: la celda es texto. Conviértela en número o escribe 1234 o 1.2340 para distinguir miles de decimales'];
+      }
       if (!/^\d{1,14}(\.\d{1,4})?$/.test(rate) || !/[1-9]/.test(rate)) return ['FX_INVALID_RATE', 'Tasa no válida (> 0, hasta 4 decimales)'];
       return null;
     })();
@@ -111,12 +118,17 @@ export async function parseRatesXlsx(base64: string): Promise<ParsedRow[]> {
   const ws = wb.worksheets[0];
   if (!ws) throw unprocessable('FX_IMPORT_EMPTY', 'El archivo no tiene hojas');
   if (ws.rowCount > MAX_ROWS + 50) throw unprocessable('FX_IMPORT_TOO_LARGE', `Máximo ${MAX_ROWS} filas por importación`);
-  const rows: { line: number; cells: string[] }[] = [];
+  const rows: BodyRow[] = [];
   for (let r = 1; r <= ws.rowCount; r++) {
     const row = ws.getRow(r);
     const cells: string[] = [];
-    for (let c = 1; c <= Math.min(row.cellCount, 20); c++) cells.push(cellText(cellValue(row.getCell(c).value)));
-    rows.push({ line: r, cells });
+    const numeric = new Set<number>();
+    for (let c = 1; c <= Math.min(row.cellCount, 20); c++) {
+      const value = cellValue(row.getCell(c).value);
+      if (typeof value === 'number') numeric.add(c - 1);
+      cells.push(cellText(value));
+    }
+    rows.push({ line: r, cells, numeric });
   }
   const headerIdx = rows.findIndex((r) => r.cells.some((c) => c !== ''));
   if (headerIdx < 0) throw unprocessable('FX_IMPORT_EMPTY', 'El archivo está vacío');
