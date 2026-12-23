@@ -23,13 +23,15 @@ const tooDeep = () => new Error('demasiados elementos anidados');
 
 // El coste crece con el cuadrado de la profundidad: unos MB de etiquetas sin
 // cerrar ocuparían el proceso durante minutos. Se analiza antes por trozos,
-// que permite abandonar; una página normal de 5 MB tarda unos 150 ms.
+// que permite abandonar; una página normal de 5 MB tarda unos 150 ms. Se cuenta el
+// tiempo de CPU del hilo: con el reloj, un servidor ocupado descartaría páginas buenas.
 function assertAffordable(text: string, options: object) {
   const stream = stringStream(options, () => {});
-  const started = performance.now();
+  const started = process.threadCpuUsage();
   for (let at = 0; at < text.length; at += CHUNK) {
     stream.write(text.slice(at, at + CHUNK));
-    if (performance.now() - started > PROBE_BUDGET_MS) throw tooDeep();
+    const { user, system } = process.threadCpuUsage(started);
+    if ((user + system) / 1000 > PROBE_BUDGET_MS) throw tooDeep();
   }
 }
 

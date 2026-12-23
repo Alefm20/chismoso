@@ -92,6 +92,18 @@ describe('extracción HTML', () => {
     expect(performance.now() - started).toBeLessThan(2000);
   });
 
+  it('una página normal se lee aunque el equipo esté ocupado: el tope cuenta trabajo, no espera', () => {
+    // Cada consulta del reloj avanza 1 s, como si el proceso apenas tuviera turno.
+    let clock = performance.now();
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 1000));
+    try {
+      const page = `<html><body>${'<li class="card"><i>5 USD</i></li>'.repeat(5_000)}</body></html>`;
+      expect(htmlUnits(loadHtml(page), '.card')).toHaveLength(5_000);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it('un sitemap con miles de raíces sueltas no bloquea el proceso', () => {
     const started = performance.now();
     expect(parseSitemap('<a>x</a>'.repeat(100_000))).toBeUndefined();
