@@ -1,7 +1,7 @@
 // Rutas /fx. Lectura con tasas.ver; escritura con tasas.editar (las tasas,
 // además, solo desde la empresa principal; ver FxService).
 import { Body, Controller, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
-import { ApiBody, ApiOkResponse, ApiParam, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiCreatedResponse, ApiOkResponse, ApiParam, ApiTags } from '@nestjs/swagger';
 import type { z } from 'zod';
 import { Audit } from '../../core/audit/audit.interceptor.js';
 import { RequirePermission } from '../../core/auth/decorators.js';
@@ -84,7 +84,7 @@ export class FxController {
   @RequirePermission('tasas.editar')
   @Audit('tasas.crear', 'exchange_rate')
   @ApiBody({ schema: zodBodySchema(CreateRateSchema) })
-  @ApiOkResponse({ schema: zodBodySchema(RateSchema) })
+  @ApiCreatedResponse({ schema: zodBodySchema(RateSchema) })
   create(@Ctx() ctx: RequestCtx, @Body(new AppZodPipe(CreateRateSchema)) body: z.infer<typeof CreateRateSchema>) {
     return this.fx.createRate(tenantOf(ctx), body);
   }
@@ -93,7 +93,7 @@ export class FxController {
   @RequirePermission('tasas.editar')
   @Audit('tasas.importar', 'exchange_rate')
   @ApiBody({ schema: zodBodySchema(ImportRatesSchema) })
-  @ApiOkResponse({ schema: zodBodySchema(ImportResultSchema) })
+  @ApiCreatedResponse({ schema: zodBodySchema(ImportResultSchema) })
   import(@Ctx() ctx: RequestCtx, @Body(new AppZodPipe(ImportRatesSchema)) body: z.infer<typeof ImportRatesSchema>) {
     return this.fx.importRates(tenantOf(ctx), body);
   }
