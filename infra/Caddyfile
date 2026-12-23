@@ -5,14 +5,13 @@
 
 	# Las páginas /invitacion y /recuperar llevan en la dirección un token de un solo
 	# uso. No hay registro de accesos («log» en el sitio): no lo añadas sin este
-	# filtro. Se aplica al registro de errores, que sí anota la petición que falla.
+	# filtro. Se aplica al registro de errores, que sí anota la petición que falla: se
+	# guarda la ruta sin lo que va detrás de «?».
 	log {
 		format filter {
 			wrap json
 			fields {
-				request>uri query {
-					replace token OCULTO
-				}
+				request>uri regexp (?i)(\?|%3F|/invitations/).* ${1}OCULTO
 				request>headers>Referer delete
 			}
 		}
