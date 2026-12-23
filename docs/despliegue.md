@@ -56,7 +56,7 @@ Los datos de esta guía son de ejemplo: `chismoso.example.com`, `persona@example
    docker compose build
    ```
 
-6. Arranca. **PENDIENTE (S2-C): mientras no exista el inicio de sesión, cualquiera que conozca la dirección puede entrar.** Hasta entonces, pon `DOMINIO=localhost` y arranca con el archivo de desarrollo, que publica todo solo en `127.0.0.1`:
+6. Prueba primero sin abrirlo a Internet. Pon `DOMINIO=localhost` y arranca con el archivo de desarrollo, que publica todo solo en `127.0.0.1`:
 
    ```bash
    docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
@@ -68,7 +68,7 @@ Los datos de esta guía son de ejemplo: `chismoso.example.com`, `persona@example
    ssh -L 8443:127.0.0.1:443 persona@chismoso.example.com
    ```
 
-   Cuando exista el inicio de sesión, pon tu dominio en `.env` y abre 80 y 443 al público con:
+   Cuando todo vaya bien y hayas creado a la persona dueña (paso 8), pon tu dominio en `.env` y abre 80 y 443 al público con:
 
    ```bash
    docker compose up -d
@@ -89,7 +89,9 @@ Los datos de esta guía son de ejemplo: `chismoso.example.com`, `persona@example
    unset SEED_OWNER_EMAIL SEED_OWNER_PASSWORD
    ```
 
-9. Con el inicio de sesión ya disponible, abre `https://chismoso.example.com`.
+   Usa un correo y una contraseña propios del servidor, nunca los de las pruebas en local.
+
+9. Abre `https://chismoso.example.com` y entra.
 
 ## Actualizar
 
@@ -106,6 +108,12 @@ Los datos de esta guía son de ejemplo: `chismoso.example.com`, `persona@example
    docker compose up -d
    ```
 
+3. Carga los permisos nuevos que traiga la versión. No cambia a las personas ni sus contraseñas:
+
+   ```bash
+   docker compose run --rm migracion npm run db:seed
+   ```
+
 ## Si algo no arranca
 
 ```bash
@@ -117,7 +125,7 @@ docker compose logs migracion rol-api
 - **`rol-api`: «No existe el rol chismoso_api: aplica antes las migraciones».** `migracion` no ha creado los roles: mira su registro y comprueba que el código incluye la migración de roles.
 - **`rol-api`: «Cannot find module … ensure-api-role.mjs».** El código es anterior a ese script (S2-A). Actualízalo y repite `docker compose build`.
 - **No hay certificado.** Revisa que el dominio apunte al servidor y que los puertos 80 y 443 estén abiertos: `docker compose logs caddy`.
-- **El chat no responde.** Revisa `ANTHROPIC_API_KEY`. PENDIENTE (S5-A): hoy la API no entrega esa clave a Claude.
+- **El chat no responde.** Revisa `ANTHROPIC_API_KEY`. La entrega de esa clave llega con S5-A; con una versión anterior el asistente no funciona en el servidor.
 
 No compartas la salida de `docker compose config` ni de `docker inspect`: contienen las contraseñas.
 

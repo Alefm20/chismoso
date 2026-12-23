@@ -16,14 +16,26 @@ x-postgres-image: &postgres-image postgres:18.7-bookworm
 x-obligatorias:
   - ${BACKUP_KEY:?define BACKUP_KEY en .env}
 
-# Lo que comparten api y worker. El worker no atiende peticiones: las claves de la
-# web y de la sesión van solo en api.
+# Lo que comparten api y worker. El worker no atiende peticiones: la clave de la web
+# va solo en api.
 x-api-env: &api-env
   # Rol de la aplicación, sin superusuario ni BYPASSRLS.
   DATABASE_URL: postgresql://chismoso_api:${DB_API_PASSWORD:?define DB_API_PASSWORD en .env}@postgres:5432/${POSTGRES_DB:-chismoso}?schema=public
   PORT: "4000"
   PLUGIN_CLIENT_KEY: ${PLUGIN_CLIENT_KEY:?define PLUGIN_CLIENT_KEY en .env}
+  # El mismo que en web, 32 caracteres o más. El worker firma con él la identidad de la
+  # persona para la que trabaja el asistente.
+  AUTH_SECRET: ${AUTH_SECRET:?define AUTH_SECRET en .env}
+  AGENT_TOKEN_SECRET: ${AGENT_TOKEN_SECRET:-}
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  # Contactos de la competencia, cifrados. Las dos o ninguna.
+  CONTACTS_ENC_KEY: ${CONTACTS_ENC_KEY:-}
+  CONTACTS_HMAC_KEY: ${CONTACTS_HMAC_KEY:-}
+  # Tienda actual, solo lectura.
+  TIODOMIN_BASE_URL: ${TIODOMIN_BASE_URL:-}
+  TIODOMIN_BASE_CURRENCY: ${TIODOMIN_BASE_CURRENCY:-}
+  TIODOMIN_USER: ${TIODOMIN_USER:-}
+  TIODOMIN_PASSWORD: ${TIODOMIN_PASSWORD:-}
   ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-true}
   AGENT_AUTONOMY_ENABLED: ${AGENT_AUTONOMY_ENABLED:-true}
   # PENDIENTE de S9-B.
@@ -104,8 +116,6 @@ services:
       <<: *api-env
       HOST: 0.0.0.0
       WEB_CLIENT_KEY: ${WEB_CLIENT_KEY:?define WEB_CLIENT_KEY en .env}
-      # El mismo que en web, 32 caracteres o más.
-      AUTH_SECRET: ${AUTH_SECRET:?define AUTH_SECRET en .env}
       # Mismo esquema que AUTH_URL de web: decide el nombre de la cookie.
       WEB_ORIGIN: https://${DOMINIO:?define DOMINIO en .env}
       RESUME_STORAGE_DIR: /datos
@@ -115,12 +125,13 @@ services:
       - claude_sesiones:/home/node/.claude
     networks: [aplicacion, datos, salida, maxun_puerta]
     cap_drop: [ALL]
-    mem_limit: 1g
+    # Leer un Excel usa un proceso aparte de unos 500 MB, además de la API y Claude.
+    mem_limit: 1536m
     depends_on:
       rol-api:
         condition: service_completed_successfully
     healthcheck:
-      # Sin S2-B, /health también pide clave de cliente.
+      # /health no pide sesión, pero sí la clave de cliente.
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health',{headers:{'x-client-key':process.env.WEB_CLIENT_KEY}}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 30s
       timeout: 10s
@@ -144,12 +155,12 @@ services:
       api:
         condition: service_healthy
     healthcheck:
-      # Solo comprueba que llega a la base. PENDIENTE de S15-B (paso 4): latido real.
-      test: ["CMD", "node", "-e", "import('pg').then(async({default:p})=>{const c=new p.Client({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:5000});await c.connect();await c.end()}).catch(()=>process.exit(1))"]
+      # Latido real: pg-boss lo anota cada 30 s mientras el worker trabaja.
+      test: ["CMD", "node", "-e", "import('pg').then(async({default:p})=>{const c=new p.Client({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:5000});await c.connect();const r=await c.query(\"SELECT 1 FROM pgboss.version WHERE cron_on > now() - interval '2 minutes'\");await c.end();if(!r.rowCount)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 60s
       timeout: 10s
       retries: 3
-      start_period: 30s
+      start_period: 90s
 
   web:
     <<: *comun
@@ -164,7 +175,6 @@ services:
       AUTH_SECRET: ${AUTH_SECRET}
       AUTH_URL: https://${DOMINIO}
       # Caddy va delante: la IP del navegador llega en X-Forwarded-For.
-      # PENDIENTE de S2-C: nombre.
       TRUSTED_PROXY: "1"
     networks: [entrada, aplicacion]
     cap_drop: [ALL]
