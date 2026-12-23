@@ -77,6 +77,11 @@ export class ContactCipherCore {
     const e164 = /^[+\d\s().-]+$/.test(id) ? normalizePhone(id) : null;
     return `tel:${createHmac('sha256', this.keys.hmac).update(`id:${e164 ?? id}`).digest('hex')}`;
   }
+
+  /** HMAC estable de un texto que no se puede guardar en claro, como el nombre de un vendedor. */
+  stableKey(text: string): string {
+    return createHmac('sha256', this.keys.hmac).update(`clave:${text}`).digest('hex');
+  }
 }
 
 @Injectable()
@@ -137,5 +142,9 @@ export class ContactCipher {
   publicId(id: string): string {
     // Sin teléfono no hace falta la clave.
     return isPublicId(id) ? id : this.c.publicId(id);
+  }
+  /** Para reconocer lo mismo otra vez (un vendedor, una oferta) sin guardar de quién es. */
+  stableKey(text: string): string {
+    return this.c.stableKey(text);
   }
 }
