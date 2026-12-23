@@ -3,10 +3,11 @@ import { join } from 'node:path';
 
 // Skills de app/claude que el asistente puede cargar, con su área. Cada área es
 // un plugin aparte (app/claude/plugins/<área>) para que un ámbito no cargue las
-// de otro; el orden agrupa por área. Hoy no hay ninguna: todo lo de aquí tiene
-// que funcionar con la lista vacía.
+// de otro; el orden agrupa por área. Una skill entra cuando existen todas sus tools.
 export type SkillArea = 'mercado' | 'segundo-plano';
-export const SKILL_AREAS: Record<string, SkillArea> = {};
+export const SKILL_AREAS: Record<string, SkillArea> = {
+  'estudio-de-mercado': 'mercado',
+};
 
 export type SkillName = string;
 

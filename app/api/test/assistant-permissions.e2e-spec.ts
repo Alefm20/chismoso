@@ -32,6 +32,8 @@ type Person = { id: string; email: string; cookie: string };
 // Rutas a las que llama cada tool del plugin (app/claude). Una tool nueva añade su fila.
 const TOOL_ROUTES: Record<string, string[]> = {
   system_health: ['GET /health'],
+  get_summary: ['GET /summary'],
+  list_notifications: ['GET /notifications'],
   knowledge_context: ['GET /knowledge/context'],
   knowledge_neighbors: ['GET /knowledge/nodes', 'GET /knowledge/nodes/{id}/neighbors'],
   propose_knowledge: ['POST /knowledge/proposals'],
@@ -51,6 +53,11 @@ const TOOL_ROUTES: Record<string, string[]> = {
   list_product_categories: ['GET /markets', 'GET /categories'],
   propose_product: ['POST /assistant/proposals'],
   propose_product_update: ['POST /assistant/proposals'],
+  get_market_study: ['GET /study/overview', 'GET /study/share'],
+  get_most_offered: ['GET /study/most-offered'],
+  get_trends: ['GET /study/trends'],
+  compare_product_market: ['GET /study/most-offered', 'GET /study/position/{productId}'],
+  save_market_report: ['POST /assistant/proposals'],
 };
 // Las que crean una propuesta: la ruta es común y el permiso lo pone su acción.
 const TOOL_ACTIONS: Record<string, ProposalActionName> = {
@@ -58,6 +65,7 @@ const TOOL_ACTIONS: Record<string, ProposalActionName> = {
   propose_rate: 'save_rate',
   propose_product: 'create_product',
   propose_product_update: 'update_product',
+  save_market_report: 'save_market_report',
 };
 
 class FakeChild extends EventEmitter {

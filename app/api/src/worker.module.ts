@@ -9,6 +9,7 @@ import { JobsService } from './core/jobs/jobs.service.js';
 import { PrismaModule } from './core/prisma/prisma.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { StoreWorkerModule } from './modules/store/store.module.js';
+import { StudyWorkerModule } from './modules/study/study.module.js';
 import { AgentRunsWorkerModule } from './modules/agent-runs/agent-runs.module.js';
 
 @Module({
@@ -24,6 +25,7 @@ import { AgentRunsWorkerModule } from './modules/agent-runs/agent-runs.module.js
     HealthWorkerModule,
     StoreWorkerModule,
     CollectionWorkerModule,
+    StudyWorkerModule,
   ],
   providers: [JobsService],
 })

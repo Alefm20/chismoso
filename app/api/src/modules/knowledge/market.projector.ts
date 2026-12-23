@@ -89,9 +89,9 @@ export class MarketProjector {
       WHERE p.tenant_product_id IS NOT NULL AND c.day >= ${since} AND a > 0 AND abs(b - a) * 100 >= a * ${PRICE_EVENT_MIN_PCT}::int
       ORDER BY c.day`;
 
-    // Los llena el cálculo diario del estudio (S11-A): hasta entonces no hay tendencias ni informes.
+    // Solo por producto: la mediana de una categoría mezcla artículos que no se comparan.
     const stats = await tx.marketDailyStat.findMany({
-      where: { tenantId, competitorId: null, medianUsd: { not: null }, day: { gte: new Date(now - TREND_DAYS * DAY_MS) } },
+      where: { tenantId, competitorId: null, masterProductId: { not: null }, medianUsd: { not: null }, day: { gte: new Date(now - TREND_DAYS * DAY_MS) } },
       select: { day: true, marketId: true, categoryId: true, masterProductId: true, medianUsd: true },
     });
     const reports = await tx.marketReport.findMany({

@@ -39,8 +39,6 @@ const AUDIT_MAP: Record<string, KnowledgeEventType> = {
   import_preview: 'MARKET_CHANGED',
   store_sync_run: 'MARKET_CHANGED',
   store_product: 'MARKET_CHANGED',
-  // Los escribirá el estudio (S11-A).
-  market_daily_stat: 'MARKET_CHANGED',
   market_report: 'MARKET_CHANGED',
 };
 
@@ -104,6 +102,17 @@ export class KnowledgeLedger {
     return inserted;
   }
 
+  /**
+   * El cálculo diario del estudio no deja auditoría. Escribe los días en orden y el más
+   * reciente al final: cuando cambia la fecha de sus filas, ha terminado.
+   */
+  async ingestStudy(tenantId: string): Promise<number> {
+    const last = await this.db.run(tenantId, (tx) => tx.marketDailyStat.findFirst({ where: { tenantId }, orderBy: { day: 'desc' }, select: { day: true, createdAt: true } }));
+    if (!last) return 0;
+    const day = last.day.toISOString().slice(0, 10);
+    return this.record({ tenantId, userId: null }, 'MARKET_CHANGED', { entityType: 'market_daily_stat', entityId: day }, `estudio:${last.createdAt.toISOString()}`);
+  }
+
   /** `once`: el mercado y la actividad se leen enteros, así que una pasada vale para todos los eventos del lote. */
   private async dispatch(tenantId: string, type: string, p: KnowledgeEventPayload, once: Map<string, Promise<unknown>>) {
     switch (type as KnowledgeEventType) {
@@ -162,6 +171,7 @@ export class KnowledgeLedger {
     for (const tenantId of await this.db.activeTenantIds()) {
       try {
         total.ingested += await this.ingestAudit(tenantId);
+        total.ingested += await this.ingestStudy(tenantId);
         const { processed, failed } = await this.processPending(tenantId);
         total.processed += processed;
         total.failed += failed;

@@ -50,7 +50,7 @@ describe('Summary (e2e)', () => {
 
   it('con la base vacía no hay nada pendiente', async () => {
     const res = await get().expect(200);
-    expect(Object.keys(res.body).sort()).toEqual(['activity', 'attention', 'generatedAt', 'health', 'period']);
+    expect(Object.keys(res.body).sort()).toEqual(['activity', 'attention', 'channels', 'generatedAt', 'health', 'period', 'priceChanges']);
     expect(res.body).toMatchObject({ period: 7, attention: [], activity: [], health: { tasksRunning: 0, tasksFailed: 0, plansRunning: 0 } });
   });
 

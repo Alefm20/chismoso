@@ -3,7 +3,9 @@
 // Aquí cualquier fallo del hijo acaba en un RecipeProcessError y el trabajador sigue.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { READ_FLAG, type ChildInput } from './recipe-child.js';
+import { z } from 'zod';
+import { PageDigestSchema } from './authoring/page-digest.js';
+import { READ_FLAG, type ChildInput, type PageOutcome } from './recipe-child.js';
 import type { Recipe } from './recipe/recipe.types.js';
 import { parseReading, type RecipeReading } from './run-result.schema.js';
 
@@ -48,6 +50,13 @@ const DEFAULTS: ProcessOptions = {
 // Linux es el primero que cierra el sistema si falta memoria. `exec` conserva el pid.
 const LAUNCH = 'ulimit -t "$0"; { echo 1000 > /proc/self/oom_score_adj; } 2>/dev/null; exec "$@"';
 
+const PAGE_MINUTES = 1;
+/** El resumen también sale de contenido ajeno: se comprueba antes de usarlo. */
+const PageOutcomeSchema = z.union([
+  z.strictObject({ digest: PageDigestSchema }),
+  z.strictObject({ problem: z.enum(['ROBOTS', 'BLOCKED', 'READ_FAILED', 'PARSE']), status: z.number().int().nullable() }),
+]);
+
 const children = new Set<ChildProcess>();
 process.once('exit', () => {
   for (const child of children) child.kill('SIGKILL');
@@ -56,6 +65,8 @@ process.once('exit', () => {
 /** Lee la web de una receta. Los tests lo sustituyen por este token. */
 export abstract class RecipeReader {
   abstract read(recipe: Recipe, signal: AbortSignal): Promise<RecipeReading>;
+  /** Una sola página pública, resumida y sin su HTML. */
+  abstract readPage(url: string, signal: AbortSignal): Promise<PageOutcome>;
 }
 
 export class RecipeProcess extends RecipeReader {
@@ -68,25 +79,35 @@ export class RecipeProcess extends RecipeReader {
 
   async read(recipe: Recipe, signal: AbortSignal): Promise<RecipeReading> {
     if (signal.aborted) throw new RecipeProcessError('ABORTED');
-    const output = await this.run(recipe, signal);
-    let json: unknown;
-    try {
-      json = JSON.parse(output);
-    } catch {
-      throw new RecipeProcessError('BAD_OUTPUT');
-    }
-    const reading = parseReading(json, recipe.entryUrls[0]);
+    const reading = parseReading(this.parse(await this.run(recipe, signal)), recipe.entryUrls[0]);
     if (!reading) throw new RecipeProcessError('BAD_OUTPUT');
     return reading;
   }
 
+  async readPage(url: string, signal: AbortSignal): Promise<PageOutcome> {
+    if (signal.aborted) throw new RecipeProcessError('ABORTED');
+    const parsed = PageOutcomeSchema.safeParse(this.parse(await this.launch({ page: url }, PAGE_MINUTES, false, signal)));
+    if (!parsed.success) throw new RecipeProcessError('BAD_OUTPUT');
+    return parsed.data;
+  }
+
+  private parse(output: string): unknown {
+    try {
+      return JSON.parse(output);
+    } catch {
+      throw new RecipeProcessError('BAD_OUTPUT');
+    }
+  }
+
   private run(recipe: Recipe, signal: AbortSignal): Promise<string> {
-    const { heapMb, marginMs, cpuSeconds, maxOutputBytes, script, nodeArgs, args } = this.options;
     const browser = recipe.method === 'browser';
-    const input: ChildInput = { recipe };
     const { MAXUN_API_URL: url, MAXUN_API_KEY: key } = process.env;
     // La clave de Maxun, solo si la receta lo usa y nunca en el entorno del hijo.
-    if (browser && url && key) input.browser = { url, key };
+    return this.launch({ recipe, ...(browser && url && key ? { browser: { url, key } } : {}) }, recipe.limits.maxMinutes, browser, signal);
+  }
+
+  private launch(input: ChildInput, minutes: number, browser: boolean, signal: AbortSignal): Promise<string> {
+    const { heapMb, marginMs, cpuSeconds, maxOutputBytes, script, nodeArgs, args } = this.options;
     return new Promise((resolve, reject) => {
       const child = spawn(
         '/bin/sh',
@@ -107,7 +128,7 @@ export class RecipeProcess extends RecipeReader {
         child.kill('SIGTERM');
         grace = setTimeout(() => child.kill('SIGKILL'), browser ? this.options.browserGraceMs : this.options.graceMs);
       };
-      const timer = setTimeout(() => kill('TIMEOUT'), recipe.limits.maxMinutes * 60_000 + marginMs);
+      const timer = setTimeout(() => kill('TIMEOUT'), minutes * 60_000 + marginMs);
       signal.addEventListener('abort', abort, { once: true });
       const finish = (done: () => void) => {
         clearTimeout(timer);

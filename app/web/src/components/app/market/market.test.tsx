@@ -94,6 +94,7 @@ describe("ofertas", () => {
     const row = await rowOf("Cable Demo")
     expect(screen.queryByRole("button", { name: "Nueva oferta" })).toBeNull()
     expect(within(row).queryByRole("link")).toBeNull()
+    expect(screen.queryByRole("link", { name: "Importar precios" })).toBeNull()
     expect(screen.queryByRole("link", { name: "Tienda Demo" })).toBeNull()
     expect(actions.listChannels).not.toHaveBeenCalled()
   })
@@ -101,6 +102,7 @@ describe("ofertas", () => {
   it("filtra en el servidor", async () => {
     show(<OffersScreen />)
     await rowOf("Cable Demo")
+    expect(screen.getByRole("link", { name: "Importar precios" }).getAttribute("href")).toBe("/offers/import")
     await pickOption(/^Confianza/, "Dudoso")
     await waitFor(() => expect(actions.listOffers).toHaveBeenLastCalledWith({ page: 1, pageSize: 25, confidence: "DUDOSO" }))
   })
@@ -184,8 +186,14 @@ describe("detalle de una oferta", () => {
     expect(within(sheet).queryByText("+53 5000 0000")).toBeNull()
   })
 
+  it("lleva a emparejar esa oferta", async () => {
+    const { sheet } = await open()
+    expect(within(sheet).getByRole("link", { name: "Emparejar" }).getAttribute("href")).toBe("/matching?offer=o1")
+  })
+
   it("sin permisos no hay botones que no vayan a funcionar", async () => {
     const { sheet } = await open(["ofertas.ver"])
+    expect(within(sheet).queryByRole("link", { name: "Emparejar" })).toBeNull()
     expect(within(sheet).queryByRole("button", { name: /precio$|Editar|Ver quién/ })).toBeNull()
     expect(within(sheet).getByText(/permiso para ver contactos/)).toBeTruthy()
   })

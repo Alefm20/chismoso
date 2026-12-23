@@ -249,6 +249,7 @@ describe('ledger: PLAN_CHANGED', () => {
   it('recorre las empresas activas y el fallo de una no detiene a la otra', async () => {
     const seen: string[] = [];
     const ledger = new KnowledgeLedger(fakeTenantDb({}, ['mala', 'buena']), {} as any, {} as MarketProjector);
+    vi.spyOn(ledger, 'ingestStudy').mockResolvedValue(0);
     vi.spyOn(ledger, 'ingestAudit').mockImplementation(async (t) => {
       if (t === 'mala') throw new Error('x');
       return 2;

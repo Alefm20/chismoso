@@ -1,9 +1,10 @@
 import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import type { Who } from '../../core/context/identity.js';
+import type { Viewer, Who } from '../../core/context/identity.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { AuditService } from '../../core/audit/audit.service.js';
 import type { ClientName } from '../../core/auth/client-key.guard.js';
 import type { NotificationKind, NotificationSeverity } from '../../generated/prisma/client.js';
+import { audience } from './notice-audience.js';
 
 export interface NotifyInput {
   kind: NotificationKind;
@@ -44,17 +45,22 @@ export class NotificationsService {
     }
   }
 
-  /** Los de la persona y los de toda su empresa; `readAt` es cuándo los leyó ella. */
+  /**
+   * Los de la persona y los de toda su empresa que puede ver, lo último que pasó primero;
+   * `readAt` es cuándo los leyó ella y `count`, cuántas veces se repitió.
+   */
   async list(who: Reader, opts: { unreadOnly?: boolean; limit?: number } = {}) {
-    const rows = await this.db.run(who.tenantId, (tx) =>
-      tx.notification.findMany({
-        where: opts.unreadOnly ? unread(who) : visible(who),
-        orderBy: { createdAt: 'desc' },
-        take: Math.min(opts.limit ?? 50, 200),
-        include: { reads: { where: { userId: who.userId }, select: { readAt: true } } },
-      }),
-    );
-    return rows.map(({ reads, ...n }) => ({ ...n, readAt: reads[0]?.readAt ?? n.readAt }));
+    const take = Math.min(Math.max(Math.trunc(opts.limit ?? 50), 1), 200);
+    const query = { where: opts.unreadOnly ? unread(who) : visible(who), take, include: { reads: { where: { userId: who.userId }, select: { readAt: true } } } };
+    const rows = await this.db.run(who.tenantId, async (tx) => [
+      ...(await tx.notification.findMany({ ...query, orderBy: { createdAt: 'desc' } })),
+      // Uno antiguo que se acaba de repetir va arriba.
+      ...(await tx.notification.findMany({ ...query, where: { AND: [query.where, { count: { gt: 1 } }] }, orderBy: { lastAt: { sort: 'desc', nulls: 'last' } } })),
+    ]);
+    return [...new Map(rows.map((n) => [n.id, n])).values()]
+      .sort((a, b) => lastOf(b) - lastOf(a))
+      .slice(0, take)
+      .map(({ reads, ...n }) => ({ ...n, readAt: reads[0]?.readAt ?? n.readAt }));
   }
 
   async unreadCount(who: Reader) {
@@ -107,8 +113,10 @@ export class NotificationsService {
   }
 }
 
-type Reader = Who & { userId: string };
+type Reader = Viewer & { userId: string };
 const ids = (who: Reader) => ({ tenantId: who.tenantId, userId: who.userId });
-const visible = (who: Reader) => ({ OR: [{ userId: who.userId }, { userId: null }] });
+const lastOf = (n: { createdAt: Date; lastAt: Date | null }) => (n.lastAt ?? n.createdAt).getTime();
+/** Los que ve: suyos o de toda la empresa, y de algo que su rol le deja ver. */
+export const visible = (who: Reader) => ({ AND: [{ OR: [{ userId: who.userId }, { userId: null }] }, audience(who.permissions)] });
 // `readAt` del aviso: marcas anteriores a que cada persona tuviera la suya.
-const unread = (who: Reader) => ({ ...visible(who), readAt: null, reads: { none: { userId: who.userId } } });
+export const unread = (who: Reader) => ({ ...visible(who), readAt: null, reads: { none: { userId: who.userId } } });

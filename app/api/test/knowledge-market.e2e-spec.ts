@@ -130,7 +130,7 @@ describe('Cerebro del mercado (e2e)', () => {
     await get(`/knowledge/nodes/${node.id}`, ajeno, B).expect(404);
     await get(`/knowledge/nodes/${node.id}`, corto).expect(404);
     const less = (await get('/knowledge/export', corto).expect(200)).body;
-    expect([...new Set(less.nodes.map((n: { type: string }) => n.type))].sort()).toEqual(['COMPANY_SELF', 'DECISION', 'Person']);
+    expect([...new Set(less.nodes.map((n: { type: string }) => n.type))].sort((a, b) => String(a).localeCompare(String(b)))).toEqual(['COMPANY_SELF', 'DECISION', 'Person']);
     // La conversación, ni el Dueño.
     const talk = (await nodes()).find((n) => n.type === 'CONVERSATION')!;
     await get(`/knowledge/nodes/${talk.id}`, dueno).expect(404);
@@ -148,6 +148,18 @@ describe('Cerebro del mercado (e2e)', () => {
     await get(`/knowledge/context?competitorId=${competitorId}`, corto).expect(404);
     const viewer = { tenantId: A, userId: corto.id, permissions: new Set(['competidores.ver']) };
     expect(await app.get(ContextBuilder).forScreen(viewer, { competitorId })).toBe(`### Lo que la persona está viendo\n- Competencia: ${TAG} Tienda Uno (competitorId ${competitorId})`);
+  });
+
+  it('las cifras del estudio dan una tendencia, una sola vez, y un informe del asistente queda sin confirmar', async () => {
+    const master = await owner.masterProduct.findFirstOrThrow({ where: { brand: `${TAG}sol` }, include: { category: true } });
+    const stat = (n: number, medianUsd: string) => ({ tenantId: A, day: dayAgo(n), marketId: master.category.marketId, categoryId: master.categoryId, masterProductId: master.id, offers: 3, sellers: 3, medianUsd });
+    await owner.marketDailyStat.createMany({ data: [stat(20, '100'), stat(1, '90')] });
+    const report = await owner.marketReport.create({ data: { tenantId: A, title: 'Informe inventado', body: 'x', periodFrom: dayAgo(20), periodTo: dayAgo(1), createdBy: 'AGENTE', userId: ventas.id } });
+    expect([await ledger.ingestStudy(A), await ledger.ingestStudy(A)]).toEqual([1, 0]);
+    expect((await ledger.processPending(A)).failed).toBe(0);
+    const all = await nodes();
+    expect(all.filter((n) => n.type === 'TREND')).toMatchObject([{ status: 'INFERRED', label: `${TAG}sol SX-550: el precio ofertado bajó un 10 % en 19 días` }]);
+    expect(all.find((n) => n.refEntityId === report.id)).toMatchObject({ type: 'REPORT', status: 'INFERRED', origin: 'AGENT' });
   });
 
   it('un cambio llega por la auditoría; lo archivado queda obsoleto y vuelve si se recupera, también si se corrigió', async () => {

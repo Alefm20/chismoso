@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
+import { RepairService } from './authoring/repair.service.js';
 import { PersistItems } from './persist-items.js';
 import { RecipeProcessError, RecipeReader } from './recipe-process.js';
 import { errorName } from './run-errors.js';
@@ -39,6 +40,7 @@ export class RunWorker implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly strategies: StrategiesService,
     private readonly persist: PersistItems,
     private readonly reader: RecipeReader,
+    private readonly repair: RepairService,
   ) {}
 
   onApplicationBootstrap() {
@@ -118,6 +120,7 @@ export class RunWorker implements OnApplicationBootstrap, OnModuleDestroy {
 
   private launch(run: Claimed): void {
     const work: Promise<void> = this.execute(run)
+      .then(() => this.repair.propose(run.tenantId, run.channelId))
       .catch((err: unknown) => {
         // No se pudo ni cerrar: se recuperará cuando falte su latido.
         if (!(err instanceof RunLostError)) this.logger.error(`lectura ${run.id}: ${errorName(err)}`);
