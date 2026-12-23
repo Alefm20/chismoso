@@ -1,8 +1,7 @@
 // La carga por orden (dist/seed-market.js) contra Postgres real, como chismoso_api. Archivos,
 // marcas, vendedores y teléfonos inventados. Solo trabaja en la empresa principal: aquí se
 // pone una de prueba en su lugar y al final se devuelve la de siempre.
-import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
@@ -10,8 +9,8 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import type { App } from 'supertest/types.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { KnowledgeProjector } from '../../src/modules/knowledge/knowledge.projector.js';
-import { MarketImportService } from '../../src/modules/market/market-import.service.js';
-import { MarketSeedService } from '../../src/modules/market/market-seed.service.js';
+import { MarketSeedService, SEED_FILE_ACTION, type SeedSummary } from '../../src/modules/market/market-seed.service.js';
+import { MatchesService } from '../../src/modules/market/matches.service.js';
 import { SeedMarketModule } from '../../src/seed-market.module.js';
 import { bootApi, createMember, createTenant, sessionCookie, templateRoleId, webClient } from '../auth/helpers.js';
 import { cleanupTenants, createOwnerPrisma } from '../db/helpers.js';
@@ -124,7 +123,7 @@ describe('Carga de la competencia por orden (e2e)', () => {
     await owner.tenantProduct.create({ data: { tenantId: tenant, sku: 'P-2', name: `Tóner compatible con ${BRAND} 85A y 83A` } });
     const done = await seed.run(folder);
     expect(done).toMatchObject({
-      archivos: { leidos: 2, ignorados: 2 },
+      archivos: { cargados: 2, yaCargados: 0, ignorados: 2 },
       nuevo: { ofertas: 11, precios: 10, competencias: 1, vendedoresRevolico: 3, modelos: 4, unionesConfirmadas: 8, productosUnidos: 1 },
       total: { ofertas: 11, precios: 10, preciosSinUsd: 0, competencias: 4, ofertasUnidas: 8, ofertasPorEmparejar: 3 },
     });
@@ -150,16 +149,16 @@ describe('Carga de la competencia por orden (e2e)', () => {
     expect(confirmed.every((e) => e.userId === person.id && JSON.stringify(e.after).includes('83b3fc6eba86'))).toBe(true);
 
     const before = await everything();
-    expect((await seed.run(folder)).nuevo).toEqual({ ofertas: 0, precios: 0, competencias: 0, vendedoresRevolico: 0, modelos: 0, unionesConfirmadas: 0, productosUnidos: 0 });
+    expect(((await seed.run(folder)) as SeedSummary).nuevo).toEqual({ ofertas: 0, precios: 0, competencias: 0, vendedoresRevolico: 0, modelos: 0, unionesConfirmadas: 0, productosUnidos: 0 });
     expect(await everything()).toBe(before);
     for (const phone of PHONES) expect(before).not.toContain(phone);
 
     // Un producto que llega después (la lectura de TioDomin) se une aunque los Excel no cambien.
     await owner.tenantProduct.create({ data: { tenantId: tenant, sku: 'P-3', name: `Tóner ${BRAND} 83A` } });
-    expect((await seed.run(folder)).nuevo).toMatchObject({ ofertas: 0, productosUnidos: 1 });
+    expect(((await seed.run(folder)) as SeedSummary).nuevo).toMatchObject({ ofertas: 0, productosUnidos: 1 });
     // Con otro vendedor, sigue la numeración y los demás conservan la suya.
     await put(PRECIOS, [ad('85A', 12, PHONES[3], '09', ALONE, 'Regla'), ...REVOLICO]);
-    expect((await seed.run(folder)).nuevo).toMatchObject({ ofertas: 1, vendedoresRevolico: 1, unionesConfirmadas: 1 });
+    expect(((await seed.run(folder)) as SeedSummary).nuevo).toMatchObject({ ofertas: 1, vendedoresRevolico: 1, unionesConfirmadas: 1 });
     expect((await named(`${BRAND} 85A`)).map((o) => o.competitor?.name).sort()).toEqual([1, 2, 3, 4].map((n) => expect.stringMatching(`^Revolico · Vendedor ${n} · `)));
   });
 
@@ -187,10 +186,10 @@ describe('Carga de la competencia por orden (e2e)', () => {
   });
 
   it('parte de lo ya cargado por la pantalla: une a sus vendedores y marca el precio compartido, salvo lo que cambió una persona', async () => {
-    const imports = module.get(MarketImportService);
-    const spy = vi.spyOn(imports, 'registerPrivateSellers').mockResolvedValue(0);
-    await seed.run(folder);
-    spy.mockRestore();
+    for (const [name, file] of [['a.xlsx', await readFile(join(folder, 'a.xlsx'))], ['b.xlsx', await readFile(join(folder, 'sub', 'b.XLSX'))]] as const) {
+      const { previewId } = (await as('post', '/offers/import/preview').attach('file', file, name)).body;
+      expect((await as('post', '/offers/import/commit').send({ previewId, createCompetitors: true })).body).toMatchObject({ complete: true });
+    }
     const revolico = async () => (await offers()).filter((o) => o.channel.baseUrl === 'importacion:revolico');
     expect((await revolico()).filter((o) => o.competitorId)).toHaveLength(0);
     // Como las dejaba el importador anterior: el precio compartido, igual que los demás.
@@ -226,10 +225,80 @@ describe('Carga de la competencia por orden (e2e)', () => {
     const before = JSON.parse(await everything());
     // Un precio nuevo obliga a cargar: ni así reaparece nada de lo anterior.
     await put([...PRECIOS, precio('2026-12-01', `${BRAND} PX-59001, 590 W`, 115)], REVOLICO);
-    expect((await seed.run(folder)).nuevo).toEqual({ ofertas: 0, precios: 1, competencias: 0, vendedoresRevolico: 0, modelos: 0, unionesConfirmadas: 0, productosUnidos: 0 });
+    expect(((await seed.run(folder)) as SeedSummary).nuevo).toEqual({ ofertas: 0, precios: 1, competencias: 0, vendedoresRevolico: 0, modelos: 0, unionesConfirmadas: 0, productosUnidos: 0 });
     const after = JSON.parse(await everything());
     for (const i of [2, 3, 5, 7]) expect(after[i]).toEqual(before[i]);
     expect(after[4].find((m: { id: string }) => m.id === match.id).status).toBe('RECHAZADO');
+  });
+
+  it('sin Excel o sin carpeta lo dice en una línea, no carga nada y no falla', async () => {
+    const before = await everything();
+    await rm(folder, { recursive: true });
+    for (const make of [false, true]) {
+      if (make) await mkdir(folder);
+      const done = await seed.run(folder, { waitForStore: true });
+      expect(done).toEqual({ mensaje: expect.stringMatching(/^No hay ningún \.xlsx en la carpeta[^\n]*$/) });
+    }
+    expect(await everything()).toBe(before);
+  });
+
+  it('un archivo ya cargado no se importa otra vez, aunque cambie de nombre: lo que editó o archivó una persona se queda', async () => {
+    await seed.run(folder);
+    const [o] = await named(`${BRAND} 85A`);
+    const shop = await owner.competitor.findFirstOrThrow({ where: { tenantId: tenant, name: SHOP } });
+    const master = await owner.masterProduct.findFirstOrThrow({ where: { brand: BRAND, model: 'TN-1050' } });
+    await as('patch', `/offers/${o.id}`).send({ price: '99', currency: 'USD', note: 'Lo dijo por teléfono' }).expect(200);
+    await as('delete', `/competitors/${shop.id}`).expect(200);
+    await owner.offerProductMatch.updateMany({ where: { tenantId: tenant, masterProductId: master.id }, data: { status: 'PENDIENTE', decidedBy: null, decidedAt: null } });
+    await owner.masterProduct.update({ where: { id: master.id }, data: { model: 'Otro modelo', aliases: [] } });
+    // Ni siquiera sin tasa de mercado falla: no hay nada que cargar.
+    await owner.tenantRateUsage.updateMany({ where: { tenantId: tenant }, data: { archivedAt: new Date() } });
+    const before = await everything();
+    await rename(join(folder, 'a.xlsx'), join(folder, 'sub', 'otro nombre.xlsx'));
+    expect(await seed.run(folder)).toMatchObject({ archivos: { cargados: 0, yaCargados: 2 }, nuevo: { ofertas: 0, precios: 0, modelos: 0, unionesConfirmadas: 0 } });
+    expect(await everything()).toBe(before);
+  });
+
+  it('si se corta a medias no queda marcado, y repetirlo termina sin duplicar', async () => {
+    const matches = module.get(MatchesService);
+    const cut = vi.spyOn(matches, 'suggestAll').mockRejectedValueOnce(new Error('corte'));
+    await expect(seed.run(folder)).rejects.toThrow('corte');
+    cut.mockRestore();
+    expect(await owner.auditEvent.count({ where: { tenantId: tenant, action: SEED_FILE_ACTION } })).toBe(0);
+    expect(await seed.run(folder)).toMatchObject({ archivos: { cargados: 2 }, nuevo: { ofertas: 0, unionesConfirmadas: 8 }, total: { ofertas: 11, precios: 10, competencias: 4 } });
+    expect(await owner.auditEvent.count({ where: { tenantId: tenant, action: SEED_FILE_ACTION } })).toBe(2);
+  });
+
+  it('dos órdenes a la vez: una carga y la otra lo encuentra hecho', async () => {
+    const runs = await Promise.all([seed.run(folder), seed.run(folder)]);
+    expect(runs.map((r) => ('archivos' in r ? r.archivos.cargados : -1)).sort()).toEqual([0, 2]);
+    expect(runs[0]).toMatchObject({ total: { ofertas: 11, precios: 10, competencias: 4, ofertasUnidas: 8 } });
+    expect(await owner.masterProduct.count({ where: { brand: BRAND } })).toBe(4);
+    expect(await owner.auditEvent.count({ where: { tenantId: tenant, action: SEED_FILE_ACTION } })).toBe(2);
+  });
+
+  it('con --esperar-tienda une los productos que deja la lectura en curso; si se agota, avisa', async () => {
+    const before = process.env.TIODOMIN_BASE_URL;
+    process.env.TIODOMIN_BASE_URL = 'https://tienda.example';
+    try {
+      const connection = await owner.storeConnection.create({ data: { tenantId: tenant, baseUrl: 'https://tienda.example' } });
+      const reading = await owner.storeSyncRun.create({ data: { tenantId: tenant, connectionId: connection.id } });
+      const late = await seed.run(folder, { waitForStore: true, maxWaitMs: 50, pollMs: 20 });
+      expect(late).toMatchObject({ aviso: expect.stringMatching(/tienda/), nuevo: { ofertas: 11, productosUnidos: 0 } });
+      const waiting = seed.run(folder, { waitForStore: true, maxWaitMs: 20_000, pollMs: 50 });
+      await new Promise((r) => setTimeout(r, 500));
+      await owner.tenantProduct.create({ data: { tenantId: tenant, sku: 'T-1', name: `Tóner ${BRAND} 85A` } });
+      await owner.storeSyncRun.update({ where: { id: reading.id }, data: { status: 'COMPLETADA', endedAt: new Date() } });
+      const done = await waiting;
+      expect(done).toMatchObject({ nuevo: { productosUnidos: 1 } });
+      expect(done).not.toHaveProperty('aviso');
+      // Sin tienda configurada no espera.
+      process.env.TIODOMIN_BASE_URL = '';
+      expect(await seed.run(folder, { waitForStore: true })).not.toHaveProperty('aviso');
+    } finally {
+      if (before === undefined) delete process.env.TIODOMIN_BASE_URL;
+      else process.env.TIODOMIN_BASE_URL = before;
+    }
   });
 
   it('si falta algo, lo dice y no escribe nada', async () => {
@@ -252,7 +321,6 @@ describe('Carga de la competencia por orden (e2e)', () => {
     await rm(join(folder, 'z.xlsx'));
     await rm(join(folder, 'a.xlsx'));
     await fails(/No se encuentra.*precios de la competencia/);
-    await expect(seed.run(join(folder, 'no-existe'))).rejects.toThrow(/No se puede leer la carpeta/);
     await owner.membership.updateMany({ where: { tenantId: tenant }, data: { status: 'DESACTIVADO' } });
     await fails(/no tiene persona dueña/);
   });

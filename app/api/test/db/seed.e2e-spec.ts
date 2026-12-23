@@ -122,6 +122,29 @@ describe('Seed idempotente (integración)', () => {
     ]);
   });
 
+  it('no pisa un mercado o una categoría que cambió una persona', async () => {
+    const tenant = await prisma.tenant.findFirstOrThrow({ where: { isPrincipal: true } });
+    const market = await prisma.market.findUniqueOrThrow({ where: { key: 'materiales' } });
+    const category = await prisma.category.findUniqueOrThrow({ where: { path: 'materiales/cables' } });
+    const edited = [['market', market.id], ['category', category.id]].map(([entityType, entityId]) => ({ tenantId: tenant.id, actorType: 'PERSON' as const, action: 'prueba.editar', entityType, entityId }));
+    await prisma.market.update({ where: { id: market.id }, data: { name: 'Otro nombre', attributeSchema: { type: 'object' } } });
+    await prisma.category.update({ where: { id: category.id }, data: { name: 'Otra categoría' } });
+    await prisma.auditEvent.createMany({ data: edited });
+    try {
+      expect(runSeed()).toMatchObject({ status: 0 });
+      expect(await prisma.market.findUniqueOrThrow({ where: { id: market.id } })).toMatchObject({ name: 'Otro nombre', attributeSchema: { type: 'object' } });
+      expect((await prisma.category.findUniqueOrThrow({ where: { id: category.id } })).name).toBe('Otra categoría');
+    } finally {
+      // La auditoría no se borra: solo aquí, con los disparadores apagados.
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe('SET LOCAL session_replication_role = replica');
+        await tx.auditEvent.deleteMany({ where: { action: 'prueba.editar' } });
+      });
+      await prisma.market.update({ where: { id: market.id }, data: { name: market.name, attributeSchema: market.attributeSchema as object } });
+      await prisma.category.update({ where: { id: category.id }, data: { name: category.name } });
+    }
+  });
+
   it('moneda: USD como base, elTOQUE como tasa de mercado y sus tasas a CUP', async () => {
     const { id, baseCurrency } = await prisma.tenant.findFirstOrThrow({ where: { isPrincipal: true } });
     expect(baseCurrency).toBe('USD');

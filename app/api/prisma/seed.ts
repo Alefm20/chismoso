@@ -202,15 +202,19 @@ async function seedCurrency(tenantId: string) {
   });
 }
 
-async function seedCategories(marketId: string, nodes: CatNode[], parent: { id: string; path: string } | null, marketKey: string) {
+/** Mercados y categorías que una persona ha cambiado en Catálogo: la semilla corre en cada arranque y no los pisa. */
+async function changedByPeople(): Promise<Set<string>> {
+  const events = await prisma.auditEvent.findMany({ where: { entityType: { in: ['market', 'category'] }, actorType: { not: 'SYSTEM' } }, select: { entityId: true }, distinct: ['entityId'] });
+  return new Set(events.map((e) => e.entityId));
+}
+
+async function seedCategories(marketId: string, nodes: CatNode[], parent: { id: string; path: string } | null, marketKey: string, changed: Set<string>) {
   for (const [name, slug, children] of nodes) {
     const path = `${parent ? parent.path : marketKey}/${slug}`;
-    const cat = await prisma.category.upsert({
-      where: { path },
-      update: { name, marketId, parentId: parent?.id ?? null },
-      create: { name, path, marketId, parentId: parent?.id ?? null },
-    });
-    if (children) await seedCategories(marketId, children, { id: cat.id, path }, marketKey);
+    const data = { name, marketId, parentId: parent?.id ?? null };
+    const existing = await prisma.category.findUnique({ where: { path }, select: { id: true } });
+    const cat = existing && changed.has(existing.id) ? existing : await prisma.category.upsert({ where: { path }, update: data, create: { ...data, path } });
+    if (children) await seedCategories(marketId, children, { id: cat.id, path }, marketKey, changed);
   }
 }
 
@@ -242,13 +246,18 @@ async function readOwner() {
 async function main() {
   const ownerData = await readOwner();
 
+  const changed = await changedByPeople();
   for (const m of MARKETS) {
-    const market = await prisma.market.upsert({
-      where: { key: m.key },
-      update: { name: m.name, comparableUnit: m.comparableUnit, attributeSchema: m.attributeSchema },
-      create: { ...m },
-    });
-    await seedCategories(market.id, CATEGORIES[m.key], null, m.key);
+    const existing = await prisma.market.findUnique({ where: { key: m.key }, select: { id: true } });
+    const market =
+      existing && changed.has(existing.id)
+        ? existing
+        : await prisma.market.upsert({
+            where: { key: m.key },
+            update: { name: m.name, comparableUnit: m.comparableUnit, attributeSchema: m.attributeSchema },
+            create: { ...m },
+          });
+    await seedCategories(market.id, CATEGORIES[m.key], null, m.key, changed);
   }
 
   const permissionIds = new Map<string, string>();
