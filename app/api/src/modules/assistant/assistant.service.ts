@@ -16,6 +16,7 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { AuditService } from '../../core/audit/audit.service.js';
 import { ContextBuilder } from '../knowledge/context-builder.js';
+import { moveTo, type Screen } from '../knowledge/screen.js';
 import type { ClientName } from '../../core/auth/client-key.guard.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { requirePerson, type Viewer } from '../../core/context/identity.js';
@@ -320,8 +321,8 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
   }
 
   // S5: la memoria sale del cerebro (independiente de --resume).
-  private async memory(viewer: Viewer): Promise<string> {
-    return (await this.contextBuilder.build(viewer)).text;
+  private async memory(viewer: Viewer, screen?: Screen): Promise<string> {
+    return (await this.contextBuilder.build(viewer, screen ? { screen } : {})).text;
   }
 
   /**
@@ -335,6 +336,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
     emit: (event: AssistantStreamEvent) => void,
     model?: string,
     attachmentIds?: string[],
+    screen?: Screen,
   ): Promise<AssistantRun> {
     const settings = this.settings;
     if (!settings.enabled) throw new ServiceUnavailableException('el asistente está deshabilitado (ASSISTANT_ENABLED=false)');
@@ -384,6 +386,12 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
 
       const files = await this.attachments.load(viewer, sessionId, attachmentIds ?? []);
 
+      // Toda la memoria al empezar; después, solo si pasa a ver otra competencia u otro producto.
+      const moved = moveTo(session.context, screen);
+      const remembers = person.access.permissions.has('cerebro.ver');
+      const now: Viewer = { ...viewer, permissions: person.access.permissions };
+      const memory = firstTurn && remembers ? await this.memory(now, screen) : moved ? await this.contextBuilder.forScreen(now, moved.screen) : '';
+
       const messageId = await db(async (tx) => {
         const { id } = await tx.assistantMessage.create({
           data: {
@@ -401,6 +409,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
             // Chat en blanco: el título sale del primer mensaje.
             ...(isFirst && session.title === UNTITLED_SESSION ? { title: titleFromMessage(content) } : {}),
             ...(modelId !== session.model ? { model: modelId } : {}),
+            ...(moved ? { context: moved } : {}),
           },
         });
         return id;
@@ -408,8 +417,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
 
       const cwd = assistantCwd();
       mkdirSync(cwd, { recursive: true });
-      const memory = firstTurn && person.access.permissions.has('cerebro.ver') ? await this.memory(viewer) : '';
-      const text = firstTurn ? withMemory(memory, message) : message;
+      const text = firstTurn || memory ? withMemory(memory, message) : message;
       // Con archivos, la entrada es una línea JSON con los bloques.
       const input = files.length ? attachmentInput(text, files) : text;
       const args = buildClaudeArgs({

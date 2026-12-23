@@ -2602,6 +2602,12 @@ export interface operations {
                     /** @enum {string} */
                     model?: "claude-haiku-5-5" | "claude-sonnet-5-5" | "claude-opus-5-5";
                     attachmentIds?: string[];
+                    screen?: {
+                        /** Format: uuid */
+                        competitorId?: string;
+                        /** Format: uuid */
+                        productId?: string;
+                    };
                 };
             };
         };
