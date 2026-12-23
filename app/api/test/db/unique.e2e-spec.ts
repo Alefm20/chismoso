@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
 import { cleanupTenants, createOwnerPrisma, createTenantWithData, migrateTestDb } from './helpers.js';
 
@@ -38,9 +39,10 @@ describe('Restricciones únicas (integración)', () => {
 
   it('REQ-040: solo una estrategia activa por canal (índice único parcial)', async () => {
     const base = { tenantId: a.tenant.id, channelId: a.channel.id, json: {}, createdBy: 'PERSONA' as const };
-    await prisma.strategy.create({ data: { ...base, version: 1, isActive: true } });
+    const active = { isActive: true, status: 'APROBADA' as const, approvedBy: randomUUID(), approvedAt: new Date() };
+    await prisma.strategy.create({ data: { ...base, version: 1, ...active } });
     await prisma.strategy.create({ data: { ...base, version: 2, isActive: false } });
-    await expect(prisma.strategy.create({ data: { ...base, version: 3, isActive: true } })).rejects.toThrow(
+    await expect(prisma.strategy.create({ data: { ...base, version: 3, ...active } })).rejects.toThrow(
       /Unique constraint/,
     );
     await expect(prisma.strategy.create({ data: { ...base, version: 2 } })).rejects.toThrow(/Unique constraint/);

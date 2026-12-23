@@ -1,4 +1,4 @@
-import { execSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
 import { createOwnerPrisma, migrateTestDb, testDbMigrateUrl } from './helpers.js';
 
@@ -7,14 +7,18 @@ const SEEDED_TABLES = [
   'tenant', 'user', 'membership', 'exchange_rate_series',
 ] as const;
 
-function runSeed() {
-  execSync('npm run db:seed', {
-    stdio: 'ignore',
+// El mismo dueño que siembran los tests de acceso: en la base solo puede haber uno.
+const OWNER = 'dueno-test@example.com';
+
+function runSeed(over: { SEED_OWNER_EMAIL?: string; SEED_OWNER_PASSWORD?: string } = {}) {
+  return spawnSync('npm', ['run', 'db:seed'], {
+    encoding: 'utf8',
     env: {
       ...process.env,
       DATABASE_URL: testDbMigrateUrl(),
-      SEED_OWNER_EMAIL: 'dueno-test@ingenius.example',
+      SEED_OWNER_EMAIL: OWNER,
       SEED_OWNER_PASSWORD: 'solo-para-tests',
+      ...over,
     },
   });
 }
@@ -43,10 +47,39 @@ describe('Seed idempotente (integración)', () => {
   });
 
   it('REQ-040 REQ-042: ejecutar el seed dos veces no duplica ninguna fila', async () => {
-    runSeed();
+    expect(runSeed()).toMatchObject({ status: 0 });
     const first = await counts();
-    runSeed();
+    expect(runSeed()).toMatchObject({ status: 0 });
     expect(await counts()).toEqual(first);
+  });
+
+  it.each(['corta-7', 'x'.repeat(201)])('REQ-096: la contraseña inicial va de 8 a 200 caracteres, como en la API', async (password) => {
+    const before = await counts();
+    const run = runSeed({ SEED_OWNER_PASSWORD: password });
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toMatch(/SEED_OWNER_PASSWORD.*8.*200/);
+    expect(run.stdout + run.stderr).not.toContain(password);
+    expect(await counts()).toEqual(before);
+  });
+
+  it('REQ-097: con un dueño ya creado, otro correo para la semilla en vez de crear otro dueño', async () => {
+    const before = await counts();
+    const run = runSeed({ SEED_OWNER_EMAIL: 'otro-dueno@example.com' });
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toMatch(/ya tiene dueño/);
+    expect(await counts()).toEqual(before);
+  });
+
+  it('REQ-097: la semilla reconoce la empresa principal aunque haya cambiado su slug', async () => {
+    const principal = await prisma.tenant.findFirstOrThrow({ where: { isPrincipal: true } });
+    const before = await counts();
+    await prisma.tenant.update({ where: { id: principal.id }, data: { slug: 'ingenius-nuevo' } });
+    try {
+      expect(runSeed()).toMatchObject({ status: 0 });
+      expect(await counts()).toEqual(before);
+    } finally {
+      await prisma.tenant.update({ where: { id: principal.id }, data: { slug: principal.slug } });
+    }
   });
 
   it('REQ-040: el seed crea mercados, series, permisos, roles plantilla y el tenant principal con su dueño', async () => {
@@ -61,7 +94,7 @@ describe('Seed idempotente (integración)', () => {
     const principal = await prisma.tenant.findFirstOrThrow({ where: { isPrincipal: true } });
     expect(principal.slug).toBe('ingenius');
     const owner = await prisma.user.findUniqueOrThrow({
-      where: { email: 'dueno-test@ingenius.example' },
+      where: { email: OWNER },
       include: { memberships: { include: { role: true } } },
     });
     expect(owner.passwordHash).toBeTruthy();

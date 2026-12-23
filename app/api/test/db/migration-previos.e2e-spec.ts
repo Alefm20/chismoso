@@ -7,6 +7,8 @@ import { testDbMigrateUrl } from './helpers.js';
 // La migración sobre una base que ya tenía conversaciones, planes y cerebro:
 // se recorren las migraciones a mano en una base aparte, con datos en medio.
 const FIRST_NEW = '_esquema_mercado';
+// Esta llega a bases que ya usan el esquema de mercado: se aplica con filas en él.
+const GAPS = '_huecos_y_reglas';
 const DIR = join(import.meta.dirname, '../../prisma/migrations');
 
 const TABLES: Record<string, string> = {
@@ -24,6 +26,7 @@ describe('Migración sobre una base con datos previos (integración)', () => {
   let admin: Client;
   let pg: Client;
   const before: Record<string, Record<string, unknown>[]> = {};
+  const beforeGaps: Record<string, Record<string, unknown>[]> = {};
 
   beforeAll(async () => {
     admin = new Client({ connectionString: url.toString() });
@@ -42,7 +45,12 @@ describe('Migración sobre una base con datos previos (integración)', () => {
     for (const name of all.slice(0, cut)) await apply(name);
     await seedPrevious(pg);
     for (const old of Object.keys(TABLES)) before[old] = (await pg.query(`SELECT * FROM "${old}"`)).rows;
-    for (const name of all.slice(cut)) await apply(name);
+    const gaps = all.findIndex((name) => name.endsWith(GAPS));
+    if (gaps < 0) throw new Error(`falta la migración *${GAPS}`);
+    for (const name of all.slice(cut, gaps)) await apply(name);
+    await seedMarket(pg);
+    for (const table of MARKET_TABLES) beforeGaps[table] = (await pg.query(`SELECT * FROM ${table}`)).rows;
+    for (const name of all.slice(gaps)) await apply(name);
   });
 
   afterAll(async () => {
@@ -61,6 +69,24 @@ describe('Migración sobre una base con datos previos (integración)', () => {
       for (const row of rows) expect(row.tenant_id, table).toBe(tenants[0].id);
       for (const prev of before[old]) expect(rows, table).toContainEqual(expect.objectContaining(prev));
     }
+  });
+
+  it('REQ-040: los huecos se añaden sin cambiar las filas de mercado que ya hubiera', async () => {
+    for (const table of MARKET_TABLES) {
+      const { rows } = await pg.query<Record<string, unknown>>(`SELECT * FROM ${table}`);
+      expect(rows, table).toHaveLength(1);
+      expect(rows, table).toEqual([expect.objectContaining(beforeGaps[table][0])]);
+    }
+    const { rows } = await pg.query('SELECT items_without_price, stats, scheduled_for, user_id FROM scrape_run');
+    expect(rows).toEqual([{ items_without_price: 0, stats: {}, scheduled_for: null, user_id: null }]);
+    expect((await pg.query('SELECT count, last_at FROM notification')).rows).toEqual([{ count: 1, last_at: null }]);
+  });
+
+  it('REQ-040: el alta de Ingenius queda en UTC aunque la base use otra zona', async () => {
+    const { rows } = await pg.query(
+      "SELECT abs(extract(epoch FROM created_at - timezone('UTC', now()))) < 600 AS utc FROM tenant WHERE slug = 'ingenius'",
+    );
+    expect(rows).toEqual([{ utc: true }]);
   });
 
   it('REQ-098: los eventos previos reciben su origen y quedan solo-añadir', async () => {
@@ -87,6 +113,38 @@ describe('Migración sobre una base con datos previos (integración)', () => {
     }
   });
 });
+
+const MARKET_TABLES = [
+  'source_channel', 'strategy', 'recipe_test', 'scrape_run', 'offer', 'raw_item', 'offer_price_history',
+  'offer_product_match', 'store_product', 'store_product_snapshot', 'market_daily_stat', 'exchange_rate',
+];
+
+/** Una fila en cada tabla de mercado que toca GAPS, como las dejaría la versión anterior. */
+async function seedMarket(pg: Client): Promise<void> {
+  const id = (n: number) => `'00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}'`;
+  const t = '(SELECT id FROM tenant WHERE is_principal)';
+  await pg.query(`
+    INSERT INTO market (id, key, name, comparable_unit, updated_at) VALUES (${id(1)}, 'm', 'M', 'USD/W', now());
+    INSERT INTO category (id, market_id, name, path, updated_at) VALUES (${id(2)}, ${id(1)}, 'C', 'm/c', now());
+    INSERT INTO master_product (id, category_id, brand, model, updated_at) VALUES (${id(3)}, ${id(2)}, 'B', 'X', now());
+    INSERT INTO exchange_rate_series (id, key, name, updated_at) VALUES (${id(4)}, 'S', 'S', now());
+    INSERT INTO exchange_rate (id, series_id, "from", "to", rate, date, updated_at) VALUES (${id(5)}, ${id(4)}, 'USD', 'CUP', 400, '2026-12-01', now());
+    INSERT INTO source_channel (id, tenant_id, name, base_url, type, updated_at) VALUES (${id(6)}, ${t}, 'Canal', 'https://canal.example', 'COMPRAVENTA', now());
+    INSERT INTO strategy (id, tenant_id, channel_id, version, json, status, is_active, created_by, approved_by, approved_at, updated_at)
+      VALUES (${id(7)}, ${t}, ${id(6)}, 1, '{}', 'APROBADA', true, 'AGENTE', ${id(99)}, now(), now());
+    INSERT INTO recipe_test (id, tenant_id, strategy_id, sample, metrics, created_by) VALUES (${id(8)}, ${t}, ${id(7)}, '{}', '{}', 'AGENTE');
+    INSERT INTO scrape_run (id, tenant_id, channel_id, strategy_id, updated_at) VALUES (${id(9)}, ${t}, ${id(6)}, ${id(7)}, now());
+    INSERT INTO offer (id, tenant_id, channel_id, external_id, title, current_price, currency, updated_at) VALUES (${id(10)}, ${t}, ${id(6)}, 'e1', 'Oferta', 10, 'USD', now());
+    INSERT INTO raw_item (id, tenant_id, run_id, url, payload, offer_id, updated_at) VALUES (${id(11)}, ${t}, ${id(9)}, 'https://canal.example/1', '{}', ${id(10)}, now());
+    INSERT INTO offer_price_history (id, tenant_id, offer_id, amount, currency, run_id) VALUES (${id(12)}, ${t}, ${id(10)}, 10, 'USD', ${id(9)});
+    INSERT INTO offer_product_match (id, tenant_id, offer_id, master_product_id, method, confidence, status, updated_at)
+      VALUES (${id(13)}, ${t}, ${id(10)}, ${id(3)}, 'MANUAL', 1, 'CONFIRMADO', now());
+    INSERT INTO store_connection (id, tenant_id, base_url, updated_at) VALUES (${id(14)}, ${t}, 'https://tienda.example', now());
+    INSERT INTO store_product (id, tenant_id, connection_id, external_id, name, updated_at) VALUES (${id(15)}, ${t}, ${id(14)}, '1', 'Panel', now());
+    INSERT INTO store_product_snapshot (id, tenant_id, store_product_id, day, price, currency) VALUES (${id(16)}, ${t}, ${id(15)}, '2026-12-01', 10, 'USD');
+    INSERT INTO market_daily_stat (id, tenant_id, day, market_id, offers, sellers, updated_at) VALUES (${id(17)}, ${t}, '2026-12-01', ${id(1)}, 1, 1, now());
+  `);
+}
 
 async function seedPrevious(pg: Client): Promise<void> {
   await pg.query(`

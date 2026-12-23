@@ -87,7 +87,7 @@ export async function createTenantWithData(owner: PrismaClient, label: string) {
 }
 
 const TENANT_TABLES = [
-  'assistant_message', 'assistant_attachment', 'assistant_session', 'action_proposal', 'notification',
+  'assistant_message', 'assistant_attachment', 'assistant_session', 'action_proposal', 'notification_read', 'notification',
   'agent_plan_step_action', 'agent_plan_step', 'agent_plan', 'agent_run_step', 'agent_run', 'agent_goal',
   'background_task', 'knowledge_edge', 'knowledge_node', 'knowledge_event', 'system_settings',
   'market_daily_stat', 'market_report', 'store_product_snapshot', 'store_product', 'store_sync_run',

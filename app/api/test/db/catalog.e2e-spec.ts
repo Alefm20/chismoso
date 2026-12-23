@@ -34,6 +34,23 @@ describe('Catálogo de seguridad de la base (integración)', () => {
     expect(rows.filter((r) => !r.ok).map((r) => r.relname)).toEqual([]);
   });
 
+  it('REQ-039: ninguna política deja pasar todo (USING o WITH CHECK simplemente true)', async () => {
+    const open = async () => (await pg.query<{ policy: string }>(
+      `SELECT tablename || '.' || policyname AS policy FROM pg_policies
+        WHERE schemaname = 'public'
+          AND (btrim(lower(qual), '() ') = 'true' OR btrim(lower(with_check), '() ') = 'true')`,
+    )).rows.map((r) => r.policy);
+    expect(await open()).toEqual([]);
+    // El propio guardián la vería.
+    await pg.query('BEGIN');
+    try {
+      await pg.query('CREATE POLICY prueba_abierta ON offer USING (true)');
+      expect(await open()).toEqual(['offer.prueba_abierta']);
+    } finally {
+      await pg.query('ROLLBACK');
+    }
+  });
+
   it('REQ-039: toda tabla de negocio de public tiene algún GRANT para chismoso_app', async () => {
     const { rows } = await pg.query<{ relname: string }>(
       `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace

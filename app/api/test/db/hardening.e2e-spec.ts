@@ -78,18 +78,26 @@ describe('Rol de runtime y permisos mínimos (integración)', () => {
     expect(rows).toEqual([{ id: userId, password_hash: 'scrypt$hash-de-test', status: 'ACTIVO', session_version: 1 }]);
   });
 
-  it('REQ-039: las funciones de login son SECURITY DEFINER con search_path fijado y solo chismoso_app ejecuta', async () => {
-    const { rows } = await pg.query<{ proname: string; prosecdef: boolean; proconfig: string[] | null; acl: string }>(
-      `SELECT proname, prosecdef, proconfig, proacl::text AS acl FROM pg_proc
-        WHERE proname IN ('auth_memberships_for_user', 'auth_user_by_email') ORDER BY proname`,
+  it('REQ-039: toda función SECURITY DEFINER fija search_path vacío y solo la ejecuta su rol', async () => {
+    const { rows } = await pg.query<{ name: string; config: string[] | null; grantees: string[] }>(
+      `SELECT p.proname AS name, p.proconfig AS config,
+              ARRAY(SELECT DISTINCT CASE x.grantee WHEN 0 THEN 'PUBLIC' ELSE pg_get_userbyid(x.grantee)::text END
+                      FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) x
+                     WHERE x.grantee <> p.proowner ORDER BY 1) AS grantees
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1`,
     );
-    expect(rows).toHaveLength(2);
-    for (const r of rows) {
-      expect(r.prosecdef).toBe(true);
-      expect(r.proconfig?.some((c) => c.startsWith('search_path='))).toBe(true);
-      expect(r.acl).toContain('chismoso_app=X');
-      expect(r.acl).not.toMatch(/(^|[{,])=X/); // PUBLIC sin EXECUTE
-    }
+    const app = [
+      'app_active_tenant_ids', 'app_tenant_member_users', 'auth_accept_invitation', 'auth_consume_password_reset',
+      'auth_create_password_reset', 'auth_invitation_preview', 'auth_memberships_for_user', 'auth_revoke_sessions',
+      'auth_user_by_email', 'auth_user_profile', 'auth_user_tenants',
+    ];
+    const expected = [
+      ...app.map((name) => ({ name, config: ['search_path=""'], grantees: ['chismoso_app'] })),
+      { name: 'app_current_tenant_is_principal', config: ['search_path=""'], grantees: ['chismoso_global_admin'] },
+    ];
+    expect(rows).toEqual(expect.arrayContaining(expected));
+    expect(rows).toHaveLength(expected.length); // una nueva se añade aquí a propósito
   });
 
   it('REQ-039: la app no lee la tabla user (ni password_hash)', async () => {
