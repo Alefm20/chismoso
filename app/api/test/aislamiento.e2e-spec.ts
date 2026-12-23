@@ -178,15 +178,15 @@ describe('Aislamiento entre personas y entre empresas (integración)', () => {
   });
 
   describe('propuestas', () => {
-    it('las ve y decide solo la persona a la que se le proponen', async () => {
+    it('no las ve ni decide otra persona sin ia.aprobar ni otra empresa', async () => {
       const planId = await newPlan(principal, ana.id, { title: 'Plan reservado', status: 'APPROVED' });
       const created = await (await agentOf(ana)).post('/assistant/proposals').send({ tool: 'cancel_plan', params: { planId } }).expect(201);
       const id = created.body.id as string;
       expect(await owner.actionProposal.findUniqueOrThrow({ where: { id } })).toMatchObject({ tenantId: principal, userId: ana.id });
-      for (const other of [bea, dora]) {
+      for (const other of [omar, dora]) {
         expect((await as(other).get('/assistant/proposals').expect(200)).body.map((p: { id: string }) => p.id)).not.toContain(id);
         await as(other).get(`/assistant/proposals/${id}`).expect(404);
-        await as(other).post(`/assistant/proposals/${id}/confirm`).expect(404);
+        await as(other).post(`/assistant/proposals/${id}/confirm`).expect(other === omar ? 403 : 404);
         await as(other).post(`/assistant/proposals/${id}/reject`).expect(404);
         const notices = await as(other).get('/notifications').expect(200);
         expect(notices.body.map((n: { entityId: string }) => n.entityId)).not.toContain(id);

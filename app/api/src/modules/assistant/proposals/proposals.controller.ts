@@ -17,8 +17,8 @@ import { RequirePermission } from '../../../core/auth/decorators.js';
 import { viewerOf } from '../../../core/context/identity.js';
 import { Ctx, type RequestCtx } from '../../../core/context/request-context.js';
 
-// El agente (clave del plugin) propone; la persona (clave web) confirma o
-// rechaza las suyas. La ejecución real solo ocurre en `confirm`, que puede tardar:
+// El agente (clave del plugin) propone; desde la web confirma quien tiene ia.aprobar
+// y rechaza también quien la pidió. La ejecución real solo ocurre en `confirm`, que puede tardar:
 // el servicio audita cada paso por su cuenta (SkipAuditTx).
 @ApiTags('assistant')
 @Controller('assistant/proposals')

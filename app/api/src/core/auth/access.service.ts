@@ -46,6 +46,23 @@ export class AccessService {
     return { tenantId, userId, sessionVersion: user.session_version, roleId: member.role_id, permissions };
   }
 
+  /** Personas activas de la empresa con todos esos permisos. */
+  async peopleWith(tenantId: string, permissions: readonly string[]): Promise<string[]> {
+    return this.prisma.withTenant(tenantId, async (tx) => {
+      const members = await tx.membership.findMany({
+        where: {
+          status: 'ACTIVO',
+          archivedAt: null,
+          role: { archivedAt: null, AND: permissions.map((key) => ({ permissions: { some: { permission: { key } } } })) },
+        },
+        select: { userId: true },
+      });
+      const active = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM public.app_tenant_member_users() WHERE status::text = 'ACTIVO'`;
+      const ids = new Set(active.map((u) => u.id));
+      return members.map((m) => m.userId).filter((id) => ids.has(id));
+    });
+  }
+
   // ---------- Token del asistente ----------
 
   private get secret() {

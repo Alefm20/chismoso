@@ -254,8 +254,9 @@ describe('El asistente respeta los permisos de cada persona (integración)', () 
       const of = (action: string) => events.filter((e) => e.action.includes(action)).map((e) => [e.actorType, e.origin, e.sessionId]);
       expect(of('assistant.message')).toEqual([['PERSON', 'WEB', null]]);
       expect(of('assistant.proposal.created')).toEqual([['AGENT', 'ASISTENTE', id]]);
-      expect(of('assistant.proposal.confirmed')).toEqual([['PERSON', 'WEB', null]]);
-      expect(of('agent_plan.cancelled')).toEqual([['PERSON', 'WEB', null]]);
+      // La confirma la persona, y consta la conversación de la que salió.
+      expect(of('assistant.proposal.confirmed')).toEqual([['PERSON', 'WEB', id]]);
+      expect(of('agent_plan.cancelled')).toEqual([['PERSON', 'WEB', id]]);
       const viaPlugin = events.filter((e) => e.origin === 'ASISTENTE');
       expect(viaPlugin.map((e) => e.action).sort()).toEqual(['assistant.proposal.created', 'knowledge.node.created']);
       expect(viaPlugin.every((e) => e.actorType === 'AGENT' && e.sessionId === id)).toBe(true);

@@ -27,6 +27,8 @@ export interface RecordAuditEventInput {
   ip?: string | null;
   /** Conversación del asistente. Sin ella, la de la petición en curso si la hace él. */
   sessionId?: string | null;
+  /** Propuesta del asistente de la que sale. Sin ella, la que se está ejecutando. */
+  proposalId?: string;
 }
 
 export interface AuditQuery {
@@ -80,7 +82,8 @@ export class AuditService {
       entityId: input.entityId,
       before: json(input.before),
       after: json(input.after),
-      sessionId: input.sessionId ?? ctx?.agent?.sessionId ?? null,
+      sessionId: input.sessionId ?? ctx?.agent?.sessionId ?? ctx?.proposal?.sessionId ?? null,
+      proposalId: input.proposalId ?? ctx?.proposal?.id,
       ip: input.ip !== undefined ? input.ip : (ctx?.ip ?? null),
     };
     if (tx) return tx.auditEvent.create({ data });
