@@ -13,6 +13,10 @@ export const MAX_XLSX_UNCOMPRESSED = 20 * 1024 * 1024;
 export const MAX_XLSX_ENTRIES = 2000;
 /** El mayor que admite Excel. */
 const MAX_SHEET_ID = 65534;
+/** Longitud máxima de un formato numérico en Excel. exceljs lo recorre con expresiones de coste cuadrático. */
+const MAX_NUMBER_FORMAT = 255;
+/** Etiquetas de fila o de formato de celda: vacías ocupan 6 bytes en el archivo y cientos en memoria. */
+const MAX_REPEATED_TAGS = 200_000;
 
 /**
  * Partes de la hoja que exceljs no debe leer. Recorre celda a celda los rangos de
@@ -46,8 +50,43 @@ const tooLarge = () => new ImportFileError('IMPORT_TOO_LARGE', IMPORT_ERRORS.IMP
 const EOCD_SIG = 0x06054b50;
 const CDIR_SIG = 0x02014b50;
 const LOCAL_SIG = 0x04034b50;
+const ZIP64_LOCATOR_SIG = 0x07064b50;
 
-function assertEntryMatchesDeclared(buf: Buffer, cd: number, declared: number): void {
+function countUpTo(part: Buffer, tag: string, max: number): number {
+  let n = 0;
+  for (let i = part.indexOf(tag); i >= 0 && n <= max; i = part.indexOf(tag, i + tag.length)) n++;
+  return n;
+}
+
+const SPACES = new Set([0x20, 0x09, 0x0a, 0x0d]);
+
+/** Rechaza un formatCode="…" de más de 255 caracteres. Recorre cada byte una sola vez. */
+function assertNumberFormats(part: Buffer): void {
+  const attribute = 'formatCode';
+  for (let i = part.indexOf(attribute); i >= 0; i = part.indexOf(attribute, i)) {
+    i += attribute.length;
+    while (SPACES.has(part[i])) i++;
+    if (part[i] !== 0x3d) continue; // =
+    i++;
+    while (SPACES.has(part[i])) i++;
+    const quote = part[i];
+    if (quote !== 0x22 && quote !== 0x27) continue; // " o '
+    const end = part.indexOf(quote, i + 1);
+    if (end < 0) throw invalid();
+    const raw = part.subarray(i + 1, end);
+    // Una entidad (&quot;) es un solo carácter y ocupa como mucho 10 bytes.
+    if (raw.length > MAX_NUMBER_FORMAT * 10 || raw.toString('utf8').replace(/&[^;&]{1,8};/g, '.').length > MAX_NUMBER_FORMAT) throw invalid();
+    i = end;
+  }
+}
+
+/** Contenido que exceljs convertiría en mucho más trabajo o memoria de lo que ocupa. */
+function assertPartContent(part: Buffer): void {
+  for (const tag of ['<row', '<xf']) if (countUpTo(part, tag, MAX_REPEATED_TAGS) > MAX_REPEATED_TAGS) throw tooLarge();
+  assertNumberFormats(part);
+}
+
+function assertEntry(buf: Buffer, cd: number, declared: number): void {
   const method = buf.readUInt16LE(cd + 10);
   const compressed = buf.readUInt32LE(cd + 20);
   const local = buf.readUInt32LE(cd + 42);
@@ -56,6 +95,7 @@ function assertEntryMatchesDeclared(buf: Buffer, cd: number, declared: number): 
   if (start + compressed > buf.length) throw invalid();
   if (method === 0) {
     if (compressed !== declared) throw tooLarge();
+    assertPartContent(buf.subarray(start, start + compressed));
     return;
   }
   if (method !== 8) throw invalid();
@@ -67,12 +107,15 @@ function assertEntryMatchesDeclared(buf: Buffer, cd: number, declared: number): 
     throw invalid();
   }
   if (out.length > declared) throw tooLarge();
+  assertPartContent(out);
 }
 
 /**
- * Comprueba el directorio central del zip sin descomprimir: número de
- * entradas y suma de tamaños descomprimidos declarados. ZIP64 no se admite
- * (un .xlsx de menos de 5 MB no lo necesita).
+ * Comprueba el directorio central (número de entradas y suma de tamaños
+ * declarados) y el contenido de cada entrada. Tiene que ser el mismo directorio que
+ * leerá JSZip: con cualquier campo del final al máximo pasaría a ZIP64, que no se
+ * admite (un .xlsx de menos de 5 MB no lo necesita), y con bytes sin declarar entre
+ * el directorio y el final desplazaría todas las posiciones.
  */
 export function assertSafeZip(buf: Buffer, limits = { maxUncompressed: MAX_XLSX_UNCOMPRESSED, maxEntries: MAX_XLSX_ENTRIES }): void {
   if (buf.length < 22) throw invalid();
@@ -87,23 +130,28 @@ export function assertSafeZip(buf: Buffer, limits = { maxUncompressed: MAX_XLSX_
   const total = buf.readUInt16LE(eocd + 10);
   const cdSize = buf.readUInt32LE(eocd + 12);
   const cdOffset = buf.readUInt32LE(eocd + 16);
-  if (total === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) throw tooLarge();
+  // Número de disco, disco del directorio y entradas en este disco.
+  const max16 = [4, 6, 8].some((at) => buf.readUInt16LE(eocd + at) === 0xffff);
+  if (max16 || total === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) throw tooLarge();
+  // El localizador ZIP64, si lo hay, va justo antes del final; el registro al que apunta no cabría en el directorio.
+  if (eocd >= 20 && buf.readUInt32LE(eocd - 20) === ZIP64_LOCATOR_SIG) throw tooLarge();
   if (total > limits.maxEntries) throw tooLarge();
-  if (cdOffset + cdSize > eocd) throw invalid();
+  if (cdOffset + cdSize !== eocd) throw invalid();
   let p = cdOffset;
   let entries = 0;
   let sum = 0;
   while (p < cdOffset + cdSize) {
     if (p + 46 > buf.length || buf.readUInt32LE(p) !== CDIR_SIG) throw invalid();
     const uncompressed = buf.readUInt32LE(p + 24);
-    if (uncompressed === 0xffffffff) throw tooLarge();
+    // Tamaño comprimido, descomprimido o posición al máximo: los reales irían en un campo ZIP64.
+    if ([20, 24, 42].some((at) => buf.readUInt32LE(p + at) === 0xffffffff)) throw tooLarge();
     sum += uncompressed;
     entries++;
     if (entries > limits.maxEntries || sum > limits.maxUncompressed) throw tooLarge();
     // El tamaño declarado lo pone quien sube el archivo: se descomprime de
     // verdad cada entrada con tope de salida = declarado + 1, de modo que una
     // entrada que mienta se corta en cuanto lo supera (nunca más de 20 MB en total).
-    assertEntryMatchesDeclared(buf, p, uncompressed);
+    assertEntry(buf, p, uncompressed);
     p += 46 + buf.readUInt16LE(p + 28) + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
   }
   if (entries !== total) throw invalid();
@@ -139,6 +187,9 @@ async function loadWorkbook(buffer: Buffer): Promise<ExcelJS.Workbook> {
   return wb;
 }
 
+/** Una celda de texto más larga llega cortada a este tamaño más un carácter. */
+export const MAX_CELL_TEXT = 1000;
+
 export type Scalar = string | number | boolean | Date | null;
 
 /** Valor de una celda sin evaluar nada: fórmulas -> resultado guardado. */
@@ -153,15 +204,20 @@ export function cellValue(value: ExcelJS.CellValue | undefined): Scalar {
       }
       return result as Scalar;
     }
-    if ('richText' in value && Array.isArray(value.richText)) return value.richText.map((t) => t.text).join('');
+    if ('richText' in value && Array.isArray(value.richText)) {
+      let text = '';
+      for (const part of value.richText) {
+        text += part.text;
+        if (text.length > MAX_CELL_TEXT) break;
+      }
+      return text.slice(0, MAX_CELL_TEXT + 1);
+    }
     if ('text' in value) return typeof value.text === 'string' ? value.text : null;
     return null; // { error: '#REF!' } y cualquier otro objeto.
   }
   return null;
 }
 
-/** Una celda de texto más larga llega cortada a este tamaño más un carácter. */
-export const MAX_CELL_TEXT = 1000;
 /** Tope de lo que se devuelve al proceso principal. */
 export const MAX_OUTPUT_BYTES = 12 * 1024 * 1024;
 
@@ -185,7 +241,7 @@ function wireCell(cell: ExcelJS.Cell): WireCell {
   if (typeof v !== 'number') return v;
   if (!Number.isFinite(v)) return String(v); // JSON lo volvería una celda vacía
   const format = cell.numFmt;
-  return format && format.length <= MAX_CELL_TEXT && format.includes('00') ? { n: v, f: format } : v;
+  return format?.includes('00') ? { n: v, f: format } : v;
 }
 
 export async function readSheets(buffer: Buffer, { maxRows, maxColumns }: ReadOptions): Promise<WireResult> {

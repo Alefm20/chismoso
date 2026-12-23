@@ -4,7 +4,7 @@
 // fórmula solo se toma el resultado guardado; si no lo hay, la celda está
 // vacía. Busca la cabecera en las primeras filas de cada hoja; las columnas que
 // no conoce (precios, costos, notas) no se leen.
-import { ImportFileError, readXlsx, type Scalar, type XlsxSheet } from '../../core/files/xlsx.js';
+import { ImportFileError, MAX_CELL_TEXT, readXlsx, type Scalar, type XlsxSheet } from '../../core/files/xlsx.js';
 import { Prisma } from '../../generated/prisma/client.js';
 
 export const MAX_IMPORT_ROWS = 5000;
@@ -13,6 +13,8 @@ const CONTROL = /\p{Cc}/u;
 const MAX_SKU = 64;
 const MAX_NAME = 300;
 const GENERATED_SKU_LENGTH = 40;
+/** Texto más largo que puede ser una cabecera. */
+const MAX_LABEL = 100;
 /** Columnas en las que se buscan nombre, SKU y stock. */
 const MAX_COLUMNS = 256;
 export { ImportFileError };
@@ -35,10 +37,16 @@ export type ParsedImportRow = {
 
 export type ParsedImport = { sheet: string; headerRow: number; columns: ImportColumns; rows: ParsedImportRow[] };
 
-function text(value: Scalar): string {
-  if (value === null) return '';
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
-  return String(value).normalize('NFC').replace(/\s+/g, ' ').trim();
+const isBadDate = (value: Scalar) => value instanceof Date && Number.isNaN(value.getTime());
+
+/** Texto de una celda. `tooLong`: pasa de `max` o llegó cortada; entonces solo se conserva el principio. */
+function text(value: Scalar, max: number): { text: string; tooLong: boolean } {
+  if (value === null) return { text: '', tooLong: false };
+  if (value instanceof Date) return { text: isBadDate(value) ? 'fecha no válida' : value.toISOString().slice(0, 10), tooLong: false };
+  const raw = String(value);
+  const clean = raw.normalize('NFC').replace(/\s+/g, ' ').trim();
+  if (raw.length <= MAX_CELL_TEXT && clean.length <= max) return { text: clean, tooLong: false };
+  return { text: `${clean.slice(0, max)}…`, tooLong: true };
 }
 
 export function normalize(s: string): string {
@@ -98,7 +106,7 @@ function findHeader(sheet: XlsxSheet): Header | null {
     if (row > HEADER_SCAN_ROWS) break;
     const cols: Header['cols'] = {};
     cells.forEach((v, col) => {
-      if (typeof v !== 'string') return;
+      if (typeof v !== 'string' || v.length > MAX_LABEL) return;
       const n = normalize(v);
       for (const key of Object.keys(HEADERS) as (keyof ImportColumns)[]) {
         if (!cols[key] && HEADERS[key].includes(n)) cols[key] = { col, label: v.trim() };
@@ -125,20 +133,22 @@ export async function parseProductsXlsx(buffer: Buffer): Promise<ParsedImport> {
     const firstRowOfSku = new Map<string, number>();
     for (const { row: r, cells } of sheet.rows) {
       if (r <= header.row) continue;
-      const nameText = text(cells[name!.col] ?? null);
-      const skuText = sku ? text(cells[sku.col] ?? null) : '';
+      const nameCell = cells[name!.col] ?? null;
+      const { text: nameText, tooLong: longName } = text(nameCell, MAX_NAME);
+      const { text: skuText, tooLong: longSku } = text(sku ? (cells[sku.col] ?? null) : null, MAX_SKU);
       if (!nameText && !skuText) continue;
       const errors: string[] = [];
       if (!nameText) errors.push('Falta el nombre');
-      else if (nameText.length > MAX_NAME) errors.push(`El nombre supera ${MAX_NAME} caracteres`);
+      else if (isBadDate(nameCell)) errors.push('El nombre es una fecha que no existe');
+      else if (longName) errors.push(`El nombre supera ${MAX_NAME} caracteres`);
       else if (CONTROL.test(nameText)) errors.push('El nombre tiene caracteres no válidos');
       const finalSku = sku ? skuText : generatedSku(nameText);
       if (!finalSku) errors.push('Falta el SKU');
-      else if (finalSku.length > MAX_SKU) errors.push(`El SKU supera ${MAX_SKU} caracteres`);
+      else if (longSku) errors.push(`El SKU supera ${MAX_SKU} caracteres`);
       else if (CONTROL.test(finalSku)) errors.push('El SKU tiene caracteres no válidos');
       const qty = stock ? parseQuantity(cells[stock.col] ?? null) : ({ ok: true, value: '0.0000' } as const);
       if (!qty.ok) errors.push(qty.error);
-      if (finalSku) {
+      if (finalSku && !longSku) {
         const key = finalSku.toUpperCase();
         const first = firstRowOfSku.get(key);
         if (first !== undefined) errors.push(`SKU repetido en el archivo (fila ${first})`);

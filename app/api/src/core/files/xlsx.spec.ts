@@ -6,8 +6,8 @@ import { deflateRawSync } from 'node:zlib';
 import { Logger } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import { buildListadoWorkbook } from '../../../test/fixtures/catalog-xlsx.js';
-import { numberFormat, rawRow, rawXlsx } from '../../../test/fixtures/raw-xlsx.js';
-import { assertSafeZip, MAX_XLSX_ENTRIES } from './xlsx-child.js';
+import { numberFormat, rawFiles, rawRow, rawXlsx, zip64Trick, zipShifted } from '../../../test/fixtures/raw-xlsx.js';
+import { assertSafeZip, cellValue, MAX_CELL_TEXT, MAX_XLSX_ENTRIES } from './xlsx-child.js';
 import { readXlsx, XlsxReader } from './xlsx.js';
 
 const ALL_CELLS = { maxRows: 100, maxColumns: 20 };
@@ -99,6 +99,74 @@ describe('libros pequeños que piden mucho trabajo', () => {
     const sheets = await read(rawXlsx(ROWS, { sheetId: 65534 }));
     expect(sheets[0].rows[1].cells[1]).toBe('P1');
   }, 5000);
+});
+
+describe('zip con un directorio que no es el que se ve', () => {
+  const plain = rawFiles(rawRow(1, 'inocuo'));
+  const hidden = rawFiles(rawRow(1, 'oculto'), { after: ' '.repeat(21 * 1024 * 1024) });
+
+  it.each([
+    ['número de disco', 4, 2],
+    ['disco del directorio', 6, 2],
+    ['entradas de este disco', 8, 2],
+    ['entradas', 10, 2],
+    ['tamaño del directorio', 12, 4],
+    ['posición del directorio', 16, 4],
+  ] as const)('rechaza el campo «%s» al máximo: JSZip leería otro directorio en ZIP64', (_, at, bytes) => {
+    const buf = zip64Trick(plain, hidden, { at, bytes });
+    expect(buf.length).toBeLessThan(64 * 1024);
+    expect(() => assertSafeZip(buf)).toThrow(expect.objectContaining({ code: 'IMPORT_TOO_LARGE' }));
+  });
+
+  it('rechaza las firmas ZIP64 aunque ningún campo esté al máximo', () => {
+    const buf = zip64Trick(plain, hidden, { at: 4, bytes: 2 });
+    buf.writeUInt16LE(0, buf.length - 18);
+    expect(() => assertSafeZip(buf)).toThrow(expect.objectContaining({ code: 'IMPORT_TOO_LARGE' }));
+  });
+
+  it('rechaza bytes entre el directorio y el final: JSZip desplazaría las posiciones y leería otras entradas', () => {
+    expect(() => assertSafeZip(zipShifted(plain, hidden))).toThrow(expect.objectContaining({ code: 'IMPORT_INVALID_FILE' }));
+  });
+});
+
+describe('partes pequeñas en el archivo y enormes en memoria', () => {
+  const CELL = '<row r="1"><c r="A1" s="1"><v>1</v></c></row>';
+
+  it('un formato numérico de más de 255 caracteres, el máximo de Excel, se rechaza sin interpretarlo', async () => {
+    const start = performance.now();
+    for (const code of ['['.repeat(256), '['.repeat(1_000_000), '&quot;'.repeat(256)]) {
+      await expect(read(rawXlsx(CELL, { styles: numberFormat(code) }))).rejects.toMatchObject({ code: 'IMPORT_INVALID_FILE' });
+    }
+    expect(performance.now() - start).toBeLessThan(8000);
+  }, 40_000);
+
+  it('un formato de 255 caracteres vale, y las fechas siguen siendo fechas', async () => {
+    const long = `yyyy-mm-dd${'&quot;x&quot;'.repeat(81)}  `;
+    const [sheet] = await read(rawXlsx(CELL, { styles: numberFormat(long) }));
+    expect(sheet.rows[0].cells[0]).toBeInstanceOf(Date);
+  });
+
+  it.each([
+    ['filas', rawXlsx('<row/>'.repeat(3_000_000))],
+    ['formatos de celda', rawXlsx(CELL, { styles: `<cellXfs>${'<xf/>'.repeat(3_000_000)}</cellXfs>` })],
+  ])('millones de %s vacías se rechazan antes de crearlas', (_, buf) => {
+    expect(buf.length).toBeLessThan(64 * 1024);
+    expect(() => assertSafeZip(buf)).toThrow(expect.objectContaining({ code: 'IMPORT_TOO_LARGE' }));
+  });
+
+  it('un texto enorme repetido en miles de celdas llega cortado', async () => {
+    const shared = ['a b '.repeat(250_000)];
+    const cells = Array.from({ length: 3000 }, (_, i) => `<row r="${i + 1}"><c r="A${i + 1}" t="s"><v>0</v></c></row>`).join('');
+    const [sheet] = await readXlsx(rawXlsx(cells, { shared }), { maxRows: 3000, maxColumns: 5 });
+    expect(new Set(sheet.rows.map((r) => (r.cells[0] as string).length))).toEqual(new Set([MAX_CELL_TEXT + 1]));
+  }, 20_000);
+
+  it('el texto enriquecido se corta mientras se une, no después', () => {
+    let read = 0;
+    const part = { get text() { read++; return 'x'.repeat(500); } };
+    expect(cellValue({ richText: Array(1000).fill(part) })).toHaveLength(MAX_CELL_TEXT + 1);
+    expect(read).toBeLessThan(5);
+  });
 });
 
 describe('lectura en un proceso aparte', () => {
