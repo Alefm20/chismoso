@@ -1,3 +1,4 @@
+import { TOOL_CATALOG } from '../tools/tool-catalog.js';
 import { ClaudeStreamParser } from './claude-stream.parser.js';
 
 const line = (o: unknown) => JSON.stringify(o);
@@ -163,9 +164,19 @@ describe('ClaudeStreamParser · bloques (propuestas)', () => {
     expect(run('propose_cancel_plan', proposal, true).some((e) => e.type === 'block')).toBe(false);
   });
 
-  it('recorta un resumen larguísimo', () => {
-    const block = run('propose_cancel_plan', { ...proposal, summary: 'x'.repeat(900) }).find((e) => e.type === 'block');
-    expect(block?.type === 'block' ? String(block.data.summary).length : 0).toBeLessThanOrEqual(301);
+  it('el resumen de lo que se confirma llega entero; solo se recorta uno absurdo', () => {
+    const summary = (length: number) => {
+      const block = run('propose_cancel_plan', { ...proposal, summary: 'x'.repeat(length) }).find((e) => e.type === 'block');
+      return block?.type === 'block' ? String(block.data.summary).length : 0;
+    };
+    expect(summary(2500)).toBe(2500);
+    expect(summary(9000)).toBe(4001);
+  });
+
+  it('toda tool que propone una acción enseña su tarjeta', () => {
+    const cards = TOOL_CATALOG.filter((t) => t.id.startsWith('propose_') && !['propose_plan', 'propose_knowledge'].includes(t.id));
+    expect(cards.length).toBeGreaterThan(1);
+    for (const { id } of cards) expect([id, run(id, proposal).some((e) => e.type === 'block' && e.kind === 'proposal')]).toEqual([id, true]);
   });
 });
 

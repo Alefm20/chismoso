@@ -194,6 +194,17 @@ describe('El asistente propone tasas (integración)', () => {
     expect(await stored()).toHaveLength(1);
   });
 
+  it('la tool de proponer solo la ve quien puede poner tasas', async () => {
+    const tools = async (p: Person) => {
+      const { scopes } = (await as(p).get('/assistant/scopes').expect(200)).body as { scopes: { key: string; tools: string[] }[] };
+      return scopes.find((x) => x.key === 'rates')!.tools;
+    };
+    expect(await tools(compras)).toEqual(expect.arrayContaining(['list_rate_series', 'get_rate', 'convert_amount', 'propose_rate']));
+    const read = await tools(ventas);
+    expect(read).toContain('convert_amount');
+    expect(read).not.toContain('propose_rate');
+  });
+
   it('las escrituras de /fx siguen cerradas al asistente, aunque actúe por la Dueña', async () => {
     const bot = await agent(ana);
     const row = await owner.exchangeRate.findFirstOrThrow({ where: { seriesId } });

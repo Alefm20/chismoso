@@ -42,7 +42,10 @@ export type AssistantEvent =
 
 const SUMMARY_MAX = 300;
 
-const clip = (s: string) => (s.length > SUMMARY_MAX ? `${s.slice(0, SUMMARY_MAX)}…` : s);
+// En una propuesta el resumen es lo que se confirma: entero, salvo que sea absurdo.
+const PROPOSAL_SUMMARY_MAX = 4000;
+
+const clip = (s: string, max = SUMMARY_MAX) => (s.length > max ? `${s.slice(0, max)}…` : s);
 
 type Json = Record<string, unknown>;
 
@@ -107,6 +110,8 @@ const BLOCK_TOOLS: Record<string, string> = {
   propose_plan: 'plan',
   // Cancelar un plan: la persona lo confirma en la tarjeta.
   propose_cancel_plan: 'proposal',
+  // Tasas: registrar o corregir la de un día.
+  propose_rate: 'proposal',
 };
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -142,7 +147,7 @@ function blockFromTool(name: string, text: string): AssistantBlock | null {
     if (!id || !UUID.test(id) || !summary || !status || !PROPOSAL_STATUSES.has(status) || (risk !== 'write' && risk !== 'destructive')) return null;
     return {
       kind,
-      data: { id, tool: str(o.tool) ?? name, summary: clip(summary), risk, status, expiresAt: str(o.expiresAt) ?? null, error: str(o.error) ?? null },
+      data: { id, tool: str(o.tool) ?? name, summary: clip(summary, PROPOSAL_SUMMARY_MAX), risk, status, expiresAt: str(o.expiresAt) ?? null, error: str(o.error) ?? null },
     };
   }
   return null;
