@@ -47,7 +47,7 @@ describe('scope registry', () => {
   });
 
   it('la vista pública da nombre y descripción (del SKILL.md) de cada skill', () => {
-    const views = scopeViews(resolve(process.cwd(), '../findwork-claude'));
+    const views = scopeViews(resolve(process.cwd(), '../claude'));
     const skills = views.find((v) => v.key === 'search')!.skills;
     expect(skills.map((s) => s.name)).toEqual(['buscar-empleadores', 'buscar-empleos', 'prospectar-clientes']);
     expect(skills[1].description).toMatch(/^Busca y resume ofertas de empleo/);

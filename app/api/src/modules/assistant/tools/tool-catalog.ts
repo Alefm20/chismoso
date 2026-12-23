@@ -1,4 +1,4 @@
-// Catálogo único de las tools MCP (plugin findwork-claude) que el asistente
+// Catálogo único de las tools MCP (plugin app/claude) que el asistente
 // del dashboard puede usar: qué riesgo tienen y cuáles exigen aceptación
 // explícita antes de ejecutarse. Qué tools ve cada pantalla lo declara su
 // chat (chat/<pantalla>/system-prompt.md, `tools:`).

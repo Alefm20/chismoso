@@ -6,7 +6,7 @@ import { skillId, skillPluginDirs, type SkillName } from '../scopes/scope-skills
 // Construcción de argv/env para `claude -p` (DEC-041, DEC-020). Funciones
 // puras para poder testearlas sin lanzar Claude.
 
-// DEC-016/DEC-019: el asistente solo actúa vía la API (MCP de findwork-claude)
+// DEC-016/DEC-019: el asistente solo actúa vía la API (MCP de app/claude)
 // y puede consultar la web donde el ámbito lo pide. Nada de Bash/Edit/Write ni
 // Gmail; nunca envía.
 export interface ScopeTooling {
@@ -122,7 +122,7 @@ export function buildClaudeArgs(input: ClaudeArgsInput): string[] {
   ];
   if (input.streamInput) args.push('--input-format', 'stream-json');
   if (input.resumeSessionId) args.push('--resume', input.resumeSessionId);
-  // Skills de findwork-claude: solo los plugins de las áreas del ámbito.
+  // Skills de app/claude: solo los plugins de las áreas del ámbito.
   if (input.pluginDir) {
     const skills = input.tooling ? input.tooling.skills : scopeSkills(input.scope, true);
     for (const dir of skillPluginDirs(input.pluginDir, skills)) args.push('--plugin-dir', dir);

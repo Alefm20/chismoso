@@ -1,0 +1,24 @@
+{
+  "name": "findwork-claude",
+  "version": "0.1.0",
+  "scripts": {
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx --env-file-if-exists=.env src/main.ts",
+    "gen:api": "openapi-typescript ../api/openapi.json -o src/api/schema.d.ts",
+    "manifest": "tsx scripts/write-manifest.ts"
+  },
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "openapi-typescript": "^7.13.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  },
+  "private": "true"
+}

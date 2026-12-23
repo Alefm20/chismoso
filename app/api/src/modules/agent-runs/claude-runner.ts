@@ -78,7 +78,7 @@ export class ClaudeRunner {
       systemPrompt: input.systemPrompt,
       scope: 'agent',
       model: resolveModel(input.model ?? this.config.get<string>('AGENT_MODEL'), this.config.get<string>('ASSISTANT_DEFAULT_MODEL')),
-      mcpServerPath: resolve(process.cwd(), this.config.get<string>('ASSISTANT_MCP_SERVER') || '../findwork-claude/dist/main.js'),
+      mcpServerPath: resolve(process.cwd(), this.config.get<string>('ASSISTANT_MCP_SERVER') || '../claude/dist/main.js'),
       maxTurns: Math.min(input.maxTurns ?? num('AGENT_MAX_TURNS', 15), 50),
       pluginDir,
       tooling: input.tooling,

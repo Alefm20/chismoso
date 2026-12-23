@@ -7,7 +7,7 @@ import { ALL_SKILLS } from '../scopes/scope-skills.js';
 // Contrato skills ↔ catálogo: toda tool del plugin que cita una SKILL.md tiene
 // que estar expuesta en algún ámbito que carga esa skill (si no, el MCP no la
 // registra y la skill falla en el chat).
-const CLAUDE_ROOT = resolve(process.cwd(), '../findwork-claude');
+const CLAUDE_ROOT = resolve(process.cwd(), '../claude');
 const MANIFEST: string[] = JSON.parse(readFileSync(resolve(CLAUDE_ROOT, 'tools.manifest.json'), 'utf8')).tools;
 
 // La regla común «Aceptación explícita previa …» enumera tools de todas las

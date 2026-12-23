@@ -125,9 +125,9 @@ describe('tool catalog', () => {
 // Contrato con el plugin (repo hermano): cada tool del catálogo debe existir en
 // su manifiesto; si no, el ámbito la anunciaría y Claude no podría usarla.
 // Se omite si el plugin no está junto a la API (CI de un solo repo).
-const MANIFEST = resolve(process.cwd(), '../findwork-claude/tools.manifest.json');
+const MANIFEST = resolve(process.cwd(), '../claude/tools.manifest.json');
 
-describe('contrato con findwork-claude', () => {
+describe('contrato con app/claude', () => {
   it.skipIf(!existsSync(MANIFEST))('todas las tools del catálogo existen en tools.manifest.json', () => {
     const { tools } = JSON.parse(readFileSync(MANIFEST, 'utf8')) as { tools: string[] };
     const missing = TOOL_CATALOG.map((t) => t.id).filter((id) => !tools.includes(id));

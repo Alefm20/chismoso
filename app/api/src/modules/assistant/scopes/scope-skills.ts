@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// Skills de findwork-claude que el chat puede cargar. Cada área es un plugin
-// aparte (findwork-claude/plugins/<área>) para que un ámbito no cargue las de
+// Skills de app/claude que el chat puede cargar. Cada área es un plugin
+// aparte (app/claude/plugins/<área>) para que un ámbito no cargue las de
 // otro; el orden agrupa por área.
 export const SKILL_AREAS = {
   'buscar-empleadores': 'busqueda',
