@@ -433,7 +433,9 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
         pluginDir: settings.pluginDir,
         tooling: { tools, web: scopeDef(scope).web, skills: scopeSkills(scope, Boolean(settings.pluginDir)) },
       });
-      const agentToken = tools.length ? await this.identity.token(person, { sessionId, scope, runId: messageId }, limits.timeoutMs + 2 * settings.killGraceMs) : null;
+      const actor = { sessionId, scope, runId: messageId };
+      const tokenMs = limits.timeoutMs + 2 * settings.killGraceMs;
+      const agentToken = tools.length ? await this.identity.token(person, actor, tokenMs) : scopeDef(scope).web ? await this.identity.searchToken(person, actor, tokenMs) : null;
       const env = buildClaudeEnv(process.env, { apiUrl: settings.apiUrl, agentToken });
       run.hide = hideSecrets(env);
       run.child = this.spawner(settings.claudeBin, args, { env, cwd, input });

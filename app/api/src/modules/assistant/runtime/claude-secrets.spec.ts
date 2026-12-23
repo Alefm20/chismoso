@@ -1,4 +1,7 @@
 import { isDeniedHost, READER_DENYLIST } from '../../collection/reader/safe-reader.js';
+import { SCOPE_KEYS } from '../scopes/scope-keys.js';
+import { scopeDef } from '../scopes/scope-registry.js';
+import { WEB_SEARCH_HOOK } from '../web-search/web-search-gate.js';
 import { buildClaudeArgs, buildClaudeEnv, hideSecrets } from './claude-args.js';
 
 const at = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
@@ -81,5 +84,44 @@ describe('sitios vetados para WebFetch', () => {
     const settings = (web: boolean) => JSON.parse(at(buildClaudeArgs({ ...base, scope: 'agent', tooling: { tools: [], web, skills: [] } }), '--settings'));
     expect(settings(true).permissions.deny).toEqual(deny);
     expect(settings(false)).not.toHaveProperty('permissions');
+  });
+});
+
+describe('control de las búsquedas en Internet', () => {
+  const settings = (args: string[]) => JSON.parse(at(args, '--settings'));
+  const background = (web: boolean) => buildClaudeArgs({ ...base, scope: 'agent', tooling: { tools: [], web, skills: [] } });
+
+  it('va antes de cada búsqueda, y si el control falla, bloquea', () => {
+    const { hooks } = settings(buildClaudeArgs(base));
+    expect(hooks).toEqual({
+      PreToolUse: [{ matcher: 'WebSearch', hooks: [{ type: 'command', command: process.execPath, args: [WEB_SEARCH_HOOK], timeout: 30, onFailure: 'block' }] }],
+    });
+    expect(settings(background(true)).hooks).toEqual(hooks);
+  });
+
+  it('ninguna ejecución con WebSearch va sin control; sin web no se pone', () => {
+    for (const scope of SCOPE_KEYS) {
+      const args = buildClaudeArgs({ ...base, scope });
+      expect(at(args, '--tools').includes('WebSearch'), scope).toBe(Boolean(scopeDef(scope).web));
+      expect('hooks' in settings(args), scope).toBe(Boolean(scopeDef(scope).web));
+    }
+    expect(settings(background(false))).not.toHaveProperty('hooks');
+  });
+
+  it('no lleva secretos en argv ni en los ajustes', () => {
+    vi.stubEnv('PLUGIN_CLIENT_KEY', 'clave-plugin');
+    vi.stubEnv('CHISMOSO_AGENT_TOKEN', 'tok.en');
+    try {
+      expect(buildClaudeArgs(base).join(' ')).not.toMatch(/tok\.en|clave-plugin/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('un buscador abierto con WebFetch no sirve para saltarse la cuenta', () => {
+    const deny = settings(buildClaudeArgs(base)).permissions.deny as string[];
+    for (const host of ['www.google.com', 'www.bing.com', 'duckduckgo.com', 'html.duckduckgo.com', 'search.brave.com', 'search.yahoo.com', 'yandex.com']) {
+      expect(deny.some((r) => matches(r, host)), host).toBe(true);
+    }
   });
 });

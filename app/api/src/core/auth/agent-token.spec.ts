@@ -1,5 +1,5 @@
 import { encode } from '@auth/core/jwt';
-import { agentTokenSecret, readAgentToken, signAgentToken, type AgentClaims } from './agent-token.js';
+import { agentTokenSecret, readAgentToken, readSearchToken, signAgentToken, signSearchToken, type AgentClaims } from './agent-token.js';
 import { decodeSession, SESSION_COOKIE } from './session-token.js';
 
 const AUTH = 'clave-de-la-cookie-0123456789-0123456789';
@@ -44,6 +44,14 @@ describe('token del agente', () => {
     expect(await readAgentToken(cookie, AUTH)).toBeNull();
     expect(await decodeSession(await signAgentToken(claims, secret, 60_000), AUTH, SESSION_COOKIE)).toBeNull();
     expect(await decodeSession(await signAgentToken(claims, AUTH, 60_000), AUTH, SESSION_COOKIE)).toBeNull();
+  });
+
+  it('el de solo contar búsquedas no vale como token completo, ni al revés', async () => {
+    const only = await signSearchToken(claims, secret, 60_000);
+    expect(await readSearchToken(only, secret)).toEqual(claims);
+    expect(await readAgentToken(only, secret)).toBeNull();
+    expect(await readSearchToken(await signAgentToken(claims, secret, 60_000), secret)).toBeNull();
+    expect(await readSearchToken(await signSearchToken(claims, secret, -1000), secret)).toBeNull();
   });
 
   it('sin algún dato no vale', async () => {

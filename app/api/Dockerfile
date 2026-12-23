@@ -55,7 +55,8 @@ COPY --from=produccion /app/api/dist ./dist
 # falle aquí. Las skills viajan en dist, como recursos de la API.
 RUN test -x /bin/sh && test -f ../claude/dist/main.js \
  && ls dist/modules/assistant/skills/*/SKILL.md dist/modules/assistant/chat/_base.md >/dev/null \
- && test -f dist/modules/collection/recipe-child.js
+ && test -f dist/modules/collection/recipe-child.js \
+ && test -f dist/modules/assistant/web-search/web-search-hook.js
 USER node
 EXPOSE 4000
 CMD ["node", "dist/main.js"]

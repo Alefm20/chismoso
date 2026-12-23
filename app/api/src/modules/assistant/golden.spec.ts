@@ -6,6 +6,7 @@ import { buildClaudeArgs } from './runtime/claude-args.js';
 import { SCOPE_KEYS } from './scopes/scope-keys.js';
 import { scopeSkills, scopeViews, toolsForScope } from './scopes/scope-registry.js';
 import { BACKGROUND_SKILLS, CHAT_SKILLS } from './scopes/scope-skills.js';
+import { WEB_SEARCH_HOOK } from './web-search/web-search-gate.js';
 
 // Caracterización del refactor «chat/ skills/ hooks/»: fija la salida actual
 // del asistente. Lo que ve Claude (prompt, argv, skills) y lo que ve el
@@ -13,9 +14,9 @@ import { BACKGROUND_SKILLS, CHAT_SKILLS } from './scopes/scope-skills.js';
 
 const PLUGIN_ROOT = resolve(process.cwd(), '../claude');
 
-// Las rutas absolutas del plugin dependen de la máquina: se fija el área.
+// Las rutas absolutas dependen de la máquina: del plugin se fija el área; del control de búsquedas, el archivo.
 function normalizeArgs(args: string[]) {
-  return args.map((a, i) => (args[i - 1] === '--plugin-dir' ? `<plugin>/${basename(a)}` : a));
+  return args.map((a, i) => (args[i - 1] === '--plugin-dir' ? `<plugin>/${basename(a)}` : a.replace(WEB_SEARCH_HOOK, `<api>/${basename(WEB_SEARCH_HOOK)}`)));
 }
 
 describe('golden: prompt de sistema por ámbito', () => {

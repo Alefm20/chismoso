@@ -28,4 +28,8 @@ export const RequirePermission = (permission: PermissionKey) =>
 
 export const SessionOnly = () => applyDecorators(SetMetadata(SESSION_ONLY, true), ApiSecurity(SESSION_SECURITY), TenantHeader());
 
+/** La ruta admite, además, el token del asistente que solo sirve para contar búsquedas. */
+export const ACCEPTS_SEARCH_TOKEN = 'acceptsSearchToken';
+export const AcceptsSearchToken = () => SetMetadata(ACCEPTS_SEARCH_TOKEN, true);
+
 export const WebOnly = () => SetMetadata(WEB_ONLY, true);

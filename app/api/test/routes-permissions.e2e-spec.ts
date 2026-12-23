@@ -38,6 +38,7 @@ const EXPECTED: Record<string, string> = {
   'POST /assistant/sessions': 'ia.usar',
   'POST /assistant/sessions/{id}/attachments': 'ia.usar',
   'POST /assistant/sessions/{id}/messages': 'ia.usar',
+  'POST /assistant/web-searches': 'ia.usar',
   'DELETE /assistant/sessions/{id}': 'ia.usar',
   'DELETE /assistant/sessions/{id}/run': 'ia.usar',
   'GET /collection/browser-status': 'canales.ver',
