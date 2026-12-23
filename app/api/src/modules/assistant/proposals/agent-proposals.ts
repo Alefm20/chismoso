@@ -79,6 +79,7 @@ export async function createAgentProposals(deps: AgentProposalDeps, who: Who, ru
         userId: who.userId,
         actorType: 'AGENT',
         actorId: 'agent-runner',
+        sessionId: `${AGENT_SESSION_PREFIX}${runId}`,
         action: 'assistant.proposal.created',
         entityType: 'ActionProposal',
         entityId: created.id,

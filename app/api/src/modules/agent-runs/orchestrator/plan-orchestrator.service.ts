@@ -5,6 +5,7 @@ import { NotificationsService } from '../../notifications/notifications.service.
 import type { Who } from '../../../core/context/identity.js';
 import type { TenantTx } from '../../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../../core/prisma/tenant-db.js';
+import { PLAN_SESSION_PREFIX } from '../../assistant/proposals/agent-session.js';
 import { toolDef, type ToolDef } from '../../assistant/tools/tool-catalog.js';
 import type { ToolingOverride } from '../../assistant/runtime/claude-args.js';
 import { SystemSettingsService } from '../../../core/system-settings/system-settings.service.js';
@@ -322,7 +323,7 @@ export class PlanOrchestrator {
 
   private async expireProposed(tenantId: string) {
     const rows = await this.db.run(tenantId, (tx) =>
-      tx.agentPlan.findMany({ where: { status: 'PROPOSED', expiresAt: { lt: new Date() } }, select: { id: true, tenantId: true, userId: true } }),
+      tx.agentPlan.findMany({ where: { status: 'PROPOSED', expiresAt: { lt: new Date() } }, select: { id: true, tenantId: true, userId: true, sessionId: true } }),
     );
     for (const plan of rows) {
       const res = await this.db.run(tenantId, (tx) => tx.agentPlan.updateMany({ where: { id: plan.id, status: 'PROPOSED' }, data: { status: 'EXPIRED' } }));
@@ -443,6 +444,8 @@ export class PlanOrchestrator {
     let result;
     try {
       result = await this.claude.run({
+        // Quien aprobó el plan, y nadie más. Cada paso lleva su propio token.
+        actor: { tenantId: plan.tenantId, userId: plan.approvedBy, sessionId: `${PLAN_SESSION_PREFIX}${plan.id}`, scope: plan.scope, runId: step.id },
         systemPrompt: stepSystemPrompt({ planTitle: plan.title, scope: plan.scope, type, order: step.order, title: step.title, instructions: step.instructions, limits }),
         prompt: stepUserPrompt(step.order, step.title, previous),
         tooling: approvedTooling(type, step),
@@ -581,6 +584,7 @@ export class PlanOrchestrator {
     let res;
     try {
       res = await this.claude.run({
+      actor: null,
       systemPrompt: COORDINATOR_SYSTEM,
       prompt: coordinatorPrompt(plan.title, wave, inWave.map((s) => ({ order: s.order, title: s.title, status: s.status, summary: summaryOf(s), retries: meta(s).retries, error: s.error })), last),
       tooling: { tools: [], web: false, skills: [] },
@@ -635,8 +639,9 @@ export class PlanOrchestrator {
     for (const s of cancelled) this.processes.abortStep(s.id);
   }
 
-  private record(plan: PlanRef & { approvedBy?: string | null }, action: string, after: Prisma.InputJsonValue, actorType: 'AGENT' | 'SYSTEM' = 'AGENT') {
-    return this.audit.record({ ...whoOf(plan), actorType, actorId: 'plan-orchestrator', action, entityType: 'AgentPlan', entityId: plan.id, after });
+  // Con la conversación en la que se pidió el plan.
+  private record(plan: PlanRef & { approvedBy?: string | null; sessionId?: string | null }, action: string, after: Prisma.InputJsonValue, actorType: 'AGENT' | 'SYSTEM' = 'AGENT') {
+    return this.audit.record({ ...whoOf(plan), actorType, actorId: 'plan-orchestrator', sessionId: plan.sessionId, action, entityType: 'AgentPlan', entityId: plan.id, after });
   }
 }
 
