@@ -83,7 +83,7 @@ describe('Agentes programados (e2e)', () => {
     expect(await owner.agentGoal.count({ where: { tenantId: a } })).toBe(0);
     await http.post('/goals').set(headers).send({ ...params }).expect(403);
     await as(seller).post(`/assistant/proposals/${res.id}/confirm`).expect(403);
-    await as(boss).post(`/assistant/proposals/${res.id}/confirm`).expect(201);
+    await as(boss).post(`/assistant/proposals/${res.id}/confirm`).expect(200);
     const [goal] = (await as(boss).get('/goals').expect(200)).body;
     expect(goal).toMatchObject({ userId: boss.id, kind: 'INFORME_SEMANAL', status: 'ACTIVE', schedule: { hour: 8, weekdays: [1] }, createdBy: { id: boss.id }, lastRun: null, nextRunAt: expect.any(String) });
     await as(stranger).get(`/goals/${goal.id}`).expect(404);
