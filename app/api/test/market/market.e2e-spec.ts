@@ -402,6 +402,19 @@ describe('Mercado (integración)', () => {
     await as(http().patch(`/offers/${o.id}`), comprasA).send({ price: '5' }).expect(422);
   });
 
+  it('un precio de reclamo de un particular se rechaza al crear y al corregir; el de una tienda vale', async () => {
+    const post = (body: object) => as(http().post('/offers'), comprasA).send({ channelId: channelA, title: `Anuncio ${TAG}`, ...body });
+    for (const [price, currency] of [['1', 'USD'], ['1', 'CUP'], ['0.5', 'EUR'], ['1.0000', 'MLC']]) {
+      const res = await post({ price, currency });
+      expect([res.status, res.body.code ?? res.body.error?.code], `${price} ${currency}`).toEqual([422, 'OFFER_PRICE_BAIT']);
+    }
+    const o = await createOffer({ price: '20', currency: 'USD' });
+    await as(http().patch(`/offers/${o.id}`), comprasA).send({ price: '1', currency: 'USD' }).expect(422);
+    expect(await get(`/offers/${o.id}`)).toMatchObject({ price: '20.0000', history: [expect.anything()] });
+    await post({ price: '1.01', currency: 'USD' }).expect(201);
+    await post({ price: '1', currency: 'USD', competitorId: (await createCompetitor()).id }).expect(201);
+  });
+
   it('sin serie MERCADO se guarda sin USD y marcado; un precio en USD no la necesita', async () => {
     const cup = await createOffer({ price: '11100', currency: 'CUP' }, comprasB, B);
     expect(cup).toMatchObject({ price: '11100.0000', priceUsd: null, usdMissing: true });
