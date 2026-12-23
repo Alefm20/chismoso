@@ -83,6 +83,8 @@ describe('Resumen y avisos del mercado (e2e)', () => {
     await changed(channel.id, run.id, { ours: true, status: 'PENDIENTE' });
     await owner.strategy.create({ data: { tenantId: a, channelId: channel.id, version: 1, json: {}, status: 'PROPUESTA', createdBy: 'AGENTE' } });
 
+    await owner.strategy.create({ data: { tenantId: a, channelId: channel.id, version: 2, json: {}, status: 'PROPUESTA', createdBy: 'AGENTE' } });
+
     const body = await get(boss, '/summary');
     expect(body.priceChanges).toMatchObject({ total: 3, ours: 1 });
     expect(body.priceChanges.items[0]).toEqual({
@@ -92,6 +94,21 @@ describe('Resumen y avisos del mercado (e2e)', () => {
     expect(body.channels).toMatchObject({ broken: 1, degraded: 0, items: [{ id: channel.id, name: 'Tienda rota', health: 'ROTO', lastRun: { id: run.id, reason: 'El sitio bloquea la lectura' } }] });
     const attention = Object.fromEntries(body.attention.map((x: { key: string; count: number }) => [x.key, x.count]));
     expect(attention).toMatchObject({ broken_channels: 1, pending_recipes: 1, pending_matches: 1 });
+  });
+
+  it('las listas a las que lleva se filtran por lo mismo que cuenta, sin salir de la empresa', async () => {
+    const channel = await createChannel(owner, a, { name: 'Con receta' });
+    await createChannel(owner, a, { name: 'Sin receta' });
+    await owner.strategy.create({ data: { tenantId: a, channelId: channel.id, version: 1, json: {}, status: 'PROPUESTA', createdBy: 'AGENTE' } });
+    const run = await createRun(owner, channel, { endedAt: new Date() });
+    const { offer } = await changed(channel.id, run.id);
+    await changed(channel.id, run.id, { from: '10', to: '10' });
+    expect((await get(boss, '/offers?changedDays=7')).items.map((o: { id: string }) => o.id)).toEqual([offer.id]);
+    expect((await get(boss, '/offers')).total).toBe(2);
+    expect((await get(stranger, '/offers?changedDays=7')).total).toBe(0);
+    await as(boss).get('/offers?changedDays=0').expect(422);
+    const pending = (await get(boss, '/channels')).filter((c: { recipePending: boolean }) => c.recipePending);
+    expect(pending.map((c: { name: string }) => c.name)).toEqual(['Con receta']);
   });
 
   it('sin permiso no sale el dato, ni contado; y nada de otra empresa', async () => {

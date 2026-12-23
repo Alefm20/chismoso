@@ -8,8 +8,8 @@ export const auditHelp: ScreenHelp = {
     {
       title: "Qué puedes hacer",
       actions: [
-        { label: "Filtrar", detail: "Por lo que se hizo, la persona, desde dónde y, en «Más filtros», las fechas." },
-        { label: "Ver qué cambió", detail: "Abre una línea: verás el dato de antes y el de después." },
+        { label: "Filtrar", detail: "Por lo que se hizo, desde dónde y, en «Más filtros», las fechas. También por persona, si tu rol puede ver los usuarios: sin eso, los nombres salen como «Una persona»." },
+        { label: "Ver qué cambió", detail: "Abre una línea: verás el dato de antes y el de después. Algunas acciones, como cerrar la sesión, no guardan esos datos. Entrar en Chismoso no queda anotado." },
       ],
     },
   ],

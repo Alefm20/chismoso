@@ -12,6 +12,7 @@ export const matchingHelp: ScreenHelp = {
         { label: "Es este", detail: "Confirma esa marca y modelo. Desde ese momento la oferta cuenta al comparar precios." },
         { label: "No es este", detail: "Descarta esa sugerencia y no se vuelve a proponer para esa oferta. Siempre puedes elegirla a mano." },
         { label: "Saltar", detail: "Deja la oferta para otro momento, sin decidir nada." },
+        { label: "Mostrar: sin sugerencias", detail: "Las ofertas a las que no se encontró nada parecido. Hay que elegir su producto a mano." },
         { label: "Elegir a mano", detail: "Busca entre todas las marcas y modelos cuando ninguna sugerencia sirve." },
       ],
     },
@@ -35,7 +36,7 @@ export const matchingHelp: ScreenHelp = {
   tips: [
     "Con el teclado: 1 a 9 lleva a una sugerencia, Intro la confirma, S salta y A vuelve. Los atajos se pueden quitar.",
     "Si te equivocas, pulsa «Abrir esa oferta» justo después de confirmar y cambia su marca y modelo.",
-    "Un producto nuevo y uno usado no son equivalentes: Chismoso no deja unirlos.",
+    "Algo nuevo y algo usado, reparado o recargado no son equivalentes: Chismoso no deja unirlos.",
   ],
   related: [
     { label: "Ofertas", href: "/offers" },

@@ -42,7 +42,7 @@ export function DetailScreen({
     <div className="flex flex-col gap-4">
       <BackLink href={backHref} label={backLabel} />
       <PageHeader title={title} description={description} actions={actions} />
-      <Tabs defaultValue={(tabs.find((t) => t.id === defaultTab) ?? tabs[0])?.id}>
+      <Tabs key={defaultTab ?? ""} defaultValue={(tabs.find((t) => t.id === defaultTab) ?? tabs[0])?.id}>
         <TabsList aria-label={`Secciones de ${title}`}>
           {tabs.map((t) => (
             <TabsTrigger key={t.id} value={t.id}>

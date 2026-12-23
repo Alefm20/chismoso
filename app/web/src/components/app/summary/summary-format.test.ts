@@ -34,10 +34,10 @@ describe("attentionConfig", () => {
     ["pending_plans", "1 plan espera tu aprobación", "3 planes esperan tu aprobación", "/agent?tab=planes"],
     ["plans_attention", "1 plan necesita tu atención", "3 planes necesitan tu atención", "/agent?tab=planes"],
     ["pending_proposals", "1 acción espera tu confirmación", "3 acciones esperan tu confirmación", "/agent?tab=approvals"],
-    ["pending_recipes", "1 web espera que apruebes cómo se lee", "3 webs esperan que apruebes cómo se leen", "/collection"],
+    ["pending_recipes", "1 web espera que apruebes cómo se lee", "3 webs esperan que apruebes cómo se leen", "/collection?state=pending"],
     ["stale_rates", "1 tasa de cambio está antigua", "3 tasas de cambio están antiguas", "/rates"],
     ["pending_matches", "1 oferta espera que confirmes su producto", "3 ofertas esperan que confirmes su producto", "/matching"],
-    ["broken_channels", "1 web no se puede leer", "3 webs no se pueden leer", "/collection"],
+    ["broken_channels", "1 web no se puede leer", "3 webs no se pueden leer", "/collection?health=ROTO&state=active"],
     ["unread_notifications", "1 aviso sin leer", "3 avisos sin leer", "/notifications?filter=unread"],
   ])("redacta %s y lleva a donde se resuelve", (key, one, many, href) => {
     expect(attentionConfig(key).text(1)).toBe(one)

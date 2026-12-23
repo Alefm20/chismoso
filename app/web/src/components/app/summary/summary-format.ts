@@ -38,7 +38,7 @@ const ATTENTION_CONFIG: Record<string, AttentionConfig> = {
   pending_recipes: {
     text: (n) => (n === 1 ? "1 web espera que apruebes cómo se lee" : `${n} webs esperan que apruebes cómo se leen`),
     waiting: (n) => (n === 1 ? "1 web espera a quien aprueba cómo se lee" : `${n} webs esperan a quien aprueba cómo se leen`),
-    href: "/collection",
+    href: "/collection?state=pending",
     cta: "Revisar",
     decides: "estrategias.aprobar",
   },
@@ -56,7 +56,7 @@ const ATTENTION_CONFIG: Record<string, AttentionConfig> = {
   },
   broken_channels: {
     text: (n) => (n === 1 ? "1 web no se puede leer" : `${n} webs no se pueden leer`),
-    href: "/collection",
+    href: "/collection?health=ROTO&state=active",
     cta: "Ver recogida",
   },
   failed_tasks: {

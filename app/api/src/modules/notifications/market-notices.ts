@@ -39,7 +39,7 @@ export async function priceNotices(tx: TenantTx, tenantId: string, runId: string
     await raiseNotice(tx, company, {
       kind: 'PRICE_CHANGED',
       title: `Cambió el precio de ${rest} productos más en la competencia`,
-      link: '/',
+      link: '/offers?changed=7',
       groupKey: 'price:more',
     });
   }
@@ -52,7 +52,7 @@ export async function recipeNotice(tx: TenantTx, tenantId: string, recipe: { id:
     kind: 'RECIPE_PENDING',
     title: `Hay una receta por aprobar para «${clip(recipe.channelName)}»`,
     body: `La prueba leyó ${recipe.found} productos. Revisa la muestra antes de activarla.`,
-    link: `/collection/${recipe.channelId}`,
+    link: `/collection/${recipe.channelId}?tab=recipe`,
     entityType: 'strategy',
     entityId: recipe.id,
     groupKey: `recipe:${recipe.channelId}`,

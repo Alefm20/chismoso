@@ -138,7 +138,7 @@ export function PriceChanges({ changes, period }: { changes: Summary["priceChang
               <PriceChangeRow key={`${c.offerId}:${i}`} change={c} />
             ))}
           </ul>
-          <MoreLink href="/offers">{total > items.length ? `Hay ${total - items.length} cambios más: ver ofertas` : "Ver ofertas"}</MoreLink>
+          <MoreLink href={`/offers?changed=${period}`}>{total === 1 ? "Ver la oferta que cambió" : `${total} cambios: ver las ofertas que cambiaron`}</MoreLink>
         </>
       )}
     </InfoCard>

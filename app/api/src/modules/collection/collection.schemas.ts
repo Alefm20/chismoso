@@ -50,6 +50,7 @@ export const CollectionChannelSchema = ChannelSchema.extend({
   dailyHour: Count.nullable().describe('Hora de Cuba (0-23); null: no se lee sola'),
   method: z.string().nullable(),
   recipeVersion: Count.nullable().describe('Receta aprobada y activa; null: no hay ninguna'),
+  recipePending: z.boolean().nullable().describe('Hay una receta probada que espera aprobación; null: sin estrategias.ver'),
   nextRunAt: z.string().nullable(),
   lastRun: RunSchema.pick({ id: true, status: true, queued: true, startedAt: true, endedAt: true, itemsExtracted: true, itemsWithoutPrice: true }).nullable(),
   lastSuccessAt: z.string().nullable().describe('Fin de la última lectura con productos'),

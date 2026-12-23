@@ -3091,6 +3091,8 @@ export interface operations {
                         method: string | null;
                         /** @description Receta aprobada y activa; null: no hay ninguna */
                         recipeVersion: number | null;
+                        /** @description Hay una receta probada que espera aprobación; null: sin estrategias.ver */
+                        recipePending: boolean | null;
                         nextRunAt: string | null;
                         lastRun: {
                             id: string;
@@ -3215,6 +3217,8 @@ export interface operations {
                         method: string | null;
                         /** @description Receta aprobada y activa; null: no hay ninguna */
                         recipeVersion: number | null;
+                        /** @description Hay una receta probada que espera aprobación; null: sin estrategias.ver */
+                        recipePending: boolean | null;
                         nextRunAt: string | null;
                         lastRun: {
                             id: string;
@@ -3278,6 +3282,8 @@ export interface operations {
                         method: string | null;
                         /** @description Receta aprobada y activa; null: no hay ninguna */
                         recipeVersion: number | null;
+                        /** @description Hay una receta probada que espera aprobación; null: sin estrategias.ver */
+                        recipePending: boolean | null;
                         nextRunAt: string | null;
                         lastRun: {
                             id: string;
@@ -3349,6 +3355,8 @@ export interface operations {
                         method: string | null;
                         /** @description Receta aprobada y activa; null: no hay ninguna */
                         recipeVersion: number | null;
+                        /** @description Hay una receta probada que espera aprobación; null: sin estrategias.ver */
+                        recipePending: boolean | null;
                         nextRunAt: string | null;
                         lastRun: {
                             id: string;
@@ -5620,6 +5628,7 @@ export interface operations {
                 available?: unknown;
                 from?: string;
                 to?: string;
+                changedDays?: number;
                 page?: number;
                 pageSize?: number;
             };

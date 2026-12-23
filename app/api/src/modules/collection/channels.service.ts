@@ -15,7 +15,7 @@ import type { CreateWebChannelSchema, UpdateChannelSchema } from './collection.s
 import { siteKey } from './recipe/site-url.js';
 import { taskKey } from './run-state.js';
 import { siteOf } from './runs.service.js';
-import { APPROVED, READABLE } from './strategies.service.js';
+import { APPROVED, PENDING_RECIPE, READABLE } from './strategies.service.js';
 
 const include = {
   ...channelInclude,
@@ -31,7 +31,7 @@ export class ChannelsService {
   async list(ctx: RequestCtx) {
     return this.db.run(tenantOf(ctx), async (tx) => {
       const rows = await tx.sourceChannel.findMany({ where: { archivedAt: null }, include, orderBy: [{ name: 'asc' }, { id: 'asc' }] });
-      return this.views(tx, rows);
+      return this.views(tx, ctx, rows);
     });
   }
 
@@ -94,16 +94,19 @@ export class ChannelsService {
     const row = await this.find(tx, id);
     const [recipe] = row.strategies;
     return {
-      ...(await this.views(tx, [row]))[0],
+      ...(await this.views(tx, ctx, [row]))[0],
       recipe: recipe && ctx.permissions.has('estrategias.ver') ? { ...recipe, approvedAt: recipe.approvedAt?.toISOString() ?? null } : null,
     };
   }
 
-  private async views(tx: TenantTx, rows: Row[], now = new Date()) {
+  private async views(tx: TenantTx, ctx: RequestCtx, rows: Row[], now = new Date()) {
     const channelId = { in: rows.map((r) => r.id) };
     const today = await tx.scrapeRun.findMany({ where: { channelId, scheduledFor: toDay(todayIn(DEFAULT_TZ, now)) }, select: { channelId: true } });
     const done = new Set(today.map((r) => r.channelId));
     const success = await tx.scrapeRun.groupBy({ by: ['channelId'], where: { channelId, status: 'COMPLETADA', itemsExtracted: { gt: 0 } }, _max: { endedAt: true } });
+    const pending = ctx.permissions.has('estrategias.ver')
+      ? new Set((await tx.strategy.findMany({ where: { channelId, ...PENDING_RECIPE }, select: { channelId: true } })).map((s) => s.channelId))
+      : null;
     const open = rows.flatMap((r) => r.runs.filter((run) => run.status === 'EN_CURSO').map((run) => taskKey(run.id)));
     const queued = new Set((await tx.backgroundTask.findMany({ where: { idempotencyKey: { in: open }, status: 'QUEUED' }, select: { idempotencyKey: true } })).map((t) => t.idempotencyKey));
     return rows.map((c) => {
@@ -114,6 +117,7 @@ export class ChannelsService {
         dailyHour: c.dailyHour,
         method: c.method as string | null,
         recipeVersion: c.strategies[0]?.version ?? null,
+        recipePending: pending && pending.has(c.id),
         nextRunAt: ready && c.dailyHour !== null ? nextReading(c.dailyHour, now, done.has(c.id)).toISOString() : null,
         lastRun: run
           ? {

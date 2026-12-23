@@ -8,7 +8,7 @@ export const storeHelp: ScreenHelp = {
     {
       title: "Conexión",
       actions: [
-        { label: "Leer ahora", detail: "Pide una lectura sin esperar a la del día. Empieza en un minuto, más o menos." },
+        { label: "Leer ahora", detail: "Pide una lectura sin esperar a la del día, que se hace desde las 6:00, hora de Cuba. Empieza en un minuto, más o menos. Hace falta permiso para configurar la tienda, igual que para unir y separar." },
         { label: "Hay historial desde", detail: "El primer día que se leyó la tienda. De antes no hay datos." },
         { label: "Si faltan las credenciales", detail: "Se leen los productos y sus precios, pero no las existencias ni los vendidos. Se ponen en el servidor, nunca en esta pantalla." },
       ],
@@ -16,7 +16,7 @@ export const storeHelp: ScreenHelp = {
     {
       title: "Productos",
       actions: [
-        { label: "Unir", detail: "Di cuál de tus productos es cada uno de TioDomin. Los que tienen el mismo SKU se unen solos." },
+        { label: "Unir", detail: "Di cuál de tus productos es cada uno de TioDomin. Los que tienen el mismo SKU se unen solos, salvo que ese SKU esté repetido." },
         { label: "Separar", detail: "Deshace la unión. La lectura diaria no lo volverá a unir sola." },
         { label: "Filtrar por existencias", detail: "«Sin confirmar» son las que la tienda no dice o las que no son seguras. No se cuentan como agotadas." },
         { label: "Ver la evolución", detail: "Pulsa una fila. También está en la ficha de tu producto, en «En TioDomin»." },

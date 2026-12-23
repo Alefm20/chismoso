@@ -7,6 +7,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { DEFAULT_TZ, todayIn } from '../fx/exchange-rate.service.js';
 import { staleRates } from '../fx/stale-rates.js';
 import { unread } from '../notifications/notifications.service.js';
+import { PENDING_RECIPE } from '../collection/strategies.service.js';
 import { priceChanges } from './price-changes.js';
 import { ACTIVITY_ACTIONS } from './summary.schemas.js';
 
@@ -51,7 +52,7 @@ export class SummaryService {
     const channels = can('canales.ver') ? await this.channels(tx) : null;
     const prices = can('ofertas.ver') ? await priceChanges(tx, { since: todayIn(DEFAULT_TZ, start) }, { limit: PRICE_LIMIT }) : null;
     const oldRates = can('tasas.editar') ? (await staleRates(tx, viewer.tenantId, now)).length : 0;
-    const pendingRecipes = can('estrategias.ver') ? await tx.strategy.count({ where: { status: 'PROPUESTA', archivedAt: null, channel: { archivedAt: null } } }) : 0;
+    const pendingRecipes = can('estrategias.ver') ? await tx.sourceChannel.count({ where: { archivedAt: null, strategies: { some: PENDING_RECIPE } } }) : 0;
     // Las que ya tienen un producto sugerido: es lo que se confirma en Emparejar.
     const pendingMatches = can('ofertas.editar')
       ? await tx.offer.count({

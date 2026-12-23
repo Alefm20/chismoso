@@ -9,8 +9,8 @@ export const productsHelp: ScreenHelp = {
       title: "Productos",
       actions: [
         { label: "Nuevo producto", detail: "Escribe su SKU (el código con el que lo identificas), su nombre y sus existencias. La marca y modelo se puede elegir después." },
-        { label: "Abrir la ficha", detail: "Pulsa una fila para ver el producto, editarlo o archivarlo." },
-        { label: "Archivar", detail: "Lo quita de la lista sin borrarlo. Para recuperarlo, crea un producto con el mismo SKU: Chismoso te llevará a su ficha." },
+        { label: "Abrir la ficha", detail: "Pulsa una fila para ver el producto, editarlo o archivarlo. En «Mercado» se compara con lo que piden los demás y en «En TioDomin» está su evolución en la tienda, si tu rol lo permite." },
+        { label: "Archivar", detail: "Lo quita de la lista sin borrarlo. Para recuperarlo, crea un producto con el mismo SKU: Chismoso te ofrecerá abrir el archivado, y en su ficha está el botón." },
         { label: "Filtrar por tipo o categoría", detail: "Salen de la marca y modelo: los productos que no la tienen no aparecen al filtrar." },
       ],
     },
@@ -28,6 +28,7 @@ export const productsHelp: ScreenHelp = {
       actions: [
         { label: "Ver antes de guardar", detail: "Sube un .xlsx con las columnas Nombre y SKU o Stock. Verás qué pasará con cada fila y por qué." },
         { label: "Productos que ya están", detail: "Se omiten: su nombre y sus existencias no cambian. Puedes subir el mismo archivo dos veces sin repetir productos." },
+        { label: "Unir a la marca y modelo reconocidos", detail: "Si el nombre coincide con una marca y modelo del catálogo, se unen al importar. La casilla viene marcada: quítala si no quieres." },
       ],
     },
   ],

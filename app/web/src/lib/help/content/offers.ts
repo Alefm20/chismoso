@@ -9,9 +9,17 @@ export const offersHelp: ScreenHelp = {
       title: "Leer una oferta",
       actions: [
         { label: "En USD", detail: "El precio pasado a USD con la tasa de mercado de su día, que sale debajo. «Sin tasa» es que ese día no había: elige una en Tasas y pon otra vez el precio." },
-        { label: "Confianza", detail: "Confirmado: sale de una fuente oficial. Rumor: se ha visto, sin comprobar. Dudoso: no tiene precio, o se aleja mucho de los demás." },
+        { label: "Confianza", detail: "Confirmado: se leyó en la web de la propia tienda. Rumor: se ha visto, sin comprobar. Dudoso: no tiene precio, o se aleja mucho de otros tres o más de lo mismo. Se puede cambiar en «Editar»; las dudosas no cuentan al comparar." },
         { label: "Abrir una oferta", detail: "Pulsa una fila para ver su historial de precios, con la tasa que se usó cada vez." },
         { label: "Marca y modelo", detail: "Con qué producto se ha relacionado. Solo las confirmadas cuentan al comparar. Con «Emparejar», dentro de la oferta, eliges o cambias la suya." },
+      ],
+    },
+    {
+      title: "Encontrar ofertas",
+      actions: [
+        { label: "Cambió de precio", detail: "Las que subieron o bajaron en los últimos 7 o 30 días. No salen las que solo se volvieron a ver con el mismo precio." },
+        { label: "Más filtros", detail: "Entre qué días se vieron por última vez." },
+        { label: "Compartir una lista", detail: "Los filtros quedan en la dirección de la página: cópiala. Lo que escribes en el buscador y las fechas no van en ella." },
       ],
     },
     {
@@ -24,7 +32,7 @@ export const offersHelp: ScreenHelp = {
     },
     {
       title: "Importar precios",
-      description: "Sube un Excel .xlsx de precios de la competencia o de ofertas de Revolico.",
+      description: "Sube un Excel .xlsx de precios de la competencia (Fecha, Producto, Vendedor y Precio) o de ofertas de Revolico. Hasta 5 MB y 5000 filas.",
       actions: [
         { label: "Ver antes de guardar", detail: "Verás qué filas entran, cuáles ya estaban y cuáles fallan, con su motivo. No se guarda nada hasta que lo confirmas." },
         { label: "Subirlo otra vez", detail: "Lo que ya estaba no se repite. Corrige las filas con errores en el Excel y vuelve a subirlo." },

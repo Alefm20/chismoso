@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { pickOption } from "@/components/ds/forms/pick-option.test-data"
 import { PermissionsProvider } from "@/components/ds/permissions/permissions"
+import { replaceUrl, testUrl as url, useTestSearchParams } from "@/hooks/url.test-data"
 import type { CompetitorDetail as Detail, Offer, OfferDetail, ProductMarketData } from "@/lib/api/market-types"
 
 const actions = vi.hoisted(() =>
@@ -14,8 +15,7 @@ vi.mock("@/server-actions/products", () => ({ getCatalogSetup: async () => ({ da
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }))
 vi.mock("sonner", () => ({ toast }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
-const url = vi.hoisted(() => ({ search: "" }))
-vi.mock("next/navigation", () => ({ useRouter: () => router, useParams: () => ({ id: "c1" }), usePathname: () => "/offers", useSearchParams: () => new URLSearchParams(url.search) }))
+vi.mock("next/navigation", () => ({ useRouter: () => router, useParams: () => ({ id: "c1" }), usePathname: () => "/offers", useSearchParams: useTestSearchParams }))
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} })
 Element.prototype.scrollIntoView ??= () => {}
 
@@ -60,6 +60,7 @@ const rowOf = async (text: string) => (await screen.findByText(text)).closest("t
 
 beforeEach(() => {
   url.search = ""
+  router.replace.mockImplementation(replaceUrl)
   actions.listOffers.mockResolvedValue(page([OFFER, NO_RATE]))
   actions.listChannels.mockResolvedValue(ok([{ ...SOURCE, competitorId: null, offerCount: 2 }]))
   actions.getOffer.mockResolvedValue(ok(DETAIL))
@@ -105,6 +106,19 @@ describe("ofertas", () => {
     expect(screen.getByRole("link", { name: "Importar precios" }).getAttribute("href")).toBe("/offers/import")
     await pickOption(/^Confianza/, "Dudoso")
     await waitFor(() => expect(actions.listOffers).toHaveBeenLastCalledWith({ page: 1, pageSize: 25, confidence: "DUDOSO" }))
+    expect(url.search).toBe("confidence=DUDOSO")
+  })
+
+  it("un enlace la abre ya filtrada; otro enlace con la lista abierta cambia el filtro, y limpiar lo quita", async () => {
+    url.search = "changed=7&kind=raro"
+    show(<OffersScreen />)
+    await rowOf("Cable Demo")
+    expect(actions.listOffers).toHaveBeenLastCalledWith({ page: 1, pageSize: 25, changedDays: 7 })
+    act(() => void (url.search = "available=false"))
+    await waitFor(() => expect(actions.listOffers).toHaveBeenLastCalledWith({ page: 1, pageSize: 25, available: "false" }))
+    await press(screen.getByRole("button", { name: "Limpiar filtros" }))
+    await waitFor(() => expect(actions.listOffers).toHaveBeenLastCalledWith({ page: 1, pageSize: 25 }))
+    expect(url.search).toBe("")
   })
 
   it("se abre una oferta desde su dirección", async () => {

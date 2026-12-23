@@ -13,6 +13,7 @@ import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { CatalogService, likeWords } from '../catalog/catalog.service.js';
 import { DEFAULT_TZ, fromDay, toDay, todayIn } from '../fx/exchange-rate.service.js';
+import { changedOfferIds } from '../summary/price-changes.js';
 import { comparableOf, measureOf } from '../study/comparable-unit.js';
 import { evaluateConfidence, marketSettingsFrom, median, type ConfidenceResult, type ConfidenceRules } from './confidence-rules.js';
 import { CONTACTS_READ_ACTION } from './competitors.service.js';
@@ -152,6 +153,7 @@ export class OffersService {
         q.market || q.category ? { ...(q.market ? { market: { key: q.market } } : {}), ...(q.category ? await this.catalog.categorySubtree(tx, q.category) : {}) } : null;
       const where: Prisma.OfferWhereInput = {
         archivedAt: null,
+        ...(q.changedDays ? { id: { in: await changedOfferIds(tx, todayIn(DEFAULT_TZ, new Date(Date.now() - q.changedDays * 86_400_000))) } } : {}),
         ...(q.channel ? { channelId: q.channel } : {}),
         ...(q.competitor ? { competitorId: q.competitor } : {}),
         ...(q.confidence ? { confidence: q.confidence } : {}),
