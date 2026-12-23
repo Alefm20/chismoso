@@ -1,4 +1,5 @@
-// R1: en el cerebro, lo que propuso el asistente de otra persona, solo si está confirmado (o quien
+// DEC-132 y R1: en el cerebro, los planes y sus resultados los ven su autor y quien tiene
+// ia.aprobar; lo que propuso el asistente de otra persona, solo si está confirmado (o quien
 // tiene cerebro.editar, en la pantalla). Lo oculto no se deduce: ni 403, ni recuentos, ni
 // relaciones. API real, conectada como chismoso_api.
 import type { INestApplication } from '@nestjs/common';
@@ -142,5 +143,68 @@ describe('Qué ve cada persona en el cerebro (integración)', () => {
     const res = await request(app.getHttpServer()).post('/knowledge/proposals').set(headers).send({ items: [{ type: 'Preference', label }] }).expect(201);
     expect(res.body.items[0]).toMatchObject({ label, status: 'PENDING', known: false });
     expect((await owner.knowledgeNode.findUniqueOrThrow({ where: { id: ids.rechazada } })).status).toBe('REJECTED');
+  });
+
+  it.each(['web', 'asistente'])('DEC-132 · Omar no encuentra el plan de Vera ni su resultado (%s)', async (via) => {
+    const seen = await everything(via === 'web' ? web(omar) : await agent(omar));
+    expect(seen).toContain('Dato compartido');
+    expect(seen).not.toContain(PLAN);
+    expect(seen).not.toContain(OUTCOME);
+    expect(seen).not.toMatch(/PRODUCED/);
+    for (const id of hidden) {
+      for (const path of [`/knowledge/nodes/${id}`, `/knowledge/nodes/${id}/neighbors`]) {
+        const [no, none] = [await web(omar)(path), await web(omar)(path.replace(id, '00000000-0000-4000-8000-000000000000'))];
+        expect([no.status, no.body]).toEqual([404, none.body]);
+      }
+    }
+  });
+
+  it('DEC-132 · tampoco lo delatan los recuentos ni las relaciones', async () => {
+    const get = web(omar);
+    const overview = (await get('/knowledge/overview')).body;
+    const list = (await get('/knowledge/nodes?limit=200')).body;
+    const exported = (await get('/knowledge/export')).body;
+    expect(overview.totals.nodes).toBe(list.total);
+    expect(list.total).toBe(list.items.length);
+    expect(exported.nodes).toHaveLength(list.total);
+    expect(overview.byType.map((t: { type: string }) => t.type)).not.toEqual(expect.arrayContaining(['Plan']));
+    expect(overview.byLayer.EPISODIC).toBeUndefined();
+    expect(overview.timeline.reduce((n: number, d: Record<string, number>) => n + d.EPISODIC, 0)).toBe(0);
+    // De la cola de trabajo, solo lo que hizo ella.
+    expect(overview.ledger.pending).toBe(await owner.knowledgeEvent.count({ where: { tenantId, userId: omar.id, processedAt: null } }));
+    const known = new Set(exported.nodes.map((n: { id: string }) => n.id));
+    for (const e of exported.edges) expect(known.has(e.fromId) && known.has(e.toId)).toBe(true);
+    expect(list.items.find((n: { id: string }) => n.id === shared)._count).toEqual({ outgoing: 0, incoming: 0 });
+    const detail = (await get(`/knowledge/nodes/${shared}`)).body;
+    expect([detail.outgoing, detail.incoming]).toEqual([[], []]);
+    for (const type of ['Plan', 'PlanOutcome']) expect((await get(`/knowledge/nodes?type=${type}`)).body).toEqual({ total: 0, items: [] });
+  });
+
+  it('DEC-132 · su autora y quien tiene ia.aprobar sí lo ven', async () => {
+    for (const p of [vera, ana]) {
+      const seen = await everything(web(p));
+      expect(seen).toContain(PLAN);
+      expect(seen).toContain(OUTCOME);
+      expect((await web(p)('/knowledge/context?focus=zafiro')).body.text).toContain(PLAN);
+    }
+    expect((await web(ana)('/knowledge/overview')).body.ledger.pending).toBeGreaterThan(0);
+    expect(await everything(await agent(vera))).toContain(PLAN);
+  });
+
+  it('DEC-132 · curar el cerebro no da acceso a los planes: ni verlos ni decidir sobre ellos', async () => {
+    const seen = await everything(web(eva));
+    expect(seen).not.toContain(PLAN);
+    expect(seen).not.toContain(OUTCOME);
+    await webClient(app).patch(`/knowledge/nodes/${hidden[0]}`).set('Cookie', eva.cookie).send({ decision: 'CONFIRM' }).expect(404);
+    const before = (await web(eva)('/knowledge/overview')).body.totals;
+    await owner.agentPlan.create({ data: { ...planData({ title: 'Otro zafiro', status: 'APPROVED' }), tenantId, userId: vera.id } });
+    const res = await webClient(app).post('/knowledge/project').set('Cookie', eva.cookie).expect(201);
+    expect(res.body).toEqual({ nodes: 0, edges: 0, obsoleted: 0 });
+    expect((await web(eva)('/knowledge/overview')).body.totals).toEqual(before);
+    const event = await owner.auditEvent.findFirstOrThrow({ where: { tenantId, action: 'knowledge.projected' } });
+    expect(event.after).toBeNull();
+    // Y corregir uno, quien puede, no deja su título en la auditoría.
+    await curate(hidden[0], { decision: 'CORRECT', label: 'Título zafiro nuevo' });
+    expect(JSON.stringify(await owner.auditEvent.findMany({ where: { entityId: hidden[0] } }))).not.toMatch(/zafiro/i);
   });
 });

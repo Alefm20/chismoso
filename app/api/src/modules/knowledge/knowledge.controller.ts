@@ -131,10 +131,16 @@ export class KnowledgeController {
   async project(@Ctx() ctx: RequestCtx, @Req() req: Request) {
     assertWeb(req.client);
     const tenantId = tenantOf(ctx);
-    const result = await this.projector.projectAll(tenantId);
+    const viewer = viewerOf(ctx);
+    const before = await this.query.counts(viewer);
+    const { obsoleted } = await this.projector.projectAll(tenantId);
+    const after = await this.query.counts(viewer);
+    // Lo que se reconstruye son planes: los recuentos, solo de lo que ve quien lo pide, y
+    // ninguno en la auditoría, que la ve más gente.
+    const result = { nodes: after.nodes - before.nodes, edges: after.edges - before.edges, obsoleted: ctx.permissions.has('ia.aprobar') ? obsoleted : 0 };
     await this.audit.record({
       tenantId, userId: ctx.userId, actorType: 'PERSON', actorId: ctx.userId,
-      action: 'knowledge.projected', entityType: 'KnowledgeNode', entityId: 'all', after: { ...result },
+      action: 'knowledge.projected', entityType: 'KnowledgeNode', entityId: 'all',
     });
     return result;
   }
