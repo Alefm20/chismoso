@@ -48,6 +48,9 @@ import {
 
 export type AssistantStreamEvent = AssistantEvent | { type: 'error'; message: string; code: string };
 
+/** `access_lost`: se cerró la sesión de la persona o cambiaron sus permisos. */
+type StopReason = 'cancelled' | 'timeout' | 'access_lost';
+
 interface RunningRun {
   sessionId: string;
   // De quién es la conversación: solo esa persona la ve en curso y la detiene.
@@ -57,7 +60,7 @@ interface RunningRun {
   child?: ClaudeChild;
   // Tapa los secretos del proceso en lo que escribe.
   hide: (text: string) => string;
-  stop: (reason: 'cancelled' | 'timeout') => void;
+  stop: (reason: StopReason) => void;
   // Fuerza el fin del bombeo aunque el proceso no emita close (salvaguarda).
   abandon?: () => void;
   timers: NodeJS.Timeout[];
@@ -65,7 +68,7 @@ interface RunningRun {
 
 export interface AssistantRun {
   done: Promise<void>;
-  cancel: () => void;
+  cancel: (reason?: 'cancelled' | 'access_lost') => void;
 }
 
 const STDERR_TAIL = 500;
@@ -339,7 +342,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
 
     let resolveDone!: () => void;
     const done = new Promise<void>((r) => (resolveDone = r));
-    let stopReason: 'cancelled' | 'timeout' | null = null;
+    let stopReason: StopReason | null = null;
     // Se fija al leer la sesión (turnos y tiempo dependen del ámbito).
     let limits = settings.limitsFor('all');
     const run: RunningRun = {
@@ -450,7 +453,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
         if (this.running === run) this.running = null;
         resolveDone();
       });
-    return { done, cancel: () => run.stop('cancelled') };
+    return { done, cancel: (reason = 'cancelled') => run.stop(reason) };
   }
 
   // SIGTERM; si sigue vivo tras la espera, SIGKILL; si ni así cierra,
@@ -475,7 +478,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
     run: RunningRun,
     emit: (event: AssistantStreamEvent) => void,
     timeoutMs: number,
-    stopReason: () => 'cancelled' | 'timeout' | null,
+    stopReason: () => StopReason | null,
   ) {
     const db = <T>(fn: (tx: TenantTx) => Promise<T>) => this.db.run(run.viewer.tenantId, fn);
     const child = run.child as ClaudeChild;
@@ -547,6 +550,8 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
       finalEvent = { type: 'error', code: 'timeout', message: 'El asistente tardó demasiado y se detuvo.' };
     } else if (reason === 'cancelled') {
       finalEvent = { type: 'error', code: 'cancelled', message: 'Detenido por la persona.' };
+    } else if (reason === 'access_lost') {
+      finalEvent = { type: 'error', code: 'access_lost', message: 'La respuesta se detuvo porque tu sesión se cerró o cambiaron tus permisos. Vuelve a entrar y envía otro mensaje.' };
     } else if (!finalEvent) {
       this.logger.warn(`claude terminó sin resultado (code ${code}): ${run.hide(stderr).slice(-STDERR_TAIL)}`);
       finalEvent = {
@@ -580,7 +585,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
         tx.assistantMessage.create({ data: { sessionId: run.sessionId, role: 'SYSTEM', content: message, data: { code: code ?? 'error' } } }),
       );
     }
-    const status = finalEvent.type === 'error' && reason !== 'cancelled' ? 'ERROR' : 'IDLE';
+    const status = finalEvent.type === 'error' && reason !== 'cancelled' && reason !== 'access_lost' ? 'ERROR' : 'IDLE';
     await db((tx) =>
       tx.assistantSession.update({
         where: { id: run.sessionId },

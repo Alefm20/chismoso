@@ -446,7 +446,7 @@ describe('El asistente respeta los permisos de cada persona (integración)', () 
       kept.close();
     });
 
-    it('la respuesta del chat en curso se detiene al cerrar la sesión', async () => {
+    it('la respuesta del chat en curso se detiene al cerrar la sesión, y lo dice', async () => {
       const p = await dueno();
       const id = await newChat(p, 'agent');
       let stop!: () => void;
@@ -455,7 +455,11 @@ describe('El asistente respeta los permisos de cada persona (integración)', () 
       await until(() => calls.length === 1, 'arranca Claude');
       await as(p).post('/auth/logout').expect(200);
       const res = await sending;
-      expect(res.text).toContain('"code":"cancelled"');
+      expect(res.text).toContain('"code":"access_lost"');
+      expect(res.text).not.toContain('Detenido por la persona');
+      const saved = await owner.assistantMessage.findFirstOrThrow({ where: { sessionId: id, role: 'SYSTEM' } });
+      expect(saved.content).toMatch(/sesión se cerró o cambiaron tus permisos/);
+      expect((await owner.assistantSession.findUniqueOrThrow({ where: { id } })).status).toBe('IDLE');
       stop();
     });
   });

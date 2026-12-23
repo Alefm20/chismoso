@@ -159,7 +159,7 @@ export class AssistantController {
     }, SSE_HEARTBEAT_MS);
     heartbeat.unref();
     // Si la persona cierra su sesión o cambian sus permisos, su asistente se detiene.
-    const unwatch = this.access.watch(ctx, () => run.cancel());
+    const unwatch = this.access.watch(ctx, () => run.cancel('access_lost'));
     // Cierre del cliente -> se mata el subproceso.
     res.on('close', () => {
       clearInterval(heartbeat);
