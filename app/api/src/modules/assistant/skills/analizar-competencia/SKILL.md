@@ -21,7 +21,7 @@ description: Explica cómo se mueve una competencia con las ofertas ya guardadas
 5. Aparta las ofertas dudosas, agotadas o sin precio y di cuántas son. No entran en ningún mínimo, máximo ni cuenta de subidas y bajadas.
 6. Con dos competencias, compara solo productos equivalentes con su medida (USD por W, kWh, metro, página o unidad). Un surtido más barato no es un precio mejor.
 7. Separa el dato de tu interpretación. «Bajó 12 inversores el 10 de diciembre» es dato; «está liquidando» es hipótesis.
-8. Si la persona pide contexto público (promociones anunciadas, sedes nuevas) y este chat no tiene web, o son varias competencias, propón un plan con `propose_plan` y el plan.md de esta skill. Las cifras las sacas tú aquí; el plan solo busca lo público.
+8. Si la persona pide contexto público (promociones anunciadas, sedes nuevas) de una competencia, búscalo aquí con 3 búsquedas como mucho y da la dirección y la fecha. Si son varias, propón un plan con `propose_plan` y el plan.md de esta skill. Las cifras las sacas tú aquí; fuera solo se busca lo público.
 
 ## Si algo falla
 - Sin ofertas guardadas: dilo. No describas a la competencia de memoria.

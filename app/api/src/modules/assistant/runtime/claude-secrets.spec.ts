@@ -74,8 +74,15 @@ describe('sitios vetados para WebFetch', () => {
     }
   });
 
+  it('Revolico no se abre: la persona no lo quiere leer por Internet hasta tener permiso', () => {
+    for (const host of ['revolico.com', 'www.revolico.com']) {
+      expect(isDeniedHost(host), host).toBe(true);
+      expect(deny.some((r) => matches(r, host)), host).toBe(true);
+    }
+  });
+
   it('no deniega otros sitios', () => {
-    for (const host of ['revolico.com', 'tiodomin.com', 'notlinkedin.com', 'x.com.example.org', 'mygoogle.com', 'netflix.com']) {
+    for (const host of ['norevolico.com', 'tiodomin.com', 'notlinkedin.com', 'x.com.example.org', 'mygoogle.com', 'netflix.com']) {
       expect(deny.filter((r) => matches(r, host)), host).toEqual([]);
     }
   });

@@ -7,10 +7,12 @@ export interface PlanRow {
   own: string[] | '*';
   /** "*" = todas las del chat. */
   skills: string[] | '*';
+  /** Con búsqueda en Internet. */
+  web?: true;
 }
 
 export const PLAN_TABLE: Record<string, PlanRow> = {
-  all: { dir: 'assistant', paths: ['/assistant'], own: '*', skills: '*' },
+  all: { dir: 'assistant', paths: ['/assistant'], own: '*', skills: '*', web: true },
   summary: { dir: 'summary', paths: ['/'], own: ['system_health', 'get_summary', 'list_notifications', 'list_runs'], skills: [] },
   notifications: { dir: 'notifications', paths: ['/notifications'], own: ['list_notifications', 'get_run', 'get_competitor'], skills: [] },
   study: {
@@ -18,6 +20,7 @@ export const PLAN_TABLE: Record<string, PlanRow> = {
     paths: ['/market'],
     own: ['get_market_study', 'get_most_offered', 'get_trends', 'compare_product_market', 'save_market_report', 'search_competitors'],
     skills: ['estudio-de-mercado', 'comparar-producto'],
+    web: true,
   },
   competitors: {
     dir: 'competitors',
@@ -27,6 +30,7 @@ export const PLAN_TABLE: Record<string, PlanRow> = {
       'list_channels', 'read_page', 'save_recipe_draft', 'test_recipe', 'propose_recipe_activation', 'propose_web_channel',
     ],
     skills: ['investigar-competidor', 'analizar-competencia', 'crear-receta'],
+    web: true,
   },
   offers: { dir: 'offers', paths: ['/offers'], own: ['search_offers', 'list_archived_offers', 'get_offer', 'get_price_history', 'propose_offer', 'propose_offer_update', 'propose_archive_offer', 'convert_amount'], skills: ['comparar-producto'] },
   matching: { dir: 'matching', paths: ['/matching'], own: ['list_match_queue', 'suggest_matches', 'propose_match', 'propose_match_rejection', 'search_products', 'get_offer'], skills: ['emparejar-productos'] },
@@ -47,6 +51,7 @@ export const PLAN_TABLE: Record<string, PlanRow> = {
       'test_recipe', 'propose_recipe_activation', 'propose_web_channel',
     ],
     skills: ['recoger-precios', 'crear-receta'],
+    web: true,
   },
   rates: { dir: 'rates', paths: ['/rates'], own: ['list_rate_series', 'get_rate', 'convert_amount', 'propose_rate'], skills: [] },
   agent: { dir: 'agent', paths: ['/agent'], own: ['list_scheduled_agents', 'propose_scheduled_agent', 'list_runs', 'get_run'], skills: [] },

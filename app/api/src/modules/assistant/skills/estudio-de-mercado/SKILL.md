@@ -20,7 +20,7 @@ description: Prepara un estudio de un mercado (qué se ofrece más, quién lo of
 3. `get_trends`: usa la mediana que devuelve. No calcules tendencias propias.
 4. `compare_product_market` para nuestra posición, solo en los productos nuestros que ya aparecen en el estudio, 5 como mucho.
 5. Quién lo ofrece: el reparto del paso 1. Lo que no tiene competencia asignada se dice como «sin identificar».
-6. Contexto público: solo si lo piden o si una cifra llama la atención. Este chat no busca en la web: propón un plan con `propose_plan` y el plan.md de esta skill, y espera a que la persona lo apruebe. En las búsquedas van el mercado y Cuba, nunca nuestras cifras, productos ni conclusiones.
+6. Contexto público: solo si lo piden o si una cifra llama la atención. Para un mercado, búscalo aquí con 3 búsquedas como mucho; para varios, propón un plan con `propose_plan` y el plan.md de esta skill, y espera a que la persona lo apruebe. En las búsquedas van el mercado y Cuba, nunca nuestras cifras, productos ni conclusiones.
 7. Escribe separando tres cosas: **Dato** (cifra guardada), **Contexto** (página, con dirección y fecha) e **Hipótesis** (lo que tú deduces). Que dos cosas pasen a la vez no prueba que una cause la otra.
 8. Enseña el informe entero en el chat. Si la persona quiere guardarlo, `save_market_report`: crea una tarjeta y no queda guardado hasta que alguien la confirma. Si `waitsFor` es «approver», di que le llega a quien puede aprobar.
 

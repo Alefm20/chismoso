@@ -82,7 +82,14 @@ export function buildSystemPrompt(
     );
   }
   if (scope.web) {
-    lines.push('En la web lee solo páginas públicas con WebSearch y WebFetch; nunca hagas scraping propio.', deniedSitesRule());
+    const recipe = ids.has('read_page') && ids.has('test_recipe') ? ' o de la receta de su tienda (`read_page` y `test_recipe`)' : '';
+    lines.push(
+      'En la web lee solo páginas públicas con WebSearch y WebFetch; nunca hagas scraping propio.',
+      'Busca solo cuando haga falta y con las menos búsquedas posibles: toda la empresa comparte un límite diario de búsquedas.',
+      `Un precio nunca sale de una búsqueda ni de WebFetch: sale de las ofertas guardadas${recipe}.`,
+      'En una búsqueda van solo datos públicos: nunca nuestros productos con su precio, notas ni nombres de personas.',
+      deniedSitesRule(),
+    );
   }
 
   // Solo se nombran las skills que el ámbito carga.
