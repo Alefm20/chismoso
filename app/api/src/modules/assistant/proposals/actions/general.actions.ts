@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
+import { visiblePlans } from '../../../../core/context/identity.js';
 import type { ProposalAction, ProposalActions } from './proposal-action.js';
 
 const clip = (s: string, max = 200) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
@@ -12,7 +13,9 @@ const LIVE_PLAN = ['PROPOSED', 'APPROVED', 'RUNNING'];
 const cancelPlan: ProposalAction<CancelPlanParams> = {
   schema: cancelPlanSchema,
   async prepare(params, ctx) {
-    const plan = await ctx.prisma.agentPlan.findUnique({ where: { id: params.planId }, include: { steps: { select: { status: true } } } });
+    const plan = await ctx.db.run(ctx.who.tenantId, (tx) =>
+      tx.agentPlan.findFirst({ where: { id: params.planId, ...visiblePlans(ctx.who) }, include: { steps: { select: { status: true } } } }),
+    );
     if (!plan) throw new NotFoundException('plan no encontrado');
     if (!LIVE_PLAN.includes(plan.status)) throw new BadRequestException(`el plan está ${plan.status}: ya no se puede cancelar`);
     const running = plan.steps.filter((s) => s.status === 'RUNNING').length;

@@ -16,6 +16,14 @@ export class TenantDb {
     return this.prisma.withTenant(tenantId, fn);
   }
 
+  /**
+   * Transacción de un trabajador que necesita contar en varias empresas (límites
+   * globales): `use` fija cada empresa antes de leerla o escribirla, siempre con RLS.
+   */
+  runAcross<T>(fn: (tx: TenantTx, use: (tenantId: string) => Promise<void>) => Promise<T>): Promise<T> {
+    return this.prisma.withAppRole((tx) => fn(tx, (tenantId) => this.prisma.setTenant(tx, tenantId)));
+  }
+
   /** Empresas activas: los trabajadores las recorren y abren `run` en cada una. */
   async activeTenantIds(): Promise<string[]> {
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`SELECT id FROM public.app_active_tenant_ids()`;

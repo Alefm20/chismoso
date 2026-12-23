@@ -23,3 +23,9 @@ export const visiblePlans = (v: Viewer) => (v.permissions.has('ia.aprobar') ? {}
 
 /** Filtro de objetivos: los propios; quien configura la IA, los de toda su empresa. */
 export const visibleGoals = (v: Viewer) => (v.permissions.has('ia.configurar') ? {} : { userId: v.userId });
+
+/** Persona de lo que solo es suyo (chat, adjuntos, propuestas). Con null, un filtro enseñaría lo que no es de nadie. */
+export function requirePerson(who: Who): string {
+  if (!who.userId) throw new Error('Esto es de una persona y no hay ninguna');
+  return who.userId;
+}
