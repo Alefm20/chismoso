@@ -59,7 +59,7 @@ describe('TasksService (e2e)', () => {
   });
 
   it('lists tasks filtered by status', async () => {
-    const list = await tasks.list(tenantId, 'QUEUED');
+    const list = await tasks.list({ tenantId, userId: null, permissions: new Set() }, 'QUEUED');
     expect(Array.isArray(list)).toBe(true);
     for (const t of list) expect(t.status).toBe('QUEUED');
   });

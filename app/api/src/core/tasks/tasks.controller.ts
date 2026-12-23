@@ -3,7 +3,8 @@ import { ApiTags } from '@nestjs/swagger';
 import { TasksService } from './tasks.service.js';
 import type { BackgroundTaskStatus } from '../../generated/prisma/enums.js';
 import { RequirePermission } from '../auth/decorators.js';
-import { Ctx, tenantOf, type RequestCtx } from '../context/request-context.js';
+import { viewerOf } from '../context/identity.js';
+import { Ctx, type RequestCtx } from '../context/request-context.js';
 
 @ApiTags('tasks')
 @Controller('tasks')
@@ -13,6 +14,6 @@ export class TasksController {
   @Get()
   @RequirePermission('ejecuciones.ver')
   async list(@Ctx() ctx: RequestCtx, @Query('status') status?: BackgroundTaskStatus) {
-    return this.tasks.list(tenantOf(ctx), status);
+    return this.tasks.list(viewerOf(ctx), status);
   }
 }

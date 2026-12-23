@@ -88,7 +88,7 @@ export class AgentPlansService {
         },
         include,
       });
-      await this.record(tx, who, created.id, 'agent_plan.proposed', actorType, { status: 'PROPOSED', skill: created.skill, title: created.title, hash, steps: steps.length });
+      await this.record(tx, who, created.id, 'agent_plan.proposed', actorType, { status: 'PROPOSED', skill: created.skill, hash, steps: steps.length });
       return created;
     });
     this.emit(plan, 'PROPOSED');

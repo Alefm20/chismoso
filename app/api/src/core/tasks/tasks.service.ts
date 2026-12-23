@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { Viewer } from '../context/identity.js';
 import { TenantDb } from '../prisma/tenant-db.js';
 import type {
   BackgroundTaskExecutor,
@@ -52,10 +53,15 @@ export class TasksService {
     );
   }
 
-  /** Las de toda la empresa. */
-  async list(tenantId: string, status?: BackgroundTaskStatus) {
-    return this.db.run(tenantId, (tx) =>
+  /**
+   * Las de toda la empresa. El error de una tarea de otra persona solo lo lee quien puede ver
+   * sus ejecuciones (ia.configurar); el estado, todos.
+   */
+  async list(viewer: Viewer, status?: BackgroundTaskStatus) {
+    const rows = await this.db.run(viewer.tenantId, (tx) =>
       tx.backgroundTask.findMany({ where: status ? { status } : undefined, orderBy: { createdAt: 'desc' } }),
     );
+    const readable = (userId: string | null) => userId === null || userId === viewer.userId || viewer.permissions.has('ia.configurar');
+    return rows.map((t) => (readable(t.userId) ? t : { ...t, error: null }));
   }
 }

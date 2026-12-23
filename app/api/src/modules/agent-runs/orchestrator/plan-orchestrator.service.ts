@@ -620,7 +620,7 @@ export class PlanOrchestrator {
     this.chains.delete(plan.id);
     this.usage.delete(plan.id);
     if (res.count === 0) return;
-    await this.record(plan, `agent_plan.${status === 'DONE' ? 'done' : status === 'FAILED' ? 'failed' : 'needs_attention'}`, { status, summary: text });
+    await this.record(plan, `agent_plan.${status === 'DONE' ? 'done' : status === 'FAILED' ? 'failed' : 'needs_attention'}`, { status });
     if (status === 'NEEDS_ATTENTION') {
       await this.notifications.notify(whoOf(plan), { kind: 'APPROVAL_PENDING', severity: 'WARNING', title: `Plan necesita tu atención: ${plan.title}`, body: text.slice(0, 500), entityType: 'AgentPlan', entityId: plan.id, dedupeKey: `plan-attention:${plan.id}` });
     }

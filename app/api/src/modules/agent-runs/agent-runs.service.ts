@@ -131,7 +131,7 @@ export class AgentRunsService {
       if (current.status && current.status !== 'PENDING') throw new BadRequestException('la sugerencia ya está decidida');
       if (status === 'ACCEPTED') await proposals.confirm(viewer, suggestion.proposalId, client);
       else await proposals.reject(viewer, suggestion.proposalId, client);
-      await this.audit.record({ ...event, ...decided, after: { index, type: suggestion.type, title: suggestion.title, proposalId: suggestion.proposalId } });
+      await this.audit.record({ ...event, ...decided, after: { index, type: suggestion.type, proposalId: suggestion.proposalId } });
       const [after] = (await live()).output.suggestions;
       return { ...suggestion, status: after.status ?? status };
     }
@@ -139,7 +139,7 @@ export class AgentRunsService {
     const suggestions = output!.suggestions!.map((s, i) => (i === index ? { ...s, status } : s));
     await this.db.run(viewer.tenantId, async (tx) => {
       await tx.agentRunStep.update({ where: { id: step.id }, data: { output: { ...output, suggestions } as Prisma.InputJsonValue } });
-      await this.audit.record({ ...event, ...decided, after: { index, type: suggestion.type, title: suggestion.title } }, tx);
+      await this.audit.record({ ...event, ...decided, after: { index, type: suggestion.type } }, tx);
     });
     return { ...suggestion, status };
   }
@@ -426,7 +426,7 @@ export class AgentRunsService {
         action: `agent_run.${status.toLowerCase()}`,
         entityType: 'AgentRun',
         entityId: run.id,
-        after: { goalId: run.goalId, window: run.window, ...data },
+        after: { goalId: run.goalId, window: run.window },
       }, tx);
     });
   }
@@ -445,7 +445,7 @@ export class AgentRunsService {
         action: 'agent_run.failed',
         entityType: 'AgentRun',
         entityId: run.id,
-        after: { goalId: run.goalId, error },
+        after: { goalId: run.goalId, window: run.window },
       }, tx);
     });
     await this.notifications.notify(whoOf(run), {

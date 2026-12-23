@@ -45,7 +45,7 @@ export class GoalsService {
         action: 'agent_goal.created',
         entityType: 'AgentGoal',
         entityId: goal.id,
-        after: { kind: goal.kind, title: goal.title, targetCount: goal.targetCount },
+        after: { kind: goal.kind, targetCount: goal.targetCount },
       }, tx);
       return goal;
     });
