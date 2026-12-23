@@ -71,7 +71,7 @@ describe('OfferPriceService.observe: historial', () => {
     expect(m.rows).toHaveLength(2);
   });
 
-  it('el mismo día, repetir el precio anterior no lo devuelve a vigente; otra ejecución que lo ve de nuevo, sí', async () => {
+  it('el mismo día, una lectura repetida no devuelve a vigente el precio anterior; otra ejecución que lo ve de nuevo, sí', async () => {
     const m = setup();
     await m.observe('2026-11-20', '100', 'USD', 'run1');
     await m.observe('2026-11-20', '120', 'USD', 'run2');
@@ -81,6 +81,17 @@ describe('OfferPriceService.observe: historial', () => {
     expect(m.offer.price).toBe('100.0000');
     // La última fila es la vigente aunque las tres sean del mismo día y milisegundo.
     expect((await m.history()).at(-1)).toBe('2026-11-20 100 USD');
+  });
+
+  it.each([['importe', '1200', 'USD'], ['moneda', '100', 'CUP']])('corregir el mismo día y volver al anterior (%s) lo deja vigente; un doble envío no duplica', async (_, amount, currency) => {
+    const m = setup();
+    const correct = (a: string, c: string) => m.svc.observe(m.tx, { id: 'o1' }, { amount: a, currency: c, date: '2026-11-20', correction: true });
+    await m.observe('2026-11-20', '100');
+    await correct(amount, currency);
+    expect(await correct('100', 'USD')).toMatchObject({ added: true, changed: true });
+    expect(await correct('100', 'USD')).toMatchObject({ added: false, changed: false });
+    expect(m.offer).toMatchObject({ price: '100.0000', currency: 'USD' });
+    expect(await m.history()).toEqual(['2026-11-20 100 USD', `2026-11-20 ${amount} ${currency}`, '2026-11-20 100 USD']);
   });
 
   it('una observación atrasada entra en su sitio y no cambia el precio vigente', async () => {

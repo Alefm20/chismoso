@@ -7,7 +7,8 @@
 //   entra en su sitio y no cambia el precio vigente.
 // - USD: serie MERCADO de la empresa y tasa del día de la observación en Cuba. Sin
 //   serie o sin tasa se guarda sin USD.
-// - Repetir una observación (mismo día, importe, moneda y ejecución) no añade nada.
+// - Repetir una observación (mismo día, importe, moneda y ejecución) no añade nada,
+//   salvo una corrección de una persona, que vuelve a poner ese precio como vigente.
 //
 // Quien cree la oferta pone en firstSeenAt y lastSeenAt el día en que se vio
 // (`seenAt`), no la hora del alta: con lastSeenAt se sabe si algo llega atrasado.
@@ -37,6 +38,11 @@ export type Observation = {
   /** Día en Cuba (YYYY-MM-DD) o el instante en que se vio. */
   date: string | Date;
   runId?: string | null;
+  /**
+   * La pone una persona a sabiendas: volver a un precio anterior del mismo día lo deja
+   * vigente. Sin esto se toma por una lectura repetida. Una recogida no la usa.
+   */
+  correction?: boolean;
 };
 
 export type ObserveResult = {
@@ -53,7 +59,7 @@ export type ObserveResult = {
 type Point = { day: string; amount: Dec; currency: string; runId: string | null; createdAt: Date };
 type Usd = { amountUsd: string | null; rate: string | null; rateDate: string | null; rateSeries: string | null };
 type Quote = { value: Dec; inverse: boolean; rate: string; rateDate: string; rateSeries: string | null } | null;
-type Clean = { amount: Dec; currency: string; day: string; runId: string | null };
+type Clean = { amount: Dec; currency: string; day: string; runId: string | null; correction: boolean };
 type OfferState = {
   id: string;
   firstSeenAt: Date;
@@ -86,7 +92,7 @@ export function checkObservation(o: Observation, now = new Date()): Clean {
   if (!isDay(day)) throw invalid('OFFER_DATE_INVALID', 'La fecha no es válida: se espera un día real como YYYY-MM-DD');
   // Una fecha futura fijaría ese precio como el vigente hasta que llegara el día.
   if (day < MIN_DAY || day > todayIn(DEFAULT_TZ, now)) throw invalid('OFFER_DATE_RANGE', `La fecha debe estar entre ${MIN_DAY} y hoy (hora de Cuba)`);
-  return { amount, currency, day, runId: o.runId ?? null };
+  return { amount, currency, day, runId: o.runId ?? null, correction: o.correction === true };
 }
 
 @Injectable()
@@ -158,9 +164,9 @@ export class OfferPriceService {
     const latest = last && (last.day > seenDay ? last.day : seenDay);
     const late = latest !== undefined && o.day < latest;
     const prev = points.filter((p) => p.day <= o.day).at(-1);
-    const repeated = points.some((p) => p.day === o.day && p.runId === o.runId && same(p, o));
+    const repeated = !o.correction && points.some((p) => p.day === o.day && p.runId === o.runId && same(p, o));
 
-    const add = (p: Clean, value: Usd) => {
+    const add = ({ correction: _, ...p }: Clean, value: Usd) => {
       // Dos altas del mismo día se ordenan por createdAt: nunca iguales.
       const newest = points.reduce((m, x) => Math.max(m, x.createdAt.getTime() + 1), now.getTime());
       const createdAt = new Date(newest);
@@ -179,7 +185,7 @@ export class OfferPriceService {
       // no dejó fila. Se anota con el día en que se vio; si no, el historial diría que
       // el vigente es el atrasado.
       if (late && last && prev === last) {
-        const seen: Clean = { amount: last.amount, currency: last.currency, day: latest!, runId: null };
+        const seen: Clean = { amount: last.amount, currency: last.currency, day: latest!, runId: null, correction: false };
         add(seen, await this.toUsd(tx, quotes, seen));
       }
     }

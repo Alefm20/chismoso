@@ -222,7 +222,7 @@ export class OffersService {
       if (input.price !== undefined) {
         const currency = input.currency ?? before.currency?.trim();
         if (!currency) throw unprocessable('VALIDATION_ERROR', 'Datos no válidos', { formErrors: [], fieldErrors: { currency: ['Indica la moneda del precio'] } });
-        await this.prices.observe(tx, before, { amount: input.price, currency, date: input.date ?? todayIn(DEFAULT_TZ) });
+        await this.prices.observe(tx, before, { amount: input.price, currency, date: input.date ?? todayIn(DEFAULT_TZ), correction: true });
       }
       await tx.offer.update({
         where: { id: before.id },

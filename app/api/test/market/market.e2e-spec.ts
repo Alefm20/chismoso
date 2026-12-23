@@ -301,6 +301,17 @@ describe('Mercado (integración)', () => {
     expect(events[1].after).toMatchObject({ price: '12000.0000' });
   });
 
+  it('PATCH: una persona corrige un precio y vuelve al anterior el mismo día', async () => {
+    const o = await createOffer({ price: '100', currency: 'USD' });
+    const patch = async (body: object) => (await as(http().patch(`/offers/${o.id}`), comprasA).send(body).expect(200)).body as Body;
+    expect((await patch({ price: '1200' })).price).toBe('1200.0000');
+    const [a, b] = await Promise.all([patch({ price: '100' }), patch({ price: '100' })]);
+    expect([a.price, b.price]).toEqual(['100.0000', '100.0000']);
+    expect((await patch({ price: '100', currency: 'CUP' })).currency).toBe('CUP');
+    expect((await patch({ price: '100', currency: 'USD' })).currency).toBe('USD');
+    expect((await historyOf(o.id)).map((h) => h.split(' ')[1])).toEqual(['100', '1200', '100', '100', '100']);
+  });
+
   it('rechaza precios que no son texto decimal, cero, sin moneda o con fecha futura', async () => {
     const post = (body: object) => as(http().post('/offers'), comprasA).send({ channelId: channelA, title: 'x', ...body });
     const before = await owner.offer.count({ where: { tenantId: A } });
