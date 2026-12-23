@@ -1604,6 +1604,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/study/most-offered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StudyController_mostOffered"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/study/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StudyController_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/study/position/{productId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StudyController_position"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/study/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StudyController_listReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/study/reports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StudyController_getReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/study/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StudyController_share"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/study/trends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StudyController_trends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/summary": {
         parameters: {
             query?: never;
@@ -7155,6 +7267,626 @@ export interface operations {
                             stage: string;
                             code: string;
                             message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    StudyController_mostOffered: {
+        parameters: {
+            query?: {
+                market?: string;
+                category?: string;
+                limit?: number;
+            };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description Precios anunciados: no son ventas
+                         * @enum {string}
+                         */
+                        basis: "OFERTADO";
+                        /** @description YYYY-MM-DD, día de Cuba */
+                        day: string;
+                        /** @description Ofertas que hacen falta para dar una cifra */
+                        minOffers: number;
+                        market: {
+                            key: string;
+                            name: string;
+                        } | null;
+                        category: {
+                            id: string;
+                            name: string;
+                            path: string;
+                        } | null;
+                        /** @description Todas las contadas en lo pedido, con o sin producto */
+                        offers: number;
+                        withoutProduct: number;
+                        /** @description Productos distintos */
+                        total: number;
+                        items: {
+                            rank: number;
+                            product: {
+                                id: string;
+                                brand: string;
+                                model: string;
+                                market: {
+                                    key: string;
+                                    name: string;
+                                };
+                                category: {
+                                    id: string;
+                                    name: string;
+                                    path: string;
+                                };
+                            };
+                            /** @description Parte de las ofertas contadas */
+                            pct: number;
+                            offers: number;
+                            sellers: number;
+                            /**
+                             * @description DATOS_INSUFICIENTES: menos de 3 ofertas; las cifras van a null
+                             * @enum {string}
+                             */
+                            status: "OK" | "DATOS_INSUFICIENTES";
+                            /** @description USD, Decimal(18,4) como texto */
+                            min: string | null;
+                            /** @description USD, Decimal(18,4) como texto */
+                            median: string | null;
+                            /** @description USD, Decimal(18,4) como texto */
+                            max: string | null;
+                            /** @description Medida, p. ej. USD/W */
+                            unit: string;
+                            /** @description USD por unidad de medida, 6 decimales, como texto */
+                            minUnit: string | null;
+                            /** @description USD por unidad de medida, 6 decimales, como texto */
+                            medianUnit: string | null;
+                            /** @description USD por unidad de medida, 6 decimales, como texto */
+                            maxUnit: string | null;
+                            /** @description La oferta contada que hace más que no se ve */
+                            from: string | null;
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            to: string | null;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    StudyController_overview: {
+        parameters: {
+            query?: {
+                market?: string;
+                category?: string;
+            };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description Precios anunciados: no son ventas
+                         * @enum {string}
+                         */
+                        basis: "OFERTADO";
+                        /** @description YYYY-MM-DD, día de Cuba */
+                        day: string;
+                        /** @description Ofertas que hacen falta para dar una cifra */
+                        minOffers: number;
+                        market: {
+                            key: string;
+                            name: string;
+                        } | null;
+                        category: {
+                            id: string;
+                            name: string;
+                            path: string;
+                        } | null;
+                        offers: number;
+                        sellers: number;
+                        competitors: number;
+                        products: number;
+                        /** @description Ofertas contadas sin producto confirmado */
+                        withoutProduct: number;
+                        /** @description De ellas, las que tampoco tienen categoría: no salen en ningún mercado */
+                        withoutCategory: number;
+                        /** @description La oferta contada que hace más que no se ve */
+                        from: string | null;
+                        /** @description YYYY-MM-DD, día de Cuba */
+                        to: string | null;
+                        /** @description Lo que no entra en ninguna cifra */
+                        excluded: {
+                            dubious: number;
+                            unavailable: number;
+                            withoutPrice: number;
+                            withoutUsd: number;
+                            /** @description Alguien pide comprar: no es una oferta */
+                            requests: number;
+                        };
+                        sources: {
+                            id: string;
+                            name: string;
+                            type: string;
+                            offers: number;
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            lastSeenOn: string;
+                        }[];
+                        markets: {
+                            key: string;
+                            name: string;
+                            offers: number;
+                            sellers: number;
+                            products: number;
+                            /** @description Porcentaje con dos decimales */
+                            pct: number;
+                        }[];
+                        categories: {
+                            id: string;
+                            name: string;
+                            path: string;
+                            market: {
+                                key: string;
+                                name: string;
+                            };
+                            offers: number;
+                            sellers: number;
+                            products: number;
+                            /**
+                             * @description DATOS_INSUFICIENTES: menos de 3 ofertas; las cifras van a null
+                             * @enum {string}
+                             */
+                            status: "OK" | "DATOS_INSUFICIENTES";
+                            /** @description Ofertas con medida: las que forman la cifra */
+                            measuredOffers: number;
+                            unit: string;
+                            /** @description USD por unidad de medida, 6 decimales, como texto */
+                            minUnit: string | null;
+                            /** @description USD por unidad de medida, 6 decimales, como texto */
+                            medianUnit: string | null;
+                            /** @description USD por unidad de medida, 6 decimales, como texto */
+                            maxUnit: string | null;
+                            /** @description false: se vende por unidad y mezclaría productos distintos */
+                            comparable: boolean;
+                        }[];
+                        /** @description Primer día guardado */
+                        historyFrom: string | null;
+                        /** @description YYYY-MM-DD, día de Cuba */
+                        historyTo: string | null;
+                    };
+                };
+            };
+        };
+    };
+    StudyController_position: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description Precios anunciados: no son ventas
+                         * @enum {string}
+                         */
+                        basis: "OFERTADO";
+                        /** @description YYYY-MM-DD, día de Cuba */
+                        day: string;
+                        minOffers: number;
+                        /** @description Hasta esta distancia de la mediana, en %, es EN_LINEA */
+                        inLinePct: number;
+                        product: {
+                            id: string;
+                            brand: string;
+                            model: string;
+                            market: {
+                                key: string;
+                                name: string;
+                            };
+                            category: {
+                                id: string;
+                                name: string;
+                                path: string;
+                            };
+                        };
+                        market: {
+                            offers: number;
+                            sellers: number;
+                            /**
+                             * @description DATOS_INSUFICIENTES: menos de 3 ofertas; las cifras van a null
+                             * @enum {string}
+                             */
+                            status: "OK" | "DATOS_INSUFICIENTES";
+                            /** @description USD, Decimal(18,4) como texto */
+                            min: string | null;
+                            /** @description USD, Decimal(18,4) como texto */
+                            median: string | null;
+                            /** @description USD, Decimal(18,4) como texto */
+                            max: string | null;
+                            /** @description Medida, p. ej. USD/W */
+                            unit: string;
+                            /** @description USD por unidad de medida, 6 decimales, como texto */
+                            minUnit: string | null;
+                            /** @description USD por unidad de medida, 6 decimales, como texto */
+                            medianUnit: string | null;
+                            /** @description USD por unidad de medida, 6 decimales, como texto */
+                            maxUnit: string | null;
+                            /** @description La oferta contada que hace más que no se ve */
+                            from: string | null;
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            to: string | null;
+                            /** @description Lo que no entra en ninguna cifra */
+                            excluded: {
+                                dubious: number;
+                                unavailable: number;
+                                withoutPrice: number;
+                                withoutUsd: number;
+                                /** @description Alguien pide comprar: no es una oferta */
+                                requests: number;
+                            };
+                        };
+                        /** @description true: falta el permiso tienda.ver */
+                        ownHidden: boolean;
+                        own: {
+                            storeProductId: string;
+                            name: string;
+                            sku: string | null;
+                            /** @description Día de la foto de la tienda */
+                            day: string;
+                            available: boolean | null;
+                            /** @description Lo que se paga; null si la tienda da un rango o no hay tasa */
+                            priceUsd: string | null;
+                            /** @description USD por unidad de medida, 6 decimales, como texto */
+                            priceUnit: string | null;
+                            /** @description Respecto a la mediana */
+                            diffPct: number | null;
+                            /** @enum {string|null} */
+                            position: "POR_DEBAJO" | "EN_LINEA" | "POR_ENCIMA" | null;
+                            /** @description Ofertas contadas por debajo de este precio */
+                            cheaperOffers: number | null;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    StudyController_listReports: {
+        parameters: {
+            query?: {
+                market?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            title: string;
+                            /** @description null: todos los mercados */
+                            market: {
+                                key: string;
+                                name: string;
+                            } | null;
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            periodFrom: string;
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            periodTo: string;
+                            createdBy: string;
+                            author: string | null;
+                            createdAt: string;
+                        }[];
+                        total: number;
+                        page: number;
+                        pageSize: number;
+                    };
+                };
+            };
+        };
+    };
+    StudyController_getReport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        title: string;
+                        /** @description null: todos los mercados */
+                        market: {
+                            key: string;
+                            name: string;
+                        } | null;
+                        /** @description YYYY-MM-DD, día de Cuba */
+                        periodFrom: string;
+                        /** @description YYYY-MM-DD, día de Cuba */
+                        periodTo: string;
+                        createdBy: string;
+                        author: string | null;
+                        createdAt: string;
+                        /** @description Texto; no es HTML */
+                        body: string;
+                        figures: {
+                            label: string;
+                            value: string;
+                            /** @default null */
+                            unit: string | null;
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            day: string;
+                            /** @default null */
+                            offers: number | null;
+                        }[];
+                        sources: {
+                            title: string;
+                            /** @default null */
+                            url: string | null;
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            date: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    StudyController_share: {
+        parameters: {
+            query?: {
+                market?: string;
+                category?: string;
+                limit?: number;
+            };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description Precios anunciados: no son ventas
+                         * @enum {string}
+                         */
+                        basis: "OFERTADO";
+                        /** @description YYYY-MM-DD, día de Cuba */
+                        day: string;
+                        /** @description Ofertas que hacen falta para dar una cifra */
+                        minOffers: number;
+                        market: {
+                            key: string;
+                            name: string;
+                        } | null;
+                        category: {
+                            id: string;
+                            name: string;
+                            path: string;
+                        } | null;
+                        offers: number;
+                        sellers: number;
+                        /** @description Competencias con ofertas */
+                        total: number;
+                        items: {
+                            competitorId: string;
+                            name: string;
+                            offers: number;
+                            products: number;
+                            /** @description Porcentaje con dos decimales */
+                            pct: number;
+                        }[];
+                        /** @description Vendedores sin competencia asignada */
+                        unidentified: {
+                            offers: number;
+                            sellers: number;
+                            /** @description Porcentaje con dos decimales */
+                            pct: number;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    StudyController_trends: {
+        parameters: {
+            query?: {
+                market?: string;
+                category?: string;
+                productId?: string;
+                limit?: number;
+            };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description Precios anunciados: no son ventas
+                         * @enum {string}
+                         */
+                        basis: "OFERTADO";
+                        /** @description YYYY-MM-DD, día de Cuba */
+                        day: string;
+                        /** @description Ofertas que hacen falta para dar una cifra */
+                        minOffers: number;
+                        market: {
+                            key: string;
+                            name: string;
+                        } | null;
+                        category: {
+                            id: string;
+                            name: string;
+                            path: string;
+                        } | null;
+                        /** @description Un cambio menor que este, en %, es ESTABLE */
+                        stablePct: number;
+                        total: number;
+                        items: {
+                            product: {
+                                id: string;
+                                brand: string;
+                                model: string;
+                                market: {
+                                    key: string;
+                                    name: string;
+                                };
+                                category: {
+                                    id: string;
+                                    name: string;
+                                    path: string;
+                                };
+                            };
+                            offers: number;
+                            sellers: number;
+                            /**
+                             * @description DATOS_INSUFICIENTES: menos de 3 ofertas; las cifras van a null
+                             * @enum {string}
+                             */
+                            status: "OK" | "DATOS_INSUFICIENTES";
+                            /** @description USD, Decimal(18,4) como texto */
+                            min: string | null;
+                            /** @description USD, Decimal(18,4) como texto */
+                            median: string | null;
+                            /** @description USD, Decimal(18,4) como texto */
+                            max: string | null;
+                            /** @description Medida, p. ej. USD/W */
+                            unit: string;
+                            /** @description USD por unidad de medida, 6 decimales, como texto */
+                            minUnit: string | null;
+                            /** @description USD por unidad de medida, 6 decimales, como texto */
+                            medianUnit: string | null;
+                            /** @description USD por unidad de medida, 6 decimales, como texto */
+                            maxUnit: string | null;
+                            /** @description La oferta contada que hace más que no se ve */
+                            from: string | null;
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            to: string | null;
+                            /** @description Cambio de la mediana respecto a ese día */
+                            change7: {
+                                /**
+                                 * @description DATOS_INSUFICIENTES: menos de 3 ofertas; las cifras van a null
+                                 * @enum {string}
+                                 */
+                                status: "OK" | "DATOS_INSUFICIENTES";
+                                /** @description Día con el que se compara; null si no hay */
+                                day: string | null;
+                                offers: number;
+                                /** @description USD, Decimal(18,4) como texto */
+                                median: string | null;
+                                /** @description Porcentaje con dos decimales */
+                                pct: number | null;
+                                /** @enum {string|null} */
+                                direction: "SUBE" | "BAJA" | "ESTABLE" | null;
+                            };
+                            /** @description Cambio de la mediana respecto a ese día */
+                            change30: {
+                                /**
+                                 * @description DATOS_INSUFICIENTES: menos de 3 ofertas; las cifras van a null
+                                 * @enum {string}
+                                 */
+                                status: "OK" | "DATOS_INSUFICIENTES";
+                                /** @description Día con el que se compara; null si no hay */
+                                day: string | null;
+                                offers: number;
+                                /** @description USD, Decimal(18,4) como texto */
+                                median: string | null;
+                                /** @description Porcentaje con dos decimales */
+                                pct: number | null;
+                                /** @enum {string|null} */
+                                direction: "SUBE" | "BAJA" | "ESTABLE" | null;
+                            };
+                            /** @description Últimos 30 días guardados y hoy */
+                            series: {
+                                /** @description YYYY-MM-DD, día de Cuba */
+                                day: string;
+                                offers: number;
+                                /**
+                                 * @description DATOS_INSUFICIENTES: menos de 3 ofertas; las cifras van a null
+                                 * @enum {string}
+                                 */
+                                status: "OK" | "DATOS_INSUFICIENTES";
+                                /** @description USD, Decimal(18,4) como texto */
+                                median: string | null;
+                                /** @description USD por unidad de medida, 6 decimales, como texto */
+                                medianUnit: string | null;
+                            }[];
                         }[];
                     };
                 };
