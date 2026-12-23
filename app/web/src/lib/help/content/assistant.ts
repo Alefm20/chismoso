@@ -3,27 +3,27 @@ import type { ScreenHelp } from "../help-types"
 // app/(app)/assistant/page.tsx · components/assistant/shells/full-page.tsx
 export const assistantHelp: ScreenHelp = {
   title: "Asistente",
-  summary: "El chat a pantalla completa, con todas las herramientas y skills del sistema y tu historial de conversaciones.",
+  summary: "El chat a pantalla completa, con tu historial de conversaciones. Pregúntale por precios, ofertas, competencias o productos, o pídele que prepare un cambio.",
   sections: [
     {
       title: "Conversar",
       actions: [
-        { label: "Escribir y adjuntar", detail: "Enter envía. Puedes adjuntar imágenes, PDF y texto." },
-        { label: "Skills con «/»", detail: "Escribe / para ver y elegir las skills disponibles." },
-        { label: "Modelo", detail: "Elige el modelo según la tarea; cambiarlo a mitad reinicia su caché." },
+        { label: "Escribir y adjuntar", detail: "Intro envía. Puedes adjuntar hasta 4 archivos por mensaje, de 5 MB cada uno: JPG, PNG, PDF, TXT o MD." },
+        { label: "Skills con «/»", detail: "Una skill es una guía para una tarea concreta, como comparar un producto o hacer un estudio. Escribe / para ver las que hay." },
+        { label: "Modelo", detail: "Cada uno dice para qué va mejor. Se puede cambiar cuando no está respondiendo." },
       ],
     },
     {
       title: "Lo que propone",
       actions: [
-        { label: "Confirmar o rechazar", detail: "El asistente no cambia nada: lo propone en una tarjeta. Si puedes aprobar, la confirmas ahí mismo." },
+        { label: "Confirmar o rechazar", detail: "El asistente no cambia nada: lo propone en una tarjeta. Si puedes aprobar, la confirmas ahí mismo. Caduca a las 24 horas." },
         { label: "Si no puedes aprobar", detail: "La tarjeta dice que espera a quien aprueba y, después, en qué quedó y quién lo decidió." },
       ],
     },
     {
       title: "Conversaciones",
       actions: [
-        { label: "Historial", detail: "Abre una conversación anterior o elimínala con confirmación." },
+        { label: "Historial", detail: "Busca por título, abre una conversación anterior o elimínala. Eliminarla no se puede deshacer." },
       ],
     },
   ],

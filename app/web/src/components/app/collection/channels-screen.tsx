@@ -1,6 +1,5 @@
 "use client"
 // Recogida de precios: las webs que se leen solas, cuándo toca la próxima y cómo fue la última.
-import { useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { RadarIcon } from "lucide-react"
 import { CUBA } from "@/components/app/market/market-utils"
@@ -89,13 +88,8 @@ export function ChannelsScreen() {
   const channels = useApiQuery(async () => unwrapAction(await listCollectionChannels()))
   useReloadWhile(!channels.error && Boolean(channels.data?.some((c) => c.lastRun?.status === "EN_CURSO")), channels.reload, 15_000)
 
-  const data = useMemo(() => {
-    if (!channels.data) return undefined
-    const found = filterChannels(channels.data, list.filters)
-    return { items: found.slice((list.page - 1) * list.pageSize, list.page * list.pageSize), total: found.length }
-    // `list` es nuevo en cada render: se compara por su contenido.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [channels.data, JSON.stringify(list)])
+  const found = channels.data && filterChannels(channels.data, list.filters)
+  const data = found && { items: found.slice((list.page - 1) * list.pageSize, list.page * list.pageSize), total: found.length }
   const filtered = Boolean(list.filters.q.trim() || url.health || url.state || url.kind)
 
   return (

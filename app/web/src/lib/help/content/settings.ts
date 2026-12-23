@@ -13,11 +13,11 @@ export const settingsHelp: ScreenHelp = {
     },
     {
       title: "Presupuestos",
-      actions: [{ label: "Límites diarios", detail: "Ejecuciones de Claude, tokens y búsquedas al día. Al agotarse, te avisa y sigue sin IA." }],
+      actions: [{ label: "Límites diarios", detail: "Ejecuciones de Claude, tokens y búsquedas al día. Al agotarse, te avisa y los agentes programados se saltan su turno hasta el día siguiente." }],
     },
     {
       title: "Parada de emergencia",
-      actions: [{ label: "Activar", detail: "Detiene todo el trabajo en segundo plano y bloquea las confirmaciones con efectos hasta que la desactives. No borra nada." }],
+      actions: [{ label: "Activar", detail: "Detiene el trabajo en segundo plano: agentes, planes, lectura de webs y de la tienda. También bloquea las confirmaciones con efectos hasta que la desactives. No borra nada." }],
     },
     {
       title: "Lector con navegador",
