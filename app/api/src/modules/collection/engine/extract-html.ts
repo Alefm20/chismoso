@@ -5,9 +5,16 @@ import { jsonLdPageUnit } from './extract-jsonld.js';
 type Selection = Cheerio<any>;
 
 /** Valores distintos de un selector dentro de `root` (`:scope` es el propio contenedor). */
-export function cssValues($: CheerioAPI, root: Selection, path: string, attr?: string): RawValue[] {
+export function cssValues(
+  $: CheerioAPI,
+  root: Selection,
+  path: string,
+  attr?: string,
+): RawValue[] {
   const matches = path === ':scope' ? root : root.find(path);
-  const values = matches.toArray().map((el) => (attr ? ($(el).attr(attr) ?? '').trim() : visibleText($(el))));
+  const values = matches
+    .toArray()
+    .map((el) => (attr ? ($(el).attr(attr) ?? '').trim() : visibleText($(el))));
   return distinct(values.filter(Boolean).map((text) => ({ text })));
 }
 
@@ -18,7 +25,8 @@ function visibleText(element: Selection): string {
   const parts: string[] = [];
   const walk = (nodes: any[]) => {
     for (const node of nodes) {
-      if (node.type === 'text') parts.push(node.data.replace(/\s+/g, ' ').trim());
+      if (node.type === 'text')
+        parts.push(node.data.replace(/\s+/g, ' ').trim());
       else if (node.children) walk(node.children);
     }
   };
@@ -30,13 +38,20 @@ function visibleText(element: Selection): string {
 export function htmlUnits($: CheerioAPI, container: string): Unit[] {
   return $(container)
     .toArray()
-    .map((el): Unit => (source) =>
-      source.from === 'constant' ? [{ text: source.path }] : cssValues($, $(el), source.path, source.attr),
+    .map(
+      (el): Unit =>
+        (source) =>
+          source.from === 'constant'
+            ? [{ text: source.path }]
+            : cssValues($, $(el), source.path, source.attr),
     );
 }
 
 /** Ficha: la página entera, con campos por selector o por JSON-LD. */
 export function pageUnit($: CheerioAPI, url: string): Unit {
   const jsonLd = jsonLdPageUnit($, url);
-  return (source) => (source.from === 'css' ? cssValues($, $.root(), source.path, source.attr) : jsonLd(source));
+  return (source) =>
+    source.from === 'css'
+      ? cssValues($, $.root(), source.path, source.attr)
+      : jsonLd(source);
 }

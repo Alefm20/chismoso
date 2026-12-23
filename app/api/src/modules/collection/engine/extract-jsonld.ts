@@ -1,6 +1,11 @@
 import type { CheerioAPI } from 'cheerio';
 import { canonicalUrl, parseWebUrl } from '../recipe/site-url.js';
-import { distinct, parseJson, type Unit, valuesAt } from './extract-json-api.js';
+import {
+  distinct,
+  parseJson,
+  type Unit,
+  valuesAt,
+} from './extract-json-api.js';
 
 const CONTAINERS = ['@graph', 'mainEntity', 'itemListElement', 'item'];
 const MAX_DEPTH = 8;
@@ -11,8 +16,16 @@ function findProducts($: CheerioAPI): unknown[] {
   const walk = (node: unknown, depth: number) => {
     if (depth > MAX_DEPTH || typeof node !== 'object' || node === null) return;
     if (Array.isArray(node)) return node.forEach((n) => walk(n, depth + 1));
-    if (valuesAt(node, '@type').some((t) => /^(https?:\/\/schema\.org\/)?Product$/.test(t.text))) found.push(node);
-    else for (const key of CONTAINERS) if (Object.hasOwn(node, key)) walk((node as Record<string, unknown>)[key], depth + 1);
+    if (
+      valuesAt(node, '@type').some((t) =>
+        /^(https?:\/\/schema\.org\/)?Product$/.test(t.text),
+      )
+    )
+      found.push(node);
+    else
+      for (const key of CONTAINERS)
+        if (Object.hasOwn(node, key))
+          walk((node as Record<string, unknown>)[key], depth + 1);
   };
   $('script[type="application/ld+json"]').each((_, script) => {
     try {
@@ -44,7 +57,11 @@ export function jsonLdPageUnit($: CheerioAPI, pageUrl: string): Unit {
   const products = findProducts($);
   const own = products.filter((product) => {
     const url = parseWebUrl(valuesAt(product, 'url')[0]?.text ?? '', pageUrl);
-    return valuesAt(product, 'url').length > 0 && url && canonicalUrl(url) === canonicalUrl(new URL(pageUrl));
+    return (
+      valuesAt(product, 'url').length > 0 &&
+      url &&
+      canonicalUrl(url) === canonicalUrl(new URL(pageUrl))
+    );
   });
   return unitOf(own.length > 0 ? own : products);
 }

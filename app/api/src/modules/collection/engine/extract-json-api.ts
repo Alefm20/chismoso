@@ -14,9 +14,15 @@ class JsonNumber {
   constructor(readonly text: string) {}
 }
 
-type Reviver = (key: string, value: unknown, context?: { source?: string }) => unknown;
+type Reviver = (
+  key: string,
+  value: unknown,
+  context?: { source?: string },
+) => unknown;
 const keepNumbers: Reviver = (_key, value, context) =>
-  typeof value === 'number' ? new JsonNumber(context?.source ?? String(value)) : value;
+  typeof value === 'number'
+    ? new JsonNumber(context?.source ?? String(value))
+    : value;
 
 /** Lanza SyntaxError si el texto no es JSON. */
 export function parseJson(text: string): unknown {
@@ -30,7 +36,9 @@ export function parseJson(text: string): unknown {
 export function valuesAt(node: unknown, path: string): RawValue[] {
   let nodes: unknown[] = [node];
   for (const key of path.split('.')) {
-    nodes = nodes.flatMap((n) => (Array.isArray(n) && !/^\d+$/.test(key) ? n : [n])).flatMap((n) => child(n, key));
+    nodes = nodes
+      .flatMap((n) => (Array.isArray(n) && !/^\d+$/.test(key) ? n : [n]))
+      .flatMap((n) => child(n, key));
   }
   return distinct(nodes.flat().flatMap(toRaw));
 }
@@ -38,10 +46,15 @@ export function valuesAt(node: unknown, path: string): RawValue[] {
 /** Lista de productos en `path` («$» es la raíz); `undefined` si no es una lista. */
 export function jsonUnits(root: unknown, path: string): Unit[] | undefined {
   let list = root;
-  if (path !== '$') for (const key of path.split('.')) list = child(list, key)[0];
+  if (path !== '$')
+    for (const key of path.split('.')) list = child(list, key)[0];
   if (!Array.isArray(list)) return undefined;
-  return list.map((node): Unit => (source) =>
-    source.from === 'constant' ? [{ text: source.path }] : valuesAt(node, source.path),
+  return list.map(
+    (node): Unit =>
+      (source) =>
+        source.from === 'constant'
+          ? [{ text: source.path }]
+          : valuesAt(node, source.path),
   );
 }
 
@@ -50,12 +63,15 @@ export function distinct(values: RawValue[]): RawValue[] {
 }
 
 function child(node: unknown, key: string): unknown[] {
-  if (typeof node !== 'object' || node === null || !Object.hasOwn(node, key)) return [];
+  if (typeof node !== 'object' || node === null || !Object.hasOwn(node, key))
+    return [];
   return [(node as Record<string, unknown>)[key]];
 }
 
 function toRaw(value: unknown): RawValue[] {
   if (value instanceof JsonNumber) return [{ text: value.text, number: true }];
   if (typeof value === 'boolean') return [{ text: String(value) }];
-  return typeof value === 'string' && value.trim() ? [{ text: value.trim() }] : [];
+  return typeof value === 'string' && value.trim()
+    ? [{ text: value.trim() }]
+    : [];
 }

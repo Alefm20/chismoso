@@ -5,7 +5,8 @@ const TRACKING_PARAM =
 /** URL http(s) sin credenciales ni fragmento; `undefined` si no lo es. */
 export function parseWebUrl(value: string, base?: string): URL | undefined {
   const url = URL.parse(value.trim(), base);
-  if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) return undefined;
+  if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:'))
+    return undefined;
   if (url.username || url.password) return undefined;
   url.hash = '';
   return url;
@@ -25,7 +26,8 @@ export function sameSite(url: URL, siteUrl: string): boolean {
 export function canonicalUrl(url: URL): string {
   const clean = new URL(url);
   clean.hash = '';
-  for (const name of [...clean.searchParams.keys()]) {
+  const names = Array.from(clean.searchParams.keys());
+  for (const name of names) {
     if (TRACKING_PARAM.test(name)) clean.searchParams.delete(name);
   }
   clean.searchParams.sort();

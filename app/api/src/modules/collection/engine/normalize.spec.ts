@@ -1,5 +1,11 @@
 import { canonicalUrl, parseWebUrl } from '../recipe/site-url.js';
-import { compareDecimals, parseAmount, parseAvailability, parseCondition, parseCurrency } from './normalize.js';
+import {
+  compareDecimals,
+  parseAmount,
+  parseAvailability,
+  parseCondition,
+  parseCurrency,
+} from './normalize.js';
 
 describe('parseAmount', () => {
   it.each([
@@ -19,11 +25,23 @@ describe('parseAmount', () => {
     expect(parseAmount(text)).toEqual({ value });
   });
 
-  it.each(['1.234', '1,234', '10 USD / 3000 CUP', '10\n990', '10 - 20 USD'])('ambiguo: %j', (text) => {
-    expect(parseAmount(text)).toMatchObject({ error: 'AMBIGUOUS' });
-  });
+  it.each(['1.234', '1,234', '10 USD / 3000 CUP', '10\n990', '10 - 20 USD'])(
+    'ambiguo: %j',
+    (text) => {
+      expect(parseAmount(text)).toMatchObject({ error: 'AMBIGUOUS' });
+    },
+  );
 
-  it.each(['Consultar', '', '-5 USD', '-$5', '20 %', '1,23.45', '1.23.45', '1e3'])('no es un importe: %j', (text) => {
+  it.each([
+    'Consultar',
+    '',
+    '-5 USD',
+    '-$5',
+    '20 %',
+    '1,23.45',
+    '1.23.45',
+    '1e3',
+  ])('no es un importe: %j', (text) => {
     expect(parseAmount(text)).toHaveProperty('error');
   });
 
@@ -43,11 +61,15 @@ describe('parseCurrency', () => {
     ['MLC 5', 'MLC'],
     ['5 €', 'EUR'],
     ['$12 USD', 'USD'],
-  ])('%s → %s', (text, value) => expect(parseCurrency(text)).toEqual({ value }));
+  ])('%s → %s', (text, value) =>
+    expect(parseCurrency(text)).toEqual({ value }),
+  );
 
   it('no adivina: «$» solo, dos monedas o ninguna', () => {
     expect(parseCurrency('$12')).toMatchObject({ error: 'AMBIGUOUS' });
-    expect(parseCurrency('10 USD / 3000 CUP')).toMatchObject({ error: 'AMBIGUOUS' });
+    expect(parseCurrency('10 USD / 3000 CUP')).toMatchObject({
+      error: 'AMBIGUOUS',
+    });
     expect(parseCurrency('12')).toMatchObject({ error: 'INVALID' });
     expect(parseCurrency('cupón 12')).toMatchObject({ error: 'INVALID' });
   });
@@ -65,7 +87,9 @@ describe('disponibilidad y estado', () => {
     ['7', 'IN_STOCK'],
     ['false', 'OUT_OF_STOCK'],
     ['PreOrder', 'PREORDER'],
-  ])('%s → %s', (text, value) => expect(parseAvailability(text)).toEqual({ value }));
+  ])('%s → %s', (text, value) =>
+    expect(parseAvailability(text)).toEqual({ value }),
+  );
 
   it('un texto desconocido nunca significa agotado', () => {
     expect(parseAvailability('Llámenos')).toMatchObject({ error: 'INVALID' });
@@ -77,10 +101,14 @@ describe('disponibilidad y estado', () => {
     ['Como nuevo', 'USED'],
     ['Segunda mano', 'USED'],
     ['Reacondicionado', 'REFURBISHED'],
-  ])('%s → %s', (text, value) => expect(parseCondition(text)).toEqual({ value }));
+  ])('%s → %s', (text, value) =>
+    expect(parseCondition(text)).toEqual({ value }),
+  );
 
   it('estado contradictorio', () => {
-    expect(parseCondition('Nuevo y usado')).toMatchObject({ error: 'AMBIGUOUS' });
+    expect(parseCondition('Nuevo y usado')).toMatchObject({
+      error: 'AMBIGUOUS',
+    });
   });
 });
 
@@ -88,16 +116,26 @@ describe('decimales y URL', () => {
   it('compara sin pasar por float', () => {
     expect(compareDecimals('9.5', '10')).toBe(-1);
     expect(compareDecimals('10.0', '10')).toBe(0);
-    expect(compareDecimals('99999999999999999999.02', '99999999999999999999.01')).toBe(1);
+    expect(
+      compareDecimals('99999999999999999999.02', '99999999999999999999.01'),
+    ).toBe(1);
   });
 
   it('la URL canónica quita seguimiento, fragmento y orden', () => {
-    const url = parseWebUrl('/p/85a?utm_source=x&v=2&fbclid=1&color=n#fotos', 'https://Tienda.example')!;
+    const url = parseWebUrl(
+      '/p/85a?utm_source=x&v=2&fbclid=1&color=n#fotos',
+      'https://Tienda.example',
+    )!;
     expect(canonicalUrl(url)).toBe('https://tienda.example/p/85a?color=n&v=2');
   });
 
   it('solo http y https, sin credenciales', () => {
-    for (const bad of ['javascript:alert(1)', 'ftp://a.example/', 'https://u:p@a.example/', 'http://']) {
+    for (const bad of [
+      'javascript:alert(1)',
+      'ftp://a.example/',
+      'https://u:p@a.example/',
+      'http://',
+    ]) {
       expect(parseWebUrl(bad)).toBeUndefined();
     }
   });
