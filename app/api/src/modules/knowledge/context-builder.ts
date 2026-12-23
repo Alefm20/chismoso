@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { KnowledgeStatus } from '../../generated/prisma/enums.js';
-import type { Who } from '../../core/context/identity.js';
+import type { Viewer } from '../../core/context/identity.js';
 import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
-import { TENTATIVE, visibleInChatOf } from './chat-visibility.js';
+import { TENTATIVE, visibleNodes } from './visibility.js';
 import { PERSON_KEY } from './knowledge.catalog.js';
 
 // Presupuesto del bloque de memoria (~2k tokens). Cada sección tiene su
@@ -42,12 +42,13 @@ export class ContextBuilder {
   constructor(private readonly db: TenantDb) {}
 
   /** Para el chat de `who`. */
-  async build(who: Who, opts: { focus?: string; budget?: number } = {}): Promise<BuiltContext> {
+  async build(who: Viewer, opts: { focus?: string; budget?: number } = {}): Promise<BuiltContext> {
     return this.db.run(who.tenantId, (tx) => this.compose(tx, who, opts));
   }
 
-  private async compose(tx: TenantTx, { tenantId, userId }: Who, opts: { focus?: string; budget?: number }): Promise<BuiltContext> {
-    const visible = visibleInChatOf(userId);
+  private async compose(tx: TenantTx, who: Viewer, opts: { focus?: string; budget?: number }): Promise<BuiltContext> {
+    const { tenantId } = who;
+    const visible = visibleNodes(who, { chat: true });
     const budget = opts.budget ?? MEMORY_BUDGET_CHARS;
     const me = await tx.knowledgeNode.findUnique({
       where: { tenantId_type_key: { tenantId, type: 'Person', key: PERSON_KEY } },
@@ -71,7 +72,7 @@ export class ContextBuilder {
     const prefs = await fromMe(PREFERENCE_TYPES, USABLE, 30);
     const tentative = await fromMe([...PREFERENCE_TYPES, ...PROFILE_TYPES], TENTATIVE, 10);
     const learnings = await tx.knowledgeNode.findMany({
-      where: { type: 'Learning', status: 'CONFIRMED' },
+      where: { type: 'Learning', status: 'CONFIRMED', ...visible },
       orderBy: { updatedAt: 'desc' },
       take: 10,
       select: { id: true, label: true },
@@ -133,7 +134,7 @@ export class ContextBuilder {
         where: { label: { contains: opts.focus, mode: 'insensitive' }, status: { in: [...USABLE, ...TENTATIVE] }, ...visible },
         take: 10,
         include: {
-          outgoing: { where: { status: { in: USABLE } }, include: { to: { select: { label: true } } }, take: 5 },
+          outgoing: { where: { status: { in: USABLE }, to: visible }, include: { to: { select: { label: true } } }, take: 5 },
         },
       });
       section(

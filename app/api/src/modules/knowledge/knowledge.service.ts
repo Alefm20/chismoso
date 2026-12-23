@@ -6,6 +6,7 @@ import type { Who } from '../../core/context/identity.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { LAYER_BY_TYPE, NODE_TYPES, PERSON_KEY, RELATIONS, normalizeKey, type NodeType, type Relation } from './knowledge.catalog.js';
 import type { ProposeKnowledgeInput } from './knowledge.schemas.js';
+import { publicNodes } from './visibility.js';
 
 const PROPOSAL_RELATION: Record<ProposeKnowledgeInput['items'][number]['type'], Relation> = {
   Preference: 'PREFERS',
@@ -214,11 +215,14 @@ export class KnowledgeService {
     });
   }
 
-  /** Curación desde el Cerebro: solo la persona. Queda en AuditEvent. */
-  async curate(id: string, input: CurationDecision, actor: KnowledgeActor) {
+  /**
+   * Curación desde el Cerebro: solo la persona, y solo de lo que ve (`visible`). Queda en
+   * AuditEvent, con el texto únicamente si lo puede ver cualquiera, antes y después.
+   */
+  async curate(id: string, input: CurationDecision, actor: KnowledgeActor, visible: Prisma.KnowledgeNodeWhereInput = {}) {
     if (actor.kind !== 'PERSON') throw new ForbiddenException('solo la persona cura el conocimiento');
     return this.db.run(actor.tenantId, async (tx) => {
-      const node = await tx.knowledgeNode.findUnique({ where: { id } });
+      const node = await tx.knowledgeNode.findFirst({ where: { id, ...visible } });
       if (!node) throw new NotFoundException('nodo no encontrado');
       if (node.type === 'Person') throw new BadRequestException('el nodo raíz (la persona) no se cura');
 
@@ -244,7 +248,11 @@ export class KnowledgeService {
         where: { toId: id, from: { type: 'Person' } },
         data: { status: edgeStatus },
       });
+      const isPublic = async () => (await tx.knowledgeNode.count({ where: { id, ...publicNodes(actor.tenantId) } })) === 1;
+      const wasPublic = await isPublic();
       const updated = await tx.knowledgeNode.update({ where: { id }, data: { ...data, curatedAt: new Date() } });
+      const nowPublic = await isPublic();
+      const audited = (n: typeof node, text: boolean) => ({ status: n.status, ...(text ? { label: n.label, value: n.value as Prisma.InputJsonValue } : {}) });
       await this.audit.record({
         tenantId: actor.tenantId,
         userId: actor.userId,
@@ -253,8 +261,8 @@ export class KnowledgeService {
         action: `knowledge.node.${input.decision.toLowerCase()}`,
         entityType: 'KnowledgeNode',
         entityId: id,
-        before: { status: node.status, label: node.label, value: node.value as Prisma.InputJsonValue },
-        after: { status: updated.status, label: updated.label, value: updated.value as Prisma.InputJsonValue },
+        before: audited(node, wasPublic && nowPublic),
+        after: audited(updated, nowPublic),
       }, tx);
       return updated;
     });
@@ -296,6 +304,11 @@ export class KnowledgeService {
         { fromId: me.id, toId: node.id, relation: PROPOSAL_RELATION[item.type], status: 'PENDING', origin: 'AGENT' },
         actor,
       );
+      // Ya lo propuso el asistente de otra persona y no está confirmado: a esta no se le dice.
+      if (node.origin === 'AGENT' && node.userId !== actor.userId && node.status !== 'CONFIRMED') {
+        results.push({ id: node.id, type: node.type, label: item.label, status: 'PENDING' as const, known: false });
+        continue;
+      }
       results.push({
         id: node.id,
         type: node.type,

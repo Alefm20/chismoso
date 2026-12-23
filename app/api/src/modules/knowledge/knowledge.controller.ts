@@ -5,7 +5,6 @@ import type { ClientName } from '../../core/auth/client-key.guard.js';
 import { zodBodySchema } from '../../core/common/zod-openapi.js';
 import { ZodValidationPipe } from '../../core/common/zod-validation.pipe.js';
 import type { Prisma } from '../../generated/prisma/client.js';
-import { visibleInChatOf } from './chat-visibility.js';
 import { ContextBuilder } from './context-builder.js';
 import { KnowledgeQueryService } from './knowledge-query.service.js';
 import { KnowledgeLedger } from './knowledge.ledger.js';
@@ -23,6 +22,7 @@ import {
   type NeighborsQuery,
 } from './knowledge.schemas.js';
 import { KnowledgeService } from './knowledge.service.js';
+import { visibleNodes } from './visibility.js';
 import { SkipAuditTx } from '../../core/audit/audit.interceptor.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { conversationFor } from '../assistant/conversation.js';
@@ -36,10 +36,6 @@ import { Ctx, tenantOf, type RequestCtx } from '../../core/context/request-conte
 function assertWeb(client: ClientName | undefined) {
   if (client !== 'web') throw new ForbiddenException('solo la persona, desde el dashboard, cura el cerebro');
 }
-
-// La pantalla del cerebro lo enseña todo; al chat no llega lo que propuso el asistente
-// de otra persona y nadie ha confirmado.
-const inChat = (ctx: RequestCtx) => (ctx.client === 'plugin' ? visibleInChatOf(ctx.userId) : undefined);
 
 @ApiTags('knowledge')
 @Controller('knowledge')
@@ -58,7 +54,7 @@ export class KnowledgeController {
   @WebOnly()
   @RequirePermission('cerebro.ver')
   overview(@Ctx() ctx: RequestCtx) {
-    return this.query.overview(tenantOf(ctx));
+    return this.query.overview(viewerOf(ctx));
   }
 
   /** Memoria compacta para el agente (knowledge_context); `focus` añade lo relacionado. */
@@ -92,20 +88,20 @@ export class KnowledgeController {
   @Get('nodes')
   @RequirePermission('cerebro.ver')
   list(@Ctx() ctx: RequestCtx, @Query(new ZodValidationPipe(listNodesQuerySchema)) q: ListNodesQuery) {
-    return this.query.list(tenantOf(ctx), q, inChat(ctx));
+    return this.query.list(viewerOf(ctx), q);
   }
 
   @Get('nodes/:id')
   @WebOnly()
   @RequirePermission('cerebro.ver')
   detail(@Ctx() ctx: RequestCtx, @Param('id', ParseUUIDPipe) id: string) {
-    return this.query.detail(tenantOf(ctx), id);
+    return this.query.detail(viewerOf(ctx), id);
   }
 
   @Get('nodes/:id/neighbors')
   @RequirePermission('cerebro.ver')
   neighbors(@Ctx() ctx: RequestCtx, @Param('id', ParseUUIDPipe) id: string, @Query(new ZodValidationPipe(neighborsQuerySchema)) q: NeighborsQuery) {
-    return this.query.neighbors(tenantOf(ctx), id, q, inChat(ctx));
+    return this.query.neighbors(viewerOf(ctx), id, q);
   }
 
   @Patch('nodes/:id')
@@ -124,7 +120,7 @@ export class KnowledgeController {
       body.decision === 'CORRECT'
         ? { decision: 'CORRECT' as const, label: body.label, value: body.value as Prisma.InputJsonValue | undefined }
         : body;
-    return this.knowledge.curate(id, input, { kind: 'PERSON', tenantId: tenantOf(ctx), userId: ctx.userId });
+    return this.knowledge.curate(id, input, { kind: 'PERSON', tenantId: tenantOf(ctx), userId: ctx.userId }, visibleNodes(viewerOf(ctx)));
   }
 
   /** Reconstruye el cerebro desde lo que Chismoso ya sabe (idempotente). */
@@ -148,6 +144,6 @@ export class KnowledgeController {
   @RequirePermission('cerebro.ver')
   @Header('Content-Disposition', 'attachment; filename="chismoso-brain.json"')
   export(@Ctx() ctx: RequestCtx) {
-    return this.query.export(tenantOf(ctx));
+    return this.query.export(viewerOf(ctx));
   }
 }

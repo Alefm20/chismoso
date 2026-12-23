@@ -62,12 +62,12 @@ describe('Knowledge review regressions (e2e)', () => {
 
   it('proponer → confirmar → aparece como confirmado en la memoria del agente', async () => {
     const [item] = await knowledge.propose({ items: [{ type: 'Exclusion', label: 'WordPress' }] }, agent);
-    expect((await builder.build(agent)).text).toMatch(/Sin confirmar[^\n]*\n- Exclusion: WordPress/);
+    expect((await builder.build({ ...agent, permissions: new Set() })).text).toMatch(/Sin confirmar[^\n]*\n- Exclusion: WordPress/);
 
     await knowledge.curate(item.id, { decision: 'CONFIRM' }, person);
     const edge = await prisma.knowledgeEdge.findFirstOrThrow({ where: { toId: item.id } });
     expect(edge.status).toBe('CONFIRMED');
-    const { text } = await builder.build(agent);
+    const { text } = await builder.build({ ...agent, permissions: new Set() });
     expect(text).toContain('Evitar: WordPress');
     expect(text).not.toMatch(/Sin confirmar/);
   });
