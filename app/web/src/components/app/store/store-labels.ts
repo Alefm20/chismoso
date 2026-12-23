@@ -52,6 +52,12 @@ export function groupIssues(errors: StoreRun["errors"]) {
 export const PRESENCE: Record<StoreProduct["presence"], string> = { VISIBLE: "A la vista", OCULTO: "Oculto en la tienda", SIN_CONFIRMAR: "Sin confirmar", RETIRADO: "Ya no está" }
 export const PRESENCE_OPTIONS = Object.entries(PRESENCE).map(([value, label]) => ({ value, label }))
 
+export const STOCK_OPTIONS = [
+  { value: "CON_EXISTENCIAS", label: "Con existencias" },
+  { value: "SIN_EXISTENCIAS", label: "Sin existencias" },
+  { value: "SIN_CONFIRMAR", label: "Sin confirmar" },
+]
+
 const WARNING: Record<string, string> = {
   PRICE_MISSING: "La tienda no dio el precio.",
   PRICE_ZERO: "La tienda dio un precio de cero.",
@@ -81,7 +87,7 @@ export function paidText(photo: StorePhoto | null): string {
 
 export function stockText(photo: StorePhoto | null): string {
   if (!photo) return "—"
-  if (photo.stock === null) return photo.available === false ? "Agotado" : photo.available ? "Disponible, sin cantidad" : "No se sabe"
+  if (photo.stock === null) return photo.available === false ? "Puede estar agotado" : photo.available ? "Disponible, sin cantidad" : "No se sabe"
   const qty = formatQty(photo.stock)
   if (photo.warnings.includes("STOCK_FROM_EARLIER_READ")) return `${qty} en una lectura anterior; puede estar agotado`
   return photo.warnings.includes("STOCK_ZERO_UNCERTAIN") ? `${qty}, sin confirmar` : qty

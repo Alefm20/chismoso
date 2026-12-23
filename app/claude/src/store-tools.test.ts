@@ -36,8 +36,8 @@ const product = {
 describe('tools de la tienda', () => {
   it('search_store_products pasa los filtros y explica avisos y vendidos que faltan', async () => {
     const { calls, call } = await connect({ '/store/products': { items: [product], total: 1, page: 1 } });
-    const out = await call('search_store_products', { query: 'panel', linked: false, presence: 'VISIBLE' });
-    expect(calls[0].query).toEqual({ q: 'panel', linked: 'false', presence: 'VISIBLE', page: '1', pageSize: '20' });
+    const out = await call('search_store_products', { query: 'panel', linked: false, presence: 'VISIBLE', stock: 'SIN_CONFIRMAR' });
+    expect(calls[0].query).toEqual({ q: 'panel', linked: 'false', presence: 'VISIBLE', stock: 'SIN_CONFIRMAR', page: '1', pageSize: '20' });
     expect(out.items[0]).toMatchObject({
       linkedTo: null,
       couldBe: { sku: 'P1', because: 'nombre parecido' },

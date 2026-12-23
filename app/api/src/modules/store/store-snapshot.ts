@@ -27,6 +27,9 @@ export interface Photo {
  */
 export const STOCK_KEPT_WARNING = 'STOCK_FROM_EARLIER_READ';
 
+/** Con uno de estos, la cantidad guardada puede no ser la de verdad. */
+export const DOUBTFUL_STOCK_WARNINGS = ['STOCK_ZERO_UNCERTAIN', STOCK_KEPT_WARNING];
+
 const STOCK_WARNINGS: string[] = [
   'STOCK_ZERO_UNCERTAIN',
   'VARIANT_STOCK_UNKNOWN',

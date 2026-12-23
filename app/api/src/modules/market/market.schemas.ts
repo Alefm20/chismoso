@@ -240,7 +240,7 @@ export const UpdateOfferSchema = z
 export const ProductMarketSchema = z.object({
   /** Son precios ofrecidos, no ventas. */
   basis: z.literal('OFERTADO'),
-  product: z.object({ id: z.string(), brand: z.string(), model: z.string(), market: z.string(), comparableQty: Decimal.nullable(), comparableUnit: z.string() }),
+  product: z.object({ id: z.string(), brand: z.string(), model: z.string(), market: z.string(), comparableQty: Decimal.nullable().describe('Cuántas unidades de `comparableUnit` trae; null: no se sabe y no hay precio por medida'), comparableUnit: z.string().describe('La medida con la que se compara: una batería va por USD/kWh y un panel por USD/W') }),
   current: z.object({
     offers: z.number().int().describe('Ofertas que cuentan: disponibles, con precio en USD y no dudosas'),
     sellers: z.number().int().describe('Vendedores con precio: cada uno cuenta una vez'),
