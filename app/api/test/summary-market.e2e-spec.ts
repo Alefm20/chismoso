@@ -167,8 +167,8 @@ describe('Resumen y avisos del mercado (e2e)', () => {
   it('la receta por aprobar avisa una vez por canal', async () => {
     const channel = await createChannel(owner, a, { name: 'Tienda nueva' });
     const recipe = await owner.strategy.create({ data: { tenantId: a, channelId: channel.id, version: 2, json: {}, status: 'PROPUESTA', createdBy: 'AGENTE' } });
-    for (let i = 0; i < 2; i++) await db.run(a, (tx) => recipeNotice(tx, a, recipe.id));
-    expect(await get(boss, '/notifications')).toMatchObject([{ kind: 'RECIPE_PENDING', title: 'La receta de «Tienda nueva» espera aprobación', count: 2, entityId: recipe.id }]);
+    for (let i = 0; i < 2; i++) await db.run(a, (tx) => recipeNotice(tx, a, { id: recipe.id, channelId: channel.id, channelName: channel.name, found: 8 }));
+    expect(await get(boss, '/notifications')).toMatchObject([{ kind: 'RECIPE_PENDING', title: 'Hay una receta por aprobar para «Tienda nueva»', count: 2, entityId: recipe.id }]);
   });
 
   it('el asistente lee el resumen y los avisos de su persona, y no los marca como leídos', async () => {

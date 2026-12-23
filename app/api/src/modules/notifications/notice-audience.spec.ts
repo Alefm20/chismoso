@@ -16,6 +16,7 @@ describe('quién ve cada aviso', () => {
     ['PASSWORD_RESET_REQUESTED', undefined, 'usuarios.gestionar'],
     ['RUN_FAILED', 'source_channel', 'canales.ver'],
     ['RUN_FAILED', 'store_sync_run', 'tienda.ver'],
+    ['RUN_FAILED', 'exchange_rate_series', 'tasas.editar'],
     ['RUN_FAILED', 'AgentRun', 'ia.usar'],
   ])('%s %s solo con %s', (kind, entityType, permission) => {
     expect(sees([permission], { kind, entityType })).toBe(true);

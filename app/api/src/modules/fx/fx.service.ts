@@ -12,6 +12,7 @@ import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { DEFAULT_TZ, ExchangeRateService, fromDay, toDay, todayIn } from './exchange-rate.service.js';
 import { asGlobalAdmin } from '../../core/context/global-admin.js';
 import { parseRatesFile, type ParsedRow } from './fx-import.js';
+import { syncRateNotices } from './stale-rates.js';
 import { cupOriginError, dateRangeError, oppositeError } from './fx-rules.js';
 import { USAGES, type CreateRateSchema, type ImportRatesSchema, type ImportRow, type RatesQuerySchema } from './fx.schemas.js';
 
@@ -126,6 +127,7 @@ export class FxService {
           throw e;
         }));
       const v = view(row);
+      await syncRateNotices(tx, tenantId);
       this.db.describe({ entityType: 'exchange_rate', entityId: row.id, before: null, after: v });
       return v;
     });
@@ -242,6 +244,7 @@ export class FxService {
           }),
         );
         created = res.count;
+        await syncRateNotices(tx, tenantId);
       }
       const result = {
         dryRun: input.dryRun,
@@ -295,6 +298,7 @@ export class FxService {
         update: { seriesId: series.id, archivedAt: null },
         create: { tenantId, usage, seriesId: series.id },
       });
+      await syncRateNotices(tx, tenantId);
       const after = { usage, seriesKey: series.key };
       this.db.describe({ entityType: 'tenant_rate_usage', entityId: row.id, before: before ? { usage, seriesKey: before.series.key } : null, after });
       const { date: today } = await this.todayOf(tx, tenantId);

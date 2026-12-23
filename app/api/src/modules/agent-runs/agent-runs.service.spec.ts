@@ -451,7 +451,8 @@ describe('AgentRunsService', () => {
     it('ningún tipo recibe tools que aprueben o escriban algo que no sea una propuesta', () => {
       for (const kind of ['VIGILAR_PRECIOS', 'INFORME_SEMANAL', 'REPARAR_CANALES'] as const) {
         const { tools, web } = autonomyTooling(kind, ALL_AUTONOMOUS);
-        expect(tools.filter((t) => t.risk !== 'read' && !t.id.startsWith('propose_')).map((t) => t.id)).toEqual([]);
+        expect(tools.filter((t) => t.risk !== 'read' && !t.id.startsWith('propose_')).map((t) => t.id)).toEqual(kind === 'REPARAR_CANALES' ? ['save_recipe_draft', 'test_recipe'] : []);
+        expect(tools.some((t) => t.id === 'propose_recipe_activation')).toBe(kind === 'REPARAR_CANALES');
         expect(tools.map((t) => t.id)).not.toContain('propose_scheduled_agent');
         expect(web).toBe(false);
         expect(buildSystemPrompt({ kind, title: 'x' } as never)).toMatch(/NO ejecutas acciones/);

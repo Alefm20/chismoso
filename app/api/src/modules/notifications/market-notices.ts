@@ -46,20 +46,15 @@ export async function priceNotices(tx: TenantTx, tenantId: string, runId: string
   return products.length;
 }
 
-/**
- * Una receta espera que una persona la apruebe. La llama S8-A al proponer su activación,
- * en la misma transacción. Repetirla para el mismo canal actualiza el aviso.
- */
-export async function recipeNotice(tx: TenantTx, tenantId: string, strategyId: string): Promise<void> {
-  const recipe = await tx.strategy.findFirst({ where: { id: strategyId, archivedAt: null }, select: { version: true, channel: { select: { id: true, name: true } } } });
-  if (!recipe) return;
+/** Una receta probada espera a una persona. Otra prueba del mismo canal actualiza el aviso. */
+export async function recipeNotice(tx: TenantTx, tenantId: string, recipe: { id: string; channelId: string; channelName: string; found: number }): Promise<void> {
   await raiseNotice(tx, { tenantId, userId: null }, {
     kind: 'RECIPE_PENDING',
-    title: `La receta de «${clip(recipe.channel.name)}» espera aprobación`,
-    body: `Versión ${recipe.version}. Mira la muestra antes de aprobarla: hasta entonces el canal no la usa.`,
-    link: `/collection/${recipe.channel.id}?tab=recipe`,
+    title: `Hay una receta por aprobar para «${clip(recipe.channelName)}»`,
+    body: `La prueba leyó ${recipe.found} productos. Revisa la muestra antes de activarla.`,
+    link: `/collection/${recipe.channelId}?tab=recipe`,
     entityType: 'strategy',
-    entityId: strategyId,
-    groupKey: `recipe:${recipe.channel.id}`,
+    entityId: recipe.id,
+    groupKey: `recipe:${recipe.channelId}`,
   });
 }

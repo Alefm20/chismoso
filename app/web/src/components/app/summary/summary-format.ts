@@ -42,6 +42,12 @@ const ATTENTION_CONFIG: Record<string, AttentionConfig> = {
     cta: "Revisar",
     decides: "estrategias.aprobar",
   },
+  stale_rates: {
+    text: (n) => (n === 1 ? "1 tasa de cambio está antigua" : `${n} tasas de cambio están antiguas`),
+    href: "/rates",
+    cta: "Registrar tasa",
+    decides: "tasas.editar",
+  },
   pending_matches: {
     text: (n) => (n === 1 ? "1 oferta espera que confirmes su producto" : `${n} ofertas esperan que confirmes su producto`),
     href: "/matching",

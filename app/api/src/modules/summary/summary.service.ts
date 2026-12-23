@@ -5,6 +5,7 @@ import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { DEFAULT_TZ, todayIn } from '../fx/exchange-rate.service.js';
+import { staleRates } from '../fx/stale-rates.js';
 import { unread } from '../notifications/notifications.service.js';
 import { PENDING_RECIPE } from '../collection/strategies.service.js';
 import { priceChanges } from './price-changes.js';
@@ -50,6 +51,7 @@ export class SummaryService {
     const unreadNotifications = can('avisos.ver') ? await tx.notification.count({ where: unread({ ...viewer, userId }) }) : 0;
     const channels = can('canales.ver') ? await this.channels(tx) : null;
     const prices = can('ofertas.ver') ? await priceChanges(tx, { since: todayIn(DEFAULT_TZ, start) }, { limit: PRICE_LIMIT }) : null;
+    const oldRates = can('tasas.editar') ? (await staleRates(tx, viewer.tenantId, now)).length : 0;
     const pendingRecipes = can('estrategias.ver') ? await tx.sourceChannel.count({ where: { archivedAt: null, strategies: { some: PENDING_RECIPE } } }) : 0;
     // Las que ya tienen un producto sugerido: es lo que se confirma en Emparejar.
     const pendingMatches = can('ofertas.editar')
@@ -80,6 +82,7 @@ export class SummaryService {
       { key: 'pending_proposals', count: pendingProposals, severity: 'warning' as const },
       { key: 'broken_channels', count: channels?.broken ?? 0, severity: 'error' as const },
       { key: 'pending_recipes', count: pendingRecipes, severity: 'warning' as const },
+      { key: 'stale_rates', count: oldRates, severity: 'warning' as const },
       { key: 'pending_matches', count: pendingMatches, severity: 'info' as const },
       { key: 'failed_tasks', count: failedTasks, severity: 'error' as const },
       { key: 'unread_notifications', count: unreadNotifications, severity: 'info' as const },
