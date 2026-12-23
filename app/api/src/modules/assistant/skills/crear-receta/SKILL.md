@@ -17,7 +17,7 @@ Una receta es un JSON con el esquema de Chismoso que dice de dónde sale cada da
 - Si es una reparación, no preguntes: lee la receta activa con `get_recipe` (en Recogida de precios) y qué falló.
 
 ## Pasos
-1. Busca el canal con `list_channels`. Si no existe, no lo inventes: di que primero hay que crearlo en Recogida de precios.
+1. Busca el canal con `list_channels`. Si no existe, `propose_web_channel` con la web y la hora crea una tarjeta; sigue cuando la persona la confirme y el canal salga en la lista.
 2. Un sitio entero, o una reparación que no se ve a la primera: propón un plan con `propose_plan` y el plan.md de esta skill, con **todos** sus límites. Si es un arreglo pequeño, sigue aquí.
 3. Explora con `read_page`: portada, una categoría, su segunda página y dos fichas. Nada más. No uses WebFetch para esto: `read_page` respeta robots.txt y las esperas.
 4. Elige el primer método que dé título y precio completos:
@@ -28,7 +28,8 @@ Una receta es un JSON con el esquema de Chismoso que dice de dónde sale cada da
 5. Redacta y guarda con `save_recipe_draft`. Obligatorio:
    - `title` y `price` leídos de la página, nunca fijos.
    - Moneda: leída, o constante si el sitio lo dice claramente. «$» solo no basta: pregunta si es USD o CUP.
-   - Formato del número si es ambiguo: «1.234» puede ser mil doscientos o uno con dos.
+   - Formato del número, siempre: «1.234» puede ser mil doscientos o uno con dos.
+   - `priceRange`: entre qué importes están sus precios. Si lees el `sku`, ponlo en `required`.
    - `minItems` cerca de lo que viste, no 1: es lo que detecta una página a medias.
    - Espera de 1500 ms o más, y topes de páginas y minutos.
    - Todas las direcciones, del mismo sitio.

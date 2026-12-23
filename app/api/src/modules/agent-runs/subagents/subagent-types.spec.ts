@@ -4,8 +4,9 @@ import { assertNoExternal, toolDef } from '../../assistant/tools/tool-catalog.js
 import { SUBAGENT_TYPES, subagentTooling, subagentType } from './subagent-types.js';
 
 describe('SUBAGENT_TYPES', () => {
-  it('hoy solo hay investigador-web; los del dominio nuevo llegan con sus skills', () => {
-    expect(SUBAGENT_TYPES.map((t) => t.id)).toEqual(['investigador-web']);
+  it('investigador-web y explorador-sitio: quien busca en la web no toca recetas, y al revés', () => {
+    expect(SUBAGENT_TYPES.map((t) => t.id)).toEqual(['investigador-web', 'explorador-sitio']);
+    expect(subagentType('explorador-sitio')).toMatchObject({ web: false, tools: ['read_page', 'save_recipe_draft', 'test_recipe'] });
   });
 
   for (const t of SUBAGENT_TYPES) {
