@@ -48,8 +48,8 @@ export const LAYER_LABELS: Record<KnowledgeLayer, string> = {
 }
 
 export const LAYER_DESCRIPTIONS: Record<KnowledgeLayer, string> = {
-  SEMANTIC: "Qué sabemos: hechos del perfil, tecnologías, preferencias y empresas.",
-  EPISODIC: "Qué pasó: búsquedas, ejecuciones, oportunidades y candidaturas.",
+  SEMANTIC: "Qué sabemos: hechos, tecnologías y preferencias.",
+  EPISODIC: "Qué pasó: conversaciones, planes y ejecuciones.",
   STRATEGIC: "Qué hemos aprendido: conclusiones y aprendizajes del proceso.",
 }
 
@@ -69,8 +69,8 @@ export const ORIGIN_LABELS: Record<KnowledgeOrigin, string> = {
 
 export const ORIGIN_EXPLANATIONS: Record<KnowledgeOrigin, string> = {
   USER: "Lo introdujiste o lo confirmaste tú directamente.",
-  DOCUMENT: "Se extrajo de un documento que subiste (por ejemplo, tu CV).",
-  ACTIVITY: "Se registró a partir de la actividad en la aplicación (búsquedas, candidaturas…).",
+  DOCUMENT: "Se extrajo de un documento que subiste.",
+  ACTIVITY: "Se registró a partir de la actividad en la aplicación (conversaciones, planes…).",
   AGENT: "Lo propuso el agente al analizar tu información.",
   SYSTEM: "Lo dedujo el sistema automáticamente a partir de otros datos.",
 }
@@ -89,10 +89,6 @@ export const TYPE_LABELS: Record<string, string> = {
   Exclusion: "Exclusión",
   Goal: "Objetivo",
   Company: "Empresa",
-  Opportunity: "Oportunidad",
-  Application: "Candidatura",
-  Search: "Búsqueda",
-  SearchRun: "Ejecución de búsqueda",
   Source: "Fuente",
   Learning: "Aprendizaje",
   Plan: "Plan",
@@ -103,7 +99,6 @@ export const KNOWLEDGE_TYPES = Object.keys(TYPE_LABELS)
 
 export const RELATION_LABELS: Record<string, string> = {
   ACHIEVED: "logró",
-  APPLIED_TO: "se postuló a",
   AT_COMPANY: "en la empresa",
   BUILT: "construyó",
   EXCLUDES: "excluye",
@@ -144,23 +139,6 @@ export function typeLabel(type: string) {
 
 export function relationLabel(relation: string) {
   return RELATION_LABELS[relation] ?? relation.toLowerCase().replaceAll("_", " ")
-}
-
-export function refEntityHref(refEntityType: string | null, label: string): string | null {
-  switch (refEntityType) {
-    case "Company":
-      return `/companies?q=${encodeURIComponent(label)}`
-    case "JobOpportunity":
-      return "/opportunities"
-    case "Application":
-      return "/applications"
-    case "ProfessionalFact":
-      return "/profile"
-    case "SearchDefinition":
-      return "/search"
-    default:
-      return null
-  }
 }
 
 const dateTimeFormat = new Intl.DateTimeFormat("es-ES", {

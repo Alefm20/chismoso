@@ -12,7 +12,6 @@ import { updateSystemSettings } from "@/server-actions/system-settings"
 const FIELDS: { key: keyof Budgets; label: string }[] = [
   { key: "claudeRunsPerDay", label: "Ejecuciones de Claude al día" },
   { key: "tokensPerDay", label: "Tokens al día" },
-  { key: "draftsPerDay", label: "Borradores al día" },
   { key: "searchesPerDay", label: "Búsquedas al día" },
 ]
 
@@ -24,7 +23,6 @@ export function BudgetsSection({ budgets }: { budgets: Budgets }) {
   const [values, setValues] = useState<Record<keyof Budgets, string>>({
     claudeRunsPerDay: String(budgets.claudeRunsPerDay),
     tokensPerDay: String(budgets.tokensPerDay),
-    draftsPerDay: String(budgets.draftsPerDay),
     searchesPerDay: String(budgets.searchesPerDay),
   })
   const [isPending, startTransition] = useTransition()

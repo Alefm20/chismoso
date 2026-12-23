@@ -26,6 +26,13 @@ describe('ClaudeStreamParser (stream-json -> eventos SSE)', () => {
     ]);
   });
 
+  it('limpia también el prefijo del nombre anterior del plugin, y ningún otro', () => {
+    const names = ['mcp__chismoso__system_health', 'mcp__findwork__system_health', 'mcp__otro__system_health', 'WebFetch'];
+    const p = new ClaudeStreamParser();
+    const events = p.push(line({ type: 'assistant', message: { content: names.map((name, i) => ({ type: 'tool_use', id: `t${i}`, name, input: {} })) } }));
+    expect(events.map((e) => (e.type === 'tool_use' ? e.name : e.type))).toEqual(['system_health', 'system_health', 'mcp__otro__system_health', 'WebFetch']);
+  });
+
   it('normaliza tool_use (sin prefijo mcp) y tool_result', () => {
     const p = new ClaudeStreamParser();
     const use = p.push(
@@ -33,7 +40,7 @@ describe('ClaudeStreamParser (stream-json -> eventos SSE)', () => {
         type: 'assistant',
         message: {
           content: [
-            { type: 'tool_use', id: 't1', name: 'mcp__findwork__knowledge_neighbors', input: { query: 'neveras' } },
+            { type: 'tool_use', id: 't1', name: 'mcp__chismoso__knowledge_neighbors', input: { query: 'neveras' } },
           ],
         },
       }),
@@ -102,7 +109,7 @@ describe('ClaudeStreamParser · propose_knowledge (S7)', () => {
   const ID = '7d0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22';
   const run = (result: unknown, isError = false) => {
     const p = new ClaudeStreamParser();
-    p.push(line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'k', name: 'mcp__findwork__propose_knowledge', input: {} }] } }));
+    p.push(line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'k', name: 'mcp__chismoso__propose_knowledge', input: {} }] } }));
     return p.push(
       line({
         type: 'user',
@@ -129,7 +136,7 @@ describe('ClaudeStreamParser · bloques (propuestas)', () => {
   const ID = '7d0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22';
   const run = (tool: string, result: unknown, isError = false) => {
     const p = new ClaudeStreamParser();
-    p.push(line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'T', name: `mcp__findwork__${tool}`, input: {} }] } }));
+    p.push(line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'T', name: `mcp__chismoso__${tool}`, input: {} }] } }));
     return p.push(
       line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'T', is_error: isError, content: [{ type: 'text', text: typeof result === 'string' ? result : JSON.stringify(result) }] }] } }),
     );
@@ -200,7 +207,7 @@ describe('ClaudeStreamParser · fetchedUrls / searchUrls (I-A)', () => {
 
   it('ignora otras tools y URLs no http(s)', () => {
     const p = new ClaudeStreamParser();
-    p.push(use('m', 'mcp__findwork__system_health', { url: 'https://no.cuenta' }));
+    p.push(use('m', 'mcp__chismoso__system_health', { url: 'https://no.cuenta' }));
     p.push(result('m', 'ok'));
     p.push(use('f', 'WebFetch', { url: 'javascript:alert(1)' }));
     p.push(result('f', 'x'));
@@ -212,7 +219,7 @@ describe('ClaudeStreamParser · bloque `plan` (propose_plan)', () => {
   const ID = '7d0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22';
   const run = (result: unknown, isError = false) => {
     const p = new ClaudeStreamParser();
-    p.push(line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'T', name: 'mcp__findwork__propose_plan', input: {} }] } }));
+    p.push(line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'T', name: 'mcp__chismoso__propose_plan', input: {} }] } }));
     return p.push(
       line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'T', is_error: isError, content: [{ type: 'text', text: typeof result === 'string' ? result : JSON.stringify(result) }] }] } }),
     );

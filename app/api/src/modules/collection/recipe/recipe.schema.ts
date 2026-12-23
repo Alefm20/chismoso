@@ -115,7 +115,7 @@ const shape = z.strictObject({
   }),
   validation: z.strictObject({
     required: z.array(z.enum(FIELD_NAMES)).default(['title', 'price']),
-    minItems: z.int().min(1).max(100_000).default(1),
+    minItems: z.int().min(1).max(100_000),
     priceRange: z.strictObject({ min: decimal, max: decimal }).optional(),
   }),
   limits: z.strictObject({
@@ -147,7 +147,9 @@ export const recipeSchema = shape.superRefine((recipe, ctx) => {
   const allowed = fieldOrigins(recipe);
   for (const field of FIELD_NAMES) {
     const source = recipe.fields[field];
-    if (source) checkSource(source, allowed, ['fields', field], reject);
+    if (!source) continue;
+    checkSource(source, allowed, ['fields', field], reject);
+    checkTransforms(field, source, ['fields', field], reject);
   }
   for (const field of ['title', 'price'] as const) {
     if (recipe.fields[field].from === 'constant')
@@ -168,6 +170,21 @@ export const recipeSchema = shape.superRefine((recipe, ctx) => {
 });
 
 type Reject = (at: PropertyKey[], message: string) => void;
+
+/** Conversiones que tienen sentido en cada campo; en el resto, solo recorte. */
+function checkTransforms(
+  name: 'link' | (typeof FIELD_NAMES)[number],
+  source: Source,
+  at: PropertyKey[],
+  reject: Reject,
+) {
+  const fits = (t: string) =>
+    t === 'trim' ||
+    (name === 'price' && t.startsWith('number')) ||
+    (name === 'currency' && t === 'currency');
+  if (!source.transform.every(fits))
+    reject([...at, 'transform'], 'esa conversión no sirve para este campo');
+}
 
 /** ¿Los campos se leen de la ficha de cada producto y no del listado? */
 export function readsDetailPages(
@@ -218,6 +235,7 @@ function checkItem(recipe: Shape, reject: Reject) {
     (o) => o !== 'constant' && !(o === 'json-ld' && item.path),
   );
   checkSource(item.link, origins, ['item', 'link'], reject);
+  checkTransforms('link', item.link, ['item', 'link'], reject);
 }
 
 function checkSource(

@@ -1,3 +1,4 @@
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Logger } from '@nestjs/common';
@@ -33,5 +34,32 @@ describe('AssistantService settings', () => {
 
   it('respeta rutas absolutas', () => {
     expect(make({ ASSISTANT_MCP_SERVER: '/opt/mcp/main.js' }).settings.mcpServerPath).toBe('/opt/mcp/main.js');
+  });
+});
+
+describe('borrar la transcripción de Claude', () => {
+  it('solo dice que la borró si existía', () => {
+    const configDir = mkdtempSync(join(tmpdir(), 'chismoso-claude-'));
+    const service = new AssistantService({} as never, {} as never, new ConfigService({ CLAUDE_CONFIG_DIR: configDir }), {} as never, {} as never, {} as never, {} as never, {} as never) as unknown as {
+      removeClaudeTranscript(id: string | null): boolean;
+    };
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      const cwd = join(tmpdir(), 'chismoso-assistant');
+      mkdirSync(cwd, { recursive: true });
+      const dir = join(configDir, 'projects', realpathSync(cwd).replace(/[^A-Za-z0-9]/g, '-'));
+      mkdirSync(dir, { recursive: true });
+      const file = join(dir, 'sess-1.jsonl');
+      writeFileSync(file, '{}');
+      expect(service.removeClaudeTranscript('sess-1')).toBe(true);
+      expect(existsSync(file)).toBe(false);
+      expect(service.removeClaudeTranscript('sess-1')).toBe(false);
+      expect(service.removeClaudeTranscript('../sess-1')).toBe(false);
+      expect(service.removeClaudeTranscript(null)).toBe(false);
+      expect(warn).not.toHaveBeenCalled(); // que no exista no es un fallo
+    } finally {
+      warn.mockRestore();
+      rmSync(configDir, { recursive: true, force: true });
+    }
   });
 });

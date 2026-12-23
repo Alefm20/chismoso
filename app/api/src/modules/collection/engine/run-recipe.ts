@@ -1,4 +1,3 @@
-import { load } from 'cheerio';
 import { recipeSchema } from '../recipe/recipe.schema.js';
 import type {
   CollectedItem,
@@ -8,9 +7,16 @@ import type {
   RunResult,
   StopReason,
 } from '../recipe/recipe.types.js';
-import { canonicalUrl, parseWebUrl, sameSite } from '../recipe/site-url.js';
-import { buildItem, resolveLink } from './build-item.js';
-import { cssValues, htmlUnits, pageUnit } from './extract-html.js';
+import {
+  canonicalUrl,
+  identityUrl,
+  isInsidePath,
+  parseWebUrl,
+  sameSite,
+} from '../recipe/site-url.js';
+import { buildItem, type Link, resolveLink } from './build-item.js';
+import { Collected } from './collected.js';
+import { cssValues, htmlUnits, loadHtml, pageUnit } from './extract-html.js';
 import {
   jsonUnits,
   parseJson,
@@ -18,7 +24,7 @@ import {
   type Unit,
   valuesAt,
 } from './extract-json-api.js';
-import { jsonLdUnits } from './extract-jsonld.js';
+import { jsonLdPageUnit, jsonLdUnits } from './extract-jsonld.js';
 import { PageVisitor, StopRun } from './page-visitor.js';
 import { nextLink, nextParamUrl, parseSitemap } from './pagination.js';
 
@@ -41,12 +47,45 @@ interface Listing {
   next: RawValue[];
 }
 
+/** Lo que queda de un listado al soltar su documento. */
+interface ListingSummary {
+  pageUrl: string;
+  count: number;
+  /** Fichas por abrir. */
+  details: string[];
+  next: { url?: string; error?: string };
+}
+
+interface Context {
+  /** Ficha del producto, si es del sitio. */
+  itemUrl?: string;
+  /** Enlace que sí se conoce pero sale del sitio: solo para `skipped`. */
+  offSiteUrl?: string;
+  pageUrl: string;
+  categoryKey: string | null;
+}
+
+const PROBLEMS = {
+  BAD_SKU: ['BAD_SKU', 'el sku es ambiguo o no válido: se descarta'],
+  NO_ID: ['NO_ID', 'un producto no tiene sku ni enlace propio: se descarta'],
+  EMPTY: ['NO_ITEMS', 'no se encontró ningún campo del producto'],
+} as const;
+
+// Tope para leer los productos de una página: una página enorme no puede
+// ocupar el proceso durante minutos.
+const PAGE_BUDGET_MS = 5000;
+
 class RecipeRun {
   private readonly now: () => number;
   private readonly visitor: PageVisitor;
-  private readonly items = new Map<string, CollectedItem>();
+  private readonly collected = new Collected();
   private readonly openedDetails = new Set<string>();
-  private duplicates = 0;
+  /** Páginas en las que acabó alguna ficha: ¿era una ficha completa? */
+  private readonly finals = new Map<string, boolean>();
+  /** Listados y portadas: una ficha que redirige aquí ya no existe. */
+  private readonly notDetails = new Set<string>();
+  /** Categorías que faltan por terminar. */
+  private pending: (string | null)[] = [];
 
   constructor(
     private readonly recipe: Recipe,
@@ -54,45 +93,88 @@ class RecipeRun {
   ) {
     this.now = deps.now ?? Date.now;
     this.visitor = new PageVisitor(recipe, deps, this.now);
+    for (const { url } of [
+      ...recipe.categories,
+      ...recipe.entryUrls.map((url) => ({ url })),
+    ])
+      this.notDetails.add(identityUrl(new URL(url)));
   }
 
   async execute(): Promise<RunResult> {
     const startedAt = new Date(this.now()).toISOString();
+    const starts = this.starts();
+    this.pending = starts.map((start) => start.categoryKey);
+    const keys = [...new Set(this.pending)];
     let stopReason: StopReason = 'COMPLETED';
     try {
-      await this.crawl();
+      await this.crawl(starts);
     } catch (err) {
-      if (!(err instanceof StopRun)) throw err;
-      stopReason = err.reason;
+      this.visitor.scope = undefined;
+      if (err instanceof StopRun) stopReason = err.reason;
+      else this.visitor.report('PARSE', 'fallo inesperado del motor', null);
     }
-    const items = [...this.items.values()];
-    const { minItems } = this.recipe.validation;
-    if (stopReason === 'COMPLETED' && items.length < minItems) {
-      this.visitor.report(
-        'MIN_ITEMS',
-        `se esperaban al menos ${minItems} productos y hay ${items.length}`,
-        null,
-      );
-    }
+    const { visitor, collected } = this;
+    const { items, skipped } = collected;
+    this.checkTotals(stopReason, items.length);
     return {
       items,
-      pages: this.visitor.pages,
-      errors: this.visitor.errors,
+      pages: visitor.pages,
+      errors: visitor.errors,
+      skipped,
       stats: {
         startedAt,
         finishedAt: new Date(this.now()).toISOString(),
         stopReason,
-        complete: stopReason === 'COMPLETED' && !this.visitor.incomplete,
-        pagesRead: this.visitor.pages.length,
+        complete:
+          stopReason === 'COMPLETED' &&
+          !visitor.failedAll &&
+          visitor.failedKeys.size === 0,
+        categories: keys.map((categoryKey) => ({
+          categoryKey,
+          complete:
+            !visitor.failedAll &&
+            !visitor.failedKeys.has(categoryKey) &&
+            !this.pending.includes(categoryKey) &&
+            !collected.lostTooMany(categoryKey),
+        })),
+        pagesRead: visitor.pages.length,
         itemsFound: items.length,
         itemsWithErrors: items.filter((item) => item.errors.length > 0).length,
-        duplicates: this.duplicates,
+        duplicates: collected.duplicates,
       },
     };
   }
 
-  private async crawl() {
-    const { method, pagination, categories, entryUrls } = this.recipe;
+  private checkTotals(stopReason: StopReason, found: number) {
+    const { minItems } = this.recipe.validation;
+    this.visitor.scope = undefined;
+    if (this.collected.lostTooMany())
+      this.visitor.report(
+        'TOO_MANY_SKIPPED',
+        'más del 10 % de los productos se descartó o ya no existe',
+        null,
+      );
+    if (found >= minItems) return;
+    if (stopReason !== 'COMPLETED') return this.visitor.fail();
+    this.visitor.report(
+      'MIN_ITEMS',
+      `se esperaban al menos ${minItems} productos y hay ${found}`,
+      null,
+    );
+  }
+
+  /** Listados que se recorren; con sitemap, las categorías posibles. */
+  private starts(): { url: string; categoryKey: string | null }[] {
+    const { pagination, categories, entryUrls } = this.recipe;
+    const entry = { url: entryUrls[0], categoryKey: null };
+    if (pagination.type === 'sitemap') return [...categories, entry];
+    return categories.length > 0
+      ? categories
+      : entryUrls.map((url) => ({ url, categoryKey: null }));
+  }
+
+  private async crawl(starts: { url: string; categoryKey: string | null }[]) {
+    const { method, pagination } = this.recipe;
     if (method === 'browser') {
       this.visitor.report(
         'UNAVAILABLE',
@@ -101,49 +183,131 @@ class RecipeRun {
       );
       throw new StopRun('UNAVAILABLE');
     }
-    if (pagination.type === 'sitemap')
-      return this.crawlSitemap(pagination.url, pagination.pathPrefix);
-    const starts =
-      categories.length > 0
-        ? categories
-        : entryUrls.map((url) => ({ url, categoryKey: null }));
-    for (const start of starts)
+    if (pagination.type === 'sitemap') {
+      await this.crawlSitemap(pagination.url, pagination.pathPrefix);
+      this.pending = [];
+      return;
+    }
+    for (const start of starts) {
+      this.visitor.scope = start.categoryKey;
       await this.crawlListing(start.url, start.categoryKey);
+      this.pending.shift();
+    }
+  }
+
+  /** Un fallo al interpretar una página se anota y no pierde lo anterior. */
+  private attempt<T>(
+    url: string,
+    work: () => T,
+    incomplete = true,
+  ): T | undefined {
+    try {
+      return work();
+    } catch {
+      this.visitor.report(
+        'PARSE',
+        'no se pudo interpretar la página',
+        url,
+        incomplete,
+      );
+      return undefined;
+    }
   }
 
   private async crawlListing(firstUrl: string, categoryKey: string | null) {
     const { pagination } = this.recipe;
     const visited = new Set<string>();
     const seen = new Set<string>();
+    let idle = 0; // páginas seguidas sin nada nuevo
+    let emptyUrl: string | undefined;
     let url: string | undefined = firstUrl;
     for (let index = 0; url && !visited.has(url); index++) {
-      visited.add(url);
+      const current: string = url;
+      visited.add(current);
       const mayBeLast = pagination.type === 'param' && index > 0;
-      const page = await this.visitor.visit(url, categoryKey, mayBeLast);
-      if (!page && !mayBeLast) this.visitor.incomplete = true;
-      const listing = page && this.readListing(page);
-      if (!page || !listing) return;
-      if (listing.units.length === 0 && index === 0) {
-        this.visitor.report(
-          'NO_ITEMS',
-          'el listado no contiene productos',
-          page.url,
-        );
-      }
       const before = seen.size;
-      for (const unit of listing.units)
-        await this.collect(unit, page.url, categoryKey, seen);
-      // Sin nada nuevo se acabó: hay sitios que repiten la última página sin fin.
-      if (seen.size === before || pagination.type === 'none') return;
+      const listing = await this.openListing(
+        current,
+        categoryKey,
+        mayBeLast ? this.endStatus(seen.size > 0) : undefined,
+        seen,
+      );
+      if (!listing) return;
 
-      if (pagination.type === 'param')
+      if (listing.count === 0) {
+        if (mayBeLast) emptyUrl = current;
+        else this.reportEmptyListing(current);
+      } else if (emptyUrl) {
+        // Había productos después: aquella página vacía era una avería.
+        this.reportEmptyListing(emptyUrl);
+        emptyUrl = undefined;
+      }
+      for (const detail of listing.details)
+        await this.openDetail(detail, categoryKey);
+      idle = seen.size > before ? 0 : idle + 1;
+
+      if (pagination.type === 'param') {
+        // Se lee una más tras la primera sin novedades: final o avería.
+        if (idle >= 2) return;
         url = nextParamUrl(firstUrl, pagination, index + 1);
-      else {
-        const next = nextLink(listing.next, page.url);
-        if (next.error) this.visitor.report('PARSE', next.error, page.url);
+      } else {
+        const { next, pageUrl } = listing;
+        if (next.error) this.visitor.report('PARSE', next.error, pageUrl);
         url = next.url;
       }
     }
+  }
+
+  /**
+   * Lee un listado y devuelve solo datos sueltos, para no retener el documento
+   * mientras se abren sus fichas. `endStatus` solo se pasa si la página puede
+   * no existir por ser el final. `undefined`: no se puede seguir.
+   */
+  private async openListing(
+    url: string,
+    categoryKey: string | null,
+    endStatus: number[] | undefined,
+    seen: Set<string>,
+  ): Promise<ListingSummary | undefined> {
+    const page = await this.visitor.visit(url, categoryKey, endStatus);
+    if (!page) {
+      if (endStatus) return { pageUrl: url, count: 0, details: [], next: {} };
+      this.visitor.fail();
+      return undefined;
+    }
+    this.notDetails.add(identityUrl(new URL(page.url)));
+    const listing = this.attempt(page.url, () => this.readListing(page));
+    if (!listing) return undefined;
+    const details: string[] = [];
+    const deadline = this.now() + PAGE_BUDGET_MS;
+    for (const unit of listing.units) {
+      if (this.now() > deadline) {
+        this.visitor.report(
+          'PARSE',
+          'leer los productos de la página tarda demasiado: se corta',
+          page.url,
+        );
+        break;
+      }
+      const detail = this.collect(unit, page.url, categoryKey, seen);
+      if (detail) details.push(detail);
+    }
+    return {
+      pageUrl: page.url,
+      count: listing.units.length,
+      details,
+      next: nextLink(listing.next, page.url),
+    };
+  }
+
+  /** Respuestas que solo dicen que no hay más páginas. */
+  private endStatus(foundAny: boolean): number[] {
+    const badRequest = this.recipe.method === 'json-api' && foundAny;
+    return badRequest ? [400, 404, 410] : [404, 410];
+  }
+
+  private reportEmptyListing(url: string) {
+    this.visitor.report('NO_ITEMS', 'el listado no contiene productos', url);
   }
 
   /** `undefined` si el contenido no tiene la forma que espera la receta. */
@@ -171,13 +335,17 @@ class RecipeRun {
       }
       return undefined;
     }
-    const $ = load(page.html);
+    const $ = loadHtml(page.html);
     const next =
       pagination.type === 'next-link'
         ? cssValues($, $.root(), pagination.path, pagination.attr ?? 'href')
         : [];
     if (item.path) return { units: htmlUnits($, item.path), next };
-    if (item.link?.from === 'json-ld') return { units: jsonLdUnits($), next };
+    if (item.link?.from === 'json-ld') {
+      const { units, broken } = jsonLdUnits($);
+      if (broken) this.reportBrokenProduct(page.url, true);
+      return { units, next };
+    }
     // Fichas sin contenedor: cada enlace encontrado es un producto.
     const links = cssValues(
       $,
@@ -188,110 +356,207 @@ class RecipeRun {
     return { units: links.map((link) => () => [link]), next };
   }
 
-  /** Un producto del listado: se lee ahí mismo o se abre su ficha. */
-  private async collect(
+  private reportBrokenProduct(url: string, incomplete: boolean) {
+    this.visitor.report(
+      'PARSE',
+      'un bloque Product de JSON-LD está roto',
+      url,
+      incomplete,
+    );
+  }
+
+  /** Lee un producto del listado o devuelve la ficha que hay que abrir. */
+  private collect(
     unit: Unit,
     pageUrl: string,
     categoryKey: string | null,
     seen: Set<string>,
-  ) {
+  ): string | undefined {
     const source = this.recipe.item.link!;
     const attr = source.from === 'css' ? (source.attr ?? 'href') : undefined;
-    const link = resolveLink(
-      unit({ ...source, attr }),
-      pageUrl,
-      this.recipe.entryUrls[0],
+    const link: Link | undefined = this.attempt(pageUrl, () =>
+      resolveLink(unit({ ...source, attr }), pageUrl, this.recipe.entryUrls[0]),
     );
+    if (!link) return undefined;
+    const itemUrl = 'url' in link ? link.url : undefined;
+    const offSiteUrl = 'offSiteUrl' in link ? link.offSiteUrl : undefined;
+    const known = itemUrl ?? offSiteUrl;
+    if (known) seen.add(identityUrl(new URL(known)));
+    const { detail } = this.recipe.item;
     if ('problem' in link && link.problem === 'OFF_SITE') {
       this.visitor.report(
         'OFF_SITE',
         'el enlace del producto sale del sitio: no se usa',
         pageUrl,
-        false,
+        detail && !offSiteUrl,
       );
-    }
-    const itemUrl = 'url' in link ? link.url : undefined;
-    if (!this.recipe.item.detail) {
-      const id = this.keep(unit, { itemUrl, pageUrl, categoryKey });
-      if (id) seen.add(id);
-      return;
-    }
-    if (itemUrl) {
-      seen.add(itemUrl);
-      await this.openDetail(itemUrl, categoryKey);
-    } else if ('problem' in link && link.problem !== 'OFF_SITE') {
+      if (detail && offSiteUrl)
+        this.collected.skip({
+          url: offSiteUrl,
+          categoryKey,
+          reason: 'OFF_SITE',
+        });
+    } else if (detail && !itemUrl) {
       this.visitor.report(
         'NO_ID',
         'un producto del listado no tiene un enlace claro',
         pageUrl,
       );
     }
+    if (detail) return itemUrl;
+    const context = { itemUrl, offSiteUrl, pageUrl, categoryKey };
+    const item = this.read(unit, context);
+    if (item) {
+      this.store(item, itemUrl);
+      seen.add(item.externalId);
+    }
+    return undefined;
   }
 
   private async openDetail(url: string, categoryKey: string | null) {
-    if (this.openedDetails.has(url)) {
-      this.duplicates++;
+    const identity = identityUrl(new URL(url));
+    if (this.openedDetails.has(identity)) {
+      this.collected.duplicates++;
       return;
     }
-    this.openedDetails.add(url);
+    this.openedDetails.add(identity);
     const page = await this.visitor.visit(url, categoryKey);
-    if (!page) return;
+    if (!page) {
+      const status = this.visitor.pages.at(-1)?.status;
+      const reason = this.visitor.lastCode;
+      if (reason === 'HTTP' && (status === 404 || status === 410))
+        this.collected.markGone(url, categoryKey);
+      else this.collected.skip({ url, categoryKey, reason });
+      return;
+    }
     const itemUrl = canonicalUrl(new URL(page.url));
-    if (new URL(itemUrl).pathname === '/' && new URL(url).pathname !== '/') {
+    const final = identityUrl(new URL(itemUrl));
+    const moved = final !== identity;
+    if (!moved) {
+      const item = this.readDetailItem(page, itemUrl, categoryKey, false);
+      this.finals.set(final, this.isComplete(item));
+      if (item) this.store(item, itemUrl);
+      return;
+    }
+    // Tras una redirección puede ser cualquier página: se exige una ficha
+    // completa, que se guarda una vez aunque lleguen a ella varias direcciones.
+    if (!this.finals.has(final)) {
+      const canBeDetail =
+        new URL(final).pathname !== '/' && !this.notDetails.has(final);
+      const item = canBeDetail
+        ? this.readDetailItem(page, itemUrl, categoryKey, true)
+        : undefined;
+      const valid = this.isComplete(item);
+      this.finals.set(final, valid);
+      if (item && valid) {
+        this.openedDetails.add(final);
+        this.store(item, itemUrl);
+      }
+    }
+    if (this.finals.get(final)) this.collected.skipAlias(url, categoryKey);
+    else this.rejectRedirect(url, categoryKey);
+  }
+
+  private isComplete(item: CollectedItem | undefined): boolean {
+    const { required } = this.recipe.validation;
+    return !!item && required.every((field) => item[field] !== null);
+  }
+
+  /** `moved`: si no sirve, lo que se descarta es la dirección pedida. */
+  private readDetailItem(
+    page: PageResult,
+    itemUrl: string,
+    categoryKey: string | null,
+    moved: boolean,
+  ): CollectedItem | undefined {
+    const unit = this.attempt(page.url, () => this.readDetail(page), false);
+    if (unit)
+      return this.read(
+        unit,
+        { itemUrl, pageUrl: page.url, categoryKey },
+        !moved,
+      );
+    const reason = this.visitor.lastCode;
+    if (!moved) this.collected.skip({ url: itemUrl, categoryKey, reason });
+    return undefined;
+  }
+
+  private rejectRedirect(url: string, categoryKey: string | null) {
+    this.visitor.report(
+      'REDIRECT',
+      'la ficha lleva a una página que no es la suya: se descarta',
+      url,
+    );
+    this.collected.skip({ url, categoryKey, reason: 'REDIRECT' });
+  }
+
+  private readDetail(page: PageResult): Unit | undefined {
+    const $ = loadHtml(page.html);
+    const sources = Object.values(this.recipe.fields);
+    if (!sources.some((source) => source?.from === 'json-ld'))
+      return pageUnit($);
+    const product = jsonLdPageUnit($, page.url);
+    if ('unit' in product) return pageUnit($, product.unit);
+    if (product.problem === 'BROKEN') this.reportBrokenProduct(page.url, false);
+    else
       this.visitor.report(
-        'HTTP',
-        'la ficha redirige a la portada: ya no existe',
-        url,
+        'URL_MISMATCH',
+        'la ficha describe el producto de otra URL: se descarta',
+        page.url,
         false,
       );
-      return;
-    }
-    this.keep(pageUnit(load(page.html), page.url), {
-      itemUrl,
-      pageUrl: page.url,
-      categoryKey,
-    });
+    return undefined;
   }
 
-  /** Guarda el producto y devuelve su identificador. */
-  private keep(
+  /** Lee el producto; si no se puede, lo anota y lo pasa a `skipped`. */
+  private read(
     unit: Unit,
-    context: { itemUrl?: string; pageUrl: string; categoryKey: string | null },
-  ) {
-    const item = buildItem(this.recipe, unit, {
-      ...context,
-      capturedAt: new Date(this.now()).toISOString(),
-    });
-    if (item === 'NO_ID') {
-      this.visitor.report(
-        'NO_ID',
-        'un producto no tiene sku ni enlace propio: se descarta',
-        context.pageUrl,
-      );
-      return undefined;
+    context: Context,
+    skip = true,
+  ): CollectedItem | undefined {
+    const { pageUrl, categoryKey } = context;
+    const url = context.itemUrl ?? context.offSiteUrl;
+    // Sin saber qué producto es, no se puede proteger: ejecución incompleta.
+    const incomplete = !url;
+    const item = this.attempt(
+      pageUrl,
+      () =>
+        buildItem(this.recipe, unit, {
+          itemUrl: context.itemUrl,
+          pageUrl,
+          categoryKey,
+          capturedAt: new Date(this.now()).toISOString(),
+        }),
+      incomplete,
+    );
+    if (item && typeof item !== 'string') return item;
+    if (item) {
+      const [code, message] = PROBLEMS[item];
+      this.visitor.report(code, message, url ?? pageUrl, incomplete);
     }
-    if (item === 'EMPTY') {
-      // Un sitemap mezcla productos con otras páginas; en un listado es un fallo.
-      const expected = this.recipe.pagination.type !== 'sitemap';
-      this.visitor.report(
-        'NO_ITEMS',
-        'no se encontró ningún campo del producto',
-        context.pageUrl,
-        expected,
-      );
-      return undefined;
-    }
-    if (this.items.has(item.externalId)) this.duplicates++;
-    else this.items.set(item.externalId, item);
-    return item.externalId;
+    const reason = context.itemUrl ? this.visitor.lastCode : 'OFF_SITE';
+    if (url && skip) this.collected.skip({ url, categoryKey, reason });
+    return undefined;
   }
 
-  /** En un sitemap, la categoría es la que tiene la ruta del producto dentro de la suya. */
-  private categoryOf(url: URL): string | null {
-    const match = this.recipe.categories.find((c) =>
-      url.pathname.startsWith(new URL(c.url).pathname),
+  private store(item: CollectedItem, itemUrl?: string) {
+    const result = this.collected.add(item, itemUrl);
+    if (result === 'OK') return;
+    this.visitor.report(
+      'ID_CONFLICT',
+      `«${item.externalId.slice(0, 120)}» aparece con datos distintos: se descarta`,
+      item.sourceUrl,
+      result === 'UNKNOWN_URL',
     );
-    return match?.categoryKey ?? null;
+  }
+
+  /** En un sitemap, la categoría más concreta cuya ruta contiene al producto. */
+  private categoryOf(url: URL): string | null {
+    const inside = this.recipe.categories
+      .map((c) => ({ key: c.categoryKey, path: new URL(c.url).pathname }))
+      .filter((c) => isInsidePath(url.pathname, c.path))
+      .sort((a, b) => b.path.length - a.path.length);
+    return inside[0]?.key ?? null;
   }
 
   private async crawlSitemap(rootUrl: string, pathPrefix = '/') {
@@ -302,10 +567,10 @@ class RecipeRun {
       visited.add(url);
       const page = await this.visitor.visit(url, null);
       if (!page) {
-        this.visitor.incomplete = true;
+        this.visitor.fail();
         continue;
       }
-      const sitemap = parseSitemap(page.html);
+      const sitemap = this.attempt(page.url, () => parseSitemap(page.html));
       if (!sitemap) {
         this.visitor.report('PARSE', 'el contenido no es un sitemap', page.url);
         continue;
@@ -313,16 +578,25 @@ class RecipeRun {
       pending.push(...sitemap.sitemaps);
       for (const loc of sitemap.pages) {
         const target = parseWebUrl(loc, page.url);
+        if (target && !target.pathname.startsWith(pathPrefix)) continue;
         if (!target || !sameSite(target, this.recipe.entryUrls[0])) {
           this.visitor.report(
             'OFF_SITE',
             'el sitemap enlaza fuera del sitio: no se visita',
             loc.slice(0, 300),
-            false,
+            !target,
           );
-        } else if (target.pathname.startsWith(pathPrefix)) {
-          await this.openDetail(canonicalUrl(target), this.categoryOf(target));
+          if (target)
+            this.collected.skip({
+              url: target.toString(),
+              categoryKey: null,
+              reason: 'OFF_SITE',
+            });
+          continue;
         }
+        this.visitor.scope = this.categoryOf(target);
+        await this.openDetail(canonicalUrl(target), this.visitor.scope);
+        this.visitor.scope = undefined;
       }
     }
   }

@@ -1,21 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { AgentPlanStep } from "@/lib/api/agent-plan-types";
 import { ToolStep } from "../ui/tool-step";
 import { StepStatusBadge } from "./plan-graph";
 import { PlanStepLog } from "./plan-step-log";
 import { formatDuration, reportStatusLabel, subagentName, subagentRole } from "./labels";
-
-// Tipos de ref que trae el informe (la API devuelve hasta 50 por tipo) → pantalla donde verlos.
-const REF_LINKS: Record<string, { label: string; href: string }> = {
-  Company: { label: "Empresas", href: "/companies" },
-  CompanyTarget: { label: "Empresas", href: "/companies" },
-  JobOpportunity: { label: "Ofertas", href: "/opportunities" },
-  Application: { label: "Candidaturas", href: "/applications" },
-  SearchDefinition: { label: "Búsquedas", href: "/search" },
-};
 
 function findingText(f: string | Record<string, unknown>): string {
   if (typeof f === "string") return f;
@@ -75,23 +65,14 @@ export function PlanStepContent({ step }: { step: AgentPlanStep }) {
               <ul aria-label="Elementos relacionados" className="space-y-1 text-xs">
                 {Object.entries(report.refs)
                   .filter(([, ids]) => ids.length > 0)
-                  .map(([type, ids]) => {
-                    const link = REF_LINKS[type];
-                    return (
-                      <li key={type}>
-                        {link ? (
-                          <Link href={link.href} className="underline underline-offset-4">
-                            Ver en {link.label}
-                          </Link>
-                        ) : (
-                          <span>{type}</span>
-                        )}{" "}
-                        <span className="text-muted-foreground">
-                          ({ids.length} {ids.length === 1 ? "elemento" : "elementos"})
-                        </span>
-                      </li>
-                    );
-                  })}
+                  .map(([type, ids]) => (
+                    <li key={type}>
+                      {type}{" "}
+                      <span className="text-muted-foreground">
+                        ({ids.length} {ids.length === 1 ? "elemento" : "elementos"})
+                      </span>
+                    </li>
+                  ))}
               </ul>
             )}
             {report.outOfScope.length > 0 && (

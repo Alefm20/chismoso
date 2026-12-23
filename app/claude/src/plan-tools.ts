@@ -18,9 +18,9 @@ interface Helpers {
 const stepSchema = z.object({
   order: z.number().int().min(1).describe('Número de paso, 1..N consecutivo'),
   wave: z.number().int().min(1).default(1).describe('Ola: los pasos de una misma ola van en paralelo (máx. 2 por ola)'),
-  subagentType: z.string().min(1).describe('Id del tipo de subagente de la skill (p. ej. buscador-empleadores, clasificador-clientes, investigador-web, evaluador-empresa, buscador-empleo)'),
+  subagentType: z.string().min(1).describe('Id del tipo de subagente que indica la skill'),
   title: z.string().min(1).max(200),
-  instructions: z.string().min(1).max(4000).describe('Qué debe hacer el subagente, con los datos concretos que la persona dio (zona, sector, stack…)'),
+  instructions: z.string().min(1).max(4000).describe('Qué debe hacer el subagente, con los datos concretos que la persona dio (productos, fechas, fuentes…)'),
   dependsOn: z.array(z.number().int().min(1)).default([]).describe('Pasos anteriores (de una ola previa) de los que depende'),
 });
 
@@ -30,9 +30,9 @@ export function registerPlanTools(server: McpServer, api: ApiClient, { ok, fail 
     {
       title: 'Proponer un plan en segundo plano',
       description:
-        'Propone un plan de trabajo en segundo plano con subagentes. NO empieza nada: crea el plan en estado PROPOSED y la persona lo aprueba (o rechaza) en una tarjeta del chat; hasta entonces no se ejecuta ningún paso. Úsala cuando la tarea es larga, se puede paralelizar o debe seguir en segundo plano, o cuando la persona lo pide («con subagentes», «en segundo plano»); no para lecturas, respuestas ni una sola acción corta. Antes, haz las preguntas de la sección Preguntas del plan.md de la skill y pasa cada una con su respuesta en `questions`. Parte del plan.md de la skill (pasos, límites y presupuesto) y ajústalo a lo que dijo la persona. `limits` son topes de llamadas por tool que el plan autoriza (nunca tools de envío); `contemplates` lista lo que el plan cubre (y lo que no, p. ej. «No contempla enviar correos»). Devuelve el plan creado (id, hash, status) y dile que revise la tarjeta y pulse Aprobar: tú no puedes aprobarlo ni prometer envíos.',
+        'Propone un plan de trabajo en segundo plano con subagentes. NO empieza nada: crea el plan en estado PROPOSED y la persona lo aprueba (o rechaza) en una tarjeta del chat; hasta entonces no se ejecuta ningún paso. Úsala cuando la tarea es larga, se puede paralelizar o debe seguir en segundo plano, o cuando la persona lo pide («con subagentes», «en segundo plano»); no para lecturas, respuestas ni una sola acción corta. Antes, haz las preguntas de la sección Preguntas del plan.md de la skill y pasa cada una con su respuesta en `questions`. Parte del plan.md de la skill (pasos, límites y presupuesto) y ajústalo a lo que dijo la persona. `limits` son topes de llamadas por tool que el plan autoriza (nunca tools que envíen algo fuera); `contemplates` lista lo que el plan cubre (y lo que no, p. ej. «No contempla modificar datos»). Devuelve el plan creado (id, hash, status) y dile que revise la tarjeta y pulse Aprobar: tú no puedes aprobarlo ni dar por hecho lo que aún no se ha ejecutado.',
       inputSchema: z.object({
-        skill: z.string().min(1).describe('Skill del plan: buscar-empleadores, buscar-empleos, evaluar-empresa, investigar-empresa o prospectar-clientes'),
+        skill: z.string().min(1).describe('Nombre de la skill en la que se basa el plan'),
         title: z.string().min(1).max(200),
         origin: z.enum(['CHAT', 'USER_REQUEST']).default('CHAT').describe('USER_REQUEST si la persona pidió el plan explícitamente; CHAT si lo decides tú por la regla de la pantalla'),
         questions: z.array(z.object({ question: z.string().min(1), answer: z.string().min(1) })).default([]),

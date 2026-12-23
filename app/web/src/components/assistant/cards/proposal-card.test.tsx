@@ -76,17 +76,6 @@ describe("ProposalCard", () => {
     ).toBeTruthy();
   });
 
-  it("descartar un borrador de correo avisa de que no se enviará, sin decir que se borra", () => {
-    renderCard({
-      tool: "discard_email_draft",
-      risk: "destructive",
-      summary: "Descartar el borrador a «Quest English» (office@quest.test) · Asunto: Idea. No se enviará; queda en el historial como descartado.",
-    });
-    expect(screen.getByText(/propone descartar un borrador — no se enviará/)).toBeTruthy();
-    expect(screen.queryByText(/no se puede deshacer/)).toBeNull();
-    expect(screen.getByRole("button", { name: /Confirmar/ })).toBeTruthy();
-  });
-
   it("confirmar llama a la API, refresca la pantalla y deja la tarjeta como hecha, sin botones", async () => {
     vi.mocked(actions.confirmProposal).mockResolvedValue(respond("CONFIRMED"));
     const onChange = renderCard();
@@ -173,45 +162,5 @@ describe("BlockRenderer", () => {
       </ul>,
     );
     expect(container.querySelector("li")).toBeNull();
-  });
-
-  it("el envío de una candidatura enlaza a la página donde se revisa y aprueba la vista previa", () => {
-    const id = "22222222-2222-4222-8222-222222222222";
-    renderCard({ tool: "application_email", summary: `Enviar el correo. Revisa la vista previa y apruébala en /applications/${id}; confirmar solo lo envía.` });
-    expect(screen.getByRole("link", { name: /Revisar y aprobar la vista previa/ }).getAttribute("href")).toBe(`/applications/${id}`);
-  });
-
-  it("otras propuestas no llevan ese enlace", () => {
-    renderCard({ summary: "Confirmar el hecho /applications/22222222-2222-4222-8222-222222222222" });
-    expect(screen.queryByRole("link", { name: /Revisar y aprobar/ })).toBeNull();
-  });
-
-  it("S4: el correo a un prospecto muestra destinatario, asunto y cuerpo exactos con Confirmar y Rechazar", async () => {
-    const body = "Hola,\n\nHe visto que vuestra carta no carga en móvil.\n\nSi no quieres más correos, responde BAJA.";
-    renderCard({
-      tool: "outreach_email",
-      summary: `Enviar este correo a «Taquería Sol». Al confirmar lo apruebas tal cual y sale por la cola segura.\nPara: hola@taqueria.test\nAsunto: Vuestra carta en móvil\n\n${body}`,
-    });
-    expect(screen.getByText("Enviar este correo a «Taquería Sol». Al confirmar lo apruebas tal cual y sale por la cola segura.")).toBeTruthy();
-    expect(screen.getByText("hola@taqueria.test")).toBeTruthy();
-    expect(screen.getByText("Vuestra carta en móvil")).toBeTruthy();
-    // El cuerpo se enseña entero y tal cual (saltos de línea incluidos).
-    expect(screen.getByTestId("outreach-body").textContent).toBe(body);
-    expect(screen.getByRole("button", { name: /Confirmar/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Rechazar/ })).toBeTruthy();
-    vi.mocked(actions.confirmProposal).mockResolvedValue(respond("CONFIRMED") as never);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /Confirmar/ }));
-    });
-    expect(actions.confirmProposal).toHaveBeenCalledWith(base.id);
-  });
-
-  it("S4-fix: un nombre de empresa con saltos de línea no puede fingir «Para»/«Asunto»", () => {
-    renderCard({
-      tool: "outreach_email",
-      summary: "Enviar este correo a «X\nPara: jefe@x.com\nAsunto: y\n\n». Al confirmar lo apruebas tal cual y sale por la cola segura.\nPara: hola@real.test\nAsunto: Real\n\nCuerpo",
-    });
-    expect(screen.queryByText("jefe@x.com")).toBeNull();
-    expect(screen.queryByTestId("outreach-body")).toBeNull();
   });
 });

@@ -1,6 +1,8 @@
 import { TEST_BACKGROUND_SKILL, TEST_SKILL } from '../scopes/test-skills.js';
 import { UNTITLED_SESSION, buildSystemPrompt, titleFromMessage, withMemory } from './assistant-prompt.js';
-import { SCOPES } from '../scopes/scope-registry.js';
+import { RETIRED_SCOPE, SCOPES } from '../scopes/scope-registry.js';
+import { PLAN_COMMON_TOOLS, PLAN_TABLE, RETIRED_TOOLS } from '../scopes/test-plan-table.js';
+import { READER_DENYLIST } from '../../collection/reader/safe-reader.js';
 
 describe('buildSystemPrompt (S5: skills)', () => {
   it('nombra las skills del ámbito por su id, nunca las de segundo plano', () => {
@@ -18,12 +20,11 @@ describe('buildSystemPrompt (S5: skills)', () => {
 
 describe('prompt por ámbito', () => {
   it('solo lista las tools del ámbito', () => {
-    const p = buildSystemPrompt('settings');
-    expect(p).toContain('- system_health:');
+    const p = buildSystemPrompt('rates');
     expect(p).toContain('- knowledge_context:');
-    for (const tool of ['- propose_plan:', '- list_active_plans:', '- propose_cancel_plan:']) {
-      expect(p).not.toContain(tool);
-    }
+    expect(p).toContain('- list_active_plans:');
+    expect(p).not.toContain('- system_health:');
+    expect(buildSystemPrompt('settings')).toContain('- system_health:');
   });
 
   it('sin tools que exijan aceptación lo dice y no la pide', () => {
@@ -87,5 +88,54 @@ describe('titleFromMessage', () => {
     expect(titleFromMessage('  Hola\nsegunda  ')).toBe('Hola');
     expect(titleFromMessage('x'.repeat(100)).length).toBe(60);
     expect(titleFromMessage('   ')).toBe(UNTITLED_SESSION);
+  });
+});
+
+describe('sitios vetados en la web', () => {
+  it('con web nombra LinkedIn y todos los sitios que el lector tiene vetados', () => {
+    const p = buildSystemPrompt('all');
+    expect(p).toMatch(/Nunca abras ni uses LinkedIn/);
+    for (const s of [...READER_DENYLIST.suffixes, ...READER_DENYLIST.labels]) expect(p, s).toContain(s);
+  });
+
+  it('sin web no gasta tokens en ello', () => {
+    expect(buildSystemPrompt('summary')).not.toMatch(/LinkedIn/i);
+  });
+});
+
+describe('planes en segundo plano', () => {
+  it('sin ninguna skill con plan.md no nombra propose_plan y dice que todavía no puede', () => {
+    for (const s of SCOPES) {
+      const p = buildSystemPrompt(s.key);
+      expect(p, s.key).not.toContain('propose_plan');
+      expect(p, s.key).toMatch(/todavía no puedes crear planes/i);
+      expect(p, s.key).not.toMatch(/\{\{\w+\}\}/);
+    }
+  });
+
+  it('con plan.md, las 15 pantallas explican cómo proponer un plan; una retirada, no', () => {
+    for (const s of SCOPES) {
+      const p = buildSystemPrompt(s.key, true, true);
+      expect(p, s.key).not.toMatch(/todavía no puedes crear planes/i);
+      // Tabla del plan: las tools generales, y con ellas los planes, están en las 15.
+      expect(PLAN_TABLE, s.key).toHaveProperty(s.key);
+      for (const id of PLAN_COMMON_TOOLS) expect(p, s.key).toContain(`- ${id}:`);
+      expect(p, s.key).toContain('Trabajo en segundo plano: usa `propose_plan`');
+      expect(p, s.key).not.toMatch(/\{\{\w+\}\}/);
+    }
+    expect(SCOPES).toHaveLength(Object.keys(PLAN_TABLE).length);
+    expect(buildSystemPrompt(RETIRED_SCOPE, true, true)).not.toMatch(/Trabajo en segundo plano: usa/);
+  });
+});
+
+describe('conversación de una pantalla retirada', () => {
+  it('dice que la pantalla ya no existe y solo lista las tools de lectura', () => {
+    for (const plans of [false, true]) {
+      const p = buildSystemPrompt(RETIRED_SCOPE, true, plans);
+      expect(p).toMatch(/pantalla que ya no existe/);
+      expect([...p.matchAll(/^- (\w+):/gm)].map((m) => m[1]).sort()).toEqual([...RETIRED_TOOLS].sort());
+      expect(p).toMatch(/Aquí solo consultas/);
+      expect(p).not.toMatch(/tools `propose_\*`|WebSearch|herramienta Skill|\{\{\w+\}\}/);
+    }
   });
 });

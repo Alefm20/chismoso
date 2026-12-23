@@ -1,6 +1,7 @@
 import { TEST_BACKGROUND_SKILL, TEST_SKILL } from '../scopes/test-skills.js';
 import { buildClaudeArgs, buildClaudeEnv, scopeTooling } from './claude-args.js';
 import { SCOPE_KEYS } from '../scopes/scope-keys.js';
+import { toolsForScope } from '../scopes/scope-registry.js';
 import { TOOL_CATALOG } from '../tools/tool-catalog.js';
 
 describe('buildClaudeArgs · tooling override (worker autónomo)', () => {
@@ -14,13 +15,13 @@ describe('buildClaudeArgs · tooling override (worker autónomo)', () => {
 
   it('con override solo expone esas tools y skills', () => {
     const args = buildClaudeArgs({ ...base, tooling: { tools: pick('system_health', 'propose_plan'), web: false, skills: [TEST_SKILL] } });
-    expect(at(args, '--allowedTools')).toBe('mcp__findwork__system_health,mcp__findwork__propose_plan,Skill(chismoso-mercado:ejemplo-mercado)');
+    expect(at(args, '--allowedTools')).toBe('mcp__chismoso__system_health,mcp__chismoso__propose_plan,Skill(chismoso-mercado:ejemplo-mercado)');
     expect(at(args, '--tools')).toBe('Skill');
-    expect(JSON.parse(at(args, '--mcp-config')).mcpServers.findwork.env.CHISMOSO_TOOLS).toBe('system_health,propose_plan');
+    expect(JSON.parse(at(args, '--mcp-config')).mcpServers.chismoso.env.CHISMOSO_TOOLS).toBe('system_health,propose_plan');
     expect(args.filter((a) => a === '--plugin-dir')).toHaveLength(1);
   });
 
-  it('sin tools MCP no monta el servidor findwork pero mantiene --strict-mcp-config', () => {
+  it('sin tools MCP no monta el servidor chismoso pero mantiene --strict-mcp-config', () => {
     const args = buildClaudeArgs({ ...base, tooling: { tools: [], web: true, skills: [TEST_BACKGROUND_SKILL] } });
     expect(args).not.toContain('--mcp-config');
     expect(args).toContain('--strict-mcp-config');
@@ -36,7 +37,7 @@ describe('buildClaudeArgs · tooling override (worker autónomo)', () => {
   });
 
   it('el override tampoco admite tools external', () => {
-    const fake = { id: 'send_x', risk: 'external' as const, summary: '', acceptance: true };
+    const fake = { id: 'send_x', risk: 'external' as const, summary: '', acceptance: true, permission: null };
     expect(() => buildClaudeArgs({ ...base, tooling: { tools: [fake], web: false, skills: [] } })).toThrow(/externas/);
   });
 });
@@ -83,22 +84,23 @@ describe('buildClaudeArgs', () => {
 
   it('el MCP solo registra las tools del ámbito (CHISMOSO_TOOLS)', () => {
     const settings = JSON.parse(at(buildClaudeArgs({ ...base, scope: 'settings' }), '--mcp-config'));
-    const env = settings.mcpServers.findwork.env;
-    expect(settings.mcpServers.findwork.command).toBe(process.execPath);
-    expect(settings.mcpServers.findwork.args).toEqual(['/x/dist/main.js']);
+    const env = settings.mcpServers.chismoso.env;
+    expect(settings.mcpServers.chismoso.command).toBe(process.execPath);
+    expect(settings.mcpServers.chismoso.args).toEqual(['/x/dist/main.js']);
     expect(env.API_URL).toBe('${CHISMOSO_API_URL}');
     expect(env.PLUGIN_CLIENT_KEY).toBe('${PLUGIN_CLIENT_KEY}');
     const tools = (env.CHISMOSO_TOOLS as string).split(',');
-    expect(tools).toContain('knowledge_context');
-    expect(tools).not.toContain('propose_plan');
-    expect(tools).not.toContain('propose_cancel_plan');
+    expect(tools).toEqual(toolsForScope('settings').map((t) => t.id));
+    const rates = JSON.parse(at(buildClaudeArgs({ ...base, scope: 'rates' }), '--mcp-config')).mcpServers.chismoso.env.CHISMOSO_TOOLS as string;
+    expect(rates.split(',')).toContain('knowledge_context');
+    expect(rates.split(',')).not.toContain('system_health');
   });
 
   it('adjunta el id de conversación al MCP solo si se da', () => {
     const withId = JSON.parse(at(buildClaudeArgs({ ...base, scope: 'settings', sessionId: 'abc-123' }), '--mcp-config'));
-    expect(withId.mcpServers.findwork.env.CHISMOSO_SESSION_ID).toBe('abc-123');
+    expect(withId.mcpServers.chismoso.env.CHISMOSO_SESSION_ID).toBe('abc-123');
     const without = JSON.parse(at(buildClaudeArgs({ ...base, scope: 'settings' }), '--mcp-config'));
-    expect(without.mcpServers.findwork.env).not.toHaveProperty('CHISMOSO_SESSION_ID');
+    expect(without.mcpServers.chismoso.env).not.toHaveProperty('CHISMOSO_SESSION_ID');
   });
 
   it('un ámbito sin web ni skills no carga WebSearch, WebFetch ni Skill', () => {
@@ -112,7 +114,7 @@ describe('buildClaudeArgs', () => {
   it('ninguna tool peligrosa ni de correo está permitida en ningún ámbito', () => {
     for (const scope of SCOPE_KEYS) {
       const { allowed } = scopeTooling(scope, true);
-      for (const t of allowed) expect(t).toMatch(/^(mcp__findwork__\w+|WebSearch|WebFetch|Skill\(chismoso-mercado:[a-z-]+\))$/);
+      for (const t of allowed) expect(t).toMatch(/^(mcp__chismoso__\w+|WebSearch|WebFetch|Skill\(chismoso-mercado:[a-z-]+\))$/);
       expect(allowed.join(',')).not.toMatch(/Bash|Edit|Write|mail|send/i);
     }
   });
@@ -120,7 +122,7 @@ describe('buildClaudeArgs', () => {
   it('Cerebro: permite leer y proponer memoria en todos los ámbitos, sin curación (DEC-065)', () => {
     for (const scope of SCOPE_KEYS) {
       for (const t of ['knowledge_context', 'knowledge_neighbors', 'propose_knowledge']) {
-        expect(scopeTooling(scope, true).allowed).toContain(`mcp__findwork__${t}`);
+        expect(scopeTooling(scope, true).allowed).toContain(`mcp__chismoso__${t}`);
       }
       expect(scopeTooling(scope, true).allowed.join(',')).not.toMatch(/curate|confirm_knowledge/i);
     }

@@ -10,7 +10,7 @@ const OTHER = '00000000-0000-4000-8000-0000000000d1';
 const RUN = '00000000-0000-4000-8000-0000000000a1';
 const sug = (type: string, refs: Record<string, string> = {}) => ({ type, title: `t ${type}`, reason: 'porque sí', refs });
 
-// El catálogo real solo tiene cancel_plan (no la sugiere un agente): acción de
+// Hoy ningún agente puede sugerir una acción del catálogo real: acción de
 // ejemplo, con efectos y sugerible, para probar el mecanismo.
 const demo = {
   effects: true,
@@ -38,6 +38,18 @@ function deps(existing: { id: string }[] = []) {
   return { prisma, audit, d: { prisma: prisma as never, audit: audit as never } };
 }
 
+// Acciones reales que un agente puede sugerir. Añadir una aquí es una decisión: se
+// propone sin que la persona la haya pedido.
+const AGENT_MAY_SUGGEST: string[] = [];
+
+/** Reglas del catálogo: valen para cualquier acción que añada un dominio. */
+const actionProblems = (catalog: Record<string, unknown>) =>
+  Object.entries(catalog).flatMap(([name, action]) => [
+    ...(/^[a-z]+(_[a-z0-9]+)*$/.test(name) ? [] : [`${name}: no es snake_case`]),
+    ...(/send|approve|confirm|delete/i.test(name) ? [`${name}: envía, aprueba, confirma o borra`] : []),
+    ...((action as { suggestedByAgent?: boolean }).suggestedByAgent && !AGENT_MAY_SUGGEST.includes(name) ? [`${name}: la puede sugerir un agente y no está en la lista`] : []),
+  ]);
+
 describe('suggestionToProposal (AC11 · DEC-103)', () => {
   it('mapea solo las acciones que un agente puede sugerir', () => {
     expect(suggestionToProposal(sug('demo_action', { itemId: ITEM }))).toEqual({ tool: 'demo_action', params: { itemId: ITEM } });
@@ -47,10 +59,16 @@ describe('suggestionToProposal (AC11 · DEC-103)', () => {
     for (const t of ['cancel_plan', 'other', 'no_existe', 'constructor', '__proto__']) expect(suggestionToProposal(sug(t, { planId: ITEM })), t).toBeNull();
   });
 
-  it('en el catálogo real ninguna acción envía ni la puede sugerir un agente', () => {
+  it('el catálogo real cumple las reglas: snake_case, nada que envíe, apruebe, confirme o borre, y sugeribles solo las de la lista', () => {
     delete actions.demo_action;
-    expect(Object.keys(PROPOSAL_ACTIONS)).toEqual(['cancel_plan']);
-    expect(Object.values(actions).some((a) => (a as { suggestedByAgent?: boolean }).suggestedByAgent)).toBe(false);
+    expect(Object.keys(PROPOSAL_ACTIONS)).toContain('cancel_plan');
+    expect(actionProblems(PROPOSAL_ACTIONS)).toEqual([]);
+  });
+
+  it('las reglas dejan añadir acciones y detectan las que no valen', () => {
+    expect(actionProblems({ create_product: {}, set_rate: { suggestedByAgent: false } })).toEqual([]);
+    for (const name of ['createProduct', 'send_mail', 'approve_plan', 'confirm_match', 'delete_offer']) expect(actionProblems({ [name]: {} }), name).toHaveLength(1);
+    expect(actionProblems({ create_product: { suggestedByAgent: true } })).toHaveLength(1);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { CheerioAPI } from 'cheerio';
-import { canonicalUrl, parseWebUrl } from '../recipe/site-url.js';
+import { identityUrl, parseWebUrl, sameSite } from '../recipe/site-url.js';
 import {
   distinct,
   parseJson,
@@ -9,9 +9,12 @@ import {
 
 const CONTAINERS = ['@graph', 'mainEntity', 'itemListElement', 'item'];
 const MAX_DEPTH = 8;
+// Los mismos tipos que admite `walk`; JSON permite escribir «/» como «\\/».
+const BROKEN_PRODUCT = /"(https?:(\\?\/){2}schema\.org\\?\/)?Product"/;
 
-/** Productos declarados en los bloques JSON-LD; un bloque roto se salta. */
-function findProducts($: CheerioAPI): unknown[] {
+/** `broken`: un bloque que habla de un producto no se pudo leer. */
+function findProducts($: CheerioAPI): { products: unknown[]; broken: boolean } {
+  let broken = false;
   const found: unknown[] = [];
   const walk = (node: unknown, depth: number) => {
     if (depth > MAX_DEPTH || typeof node !== 'object' || node === null) return;
@@ -28,13 +31,14 @@ function findProducts($: CheerioAPI): unknown[] {
           walk((node as Record<string, unknown>)[key], depth + 1);
   };
   $('script[type="application/ld+json"]').each((_, script) => {
+    const text = $(script).text();
     try {
-      walk(parseJson($(script).text()), 0);
+      walk(parseJson(text), 0);
     } catch {
-      /* bloque roto: puede haber otro válido */
+      if (BROKEN_PRODUCT.test(text)) broken = true;
     }
   });
-  return found;
+  return { products: found, broken };
 }
 
 const unitOf =
@@ -45,23 +49,41 @@ const unitOf =
       : distinct(products.flatMap((product) => valuesAt(product, source.path)));
 
 /** Listado: un elemento por producto. */
-export function jsonLdUnits($: CheerioAPI): Unit[] {
-  return findProducts($).map((product) => unitOf([product]));
+export function jsonLdUnits($: CheerioAPI): { units: Unit[]; broken: boolean } {
+  const { products, broken } = findProducts($);
+  return { units: products.map((product) => unitOf([product])), broken };
 }
 
 /**
- * Ficha: el producto cuya `url` es la de la página. Si ninguno coincide se
- * leen todos y, si difieren, el campo queda como ambiguo.
+ * Ficha: el producto que declara la URL de la página o la canónica. Solo si
+ * ninguno declara URL se leen los que no la dicen (si difieren, sus campos
+ * quedan ambiguos). Uno que declara otra nunca se lee como el de esta página.
  */
-export function jsonLdPageUnit($: CheerioAPI, pageUrl: string): Unit {
-  const products = findProducts($);
-  const own = products.filter((product) => {
-    const url = parseWebUrl(valuesAt(product, 'url')[0]?.text ?? '', pageUrl);
-    return (
-      valuesAt(product, 'url').length > 0 &&
-      url &&
-      canonicalUrl(url) === canonicalUrl(new URL(pageUrl))
-    );
-  });
-  return unitOf(own.length > 0 ? own : products);
+export function jsonLdPageUnit(
+  $: CheerioAPI,
+  pageUrl: string,
+): { unit: Unit } | { problem: 'BROKEN' | 'URL_MISMATCH' } {
+  const { products, broken } = findProducts($);
+  const own = ownIdentities($, pageUrl);
+  const declared = products.map((product) => valuesAt(product, 'url'));
+  const matching = products.filter((_, i) =>
+    declared[i].some(({ text }) => {
+      const url = parseWebUrl(text, pageUrl);
+      return url !== undefined && own.has(identityUrl(url));
+    }),
+  );
+  if (matching.length > 0) return { unit: unitOf(matching) };
+  if (declared.some((urls) => urls.length > 0))
+    return { problem: 'URL_MISMATCH' };
+  return broken ? { problem: 'BROKEN' } : { unit: unitOf(products) };
+}
+
+function ownIdentities($: CheerioAPI, pageUrl: string): Set<string> {
+  const own = new Set([identityUrl(new URL(pageUrl))]);
+  const href = $('link[rel="canonical"]').first().attr('href');
+  const canonical = href ? parseWebUrl(href, pageUrl) : undefined;
+  // Una canónica mal puesta en la portada no identifica a ningún producto.
+  if (canonical && canonical.pathname !== '/' && sameSite(canonical, pageUrl))
+    own.add(identityUrl(canonical));
+  return own;
 }

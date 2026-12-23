@@ -126,6 +126,11 @@ export function loadBaseTemplate(root = CHAT_DIR): string {
 // se borra un directorio que otro `claude -p` en marcha pueda estar leyendo.
 export const SKILLS_DIR = fileURLToPath(new URL('./skills/', import.meta.url));
 
+/** Hay alguna skill con plan.md: sin ella no se puede proponer ningún plan. */
+export function hasPlanTemplates(source = SKILLS_DIR): boolean {
+  return Object.keys(SKILL_AREAS).some((skill) => existsSync(join(source, skill, 'plan.md')));
+}
+
 const AREA_DESCRIPTIONS: Record<string, string> = {
   mercado: 'Skills de mercado de Chismoso para el chat del dashboard.',
   'segundo-plano': 'Skills de Chismoso que solo se ejecutan en segundo plano.',

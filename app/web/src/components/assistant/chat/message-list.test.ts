@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ChatItem } from "../state/stream";
 import { awaitingText, followKey, groupTools } from "./message-list";
 
-const tool = (id: string, done = true): ChatItem => ({ kind: "tool", id, name: "read_resume", done, isError: false });
+const tool = (id: string, done = true): ChatItem => ({ kind: "tool", id, name: "knowledge_context", done, isError: false });
 const user: ChatItem = { kind: "user", id: "u", content: "hola" };
 const said = (content: string): ChatItem => ({ kind: "assistant", id: `a-${content}`, content });
 

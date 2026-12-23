@@ -37,7 +37,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       },
     )
   } catch {
-    return Response.json({ message: "La API de FindWork no responde" }, { status: 502 })
+    return Response.json({ message: "La API de Chismoso no responde" }, { status: 502 })
   }
 
   if (!res.ok || !res.body) {

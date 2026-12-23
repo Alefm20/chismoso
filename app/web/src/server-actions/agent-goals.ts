@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { api, unwrap, ApiError } from "@/lib/api/client"
-import type { AgentGoalKind, SuggestionStatus } from "@/lib/api/autonomy-types"
+import type { SuggestionStatus } from "@/lib/api/autonomy-types"
 
 type Result = { error: string | null }
 
@@ -17,13 +17,13 @@ async function run(fn: () => Promise<unknown>): Promise<Result> {
 }
 
 export async function createGoal(input: {
-  kind: AgentGoalKind
   title: string
   description?: string
   targetCount?: number
-  searchDefinitionIds?: string[]
 }): Promise<Result> {
-  return run(async () => unwrap(await api.POST("/goals", { body: { ...input, searchDefinitionIds: input.searchDefinitionIds ?? [] } })))
+  // La API aún exige el tipo y la lista de búsquedas; la web ya no los pregunta.
+  const body = { ...input, kind: "CLIENT" as const, searchDefinitionIds: [] }
+  return run(async () => unwrap(await api.POST("/goals", { body })))
 }
 
 export async function pauseGoal(id: string): Promise<Result> {

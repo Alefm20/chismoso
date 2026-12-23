@@ -21,6 +21,10 @@ import { AssistantHost } from "./assistant-host";
 import { FullPage } from "./full-page";
 import * as actions from "@/server-actions/assistant";
 import * as knowledgeActions from "@/server-actions/knowledge";
+import { DATA_CHANGING_TOOLS } from "@/lib/api/assistant-types";
+
+// Hoy ninguna tool real cambia datos; esta prueba el mecanismo de refresco.
+DATA_CHANGING_TOOLS.add("tool_de_prueba");
 
 // La actividad de planes tiene sus propios tests; aquí no debe ensuciar el fetch del chat.
 const planActivity = vi.hoisted(() => ({
@@ -60,13 +64,13 @@ vi.mock("@/server-actions/assistant", () => ({
           tools: [],
         },
         {
-          key: "profile",
-          label: "Perfil",
-          paths: ["/profile"],
-          suggestions: ["¿Qué tecnologías tengo en mi perfil?"],
-          tools: ["get_profile"],
+          key: "agent",
+          label: "Centro del agente",
+          paths: ["/agent"],
+          suggestions: ["¿Qué planes hay en marcha ahora?"],
+          tools: ["list_active_plans"],
           skills: [
-            { name: "ingenieria-cv", description: "Hacer un CV" },
+            { name: "ingenieria-datos", description: "Ordenar datos" },
             { name: "otra-skill", description: "Otra" },
           ],
         },
@@ -108,10 +112,6 @@ vi.mock("@/server-actions/assistant", () => ({
   })),
   deleteAssistantSession: vi.fn(async () => ({ error: null })),
   cancelAssistantRun: vi.fn(async () => ({ error: null })),
-  addProposedCompany: vi.fn(async () => ({
-    data: { targetId: "t", companyId: "c" },
-    error: null,
-  })),
 }));
 
 // El ámbito del chat sale de la ruta: cada test fija la suya.
@@ -140,19 +140,15 @@ describe("applyEvent", () => {
     items = applyEvent(items, {
       type: "tool_use",
       id: "t1",
-      name: "search_companies",
+      name: "knowledge_context",
       summary: "{}",
     });
     items = applyEvent(items, {
       type: "tool_result",
       id: "t1",
-      name: "search_companies",
+      name: "knowledge_context",
       isError: false,
       summary: "",
-    });
-    items = applyEvent(items, {
-      type: "companies",
-      companies: [{ name: "Acme", created: false }],
     });
     items = applyEvent(items, {
       type: "error",
@@ -163,7 +159,6 @@ describe("applyEvent", () => {
       "user",
       "assistant",
       "tool",
-      "companies",
       "system",
     ]);
     expect(items[1]).toMatchObject({ content: "Hola" });
@@ -184,7 +179,7 @@ describe("applyEvent", () => {
         id: "2",
         role: "TOOL",
         content: "{}",
-        toolName: "get_profile",
+        toolName: "knowledge_context",
         data: { isError: false },
         createdAt: "",
       },
@@ -194,7 +189,6 @@ describe("applyEvent", () => {
         content: "r",
         toolName: null,
         data: {
-          companies: [{ name: "B", created: true }],
           knowledge: [
             {
               id: "k",
@@ -212,7 +206,6 @@ describe("applyEvent", () => {
       "user",
       "tool",
       "assistant",
-      "companies",
       "knowledge",
     ]);
   });
@@ -335,7 +328,7 @@ describe("AssistantWidget", () => {
     expect(screen.queryByTestId("background-indicator")).toBeNull();
     first.unmount();
     planActivity.current = {
-      steps: [{ planId: "p1", planTitle: "Plan", order: 1, wave: 1, subagentType: "buscador-empleo", title: "Buscar", status: "RUNNING", startedAt: null }],
+      steps: [{ planId: "p1", planTitle: "Plan", order: 1, wave: 1, subagentType: "investigador-web", title: "Buscar", status: "RUNNING", startedAt: null }],
       plans: [{ id: "p1", title: "Plan", status: "RUNNING", startedAt: null, approvedAt: null }],
     };
     try {
@@ -351,7 +344,7 @@ describe("AssistantWidget", () => {
     setup();
     fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
     expect(
-      screen.getByRole("dialog", { name: "Asistente de FindWork" }),
+      screen.getByRole("dialog", { name: "Asistente de Chismoso" }),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Empezar/ })).toBeNull();
     // Mismo hero que la página: titular variado y el fondo de ondas.
@@ -382,8 +375,8 @@ describe("AssistantWidget", () => {
     expect(await screen.findByText("Hola")).toBeTruthy();
   });
 
-  it("en /profile el chat usa el ámbito Perfil: sugerencias, etiqueta y sesión fijada", async () => {
-    nav.pathname = "/profile/stack";
+  it("en /agent el chat usa el ámbito Centro del agente: sugerencias, etiqueta y sesión fijada", async () => {
+    nav.pathname = "/agent/runs";
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response('event: done\ndata: {"type":"done"}\n\n')),
@@ -393,22 +386,22 @@ describe("AssistantWidget", () => {
     fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
     // Las sugerencias del ámbito sustituyen a las genéricas.
     const suggestion = await screen.findByRole("button", {
-      name: "¿Qué tecnologías tengo en mi perfil?",
+      name: "¿Qué planes hay en marcha ahora?",
     });
     expect(screen.queryByRole("button", { name: SUGGESTIONS[0] })).toBeNull();
-    expect(screen.getByText("Pantalla: Perfil")).toBeTruthy();
+    expect(screen.getByText("Pantalla: Centro del agente")).toBeTruthy();
     fireEvent.click(suggestion);
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
     });
     expect(actions.createAssistantSession).toHaveBeenCalledWith({
-      scope: "profile",
+      scope: "agent",
       model: null,
     });
   });
 
   it("el selector de modelo muestra el de por defecto y el elegido viaja con el mensaje", async () => {
-    nav.pathname = "/profile";
+    nav.pathname = "/agent";
     const fetchMock = vi.fn<typeof fetch>(
       async () => new Response('event: done\ndata: {"type":"done"}\n\n'),
     );
@@ -416,7 +409,7 @@ describe("AssistantWidget", () => {
     vi.mocked(actions.createAssistantSession).mockClear();
     setup();
     fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
-    await screen.findByText("Pantalla: Perfil");
+    await screen.findByText("Pantalla: Centro del agente");
     // Por defecto: Sonnet 5.5.
     expect(
       (await screen.findByRole("combobox", { name: "Modelo" })).textContent,
@@ -443,7 +436,7 @@ describe("AssistantWidget", () => {
       fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
     });
     expect(actions.createAssistantSession).toHaveBeenCalledWith({
-      scope: "profile",
+      scope: "agent",
       model: "claude-haiku-5-5",
     });
     const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
@@ -451,10 +444,10 @@ describe("AssistantWidget", () => {
   });
 
   it("«/» lista las skills de la pantalla, filtra y se elige con el teclado", async () => {
-    nav.pathname = "/profile";
+    nav.pathname = "/agent";
     setup();
     fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
-    await screen.findByText("Pantalla: Perfil");
+    await screen.findByText("Pantalla: Centro del agente");
     const box = screen.getByRole("textbox", { name: "Mensaje para el asistente" }) as HTMLTextAreaElement;
     const type = (value: string) => fireEvent.change(box, { target: { value } });
     type("/");
@@ -464,13 +457,13 @@ describe("AssistantWidget", () => {
     type("/ing");
     expect(screen.getAllByRole("option")).toHaveLength(1);
     fireEvent.keyDown(box, { key: "Enter" });
-    expect(box.value).toBe("/ingenieria-cv ");
+    expect(box.value).toBe("/ingenieria-datos ");
     expect(screen.queryByRole("listbox", { name: "Skills" })).toBeNull();
     // Esc cierra el menú, no el panel.
     type("/");
     fireEvent.keyDown(box, { key: "Escape" });
     expect(screen.queryByRole("listbox", { name: "Skills" })).toBeNull();
-    expect(screen.getByRole("dialog", { name: "Asistente de FindWork" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Asistente de Chismoso" })).toBeTruthy();
     type("/zzz");
     expect(screen.getByText("Ninguna skill coincide.")).toBeTruthy();
   });
@@ -522,10 +515,10 @@ describe("AssistantWidget", () => {
     expect(screen.getByRole("button", { name: /Rechazar/ })).toBeTruthy();
   });
 
-  it("refresca la pantalla cuando una herramienta cambió datos (Perfil muestra el cambio sin recargar)", async () => {
+  it("refresca la pantalla cuando una herramienta cambió datos (la pantalla muestra el cambio sin recargar)", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => sseTool("update_skills")),
+      vi.fn(async () => sseTool("tool_de_prueba")),
     );
     setup();
     await sendFirst("añade NestJS a mi stack");
@@ -535,39 +528,39 @@ describe("AssistantWidget", () => {
   it("no refresca si la herramienta solo leyó o falló", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => sseTool("read_resume")),
+      vi.fn(async () => sseTool("knowledge_context")),
     );
     setup();
-    await sendFirst("qué dice mi CV");
+    await sendFirst("qué recuerdas");
     // Los pasos se agrupan: el resumen se despliega para ver cada uno.
     fireEvent.click(await screen.findByRole("button", { name: /Usó 1 herramienta/ }));
-    await screen.findByText("Leyendo tu CV");
+    await screen.findByText("Consultando la memoria");
     expect(nav.refresh).not.toHaveBeenCalled();
     cleanup();
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => sseTool("update_skills", true)),
+      vi.fn(async () => sseTool("tool_de_prueba", true)),
     );
     setup();
     window.localStorage.clear();
     await sendFirst("añade NestJS");
     fireEvent.click(await screen.findByRole("button", { name: /Usó 1 herramienta · 1 con error/ }));
-    await screen.findByText(/Actualizando tu stack/);
+    await screen.findByText(/tool_de_prueba/);
     expect(nav.refresh).not.toHaveBeenCalled();
   });
 
   it("avisa si la conversación abierta es de otra pantalla y ofrece abrir una nueva", async () => {
-    nav.pathname = "/companies";
+    nav.pathname = "/settings";
     vi.mocked(actions.getAssistantSession).mockResolvedValueOnce({
       data: {
         id: "s5",
-        title: "Charla de perfil",
+        title: "Charla del agente",
         status: "IDLE",
         createdAt: "",
         updatedAt: "",
         context: {},
         claudeSessionId: null,
-        scope: "profile",
+        scope: "agent",
         model: null,
         messages: [],
       },
@@ -577,9 +570,46 @@ describe("AssistantWidget", () => {
     setup();
     fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
     expect(
-      await screen.findByText(/Esta conversación es de «Perfil»/),
+      await screen.findByText(/Esta conversación es de «Centro del agente»/),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Nueva aquí" })).toBeTruthy();
+  });
+
+  describe("nota de una conversación de otra pantalla", () => {
+    const openSaved = async (scope: string) => {
+      nav.pathname = "/settings";
+      vi.mocked(actions.getAssistantSession).mockResolvedValueOnce({
+        data: { id: "s6", title: "Charla guardada", status: "IDLE", createdAt: "", updatedAt: "", context: {}, claudeSessionId: null, scope, model: null, messages: [] },
+        error: null,
+      });
+      window.localStorage.setItem("findwork.assistant.sessionId", "s6");
+      setup();
+      fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+      await screen.findByText("Charla guardada");
+    };
+
+    it("si la pantalla ya no existe, dice que solo se consulta y ofrece abrir una nueva", async () => {
+      await openSaved("retirada");
+      expect(
+        await screen.findByText(
+          "Esta conversación es de una pantalla que ya no existe: aquí solo puedes consultar la memoria y los planes.",
+        ),
+      ).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Nueva aquí" })).toBeTruthy();
+      expect(screen.queryByText(/retirada|conserva sus herramientas/)).toBeNull();
+    });
+
+    it("si la pantalla existe, da su nombre", async () => {
+      await openSaved("agent");
+      expect(await screen.findByText(/es de «Centro del agente» y conserva sus herramientas/)).toBeTruthy();
+    });
+
+    it("sin la lista de pantallas no dice nada: no se sabe si existe", async () => {
+      vi.mocked(actions.getAssistantScopes).mockResolvedValueOnce({ data: { scopes: [], models: [], defaultModel: "" }, error: null });
+      await openSaved("agent");
+      expect(screen.queryByText(/Esta conversación es de/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Nueva aquí" })).toBeNull();
+    });
   });
 
   it("elimina una conversación del historial con confirmación en un modal", async () => {
@@ -646,7 +676,7 @@ describe("AssistantWidget", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Fijar el chat a la derecha" }));
     });
-    expect(screen.getByRole("complementary", { name: "Asistente de FindWork" })).toBeTruthy();
+    expect(screen.getByRole("complementary", { name: "Asistente de Chismoso" })).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getAllByRole("textbox")).toHaveLength(1);
     expect(box().value).toBe("a medias");
@@ -712,7 +742,7 @@ describe("AssistantWidget", () => {
     vi.mocked(actions.listAssistantSessions).mockResolvedValue({ data: [], error: null });
   });
 
-  const DYNAMIC = { label: "2 borradores esperan tu aprobación", prompt: "Tengo 2 borradores esperando aprobación: revisémoslos." };
+  const DYNAMIC = { label: "2 propuestas esperan tu aprobación", prompt: "Tengo 2 propuestas esperando aprobación: revisémoslas." };
   const withDynamic = () =>
     vi.mocked(actions.getAssistantSuggestions).mockImplementation(async (scope: string) => ({
       data: { scope, suggestions: [DYNAMIC] },
@@ -832,10 +862,9 @@ describe("AssistantWidget", () => {
     );
   });
 
-  it("streamea la respuesta y muestra tarjetas con «Añadir a empresas»", async () => {
+  it("streamea la respuesta", async () => {
     const sse =
-      'event: text\ndata: {"type":"text","delta":"Mira estas"}\n\n' +
-      'event: companies\ndata: {"type":"companies","companies":[{"name":"Acme","created":false},{"name":"Beta","created":true}]}\n\n' +
+      'event: text\ndata: {"type":"text","delta":"Mira esto"}\n\n' +
       'event: done\ndata: {"type":"done"}\n\n';
     vi.stubGlobal(
       "fetch",
@@ -848,37 +877,7 @@ describe("AssistantWidget", () => {
     );
     setup();
     await sendFirst();
-    expect(await screen.findByText("Mira estas")).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: /Añadir a empresas/ }),
-    ).toBeTruthy();
-    expect(
-      screen
-        .getByRole("link", { name: "Ver en Empresas" })
-        .getAttribute("href"),
-    ).toBe("/companies?q=Beta");
-  });
-
-  it("solo enlaza webs http/https en las tarjetas", async () => {
-    const sse =
-      'event: companies\ndata: {"type":"companies","companies":[{"name":"Mala","website":"javascript:alert(1)","created":false},{"name":"Buena","website":"https://buena.test","created":false}]}\n\n' +
-      'event: done\ndata: {"type":"done"}\n\n';
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(sse, {
-            headers: { "content-type": "text/event-stream" },
-          }),
-      ),
-    );
-    setup();
-    await sendFirst();
-    expect(await screen.findByText("Buena")).toBeTruthy();
-    const links = screen.getAllByRole("link", { name: /Web/ });
-    expect(links.map((l) => l.getAttribute("href"))).toEqual([
-      "https://buena.test",
-    ]);
+    expect(await screen.findByText("Mira esto")).toBeTruthy();
   });
 
   it("muestra la propuesta de memoria y la guarda al confirmar (S7)", async () => {

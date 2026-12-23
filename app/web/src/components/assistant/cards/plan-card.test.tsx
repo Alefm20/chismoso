@@ -22,7 +22,7 @@ class FakeEventSource {
   }
 }
 
-const block: PlanBlockData = { planId: PLAN_ID, hash: "a".repeat(64), title: "Buscar empleadores de NestJS en Valencia", status: "PROPOSED" };
+const block: PlanBlockData = { planId: PLAN_ID, hash: "a".repeat(64), title: "Comparar precios en Valencia", status: "PROPOSED" };
 
 // El «servidor» de la prueba: GET devuelve `server`; las acciones se registran y responden `reply`.
 let server: AgentPlan;
@@ -61,14 +61,14 @@ describe("PlanCard · pendiente de aprobar", () => {
   it("enseña título, skill, preguntas, pasos por ola con su subagente, lo que contempla y el presupuesto", async () => {
     renderCard();
     await screen.findByText("Valencia y alrededores");
-    expect(screen.getByText("Buscar empleadores de NestJS en Valencia")).toBeTruthy();
-    expect(screen.getByText("Buscar empleadores", { selector: "[data-testid=plan-skill]" })).toBeTruthy();
+    expect(screen.getByText("Comparar precios en Valencia")).toBeTruthy();
+    expect(screen.getByText("Comparar precios", { selector: "[data-testid=plan-skill]" })).toBeTruthy();
     expect(screen.getByText("¿Qué zona?")).toBeTruthy();
     const waves = screen.getAllByRole("listitem", { name: /^Ola \d/ });
     expect(waves).toHaveLength(3);
-    expect(within(waves[0]).getByText(/Buscador de empleadores/)).toBeTruthy();
+    expect(within(waves[0]).getByText(/Buscador precios/)).toBeTruthy();
     expect(screen.getByText("Este plan contempla")).toBeTruthy();
-    expect(screen.getByText("No contempla enviar correos")).toBeTruthy();
+    expect(screen.getByText("No contempla cambiar precios")).toBeTruthy();
     expect(screen.getByText(/12 llamadas a Claude/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Aprobar/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Rechazar/ })).toBeTruthy();
@@ -119,10 +119,10 @@ describe("PlanCard · pendiente de aprobar", () => {
 
 describe("PlanCard · otros estados", () => {
   it("al reabrir una conversación antigua se refresca con el estado real del GET", async () => {
-    server = samplePlan({ status: "DONE", summary: "Guardé 5 empresas." }, sampleSteps(["DONE", "DONE", "DONE", "DONE"]));
+    server = samplePlan({ status: "DONE", summary: "Comparé 5 tiendas." }, sampleSteps(["DONE", "DONE", "DONE", "DONE"]));
     renderCard({ status: "PROPOSED" });
     await waitFor(() => expect(screen.getByText("Terminado")).toBeTruthy());
-    expect(screen.getByText("Guardé 5 empresas.")).toBeTruthy();
+    expect(screen.getByText("Comparé 5 tiendas.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Aprobar/ })).toBeNull();
     expect(FakeEventSource.instances).toHaveLength(0);
   });
@@ -151,7 +151,7 @@ describe("PlanCard · otros estados", () => {
     node.focus();
     fireEvent.click(node);
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText(/Busca empresas de software en Valencia/)).toBeTruthy();
+    expect(within(dialog).getByText(/Busca tiendas en Valencia/)).toBeTruthy();
     fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
@@ -171,7 +171,7 @@ describe("PlanCard · otros estados", () => {
   it("si el plan no se puede cargar sigue enseñando el título del bloque y avisa", async () => {
     fetchMock.mockImplementationOnce(async () => Response.json({}, { status: 404 }));
     renderCard();
-    expect(screen.getByText("Buscar empleadores de NestJS en Valencia")).toBeTruthy();
+    expect(screen.getByText("Comparar precios en Valencia")).toBeTruthy();
     expect((await screen.findByRole("alert")).textContent).toMatch(/No se pudo cargar el plan/);
   });
 });
@@ -183,7 +183,7 @@ describe("BlockRenderer · plan", () => {
         <BlockRenderer block={{ kind: "plan", data: { ...block } }} />
       </ul>,
     );
-    expect(await screen.findByText("Buscar empleadores de NestJS en Valencia")).toBeTruthy();
+    expect(await screen.findByText("Comparar precios en Valencia")).toBeTruthy();
     cleanup();
     for (const hash of ["corto", "z".repeat(64)]) {
       const r = render(<BlockRenderer block={{ kind: "plan", data: { ...block, hash } }} />);
@@ -203,7 +203,7 @@ describe("PlanGraphDialog", () => {
     rerender(<PlanGraphDialog planId={PLAN_ID} open onOpenChange={vi.fn()} />);
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByRole("list", { name: /Pasos del plan/ });
-    expect(within(dialog).getByText("Buscar empleadores de NestJS en Valencia")).toBeTruthy();
+    expect(within(dialog).getByText("Comparar precios en Valencia")).toBeTruthy();
     expect(FakeEventSource.instances).toHaveLength(1);
     await act(async () => {});
   });
