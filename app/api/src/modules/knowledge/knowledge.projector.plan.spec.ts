@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeTenantDb, TENANT, PERSON } from '../../core/prisma/fake-tenant-db.js';
 import { KnowledgeProjector } from './knowledge.projector.js';
+import type { MarketProjector } from './market.projector.js';
 import { KNOWLEDGE_EVENT_TYPES, KnowledgeLedger } from './knowledge.ledger.js';
 import { LAYER_BY_TYPE, NODE_TYPES, RELATIONS } from './knowledge.catalog.js';
 
@@ -51,7 +52,7 @@ function setup(plan: Record<string, any> | null, existing: string[] = []) {
       }),
     },
   };
-  return { projector: new KnowledgeProjector(fakeTenantDb(prisma), knowledge), nodes, edges, knowledge, prisma };
+  return { projector: new KnowledgeProjector(fakeTenantDb(prisma), knowledge, {} as MarketProjector), nodes, edges, knowledge, prisma };
 }
 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -247,7 +248,7 @@ describe('projectPlan: bajas', () => {
 describe('ledger: PLAN_CHANGED', () => {
   it('recorre las empresas activas y el fallo de una no detiene a la otra', async () => {
     const seen: string[] = [];
-    const ledger = new KnowledgeLedger(fakeTenantDb({}, ['mala', 'buena']), {} as any);
+    const ledger = new KnowledgeLedger(fakeTenantDb({}, ['mala', 'buena']), {} as any, {} as MarketProjector);
     vi.spyOn(ledger, 'ingestAudit').mockImplementation(async (t) => {
       if (t === 'mala') throw new Error('x');
       return 2;
@@ -265,7 +266,7 @@ describe('ledger: PLAN_CHANGED', () => {
         update: vi.fn(async () => ({})),
       },
     };
-    const ledger = new KnowledgeLedger(fakeTenantDb(prisma), { projectPlan } as any);
+    const ledger = new KnowledgeLedger(fakeTenantDb(prisma), { projectPlan } as any, {} as MarketProjector);
     expect(await ledger.processPending(TENANT)).toEqual({ processed: 1, failed: 0 });
     expect(projectPlan).toHaveBeenCalledWith(TENANT, 'p1');
   });
@@ -275,7 +276,7 @@ describe('ledger: PLAN_CHANGED', () => {
       knowledgeEvent: { findFirst: vi.fn(async () => null), createMany: vi.fn(async () => ({ count: 1 })) },
       auditEvent: { findMany: vi.fn(async () => [{ id: 'a1', tenantId: TENANT, userId: PERSON, entityType: 'AgentPlan', entityId: 'p1', action: 'x', occurredAt: new Date() }]) },
     };
-    const ledger = new KnowledgeLedger(fakeTenantDb(prisma), {} as any);
+    const ledger = new KnowledgeLedger(fakeTenantDb(prisma), {} as any, {} as MarketProjector);
     await ledger.ingestAudit(TENANT);
     expect(prisma.knowledgeEvent.createMany.mock.calls[0][0].data[0]).toMatchObject({ type: 'PLAN_CHANGED', userId: PERSON });
   });
