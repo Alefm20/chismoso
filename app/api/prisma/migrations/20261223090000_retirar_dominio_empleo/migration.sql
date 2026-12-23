@@ -15,7 +15,9 @@ WHERE "status" IN ('QUEUED', 'RUNNING');
 UPDATE "AgentPlanStep" SET "status" = 'CANCELLED', "finishedAt" = (now() AT TIME ZONE 'UTC'), "currentAction" = NULL, "currentActionAt" = NULL
 WHERE "status" IN ('PENDING', 'QUEUED', 'RUNNING')
   AND "planId" IN (SELECT "id" FROM "AgentPlan" WHERE "status" IN ('PROPOSED', 'APPROVED', 'RUNNING', 'NEEDS_ATTENTION'));
-UPDATE "AgentPlan" SET "status" = 'CANCELLED', "finishedAt" = (now() AT TIME ZONE 'UTC'), "updatedAt" = (now() AT TIME ZONE 'UTC'), "error" = 'cancelado al retirar el dominio de empleo'
+-- (un plan con aviso conserva su fecha de fin y su motivo; la marca va detrás)
+UPDATE "AgentPlan" SET "status" = 'CANCELLED', "finishedAt" = COALESCE("finishedAt", now() AT TIME ZONE 'UTC'), "updatedAt" = (now() AT TIME ZONE 'UTC'),
+  "error" = concat_ws(' · ', NULLIF("error", ''), 'cancelado al retirar el dominio de empleo')
 WHERE "status" IN ('PROPOSED', 'APPROVED', 'RUNNING', 'NEEDS_ATTENTION');
 UPDATE "BackgroundTask" SET "status" = 'CANCELLED', "finishedAt" = (now() AT TIME ZONE 'UTC'), "updatedAt" = (now() AT TIME ZONE 'UTC'), "error" = 'cancelada al retirar el dominio de empleo'
 WHERE "status" IN ('QUEUED', 'RUNNING');
@@ -31,16 +33,35 @@ UPDATE "ActionProposal" SET "status" = 'EXPIRED', "decidedAt" = (now() AT TIME Z
 WHERE "status" = 'PENDING' AND "tool" <> 'cancel_plan';
 
 -- Memoria: "curatedAt" marca lo que decidió la persona. Las decisiones anteriores
--- a esa columna solo constan en la auditoría: se recuperan antes de tocar nada,
--- para no confundirlas con lo que aquí queda obsoleto sin que ella lo decida.
-UPDATE "KnowledgeNode" n SET "curatedAt" = a."at"
-FROM (
-  SELECT "entityId", max("occurredAt") AS "at" FROM "AuditEvent"
+-- a esa columna solo constan en la auditoría. Vale la última de cada nodo: si una
+-- proyección la deshizo después, se restaura en el nodo y en su relación con la
+-- persona. Una corrección sin etiqueta en la auditoría no se puede comprobar ni
+-- restaurar: ese nodo no se marca.
+WITH "last" AS (
+  SELECT DISTINCT ON ("entityId") "entityId", "action", "after"->>'label' AS "label", "occurredAt"
+  FROM "AuditEvent"
   WHERE "entityType" = 'KnowledgeNode' AND "actorType" = 'PERSON'
     AND "action" IN ('knowledge.node.confirm', 'knowledge.node.correct', 'knowledge.node.reject', 'knowledge.node.obsolete')
-  GROUP BY "entityId"
-) a
-WHERE a."entityId" = n."id" AND n."curatedAt" IS NULL;
+  ORDER BY "entityId", "occurredAt" DESC, "id" DESC
+), "decided" AS (
+  SELECT n."id", l."occurredAt" AS "at",
+    CASE l."action" WHEN 'knowledge.node.reject' THEN 'REJECTED' WHEN 'knowledge.node.obsolete' THEN 'OBSOLETE' ELSE 'CONFIRMED' END::"KnowledgeStatus" AS "status",
+    CASE WHEN l."action" = 'knowledge.node.correct' THEN l."label" END AS "label"
+  FROM "KnowledgeNode" n JOIN "last" l ON l."entityId" = n."id"
+  WHERE n."curatedAt" IS NULL AND n."type" <> 'Person'
+    AND (l."action" <> 'knowledge.node.correct' OR l."label" IS NOT NULL)
+), "nodes" AS (
+  UPDATE "KnowledgeNode" n SET
+    "curatedAt" = d."at",
+    "status" = d."status",
+    "label" = COALESCE(d."label", n."label"),
+    "origin" = CASE WHEN d."label" IS NULL THEN n."origin" ELSE 'USER' END,
+    "validTo" = CASE WHEN d."status" = 'OBSOLETE' THEN COALESCE(n."validTo", d."at") WHEN d."status" = 'CONFIRMED' THEN NULL ELSE n."validTo" END
+  FROM "decided" d WHERE d."id" = n."id"
+)
+UPDATE "KnowledgeEdge" e SET "status" = d."status", "updatedAt" = (now() AT TIME ZONE 'UTC')
+FROM "decided" d, "KnowledgeNode" me
+WHERE e."toId" = d."id" AND me."id" = e."fromId" AND me."type" = 'Person' AND e."status" <> d."status";
 
 -- Lo que la persona curó en un tipo que sigue vivo se conserva sin
 -- referencia; lo proyectado desde tablas retiradas queda obsoleto (no se borra).
@@ -62,15 +83,15 @@ UPDATE "KnowledgeNode" n SET "value" = n."value" || jsonb_build_object(
     FROM "AgentPlanStep" s WHERE s."planId" = p."id"), '[]'::jsonb))
 FROM "AgentPlan" p
 WHERE n."type" = 'Plan' AND n."refEntityType" = 'AgentPlan' AND n."refEntityId" = p."id" AND n."curatedAt" IS NULL
-  AND p."error" = 'cancelado al retirar el dominio de empleo';
+  AND p."error" LIKE '%cancelado al retirar el dominio de empleo';
 UPDATE "KnowledgeEdge" SET "status" = 'OBSOLETE', "updatedAt" = (now() AT TIME ZONE 'UTC')
 WHERE "relation" = 'PRODUCED' AND "status" <> 'OBSOLETE' AND "fromId" IN (
   SELECT n."id" FROM "KnowledgeNode" n JOIN "AgentPlan" p ON p."id" = n."refEntityId"
-  WHERE n."type" = 'Plan' AND n."refEntityType" = 'AgentPlan' AND p."error" = 'cancelado al retirar el dominio de empleo');
+  WHERE n."type" = 'Plan' AND n."refEntityType" = 'AgentPlan' AND p."error" LIKE '%cancelado al retirar el dominio de empleo');
 UPDATE "KnowledgeNode" n SET "status" = 'OBSOLETE', "validTo" = (now() AT TIME ZONE 'UTC'), "updatedAt" = (now() AT TIME ZONE 'UTC')
 FROM "AgentPlan" p
 WHERE n."refEntityType" = 'AgentPlan' AND n."refEntityId" = p."id" AND n."status" NOT IN ('OBSOLETE', 'REJECTED')
-  AND p."error" = 'cancelado al retirar el dominio de empleo';
+  AND p."error" LIKE '%cancelado al retirar el dominio de empleo';
 UPDATE "KnowledgeEvent" SET "processedAt" = (now() AT TIME ZONE 'UTC'), "error" = 'descartado: dominio de empleo retirado'
 WHERE "processedAt" IS NULL AND "type" NOT IN ('PLAN_CHANGED', 'KNOWLEDGE_PROPOSED');
 
