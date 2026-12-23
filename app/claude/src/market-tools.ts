@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { currency, DATA_NOTE, day, decimalText, query } from './tool-input.js';
+import { comparableText, currency, DATA_NOTE, day, decimalText, query } from './tool-input.js';
 import type { RegisterTools } from './tool-types.js';
 
 // Tools de competencias, ofertas y emparejamiento. Leen lo guardado; las que proponen solo
@@ -119,7 +119,7 @@ const suggestionView = (s: Suggestion) => ({
   modelId: s.masterProductId,
   name: `${s.brand} ${s.model}`,
   category: s.categoryPath,
-  comparable: s.comparableQty === null ? null : `${s.comparableQty} ${s.comparableUnit.split('/').pop()}`,
+  comparable: comparableText(s),
   confidence: s.confidence,
   reasons: s.reasons,
   warnings: s.warnings,

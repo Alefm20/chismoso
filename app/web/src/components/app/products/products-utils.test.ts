@@ -47,7 +47,9 @@ describe("cantidades", () => {
 
   it("la medida lleva su unidad", () => {
     expect(measure("550.0000", "USD/W")).toBe("550 W")
-    expect(measure(null, "USD/W")).toBeUndefined()
+    expect(measure("5.1200", "USD/kWh")).toBe("5.12 kWh")
+    expect(measure(null, "USD/kWh")).toBe("Falta la capacidad (kWh)")
+    expect(measure(null, "USD/W")).toBe("Falta el dato (W)")
   })
 })
 

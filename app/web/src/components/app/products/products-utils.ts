@@ -38,9 +38,11 @@ export function readQty(input: string): { value: string; error?: undefined } | {
   return value === null ? { error: decimalProblemText(problem, input, MAX_FRACTION) } : { value }
 }
 
-/** «550.0000» y «USD/W» → «550 W». */
-export function measure(qty: string | null, comparableUnit: string): string | undefined {
-  return qty === null ? undefined : `${formatQty(qty)} ${comparableUnit.slice(comparableUnit.indexOf("/") + 1)}`
+/** «550.0000» y «USD/W» → «550 W». Si falta el dato lo dice: sin él no hay precio por medida. */
+export function measure(qty: string | null, comparableUnit: string): string {
+  const unit = comparableUnit.slice(comparableUnit.indexOf("/") + 1)
+  if (qty !== null) return `${formatQty(qty)} ${unit}`
+  return unit === "kWh" ? "Falta la capacidad (kWh)" : `Falta el dato (${unit})`
 }
 
 // ---------- Datos de cada tipo de producto ----------

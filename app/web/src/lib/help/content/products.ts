@@ -19,7 +19,7 @@ export const productsHelp: ScreenHelp = {
       description: "Son comunes a todas las empresas: cualquiera que edite productos puede crearlas, pero solo las cambia o archiva quien administra el catálogo.",
       actions: [
         { label: "Nuevo modelo", detail: "Elige el tipo de producto y la categoría, y rellena sus datos: la potencia de un panel, las páginas de un tóner…" },
-        { label: "Medida para comparar", detail: "El dato con el que se comparan precios de productos distintos: los vatios, los metros o las páginas." },
+        { label: "Medida para comparar", detail: "El dato con el que se comparan precios de productos distintos: los vatios de un panel, los kWh de una batería, los metros o las páginas. Si falta, lo dice y no hay precio por medida." },
         { label: "Categorías", detail: "Ordenan las marcas y modelos. Una categoría puede tener otras dentro." },
       ],
     },

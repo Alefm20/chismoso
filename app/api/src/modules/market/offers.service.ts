@@ -13,7 +13,7 @@ import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { CatalogService, likeWords } from '../catalog/catalog.service.js';
 import { DEFAULT_TZ, fromDay, toDay, todayIn } from '../fx/exchange-rate.service.js';
-import { measureOf } from '../study/comparable-unit.js';
+import { comparableOf, measureOf } from '../study/comparable-unit.js';
 import { evaluateConfidence, marketSettingsFrom, median, type ConfidenceResult, type ConfidenceRules } from './confidence-rules.js';
 import { CONTACTS_READ_ACTION } from './competitors.service.js';
 import { ContactCipher } from './contact-cipher.js';
@@ -306,7 +306,7 @@ export class OffersService {
         select: { offerId: true, date: true, amountUsd: true },
       });
       // La misma medida que el estudio: una batería, por kWh aunque su mercado vaya por W (RULE-025).
-      const { unit: comparableUnit, qty } = measureOf(master, master.category, master.category.market.comparableUnit);
+      const { qty } = measureOf(master, master.category, master.category.market.comparableUnit);
       const unit = (usd: Dec | string | null) => (usd === null || !qty ? null : new D(usd).div(qty).toDecimalPlaces(6, D.ROUND_HALF_UP).toFixed(6));
 
       // Un punto por día y oferta: el último de ese día.
@@ -363,7 +363,7 @@ export class OffersService {
       const newest = [...priced].sort((a, b) => b.lastDate!.localeCompare(a.lastDate!) || new D(a.last!).comparedTo(b.last!)).at(0);
       return {
         basis: 'OFERTADO' as const,
-        product: { id: master.id, brand: master.brand, model: master.model, market: master.category.market.key, comparableQty: dec(qty), comparableUnit },
+        product: { id: master.id, brand: master.brand, model: master.model, market: master.category.market.key, ...comparableOf(master) },
         current: {
           offers: counted.length,
           sellers: priced.length,

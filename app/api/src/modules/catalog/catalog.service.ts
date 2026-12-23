@@ -12,6 +12,7 @@ import { assertUuid } from '../../core/iam/iam.service.js';
 import { asGlobalAdmin } from '../../core/context/global-admin.js';
 import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
+import { comparableOf } from '../study/comparable-unit.js';
 import { comparableQty, parseAttributeSchema, validateAttributes, type AttributeSchema } from './attribute-schema.js';
 import type {
   CreateCategorySchema,
@@ -86,8 +87,7 @@ export class CatalogService {
       model: p.model,
       aliases: p.aliases,
       attributes: (p.attributes ?? {}) as Record<string, unknown>,
-      comparableQty: decimal(p.comparableQty),
-      comparableUnit: p.category.market.comparableUnit,
+      ...comparableOf(p),
       market: { key: p.category.market.key, name: p.category.market.name },
       category: { id: p.category.id, name: p.category.name, path: p.category.path },
       archivedAt: p.archivedAt?.toISOString() ?? null,

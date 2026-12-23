@@ -110,7 +110,6 @@ function Points({ title, items, Icon, className }: { title: string; items: reado
 
 function SuggestionCard({ suggestion: s, index, category, disabled, onConfirm, onReject }: { suggestion: Suggestion; index: number; category: string; disabled: boolean; onConfirm: () => void; onReject: () => void }) {
   const name = modelName(s)
-  const qty = measure(s.comparableQty, s.comparableUnit)
   return (
     <Card size="sm" role="group" aria-label={`Sugerencia ${index}: ${name}`}>
       <CardHeader>
@@ -121,8 +120,7 @@ function SuggestionCard({ suggestion: s, index, category, disabled, onConfirm, o
           <Badge variant="secondary">Parecido: {likeness(s.confidence)}</Badge>
         </div>
         <p className="text-xs text-muted-foreground">
-          {category}
-          {qty && ` · ${qty}`}
+          {category} · {measure(s.comparableQty, s.comparableUnit)}
         </p>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DATA_NOTE, decimalText, query } from './tool-input.js';
+import { comparableText, DATA_NOTE, decimalText, query } from './tool-input.js';
 import type { RegisterTools } from './tool-types.js';
 
 // Tools de productos: leen el catálogo; propose_* solo crean una tarjeta que confirma
@@ -55,7 +55,7 @@ const modelView = (m: Model) => ({
   category: m.category.name,
   otherNames: m.aliases.slice(0, MAX_LIST),
   attributes: Object.fromEntries(Object.entries(m.attributes).map(([k, v]) => [k, short(v)])),
-  comparable: m.comparableQty === null ? null : `${m.comparableQty} ${m.comparableUnit.split('/').pop()}`,
+  comparable: comparableText(m),
   ...(m.archivedAt ? { archived: true } : {}),
 });
 
