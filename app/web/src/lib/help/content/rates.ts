@@ -11,7 +11,7 @@ export const ratesHelp: ScreenHelp = {
         { label: "Elegir qué tasa se usa", detail: "Una serie (de dónde sale la tasa) para Importación, otra para Ventas y otra para Mercado. Sin serie elegida, esos precios no se pueden pasar a USD." },
         { label: "Fecha de la tasa", detail: "Cada precio usa la tasa de su día. Si ese día no hay, la última anterior." },
         { label: "Antigua", detail: "Han pasado más de 7 días desde esa tasa. Se sigue usando: carga una nueva si ya no vale." },
-        { label: "Probar una conversión", detail: "Escribe un importe y mira cuánto sale y con qué tasa. No guarda nada." },
+        { label: "Probar", detail: "En «Qué tasa se usa», escribe un importe y mira cuánto sale y con qué tasa. No guarda nada." },
       ],
     },
     {

@@ -46,7 +46,7 @@ describe("pantalla de tasas", () => {
 
   it("sin ninguna serie elegida lo dice, y lleva a elegirla", async () => {
     show(<RatesScreen />)
-    expect(await screen.findByText(/Falta la tasa de Importación, Ventas y Mercado/)).toBeTruthy()
+    expect(await screen.findByText(/Falta elegir la tasa de Importación, Ventas y Mercado/)).toBeTruthy()
     expect(screen.getByText(/no se pueden pasar a USD/)).toBeTruthy()
     expect(screen.getByRole("link", { name: "Elegir qué tasa se usa" }).getAttribute("href")).toBe("/rates/usage")
   })
@@ -57,7 +57,7 @@ describe("pantalla de tasas", () => {
     show(<RatesScreen />)
     expect(await screen.findByText("Antigua: hace 22 días")).toBeTruthy()
     expect(screen.getAllByText("1 USD = 120.00 CUP")).toHaveLength(3)
-    expect(screen.queryByText(/Falta la tasa/)).toBeNull()
+    expect(screen.queryByText(/Falta (elegir )?la tasa/)).toBeNull()
   })
 
   it("con tasas.ver solo se mira", async () => {
@@ -175,13 +175,13 @@ describe("qué tasa se usa", () => {
   it("la prueba de conversión dice con qué tasa y de qué día", async () => {
     actions.convertAmount.mockResolvedValue(ok({ amount: "0.2381", rate: "0.0023809524", rateDate: "2026-12-01", seriesKey: "BCC", inverse: true }))
     show(<RateUsageScreen />)
-    fireEvent.click(await screen.findByRole("tab", { name: "Probar una conversión" }))
+    fireEvent.click(await screen.findByRole("tab", { name: "Probar" }))
     await screen.findByRole("combobox", { name: "Serie" })
     await pickOption("Serie", "Banco Central")
     fireEvent.change(screen.getByLabelText("Importe"), { target: { value: "100 CUP" } })
     await pickOption("Pasar a", "USD")
     await waitFor(() => expect(actions.convertAmount).toHaveBeenLastCalledWith({ amount: "100", from: "CUP", to: "USD", date: "2026-12-23", series: "BCC" }))
-    expect(await screen.findByText("US$0.2381")).toBeTruthy()
+    expect(await screen.findByText("0.2381 USD")).toBeTruthy()
     expect(screen.getByText("Antigua: hace 22 días")).toBeTruthy()
   })
 })

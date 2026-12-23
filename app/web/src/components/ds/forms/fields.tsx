@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
+import { cn } from "@/lib/utils"
 import { describedBy, Field } from "./field"
 
 export type Option = { value: string; label: string }
@@ -61,7 +62,7 @@ export function SelectField({
   emptyLabel?: string
 }) {
   return (
-    <Field id={id} label={label} error={error} hint={hint} className={className}>
+    <Field id={id} label={label} error={error} hint={hint} className={cn("min-w-0", className)}>
       <Select
         items={[...options]}
         name={name}

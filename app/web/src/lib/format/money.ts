@@ -1,4 +1,4 @@
-// Dinero con el importe en texto decimal y formato es-CU (US$1,234.56).
+// Dinero con el importe en texto decimal y formato es-CU (1,234.56 USD).
 import { formatDecimalWith, isDecimalString, LOCALE, parseDecimal, type DecimalProblem } from "./decimal"
 
 export type Money = { amount: string; currency: string }
@@ -21,11 +21,9 @@ export function parseMoney(input: string, defaultCurrency?: string): ParsedMoney
   return value === null ? { money: null, problem } : { money: { amount: value, currency }, problem: null }
 }
 
-export function formatMoney(money: Money, options: Intl.NumberFormatOptions = {}): string {
-  if (!isDecimalString(money.amount)) throw new Error(`Importe no válido: ${money.amount}`)
-  const mlc = money.currency === "MLC"
-  const text = formatDecimalWith(new Intl.NumberFormat(LOCALE, { style: "currency", currency: mlc ? "USD" : money.currency, ...options }), money.amount)
-  return mlc ? text.replace(/US\$|\$/, "MLC ") : text
+/** «33,300.00 CUP». Con el código y no con «$», que vale para el CUP y para el USD. */
+export function formatMoney({ amount, currency }: Money, fractionDigits = currencyDigits(currency)): string {
+  return `${formatAmount(amount, fractionDigits)}\u00a0${currency}`
 }
 
 /** Solo el número, sin la moneda. */

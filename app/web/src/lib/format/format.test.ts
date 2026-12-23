@@ -87,9 +87,12 @@ describe("dinero", () => {
   })
 
   it("se formatea sin pasar por number", () => {
-    expect(formatMoney({ amount: "1234.56", currency: "USD" })).toBe("US$1,234.56")
+    expect(formatMoney({ amount: "1234.56", currency: "USD" })).toBe("1,234.56\u00a0USD")
     expect(formatMoney({ amount: "90071992547409931.01", currency: "USD" })).toContain("90,071,992,547,409,931.01")
-    expect(formatMoney({ amount: "10", currency: "MLC" })).toBe("MLC 10.00")
+    expect(formatMoney({ amount: "10", currency: "MLC" })).toBe("10.00\u00a0MLC")
+    // El símbolo «$» no diría si son CUP o USD.
+    expect(formatMoney({ amount: "33300", currency: "CUP" })).toBe("33,300.00\u00a0CUP")
+    expect(formatMoney({ amount: "0.2381", currency: "USD" }, 4)).toBe("0.2381\u00a0USD")
     expect(formatAmount("12345678901234.5678", 4)).toBe("12,345,678,901,234.5678")
     expect(() => formatMoney({ amount: "1,5", currency: "USD" })).toThrow()
   })

@@ -11,6 +11,7 @@ import { DataPagination } from "@/components/ui/data-pagination"
 import { Dropzone } from "@/components/ui/dropzone"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ApiError, errorMessage } from "@/lib/api/api-errors"
+import { cn } from "@/lib/utils"
 
 export type ImportRow = Record<string, string>
 export type ParsedRow = {
@@ -159,7 +160,7 @@ export function FileImport({
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <Dropzone accept={accept} disabled={importing || reading} onFileSelected={(file) => void onFile(file)} label={label} hint={hint ?? `Columnas: ${columns.map((c) => c.label).join(", ")}`} />
+      <Dropzone accept={accept} disabled={importing || reading} onFileSelected={(file) => void onFile(file)} className={parsed ? "py-4" : undefined} label={label} hint={hint ?? `Columnas: ${columns.map((c) => c.label).join(", ")}`} />
       <p role="status" className={reading ? "text-sm text-muted-foreground" : "sr-only"}>
         {reading ? `Leyendo ${fileName}…` : ""}
       </p>
@@ -193,11 +194,11 @@ export function FileImport({
                 <TableRow key={r.line} data-invalid={r.errors.length > 0 || undefined} className="data-invalid:bg-destructive/5">
                   <TableCell align="end" className="tabular-nums">{r.line}</TableCell>
                   {columns.map((c) => (
-                    <TableCell key={c.key} align={c.align} className={c.align === "end" ? "tabular-nums" : undefined}>
+                    <TableCell key={c.key} align={c.align} className={cn("max-sm:whitespace-normal", c.align === "end" && "tabular-nums")}>
                       {r.values[c.key]}
                     </TableCell>
                   ))}
-                  <TableCell className="min-w-48 whitespace-normal">
+                  <TableCell className="min-w-32 whitespace-normal sm:min-w-48">
                     <span className="flex flex-col items-start gap-1">
                       {r.badge && <Badge variant={r.badge.variant}>{r.badge.label}</Badge>}
                       {r.note && <span className="text-xs">{r.note}</span>}

@@ -51,7 +51,7 @@ export function RateCalculator({ series, defaultSeries, today }: { series: reado
             <span className="text-muted-foreground">Escribe el importe y elige la serie y la fecha.</span>
           ) : done ? (
             <>
-              <strong className="text-lg tabular-nums">{formatMoney({ amount: done.amount, currency: to }, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}</strong>
+              <strong className="text-lg tabular-nums">{formatMoney({ amount: done.amount, currency: to }, decimals)}</strong>
               {done.inverse && <span className="block text-xs text-muted-foreground">Calculado al revés, a partir de la tasa guardada.</span>}
             </>
           ) : settled && result.error ? (

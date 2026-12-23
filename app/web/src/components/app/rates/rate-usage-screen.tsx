@@ -70,7 +70,7 @@ export function RateUsageScreen() {
       description="Cada precio se pasa a USD con la serie de su fin y la tasa del día del precio."
       tabs={[
         { id: "usage", label: "Para cada fin", content: usage },
-        { id: "try", label: "Probar una conversión", content: <RateCalculator series={options} defaultSeries={data.usage.find((u) => options.some((o) => o.value === u.seriesKey))?.seriesKey ?? undefined} today={data.today} /> },
+        { id: "try", label: "Probar", content: <RateCalculator series={options} defaultSeries={data.usage.find((u) => options.some((o) => o.value === u.seriesKey))?.seriesKey ?? undefined} today={data.today} /> },
       ]}
     />
   )

@@ -41,7 +41,7 @@ function TodayRates({ usage, series, today }: { usage: RateUsageItem[]; series: 
           <p className="flex items-start gap-2 rounded-lg bg-amber-500/15 p-3 text-sm">
             <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300" />
             <span>
-              <strong className="font-medium">Falta la tasa de {andList.format(missing.map((u) => USAGE_LABEL[u.usage]))}.</strong> Hasta entonces, esos precios no se pueden pasar a USD.
+              <strong className="font-medium">Falta {missing.every((u) => !u.seriesKey) && "elegir "}la tasa de {andList.format(missing.map((u) => USAGE_LABEL[u.usage]))}.</strong> Hasta entonces, esos precios no se pueden pasar a USD.
             </span>
           </p>
         )}
