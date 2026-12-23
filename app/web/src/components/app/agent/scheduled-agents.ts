@@ -8,6 +8,8 @@ type AgentType = {
   /** Lo que tiene que poder ver quien lo crea: el agente trabaja con sus permisos. */
   needs: readonly Permission[]
   schedule: AgentSchedule
+  /** Pasos por vez, si no le bastan los de DEFAULT_BUDGET. */
+  maxTurns?: number
 }
 
 const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7]
@@ -23,8 +25,9 @@ export const AGENT_TYPES: Record<ScheduledKind, AgentType> = {
   REPARAR_CANALES: {
     label: "Reparar canales",
     detail: "Revisa las webs que no se leen bien y propone cómo arreglarlas.",
-    needs: ["canales.ver", "estrategias.ver", "ejecuciones.ver"],
+    needs: ["canales.ver", "canales.gestionar", "estrategias.ver", "ejecuciones.ver"],
     schedule: { hour: 10, weekdays: EVERY_DAY },
+    maxTurns: 35,
   },
 }
 export const DEFAULT_BUDGET = { maxTurns: 15, tokensPerDay: 100_000 }

@@ -16,8 +16,8 @@ export const USAGE_HINT: Record<RateUsage, string> = {
 /** Monedas que se ofrecen al cargar una tasa. El CUP no está: siempre es el destino. */
 export const RATE_CURRENCIES = ["USD", "EUR", "MLC"] as const
 
-/** A partir de cuántos días sin tasa nueva se avisa. */
-export const STALE_DAYS = 7
+/** A partir de cuántos días sin tasa nueva se avisa; el mismo que STALE_RATE_DAYS en la API. */
+export const STALE_DAYS = 3
 
 const RATE_DECIMALS = 4
 

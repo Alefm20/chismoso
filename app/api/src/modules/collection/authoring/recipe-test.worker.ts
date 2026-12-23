@@ -6,6 +6,7 @@ import type { BackgroundTask, Prisma } from '../../../generated/prisma/client.js
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { TenantDb } from '../../../core/prisma/tenant-db.js';
 import { SystemSettingsService } from '../../../core/system-settings/system-settings.service.js';
+import { recipeNotice } from '../../notifications/market-notices.js';
 import { RecipeProcessError, RecipeReader } from '../recipe-process.js';
 import type { Recipe } from '../recipe/recipe.types.js';
 import { errorName, publicErrors, runError, type StoredError } from '../run-errors.js';
@@ -131,13 +132,7 @@ export class RecipeTestWorker implements OnModuleDestroy {
       });
       const { count: pending } = await tx.strategy.updateMany({ where: { id: strategy.id, status: { in: ['BORRADOR', 'PROPUESTA'] } }, data: { status: passed ? 'PROPUESTA' : 'BORRADOR' } });
       if (passed && byAgent && pending > 0) {
-        await tx.notification.createMany({
-          data: [{
-            tenantId, kind: 'RECIPE_PENDING', title: `Hay una receta por aprobar para «${strategy.channel.name}»`, body: `La prueba leyó ${metrics.found} productos. Revisa la muestra antes de activarla.`,
-            link: `/collection/${strategy.channelId}`, entityType: 'strategy', entityId: strategy.id, dedupeKey: `recipe-pending:${strategy.id}`,
-          }],
-          skipDuplicates: true,
-        });
+        await recipeNotice(tx, tenantId, { id: strategy.id, channelId: strategy.channelId, channelName: strategy.channel.name, found: metrics.found });
       }
       await this.audit.record(
         {

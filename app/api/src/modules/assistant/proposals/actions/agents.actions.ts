@@ -1,6 +1,6 @@
 import { proposeAgentSchema, type ProposeAgentInput } from '../../../goals/goals.schemas.js';
 import { GoalsService } from '../../../goals/goals.service.js';
-import { AGENT_TYPES, DEFAULT_AGENT_BUDGET, DEFAULT_MIN_CHANGE_PCT, scheduleText } from '../../../goals/scheduled-agents.js';
+import { AGENT_TYPES, defaultBudget, DEFAULT_MIN_CHANGE_PCT, scheduleText } from '../../../goals/scheduled-agents.js';
 import { summaryOf } from '../proposal-text.js';
 import { needApi, type ProposalAction, type ProposalActions } from './proposal-action.js';
 
@@ -15,7 +15,7 @@ const createScheduledAgent: ProposalAction<ProposeAgentInput> = {
   schema: proposeAgentSchema,
   async prepare(input, ctx) {
     const type = AGENT_TYPES[input.kind];
-    const budget = { ...DEFAULT_AGENT_BUDGET, ...input.budget };
+    const budget = { ...defaultBudget(input.kind), ...input.budget };
     const same = await ctx.db.run(ctx.who.tenantId, (tx) => tx.agentGoal.count({ where: { kind: input.kind, status: 'ACTIVE' } }));
     return {
       summary: summaryOf(

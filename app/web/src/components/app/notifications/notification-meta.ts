@@ -31,4 +31,5 @@ const KIND_LABEL: Record<AppNotification["kind"], string> = {
   PASSWORD_RESET_REQUESTED: "Contraseña olvidada",
 }
 /** Un tipo de una API más nueva no se enseña en bruto. */
-export const kindLabel = (kind: string): string => (KIND_LABEL as Record<string, string>)[kind] ?? "Aviso"
+export const kindLabel = ({ kind, entityType }: { kind: string; entityType: string | null }): string =>
+  kind === "RUN_FAILED" && entityType === "exchange_rate_series" ? "Tasa antigua" : ((KIND_LABEL as Record<string, string>)[kind] ?? "Aviso")
