@@ -1,0 +1,89 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+const actions = vi.hoisted(() => ({ listUsers: vi.fn(), listRoles: vi.fn(), inviteUser: vi.fn(), updateUser: vi.fn(), createResetLink: vi.fn() }))
+vi.mock("@/server-actions/access", () => actions)
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+
+const { UsersScreen } = await import("./users-screen")
+const { SessionProvider } = await import("@/lib/session/session-provider")
+
+const VER = ["usuarios.ver", "roles.ver"]
+const ALL = [...VER, "usuarios.gestionar"]
+const ok = <T,>(data: T) => ({ data, error: null })
+const members = [
+  { userId: "yo", email: "yo@example.com", name: "Yo Misma", status: "ACTIVO", roleId: "r1", roleName: "Encargada" },
+  { userId: "u2", email: "luis@example.com", name: "Luis", status: "ACTIVO", roleId: "r2", roleName: "Lectura" },
+  { userId: "u3", email: "jefa@example.com", name: "Jefa", status: "ACTIVO", roleId: "r3", roleName: "Dueño" },
+]
+const roles = [
+  { id: "r1", key: "a", name: "Encargada", isTemplate: false, permissions: ALL, memberCount: 1 },
+  { id: "r2", key: "b", name: "Lectura", isTemplate: false, permissions: VER, memberCount: 1 },
+  { id: "r3", key: "dueno", name: "Dueño", isTemplate: true, permissions: [...ALL, "ia.configurar"], memberCount: 1 },
+]
+
+async function show(permissions = ALL) {
+  render(
+    <SessionProvider me={{ user: { id: "yo", email: "yo@example.com", name: "Yo Misma" }, tenants: [], activeTenantId: "t", role: { id: "r1", key: "a", name: "Encargada" }, permissions }}>
+      <UsersScreen />
+    </SessionProvider>,
+  )
+  await screen.findByText("luis@example.com")
+}
+const row = (text: string) => screen.getByText(text).closest("tr")!
+
+beforeEach(() => {
+  actions.listUsers.mockResolvedValue(ok({ members, invitations: [{ id: "i1", email: "nueva@example.com", roleId: "r2", roleName: "Lectura", expiresAt: "2026-12-30T12:00:00Z" }] }))
+  actions.listRoles.mockResolvedValue(ok(roles))
+})
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
+
+describe("pantalla de usuarios", () => {
+  it("sin usuarios.gestionar solo se mira", async () => {
+    await show(VER)
+    expect(screen.queryByRole("button", { name: "Invitar" })).toBeNull()
+    expect(screen.queryByRole("combobox")).toBeNull()
+    expect(screen.queryByRole("button", { name: /Desactivar|Enlace/ })).toBeNull()
+    expect(screen.getByText("nueva@example.com")).toBeTruthy()
+  })
+
+  it("no ofrece nada sobre la propia cuenta ni sobre quien tiene más permisos", async () => {
+    await show()
+    await waitFor(() => expect(within(row("luis@example.com")).getByRole("combobox")).toBeTruthy())
+    for (const email of ["yo@example.com", "jefa@example.com"]) {
+      expect(within(row(email)).queryByRole("button")).toBeNull()
+      expect(within(row(email)).queryByRole("combobox")).toBeNull()
+    }
+  })
+
+  it("el enlace de contraseña se enseña una vez, con copiar, y al cerrar desaparece", async () => {
+    const link = "http://localhost:3000/recuperar/confirmar?token=abc"
+    const writeText = vi.fn(async () => {})
+    Object.assign(navigator, { clipboard: { writeText } })
+    actions.createResetLink.mockResolvedValue(ok({ link, expiresAt: "2026-12-23T12:00:00Z" }))
+    await show()
+    fireEvent.click(await screen.findByRole("button", { name: "Enlace de contraseña para Luis" }))
+    const dialog = await screen.findByRole("dialog")
+    expect((within(dialog).getByLabelText("Enlace") as HTMLInputElement).value).toBe(link)
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Copiar enlace" })))
+    expect(writeText).toHaveBeenCalledWith(link)
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ya lo he guardado" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(document.body.innerHTML).not.toContain("token=abc")
+  })
+
+  it("un fallo al cargar se explica y se puede reintentar", async () => {
+    actions.listUsers.mockResolvedValueOnce({ data: null, error: "No va", status: 500 })
+    render(
+      <SessionProvider me={{ user: { id: "yo", email: "yo@example.com", name: null }, tenants: [], activeTenantId: "t", role: null, permissions: VER }}>
+        <UsersScreen />
+      </SessionProvider>,
+    )
+    expect(await screen.findByText("No va")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }))
+    expect(await screen.findByText("luis@example.com")).toBeTruthy()
+  })
+})
