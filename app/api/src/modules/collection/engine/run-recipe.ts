@@ -1,6 +1,7 @@
 import { recipeSchema } from '../recipe/recipe.schema.js';
 import type {
   CollectedItem,
+  FieldName,
   PageReader,
   PageResult,
   Recipe,
@@ -539,8 +540,20 @@ class RecipeRun {
   }
 
   private isComplete(item: CollectedItem | undefined): boolean {
+    return !!item && this.missing(item).length === 0;
+  }
+
+  private missing(item: CollectedItem): FieldName[] {
     const { required } = this.recipe.validation;
-    return !!item && required.every((field) => item[field] !== null);
+    return required.filter((field) => item[field] === null);
+  }
+
+  /**
+   * Con navegador, sin un campo obligatorio no se sabe si es el producto o una
+   * página sin dibujar o bloqueada. Un agotado sin precio cae aquí a propósito.
+   */
+  private isHalfDrawn(item: CollectedItem): boolean {
+    return this.recipe.method === 'browser' && !this.isComplete(item);
   }
 
   /** `moved`: si no sirve, lo que se descarta es la dirección pedida. */
@@ -610,13 +623,26 @@ class RecipeRun {
         }),
       incomplete,
     );
-    if (item && typeof item !== 'string') return item;
-    if (item) {
+    const product = typeof item === 'string' ? undefined : item;
+    if (product && !this.isHalfDrawn(product)) return product;
+    if (product) {
+      this.visitor.report(
+        'INCOMPLETE_ITEM',
+        `con navegador no se guarda un producto sin sus campos obligatorios (${this.missing(product).join(', ')})`,
+        url ?? pageUrl,
+        incomplete,
+      );
+    } else if (typeof item === 'string') {
       const [code, message] = PROBLEMS[item];
       this.visitor.report(code, message, url ?? pageUrl, incomplete);
     }
     const reason = context.itemUrl ? this.visitor.lastCode : 'OFF_SITE';
-    if (url && skip) this.collected.skip({ url, categoryKey, reason });
+    // Con el sku se reconoce la oferta aunque se guardara con otra dirección.
+    const known = product?.identifiedBy === 'sku' && {
+      externalId: product.externalId,
+    };
+    if (url && skip)
+      this.collected.skip({ url, ...known, categoryKey, reason });
     return undefined;
   }
 

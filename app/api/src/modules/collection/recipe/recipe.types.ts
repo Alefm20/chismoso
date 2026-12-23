@@ -74,6 +74,7 @@ export type RunErrorCode =
   | 'PARSE'
   | 'NO_ITEMS'
   | 'NO_ID'
+  | 'INCOMPLETE_ITEM' // con navegador, le falta un campo obligatorio: no se guarda
   | 'BAD_SKU' // sku ambiguo o no válido: el producto se descarta
   | 'ID_CONFLICT' // un identificador con datos distintos: se descartan todos
   | 'URL_MISMATCH' // la ficha describe el producto de otra URL

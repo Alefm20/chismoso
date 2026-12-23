@@ -384,3 +384,132 @@ describe('M2 · cancelación al comprobar Maxun', () => {
     expect(stats.stopReason).toBe('MAX_MINUTES');
   });
 });
+
+describe('N1 · productos a medio dibujar', () => {
+  const ids = ['P1', 'P2', 'P3', 'P4', 'P5'];
+  const good = (sku: string) =>
+    `<h1>Producto ${sku}</h1><b>9 USD</b><i class="sku">${sku}</i>`;
+  const store = (skusInShop = ids) =>
+    shop({
+      [PAGE]: html(SHELL),
+      ...Object.fromEntries(
+        skusInShop.map((id) => [`GET /p/${id}`, html(SHELL)]),
+      ),
+    });
+  const cards = (method: 'html' | 'browser', minItems = 1) =>
+    recipe(method, {
+      item: { path: '.card', link: css('a', 'href'), detail: true },
+      fields: { title: css('h1'), price: css('b'), sku: css('.sku') },
+      validation: { minItems },
+    });
+  const drawAll = (page: (sku: string) => string) =>
+    maxunDrawing({
+      '/moviles': listing(...ids),
+      ...Object.fromEntries(ids.map((id) => [`/p/${id}`, page(id)])),
+    });
+
+  it.each([
+    [
+      'carcasa con h1',
+      '<title>Mi Tienda</title><h1>Mi Tienda</h1><div id="app"></div>',
+    ],
+    ['límite de visitas', '<h1>Rate limit exceeded</h1>'],
+  ])('fichas con %s: ninguna se guarda, incompleta', async (_name, page) => {
+    await drawAll(() => page);
+    const web = await store();
+    const { items, skipped, stats, errors } = await runRecipe(
+      cards('browser', 5),
+      web.deps,
+    );
+    expect(items).toEqual([]);
+    expect(skipped).toEqual(
+      ids.map((id) => ({
+        url: `${SITE}/p/${id}`,
+        categoryKey: 'moviles',
+        reason: 'INCOMPLETE_ITEM',
+      })),
+    );
+    expect(stats.complete).toBe(false);
+    expect(stats.categories[0].complete).toBe(false);
+    expect(codes(errors)).toContain('TOO_MANY_SKIPPED');
+    expect(errors[0].message).toMatch(/price/);
+  });
+
+  it('una sola ficha mala queda en skipped: ningún producto sin contar', async () => {
+    await drawAll((id) => (id === 'P3' ? '<h1>Mi Tienda</h1>' : good(id)));
+    const web = await store();
+    const { items, skipped, stats } = await runRecipe(
+      cards('browser'),
+      web.deps,
+    );
+    expect(skus(items)).toEqual(['P1', 'P2', 'P4', 'P5']);
+    expect(skipped.map((s) => s.url)).toEqual([`${SITE}/p/P3`]);
+    // Localizada en `skipped`, no impide que la ejecución sea completa.
+    expect(stats.complete).toBe(true);
+  });
+
+  it('un agotado sin precio va a skipped, con su sku', async () => {
+    await drawAll((id) =>
+      id === 'P3'
+        ? '<h1>Producto P3</h1><i class="sku">P3</i><p>Agotado</p>'
+        : good(id),
+    );
+    const web = await store();
+    const { skipped } = await runRecipe(cards('browser'), web.deps);
+    expect(skipped).toEqual([
+      {
+        url: `${SITE}/p/P3`,
+        externalId: 'P3',
+        categoryKey: 'moviles',
+        reason: 'INCOMPLETE_ITEM',
+      },
+    ]);
+  });
+
+  const half = (sku: string) =>
+    `<div class="card" data-id="${sku}"><a href="/p/${sku}">Producto ${sku}</a></div>`;
+
+  it('sin ficha: las tarjetas a medio dibujar tampoco se guardan', async () => {
+    await maxunDrawing({
+      '/moviles': listing('A', 'B') + half('C') + half('D') + half('E'),
+    });
+    const web = await shop({ [PAGE]: html(SHELL) });
+    const { items, skipped, stats } = await runRecipe(
+      recipe('browser'),
+      web.deps,
+    );
+    expect(skus(items)).toEqual(['A', 'B']);
+    expect(skipped.map((s) => s.externalId)).toEqual(['C', 'D', 'E']);
+    expect(stats.complete).toBe(false);
+  });
+
+  it('una tarjeta a medio dibujar y sin enlace deja la ejecución incompleta', async () => {
+    await maxunDrawing({
+      '/moviles':
+        listing('A', 'B') + '<div class="card" data-id="C"><b>9 USD</b></div>',
+    });
+    const web = await shop({ [PAGE]: html(SHELL) });
+    const { items, skipped, stats } = await runRecipe(
+      recipe('browser'),
+      web.deps,
+    );
+    expect(skus(items)).toEqual(['A', 'B']);
+    expect(skipped).toEqual([]);
+    expect(stats.complete).toBe(false);
+  });
+
+  it('el método html no cambia: se guardan con su error', async () => {
+    const web = await shop({
+      [PAGE]: html(listing('P1')),
+      'GET /p/P1': html('<h1>Producto P1</h1>'),
+    });
+    const detail = await runRecipe(cards('html'), web.deps);
+    const single = await shop({ [PAGE]: html(half('A')) });
+    const card = await runRecipe(recipe('html'), single.deps);
+    for (const { items, skipped, stats } of [detail, card]) {
+      expect(items[0].errors[0].code).toBe('REQUIRED_MISSING');
+      expect(skipped).toEqual([]);
+      expect(stats.complete).toBe(true);
+    }
+  });
+});
