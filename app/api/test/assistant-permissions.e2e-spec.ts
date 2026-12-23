@@ -32,6 +32,8 @@ type Person = { id: string; email: string; cookie: string };
 // Rutas a las que llama cada tool del plugin (app/claude). Una tool nueva añade su fila.
 const TOOL_ROUTES: Record<string, string[]> = {
   system_health: ['GET /health'],
+  get_summary: ['GET /summary'],
+  list_notifications: ['GET /notifications'],
   knowledge_context: ['GET /knowledge/context'],
   knowledge_neighbors: ['GET /knowledge/nodes', 'GET /knowledge/nodes/{id}/neighbors'],
   propose_knowledge: ['POST /knowledge/proposals'],
