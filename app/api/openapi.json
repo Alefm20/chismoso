@@ -2285,6 +2285,14 @@
                               "ERROR"
                             ]
                           },
+                          "storedRate": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "errorCode": {
+                            "nullable": true,
+                            "type": "string"
+                          },
                           "error": {
                             "nullable": true,
                             "type": "string"
@@ -2297,6 +2305,8 @@
                           "to",
                           "rate",
                           "status",
+                          "storedRate",
+                          "errorCode",
                           "error"
                         ],
                         "additionalProperties": false
