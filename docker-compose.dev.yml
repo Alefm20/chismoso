@@ -1,0 +1,22 @@
+# Para probar los contenedores en tu equipo. Publica web, API y base solo en 127.0.0.1:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+# Con DOMINIO=localhost, Caddy usa un certificado propio (el navegador avisa).
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-55432}:5432"
+    # Docker no publica puertos de un contenedor que solo está en redes internas.
+    networks: [datos, desarrollo]
+
+  api:
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-4000}:4000"
+
+  caddy:
+    # Sustituye, no añade: aquí tampoco se abre 80 ni 443 a la red.
+    ports: !override
+      - "127.0.0.1:${CADDY_HTTP_PORT:-80}:80"
+      - "127.0.0.1:${CADDY_HTTPS_PORT:-443}:443"
+
+networks:
+  desarrollo: {}
