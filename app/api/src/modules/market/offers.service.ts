@@ -13,7 +13,7 @@ import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { CatalogService, likeWords } from '../catalog/catalog.service.js';
 import { DEFAULT_TZ, fromDay, toDay, todayIn } from '../fx/exchange-rate.service.js';
-import { evaluateConfidence, marketSettingsFrom, median, type ConfidenceRules } from './confidence-rules.js';
+import { evaluateConfidence, marketSettingsFrom, median, type ConfidenceResult, type ConfidenceRules } from './confidence-rules.js';
 import { CONTACTS_READ_ACTION } from './competitors.service.js';
 import { ContactCipher } from './contact-cipher.js';
 import { channelInclude, channelView, day, dec, historyView, matchView, NO_WEB, offerInclude, offerView } from './market-views.js';
@@ -69,40 +69,64 @@ export class OffersService {
     });
   }
 
-  /** Precios en USD ofrecidos por lo mismo: igual título o el mismo producto confirmado, en otras ofertas. */
-  private async peersUsd(tx: TenantTx, offer: { id: string; title: string }): Promise<string[]> {
-    const match = await tx.offerProductMatch.findFirst({ where: { offerId: offer.id, status: 'CONFIRMADO' }, select: { masterProductId: true } });
-    const rows = await tx.offer.findMany({
-      where: {
-        id: { not: offer.id },
-        kind: 'OFERTA',
-        archivedAt: null,
-        available: true,
-        currentPriceUsd: { not: null },
-        OR: [
-          { title: { equals: offer.title.replace(/[\\%_]/g, (c) => `\\${c}`), mode: 'insensitive' } },
-          ...(match ? [{ matches: { some: { status: 'CONFIRMADO' as const, masterProductId: match.masterProductId } } }] : []),
-        ],
-      },
-      select: { currentPriceUsd: true },
-      orderBy: { lastSeenAt: 'desc' },
-      take: MAX_COMPARED,
-    });
-    return rows.map((r) => r.currentPriceUsd!.toFixed(4));
+  /** Aplica las reglas de confianza a una oferta ya guardada. Para quien cree ofertas sin pasar por `create`. */
+  async applyConfidence(tx: TenantTx, offerId: string, rules: ConfidenceRules): Promise<ConfidenceResult> {
+    return (await this.applyConfidenceMany(tx, [offerId], rules)).get(offerId)!;
   }
 
-  /** Aplica las reglas de confianza a una oferta ya guardada. Para quien cree ofertas sin pasar por `create`. */
-  async applyConfidence(tx: TenantTx, offerId: string, rules: ConfidenceRules) {
-    const o = await tx.offer.findUniqueOrThrow({
-      where: { id: offerId },
-      select: { id: true, title: true, currentPrice: true, currentPriceUsd: true, url: true, channel: { select: { type: true } } },
-    });
-    const r = evaluateConfidence(
-      { amountUsd: dec(o.currentPriceUsd), hasPrice: o.currentPrice !== null, channelType: o.channel.type, url: o.url, peersUsd: await this.peersUsd(tx, o) },
-      rules,
-    );
-    await tx.offer.update({ where: { id: o.id }, data: { confidence: r.confidence } });
-    return r;
+  /**
+   * Lo mismo para muchas (hasta 500 por llamada, como observeMany) con el mismo número de
+   * consultas que para una. Devuelve el resultado de cada oferta por su id.
+   *
+   * Cada precio se compara con los que se ofrecen por lo mismo: igual título, sin mirar
+   * mayúsculas, o el mismo producto confirmado, en otras ofertas; las 500 más recientes.
+   */
+  async applyConfidenceMany(tx: TenantTx, offerIds: readonly string[], rules: ConfidenceRules): Promise<Map<string, ConfidenceResult>> {
+    const ids = [...new Set(offerIds)];
+    if (ids.length === 0) return new Map();
+    type Target = { id: string; title: string; price: Dec | null; usd: Dec | null; url: string | null; type: string; master: string | null };
+    const targets = await tx.$queryRaw<Target[]>`
+      SELECT o.id, lower(o.title) AS title, o.current_price AS price, o.current_price_usd AS usd, o.url, c.type::text AS type, m.master_product_id AS master
+        FROM offer o JOIN source_channel c ON c.id = o.channel_id
+        LEFT JOIN offer_product_match m ON m.offer_id = o.id AND m.status = 'CONFIRMADO'
+       WHERE o.id = ANY(${ids}::uuid[])`;
+    if (targets.length !== ids.length) throw notFound('Oferta no encontrada');
+
+    // Una más que el tope: después cada oferta se quita a sí misma.
+    type Peer = { key: string; id: string; usd: Dec; seen: Date };
+    const titles = [...new Set(targets.map((t) => t.title))];
+    const masters = [...new Set(targets.flatMap((t) => t.master ?? []))];
+    const peers = await tx.$queryRaw<Peer[]>`
+      SELECT key, id, usd, seen FROM (
+        SELECT key, id, usd, seen, row_number() OVER (PARTITION BY key ORDER BY seen DESC, id) AS n FROM (
+          SELECT 't:' || lower(o.title) AS key, o.id, o.current_price_usd AS usd, o.last_seen_at AS seen FROM offer o
+           WHERE lower(o.title) = ANY(${titles}::text[])
+             AND o.kind = 'OFERTA' AND o.archived_at IS NULL AND o.available AND o.current_price_usd IS NOT NULL
+          UNION ALL
+          SELECT 'm:' || m.master_product_id, o.id, o.current_price_usd, o.last_seen_at FROM offer_product_match m JOIN offer o ON o.id = m.offer_id
+           WHERE m.master_product_id = ANY(${masters}::uuid[]) AND m.status = 'CONFIRMADO'
+             AND o.kind = 'OFERTA' AND o.archived_at IS NULL AND o.available AND o.current_price_usd IS NOT NULL
+        ) AS found
+      ) AS ranked WHERE n <= ${MAX_COMPARED + 1}`;
+    const groups = new Map<string, Peer[]>();
+    for (const p of peers) {
+      const list = groups.get(p.key);
+      if (list) list.push(p);
+      else groups.set(p.key, [p]);
+    }
+
+    const results = new Map<string, ConfidenceResult>();
+    for (const t of targets) {
+      const same = new Map([...(groups.get(`t:${t.title}`) ?? []), ...(t.master ? (groups.get(`m:${t.master}`) ?? []) : [])].map((p) => [p.id, p]));
+      same.delete(t.id);
+      const nearest = [...same.values()].sort((a, b) => b.seen.getTime() - a.seen.getTime() || (a.id < b.id ? -1 : 1)).slice(0, MAX_COMPARED);
+      results.set(t.id, evaluateConfidence({ amountUsd: dec(t.usd), hasPrice: t.price !== null, channelType: t.type, url: t.url, peersUsd: nearest.map((p) => p.usd.toFixed(4)) }, rules));
+    }
+    for (const confidence of ['CONFIRMADO', 'RUMOR', 'DUDOSO'] as const) {
+      const changed = [...results].filter(([, r]) => r.confidence === confidence).map(([id]) => id);
+      if (changed.length > 0) await tx.offer.updateMany({ where: { id: { in: changed } }, data: { confidence } });
+    }
+    return results;
   }
 
   // ---------- Canales ----------

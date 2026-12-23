@@ -9,6 +9,8 @@ import type { App } from 'supertest/types.js';
 import { TenantDb } from '../../src/core/prisma/tenant-db.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { ExchangeRateService, todayIn } from '../../src/modules/fx/exchange-rate.service.js';
+import { evaluateConfidence } from '../../src/modules/market/confidence-rules.js';
+import { OffersService } from '../../src/modules/market/offers.service.js';
 import { OBSERVE_MAX, OfferPriceService, seenAt } from '../../src/modules/market/offer-price.service.js';
 import { bootApi, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient } from '../auth/helpers.js';
 import { cleanupTenants, createOwnerPrisma, createPg } from '../db/helpers.js';
@@ -428,6 +430,60 @@ describe('Mercado (integración)', () => {
     expect((await get('/offers/rules', comprasB, B)).confidence.outlierPct).toBe(40);
     // Una solicitud de compra no cuenta como precio ofrecido.
     expect((await createOffer({ title, price: '1', currency: 'USD', kind: 'SOLICITUD' })).kind).toBe('SOLICITUD');
+  });
+
+  it('confianza de 500 ofertas en unas pocas consultas, con el mismo resultado que una a una', async () => {
+    const offers = app.get(OffersService);
+    const rules = { ...(await db.run(B, (tx) => offers.settings(tx, B))).confidence, outlierPct: 40 };
+    const title = (i: number) => (i % 5 === 0 ? `Común ${TAG}` : i % 5 === 1 ? `COMÚN ${TAG}` : `Título 100%_${i % 50} ${TAG}`);
+    const rows = Array.from({ length: OBSERVE_MAX }, (_, i) => ({
+      id: randomUUID(), tenantId: B, channelId: channelB, externalId: randomUUID(), title: title(i),
+      ...(i % 7 === 0 ? {} : { currentPrice: String(10 + (i % 11)), currentPriceUsd: String(i % 13 === 0 ? 90 : 10 + (i % 11)), currency: 'USD' }),
+      available: i % 17 !== 0, kind: i % 19 === 0 ? ('SOLICITUD' as const) : ('OFERTA' as const), lastSeenAt: new Date(Date.UTC(2026, 10, 1, 0, i)),
+    }));
+    await owner.offer.createMany({ data: rows });
+    // Unas cuantas, de títulos distintos, son el mismo producto.
+    await owner.offerProductMatch.createMany({
+      data: rows.filter((_, i) => i % 9 === 0).map((o, i) => ({ tenantId: B, offerId: o.id, masterProductId: masterNoQty, method: 'MANUAL' as const, status: i % 4 ? ('CONFIRMADO' as const) : ('PENDIENTE' as const), confidence: '1' })),
+    });
+    const ids: string[] = rows.map((r) => r.id);
+
+    // Referencia: la regla calculada aquí, oferta a oferta, desde los datos.
+    const stored = await owner.offer.findMany({ where: { tenantId: B, archivedAt: null }, include: { channel: true, matches: { where: { status: 'CONFIRMADO' } } }, orderBy: [{ lastSeenAt: 'desc' }, { id: 'asc' }] });
+    const expected = new Map(
+      stored.filter((o) => ids.includes(o.id)).map((o) => {
+        const master = o.matches[0]?.masterProductId;
+        const peersUsd = stored
+          .filter((p) => p.id !== o.id && p.kind === 'OFERTA' && p.available && p.currentPriceUsd && (p.title.toLowerCase() === o.title.toLowerCase() || (master && p.matches[0]?.masterProductId === master)))
+          .slice(0, 500)
+          .map((p) => p.currentPriceUsd!.toFixed(4));
+        return [o.id, evaluateConfidence({ amountUsd: o.currentPriceUsd?.toFixed(4) ?? null, hasPrice: o.currentPrice !== null, channelType: o.channel.type, url: o.url, peersUsd }, rules)] as const;
+      }),
+    );
+
+    let queries = 0;
+    const started = Date.now();
+    const result = await db.run(B, (tx) => {
+      const count = <T extends object>(target: T): T =>
+        new Proxy(target, {
+          get(t, key) {
+            const value = Reflect.get(t, key) as unknown;
+            if (typeof value === 'function') return (...args: unknown[]) => (queries++, (value as (...a: unknown[]) => unknown).apply(t, args));
+            return value !== null && typeof value === 'object' ? count(value) : value;
+          },
+        });
+      return offers.applyConfidenceMany(count(tx), ids, rules);
+    });
+    const ms = Date.now() - started;
+    console.info(`applyConfidenceMany: ${ids.length} ofertas en ${ms} ms y ${queries} consultas`);
+    expect(queries).toBeLessThanOrEqual(10);
+    expect(ms).toBeLessThan(5000);
+    expect(Object.fromEntries(result)).toEqual(Object.fromEntries(expected));
+    expect(new Set([...expected.values()].map((r) => r.rule))).toEqual(new Set(['sin_precio', 'fuera_de_mediana', 'por_defecto']));
+    const after = await owner.offer.findMany({ where: { id: { in: ids } }, select: { id: true, confidence: true } });
+    expect(Object.fromEntries(after.map((o) => [o.id, o.confidence]))).toEqual(Object.fromEntries([...expected].map(([id, r]) => [id, r.confidence])));
+    expect(await db.run(B, (tx) => offers.applyConfidence(tx, ids[1], rules))).toEqual(expected.get(ids[1]));
+    await expect(db.run(A, (tx) => offers.applyConfidenceMany(tx, [ids[0]], rules))).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
   // ---------- Comparación ----------
