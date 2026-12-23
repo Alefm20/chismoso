@@ -32,6 +32,8 @@ const product = z
     regular_price_formatted: text,
     price_range: z.object({ price: text }).nullish(),
     stock,
+    // Solo lo traen los combos: uno que no valida nunca pasa por producto.
+    products: z.never().optional(),
   })
   .transform((raw) => ({
     kind: 'product' as const,
@@ -74,7 +76,6 @@ const combo = z
 /** Los combos van mezclados con los productos; se conocen por `products`. */
 export const listItemSchema = z.union([combo, product]);
 export type ListItem = z.output<typeof listItemSchema>;
-export type ProductCard = Extract<ListItem, { kind: 'product' }>;
 export type ComboCard = Extract<ListItem, { kind: 'combo' }>;
 
 const paginator = z
@@ -105,7 +106,7 @@ export const detailSchema = z
         // En un combo no es un texto: se ignora.
         brand: text.catch(null),
         categories: categories.catch([]),
-        products: z.array(z.unknown()).nullish(),
+        products: z.array(z.unknown()).optional(),
       }),
       show_mask: z.object({ price: text, old_price: text, disponibility: stock }),
     }),
@@ -123,21 +124,31 @@ export const detailSchema = z
   }));
 export type Detail = z.output<typeof detailSchema>;
 
+/** El 404 con el que la tienda dice que no muestra una ficha. */
+export const hiddenDetailSchema = z.object({
+  message: z.string().min(1),
+  data: z.array(z.unknown()).length(0),
+});
+
 const SLUG = /^[\p{L}\p{N}_-][\p{L}\p{N}_.-]{0,254}$/u;
 /** Sin barras ni puntos sueltos: un slug nunca puede llevar a otra ruta. */
 export const isSafeSlug = (slug: string) =>
   SLUG.test(slug) && !slug.includes('..');
 
 const PRODUCT_LOC = '/products/';
-/** La lista mezcla productos y enlaces de categoría. */
+const CATEGORY_LOC = '/store?category=';
+/** La lista mezcla productos y enlaces de categoría; otra cosa no se espera. */
 export const slugsSchema = z
   .array(z.object({ loc: z.string() }))
   .transform((list) => {
-    const slugs = list
-      .filter(({ loc }) => loc.startsWith(PRODUCT_LOC))
-      .map(({ loc }) => loc.slice(PRODUCT_LOC.length));
-    const safe = slugs.filter(isSafeSlug);
-    return { slugs: [...new Set(safe)], invalid: slugs.length - safe.length };
+    const locs = list
+      .map(({ loc }) => loc)
+      .filter((loc) => !loc.startsWith(CATEGORY_LOC));
+    const slugs = locs
+      .filter((loc) => loc.startsWith(PRODUCT_LOC))
+      .map((loc) => loc.slice(PRODUCT_LOC.length))
+      .filter(isSafeSlug);
+    return { slugs: [...new Set(slugs)], invalid: locs.length - slugs.length };
   });
 
 export const brandsSchema = z

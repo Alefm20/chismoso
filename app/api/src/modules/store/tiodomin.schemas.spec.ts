@@ -120,8 +120,10 @@ describe('esquemas de TioDomin: solo pasan los campos previstos', () => {
         { loc: '/products/..' },
         { loc: '/products/buy_product/x' },
         { loc: '/products/' },
+        { loc: 'https://x.example/products/panel' },
+        { loc: '/combos/x' },
       ]),
-    ).toEqual({ slugs: ['panel-450w'], invalid: 3 });
+    ).toEqual({ slugs: ['panel-450w'], invalid: 5 });
   });
 
   it('marcas y categorías: árbol aplanado y sin el nodo «Todas»', () => {

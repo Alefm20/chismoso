@@ -31,7 +31,10 @@ export interface StoreCatalogReading {
   inventory: 'COMPLETE' | 'PARTIAL' | 'NOT_CONFIGURED';
   issues: StoreIssue[];
   items: StoreItem[];
-  /** Slugs que existen en la tienda pero no se muestran al público. */
+  /**
+   * Slugs de productos, nunca de combos, que la tienda dice no mostrar al
+   * público.
+   */
   hiddenSlugs: string[];
 }
 
@@ -97,6 +100,8 @@ export type StoreIssueCode =
   | 'INVALID_RESPONSE'
   | 'INVALID_ITEM'
   | 'COUNT_MISMATCH'
+  /** Una tienda sin ningún producto es un fallo hasta que se demuestre. */
+  | 'EMPTY_CATALOG'
   | 'LOGIN_FAILED'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN';

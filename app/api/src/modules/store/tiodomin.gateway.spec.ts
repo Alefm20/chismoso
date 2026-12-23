@@ -14,6 +14,8 @@ interface Shop {
   pages?: unknown[][];
   /** Slugs de productos_slugs; por defecto, los de los productos de la lista. */
   slugs?: string[];
+  /** Los `loc` tal cual, en lugar de `slugs`. */
+  locs?: string[];
   account?: unknown[][];
   routes?: Record<string, Handler>;
   options?: Partial<TioDominGatewayOptions>;
@@ -27,12 +29,13 @@ const paged =
     reply(res, 200, wrap(pages[page - 1], { page, lastPage: pages.length, total: pages.flat().length }));
   };
 
-async function shop({ pages = [[sample.product(1)]], slugs, account, routes, options, withAccount }: Shop = {}) {
+async function shop({ pages = [[sample.product(1)]], slugs, locs: rawLocs, account, routes, options, withAccount }: Shop = {}) {
   const products = pages.flat().filter((p) => !(p as sample.Json).products) as sample.Json[];
-  const locs = (slugs ?? products.map((p) => p.slug as string)).map((slug) => ({ loc: `/products/${slug}` }));
+  const productLocs = (slugs ?? products.map((p) => p.slug as string)).map((slug) => `/products/${slug}`);
+  const locs = (rawLocs ?? [...productLocs, '/store?category=Paneles']).map((loc) => ({ loc }));
   const store = await fakeStore({
     '/api/public/products': paged(pages, sample.publicPage),
-    '/api/public/products_slugs': (_, res) => reply(res, 200, [...locs, { loc: '/store?category=Paneles' }]),
+    '/api/public/products_slugs': (_, res) => reply(res, 200, locs),
     '/api/products': paged(account ?? [[]], sample.accountPage),
     ...routes,
   });
@@ -110,6 +113,81 @@ describe('catálogo de la tienda: lectura completa', () => {
     const text = JSON.stringify(reading);
     expect(text).not.toMatch(/700\d|favorites|user|email|phone|persona@|token|Bearer/i);
     expect(text).not.toContain(PASSWORD);
+  });
+});
+
+describe('catálogo de la tienda: contraste con los slugs', () => {
+  const hiding = [[sample.product(1), sample.combo(12)]];
+
+  it.each<[string, Shop, string[]]>([
+    ['la lista de slugs llega vacía', { pages: hiding, locs: [] }, ['slugs:COUNT_MISMATCH']],
+    [
+      'los slugs vienen con la dirección entera',
+      { pages: hiding, locs: ['https://x.example/products/producto-1', 'https://x.example/products/producto-12'] },
+      ['slugs:INVALID_ITEM', 'slugs:COUNT_MISMATCH'],
+    ],
+    [
+      'un enlace es de un tipo desconocido',
+      { pages: hiding, locs: ['/products/producto-1', '/combos/x'] },
+      ['slugs:INVALID_ITEM'],
+    ],
+    ['un producto listado no está en los slugs', { pages: [[sample.product(1), sample.product(2)]], slugs: ['producto-1'] }, ['slugs:COUNT_MISMATCH']],
+    ['la tienda entera llega vacía', { pages: [[]], locs: [] }, ['slugs:EMPTY_CATALOG']],
+    ['solo hay combos y ningún producto', { pages: [[sample.combo(12)]], locs: [] }, ['slugs:EMPTY_CATALOG']],
+    ['todos los productos están ocultos', { pages: [[]], slugs: ['oculto'] }, ['list:EMPTY_CATALOG']],
+  ])('%s: parcial', async (_name, setup, expected) => {
+    const reading = await read(setup);
+    expect(codes(reading)).toEqual(expected);
+    expect(reading.catalog).toBe('PARTIAL');
+  });
+
+  it('un combo no tiene por qué estar en los slugs', async () => {
+    expect(await read({ pages: hiding, slugs: ['producto-1'] })).toMatchObject({ catalog: 'COMPLETE', issues: [] });
+  });
+});
+
+describe('catálogo de la tienda: qué cuenta como oculto', () => {
+  const ficha = '/api/public/products/producto-5';
+  const slugs = ['producto-1', 'producto-5'];
+
+  it.each<[string, unknown]>([
+    ['en HTML', '<html>404</html>'],
+    ['de ruta inexistente', { message: 'The route could not be found.' }],
+    ['con datos', { message: 'x', data: [{ id: 1 }] }],
+  ])('un 404 %s no es un oculto: parcial', async (_name, body) => {
+    const reading = await read({ slugs, routes: { [ficha]: (_, res) => reply(res, 404, body) } });
+    expect(reading).toMatchObject({ catalog: 'PARTIAL', hiddenSlugs: [] });
+    expect(codes(reading)).toEqual(['detail:HTTP_ERROR']);
+  });
+
+  it('un 404 de la tienda en un producto que la cuenta da por visible: aviso y parcial', async () => {
+    const reading = await read({ slugs, account: [[sample.accountProduct(1), sample.accountProduct(5)]] });
+    expect(reading).toMatchObject({ catalog: 'PARTIAL', inventory: 'COMPLETE', hiddenSlugs: [] });
+    expect(codes(reading)).toEqual(['detail:NOT_FOUND']);
+    expect(reading.issues[0].message).toContain('producto-5');
+  });
+
+  it('readProduct tampoco toma cualquier 404 por un oculto', async () => {
+    const { gateway } = await shop({ routes: { [ficha]: (_, res) => reply(res, 404, '<html>') } });
+    await expect(gateway.readProduct('producto-5')).rejects.toMatchObject({ code: 'HTTP_ERROR', status: 404 });
+  });
+});
+
+describe('catálogo de la tienda: combos ilegibles', () => {
+  it.each<[string, sample.Json]>([
+    ['sku numérico', { sku: 55 }],
+    ['una categoría sin nombre', { products: [{ categories: [{ id: 6, name: ' ' }] }] }],
+    ['products null', { products: null }],
+  ])('%s: nunca pasa por el producto con su mismo id', async (_name, extra) => {
+    const reading = await read({
+      // Con los campos de un producto, para que nada más lo descarte.
+      pages: [[sample.product(1), { ...sample.product(12), ...sample.combo(12, extra) }]],
+      slugs: ['producto-1'],
+      account: [[sample.accountProduct(1), sample.accountProduct(12)]],
+    });
+    expect(reading.items.map((i) => i.externalId)).toEqual(['product:1']);
+    expect(reading.catalog).toBe('PARTIAL');
+    expect(codes(reading)).toEqual(['list:INVALID_ITEM']);
   });
 });
 
@@ -264,6 +342,7 @@ describe('catálogo de la tienda: lectura parcial', () => {
     const moved = await read({ pages: [[sample.product(1)], [sample.product(1)]] });
     expect(codes(moved)).toEqual(['list:COUNT_MISMATCH']);
     const grown = await read({
+      slugs: ['producto-1', 'producto-2'],
       routes: {
         '/api/public/products': ({ query }, res) => {
           const page = Number(query.page);
@@ -294,7 +373,7 @@ describe('catálogo de la tienda: lectura parcial', () => {
     expect(one.items).toHaveLength(2);
 
     const { store, gateway } = await shop({
-      slugs: [2, 3, 4, 5, 6].map((n) => `producto-${n}`),
+      slugs: [1, 2, 3, 4, 5, 6].map((n) => `producto-${n}`),
       routes: Object.fromEntries([2, 3, 4, 5, 6].map((n) => [path(n), boom])),
     });
     const all = await gateway.readCatalog();

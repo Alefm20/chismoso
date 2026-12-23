@@ -7,6 +7,7 @@ import {
   brandsSchema,
   departmentsSchema,
   detailSchema,
+  hiddenDetailSchema,
   isSafeSlug,
   listPageSchema,
   loginSchema,
@@ -74,6 +75,8 @@ interface Call {
   query?: Record<string, string>;
   token?: string;
   signal?: AbortSignal;
+  /** Forma del 404 propio de la tienda; otro 404 es un fallo cualquiera. */
+  notFound?: z.ZodType;
 }
 
 function statusError(status: number): StoreReadError {
@@ -140,7 +143,7 @@ export function createTioDominClient(
   async function send<S extends z.ZodType>(
     path: string,
     schema: S,
-    { query, token: bearer, signal }: Call,
+    { query, token: bearer, signal, notFound }: Call,
   ): Promise<z.output<S>> {
     const timeout = new AbortController();
     let timer: NodeJS.Timeout | undefined;
@@ -172,6 +175,12 @@ export function createTioDominClient(
           ? AbortSignal.any([signal, timeout.signal])
           : timeout.signal,
       });
+      if (response.status === 404 && notFound) {
+        const text = await readCapped(response, maxBytes);
+        throw notFound.safeParse(parseJson(text)).success
+          ? statusError(404)
+          : new StoreReadError('HTTP_ERROR', 404);
+      }
       if (response.status !== 200) {
         await response.body?.cancel();
         throw statusError(response.status);
@@ -264,7 +273,7 @@ export function createTioDominClient(
       inTurn(async () => {
         if (!isSafeSlug(slug)) throw new StoreReadError('INVALID_RESPONSE');
         const path = `${PRODUCTS}/${encodeURIComponent(slug)}`;
-        return send(path, detailSchema, { signal });
+        return send(path, detailSchema, { signal, notFound: hiddenDetailSchema });
       }),
 
     listSlugs: (signal?: AbortSignal) =>
@@ -289,10 +298,11 @@ export function createTioDominClient(
   };
 }
 
+/** undefined si no es JSON: ningún esquema lo admite. */
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
-    throw new StoreReadError('INVALID_RESPONSE');
+    return undefined;
   }
 }

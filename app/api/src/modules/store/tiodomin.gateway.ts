@@ -102,8 +102,15 @@ class CatalogRead {
     const inventoryRead = this.client.hasAccount && (await this.readInventory());
     await this.readMissing(slugs);
 
+    const items = this.items();
     const failed = (inventory: boolean) =>
       this.issues.some((i) => (i.stage === 'inventory') === inventory);
+    if (!failed(false) && (items.length === 0 || slugs.length === 0))
+      this.addIssue(
+        slugs.length === 0 ? 'slugs' : 'list',
+        'EMPTY_CATALOG',
+        'la tienda no enseña ningún producto',
+      );
     return {
       catalog: failed(false) ? 'PARTIAL' : 'COMPLETE',
       inventory: !this.client.hasAccount
@@ -112,7 +119,7 @@ class CatalogRead {
           ? 'COMPLETE'
           : 'PARTIAL',
       issues: this.issues,
-      items: this.items(),
+      items,
       hiddenSlugs: this.hidden,
     };
   }
@@ -139,7 +146,18 @@ class CatalogRead {
       this.addIssue(
         'slugs',
         'INVALID_ITEM',
-        `${read.invalid} slugs con caracteres que no se pueden pedir`,
+        `${read.invalid} enlaces que no son de categoría ni de un producto que se pueda pedir`,
+      );
+    // Los combos no salen en esta lista; todos los productos, sí.
+    const known = new Set<string | null>(read.slugs);
+    const unknown = [...this.listed.values()].filter(
+      (item) => item.kind === 'product' && !known.has(item.slug),
+    );
+    if (unknown.length > 0)
+      this.addIssue(
+        'slugs',
+        'COUNT_MISMATCH',
+        `${unknown.length} productos de la lista no están entre los slugs`,
       );
     return read.slugs;
   }
@@ -159,7 +177,8 @@ class CatalogRead {
 
   /**
    * La lista puede callar productos: un combo tapa al producto con su mismo id.
-   * Se pide la ficha de los que faltan; un 404 es que no se muestra al público.
+   * Se pide la ficha de los que faltan. El 404 propio de la tienda es que no se
+   * muestra al público, salvo que la cuenta diga lo contrario.
    */
   private async readMissing(slugs: string[]): Promise<void> {
     const seen = new Set(
@@ -167,14 +186,12 @@ class CatalogRead {
         .filter((item) => item.kind === 'product')
         .map((item) => item.slug),
     );
-    const invisible = new Set(
-      [...this.inventory.values()]
-        .filter((product) => !product.visible)
-        .map((product) => product.slug),
+    const visible = new Map(
+      [...this.inventory.values()].map((p) => [p.slug, p.visible]),
     );
     const missing = slugs.filter((slug) => !seen.has(slug));
-    this.hidden.push(...missing.filter((slug) => invisible.has(slug)));
-    const pending = missing.filter((slug) => !invisible.has(slug));
+    this.hidden.push(...missing.filter((slug) => visible.get(slug) === false));
+    const pending = missing.filter((slug) => visible.get(slug) !== false);
     const allowed = pending.slice(0, this.options.maxDetails ?? MAX_DETAILS);
 
     let asked = 0;
@@ -191,7 +208,13 @@ class CatalogRead {
       } catch (error) {
         const code = codeOf(error);
         if (code === 'NOT_FOUND') {
-          this.hidden.push(slug);
+          if (visible.get(slug))
+            this.addIssue(
+              'detail',
+              code,
+              `ficha ${slug}: la tienda no la muestra, pero la cuenta dice que es visible`,
+            );
+          else this.hidden.push(slug);
           failures = 0;
           continue;
         }
