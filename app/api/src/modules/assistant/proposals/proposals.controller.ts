@@ -9,6 +9,8 @@ import {
   type CreateProposalInput,
   type ListProposalsQuery,
 } from './proposals.schemas.js';
+import { TenantDb } from '../../../core/prisma/tenant-db.js';
+import { conversationFor } from '../conversation.js';
 import { ProposalsService } from './proposals.service.js';
 import { SkipAuditTx } from '../../../core/audit/audit.interceptor.js';
 import { RequirePermission } from '../../../core/auth/decorators.js';
@@ -21,14 +23,18 @@ import { Ctx, type RequestCtx } from '../../../core/context/request-context.js';
 @ApiTags('assistant')
 @Controller('assistant/proposals')
 export class ProposalsController {
-  constructor(private readonly proposals: ProposalsService) {}
+  constructor(
+    private readonly proposals: ProposalsService,
+    private readonly db: TenantDb,
+  ) {}
 
   @Post()
   @RequirePermission('ia.usar')
   @SkipAuditTx()
   @ApiBody({ schema: zodBodySchema(createProposalSchema) })
-  create(@Ctx() ctx: RequestCtx, @Body(new ZodValidationPipe(createProposalSchema)) body: CreateProposalInput, @Req() req: Request) {
-    return this.proposals.create(viewerOf(ctx), body, req.client ?? 'web');
+  async create(@Ctx() ctx: RequestCtx, @Body(new ZodValidationPipe(createProposalSchema)) body: CreateProposalInput, @Req() req: Request) {
+    const { sessionId } = await conversationFor(this.db, ctx, body.sessionId);
+    return this.proposals.create(viewerOf(ctx), { ...body, sessionId }, req.client ?? 'web');
   }
 
   @Get()

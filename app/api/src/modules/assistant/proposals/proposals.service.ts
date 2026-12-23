@@ -72,14 +72,15 @@ export class ProposalsService {
   }
 
   // El agente propone; nunca ejecuta. Solo la clave del plugin crea propuestas.
-  async create(viewer: Viewer, input: CreateProposalInput, client: ClientName) {
+  // `input.sessionId` llega ya comprobada (conversationFor).
+  async create(viewer: Viewer, input: Omit<CreateProposalInput, 'sessionId'> & { sessionId?: string }, client: ClientName) {
     if (client !== 'plugin') throw new ForbiddenException('solo el asistente crea propuestas');
     const action = proposalAction(input.tool);
     if (!action) throw new BadRequestException(`acción desconocida: ${input.tool}`);
     const parsed = action.schema.safeParse(input.params);
     if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
 
-    const sessionId = await this.ownSession(viewer, input.sessionId);
+    const { sessionId } = input;
     const { summary, risk, prepared } = await action.prepare(parsed.data, { ...this.ctx(viewer), sessionId });
     const row = await this.db.run(viewer.tenantId, async (tx) => {
       const created = await tx.actionProposal.create({
@@ -110,15 +111,6 @@ export class ProposalsService {
       dedupeKey: `proposal:${row.id}`,
     });
     return proposalView(row);
-  }
-
-  /** La conversación indicada, solo si es de esta persona. */
-  private async ownSession(viewer: Viewer, sessionId?: string): Promise<string | undefined> {
-    if (!sessionId) return undefined;
-    const row = await this.db.run(viewer.tenantId, (tx) =>
-      tx.assistantSession.findFirst({ where: { id: sessionId, userId: requirePerson(viewer) }, select: { id: true } }),
-    );
-    return row?.id;
   }
 
   private async load(viewer: Viewer, id: string) {

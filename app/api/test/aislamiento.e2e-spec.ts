@@ -207,11 +207,11 @@ describe('Aislamiento entre personas y entre empresas (integración)', () => {
       await (await agentOf(omar)).post('/assistant/proposals').send({ tool: 'cancel_plan', params: { planId: deVera } }).expect(404);
     });
 
-    it('la conversación de otra persona no queda enlazada a una propuesta propia', async () => {
+    it('no se propone nada desde la conversación de otra persona', async () => {
       const session = await newSession(bea);
       const planId = await newPlan(principal, ana.id, { status: 'APPROVED' });
-      const res = await (await agentOf(ana)).post('/assistant/proposals').send({ tool: 'cancel_plan', params: { planId }, sessionId: session }).expect(201);
-      expect(res.body.sessionId).toBeNull();
+      await (await agentOf(ana)).post('/assistant/proposals').send({ tool: 'cancel_plan', params: { planId }, sessionId: session }).expect(404);
+      expect(await owner.actionProposal.count({ where: { sessionId: session } })).toBe(0);
     });
   });
 
