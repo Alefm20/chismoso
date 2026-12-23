@@ -57,7 +57,9 @@ export function EmptyChatOptions({ topics, suggestions, onSuggestion, onAction, 
               key={t.label}
               type="button"
               size="sm"
-              variant={t === chosen ? "default" : "outline"}
+              variant="outline"
+              // Elegido: borde y tinte de la marca; el texto blanco sobre naranja no llega a AA en claro.
+              className="aria-pressed:border-primary aria-pressed:bg-primary/10 dark:aria-pressed:border-primary dark:aria-pressed:bg-primary/20"
               aria-pressed={t === chosen}
               onClick={() => setPicked(t === chosen ? null : t.label)}
             >
@@ -67,7 +69,7 @@ export function EmptyChatOptions({ topics, suggestions, onSuggestion, onAction, 
         </div>
       )}
       {(only || !chosen) && <SuggestionCards suggestions={suggestions} onPick={onSuggestion} className={grid} />}
-      {only && <p className="text-xs font-medium text-muted-foreground">{only.label}</p>}
+      {only && <p className="text-xs font-medium">{only.label}</p>}
       {chosen && <SuggestionCards suggestions={chosen.actions} onPick={(a) => onAction(a.prompt)} className={grid} label={chosen.label} />}
     </div>
   );
