@@ -960,6 +960,16 @@ describe("AssistantWidget", () => {
       expect(screen.getAllByText(/La respuesta se detuvo/)).toHaveLength(1);
     });
 
+    it("access_lost: no pide el título, que sin sesión sacaría a la persona a /login sin avisar", async () => {
+      vi.mocked(actions.getAssistantSession).mockClear();
+      reply(() => new Response('data: {"type":"error","code":"access_lost","message":"x"}\n\n'));
+      setup();
+      await sendFirst();
+      expect(await screen.findByRole("link", { name: "Volver a entrar" })).toBeTruthy();
+      await act(async () => {});
+      expect(actions.getAssistantSession).not.toHaveBeenCalled();
+    });
+
     it("si después se puede enviar, el aviso se va", async () => {
       reply(() => Response.json({}, { status: 401 }));
       setup();
