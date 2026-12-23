@@ -428,6 +428,92 @@ describe('cliente de Maxun', () => {
     });
   });
 
+  describe('N4 · aviso con el nombre si pudo quedar un robot', () => {
+    const attempt = async (create: Handler) => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue();
+      const server = await maxun({ [CREATE]: create });
+      const err = await failure(
+        createMaxunClient({ env: server.env }).renderPage(PAGE),
+      );
+      const warnings = warn.mock.calls.map(String);
+      warn.mockRestore();
+      expect(err).toBeInstanceOf(BrowserUnavailableError);
+      return {
+        warnings,
+        name: JSON.parse(server.calls[0].body).meta.name as string,
+      };
+    };
+    const other = (extra: object) =>
+      json(201, {
+        data: { recording_meta: { id: 'r-1', ...extra } },
+        message: 'detalle interno',
+      });
+
+    it.each([
+      ['conexión cortada', (_req, res) => void res.destroy()],
+      ['500', json(500, { error: `detalle interno ${KEY}` })],
+      ['504', json(504, { error: `detalle interno ${KEY}` })],
+      ['201 con otro nombre', other({ name: 'robot de otra persona' })],
+      ['201 con otra URL', other({ url: 'https://otra.example/' })],
+    ] as [string, Handler][])('%s: avisa una vez', async (_name, create) => {
+      const { warnings, name } = await attempt(create);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain(name);
+      expect(warnings[0]).not.toMatch(
+        new RegExp(`${KEY}|detalle interno|otra persona|otra\\.example`),
+      );
+    });
+
+    it.each([400, 401, 409])('un rechazo claro (%i): no avisa', async (s) => {
+      expect((await attempt(json(s, {}))).warnings).toEqual([]);
+    });
+  });
+
+  describe('N5 · robots que ya existían', () => {
+    const existing = json(200, {
+      existing: true,
+      data: { recording_meta: { id: 'r-1' } },
+    });
+    const created = json(201, { data: { recording_meta: { id: 'r-1' } } });
+    const outcomes = async (creates: Handler[], execute?: Handler) => {
+      const server = await maxun({
+        [CREATE]: (req, res) => creates.shift()!(req, res),
+        ...(execute && { [EXECUTE]: execute }),
+      });
+      const client = createMaxunClient({ env: server.env });
+      const names: string[] = [];
+      while (creates.length > 0)
+        names.push(
+          await client.renderPage(PAGE).then(
+            () => 'leída',
+            (err: Error) => err.name,
+          ),
+        );
+      return names;
+    };
+    const page = 'BrowserPageError';
+
+    it('tres sin leer ninguna página entre medias: el problema es de Maxun', async () => {
+      expect(await outcomes([existing, existing, existing])).toEqual([
+        page,
+        page,
+        'BrowserUnavailableError',
+      ]);
+      expect(
+        await outcomes(
+          [existing, created, existing, created, existing],
+          run({}, 'failed'),
+        ),
+      ).toEqual([page, page, page, page, 'BrowserUnavailableError']);
+    });
+
+    it('sueltos entre páginas leídas: solo se pierden esas páginas', async () => {
+      expect(
+        await outcomes([existing, existing, created, existing, existing]),
+      ).toEqual([page, page, 'leída', page, page]);
+    });
+  });
+
   describe('I6 · solo se usa y se borra el robot recién creado', () => {
     const meta = (extra: object) => ({
       data: { recording_meta: { id: 'r-1', ...extra } },

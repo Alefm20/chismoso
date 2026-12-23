@@ -27,6 +27,17 @@ const RENDER_TIMEOUT_MS = 120_000;
 const CREATE_TIMEOUT_MS = 15_000;
 const SHORT_TIMEOUT_MS = 10_000;
 const MAX_RESPONSE_BYTES = 5_000_000;
+/** Páginas con «ya existía» sin leer ninguna entre medias: falla Maxun. */
+const MAX_EXISTING = 3;
+/** No se llegó a conectar: Maxun no recibió nada. */
+const NOT_CONNECTED = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'UND_ERR_CONNECT_TIMEOUT',
+]);
 
 // `request` no sigue redirecciones (la clave no sale de MAXUN_API_URL) ni
 // descomprime (el tope vale para lo que acaba en memoria).
@@ -38,6 +49,14 @@ export type BrowserStatus = 'CONECTADO' | 'SIN_CONFIGURAR' | 'CAIDO';
 /** El problema es de Maxun (sin configurar, caído, contesta mal), no de la tienda: se deja de leer. */
 export class BrowserUnavailableError extends Error {
   override readonly name = 'BrowserUnavailableError';
+
+  constructor(
+    message: string,
+    /** Maxun pudo llegar a hacer lo pedido aunque la respuesta sea un fallo. */
+    readonly maybeDone = false,
+  ) {
+    super(message);
+  }
 }
 
 /** Maxun no pudo con esta página; otras pueden ir bien. */
@@ -170,6 +189,7 @@ async function call(
       throw new BrowserPageError('la respuesta de Maxun supera los 5 MB');
     throw new BrowserUnavailableError(
       `no se puede conectar con Maxun (${code ?? 'error de red'})`,
+      !NOT_CONNECTED.has(code ?? ''),
     );
   }
   if (status === 401 || status === 403)
@@ -179,7 +199,10 @@ async function call(
       'Maxun no reconoce la petición (404): revisa MAXUN_API_URL y su versión',
     );
   if (status < 200 || status >= 300)
-    throw new BrowserUnavailableError(`Maxun respondió ${status}`);
+    throw new BrowserUnavailableError(
+      `Maxun respondió ${status}`,
+      status >= 500,
+    );
   return { status, text };
 }
 
@@ -224,12 +247,14 @@ const sameUrl = (a: string, b: string) =>
  * Crea el robot y devuelve su ruta. No se cancela a medias: sin el
  * identificador no se podría borrar. Solo vale un robot recién creado (201) y
  * con lo que se pidió: cualquier otro es de alguien y ni se ejecuta ni se borra.
+ * Si pudo quedar uno sin borrar, su nombre va al registro. `undefined`: Maxun
+ * contestó con un robot que ya existía.
  */
 async function createRobot(
   config: Config,
   url: string,
   timeoutMs: number,
-): Promise<string> {
+): Promise<string | undefined> {
   const name = `chismoso-${randomUUID()}`;
   const lost = (err: unknown) => {
     const { message } = err as Error;
@@ -246,8 +271,10 @@ async function createRobot(
       workflow: [],
     },
   ).catch((err: unknown) => {
-    // Sin respuesta a tiempo pudo crearse; con un rechazo claro, no.
-    throw err instanceof BrowserPageError ? lost(err) : err;
+    // Sin respuesta a tiempo, con la conexión cortada o con un 5xx pudo
+    // crearse; con un rechazo claro (4xx) o sin llegar a conectar, no.
+    const rejected = err instanceof BrowserUnavailableError && !err.maybeDone;
+    throw rejected ? err : lost(err);
   });
   let robot: z.infer<typeof robotSchema>;
   try {
@@ -255,18 +282,17 @@ async function createRobot(
   } catch (err) {
     throw lost(err);
   }
-  if (robot.existing || robot.data.existing)
-    throw new BrowserPageError(
-      'Maxun devolvió un robot que ya existía: no se usa',
-    );
+  if (robot.existing || robot.data.existing) return undefined;
   const meta = robot.data.recording_meta;
   if (
     created.status !== 201 ||
     (meta.name && meta.name !== name) ||
     (meta.url && !sameUrl(meta.url, url))
   )
-    throw new BrowserUnavailableError(
-      'Maxun devolvió un robot que no es el que se pidió crear: no se usa',
+    throw lost(
+      new Error(
+        'Maxun devolvió un robot que no es el que se pidió crear: no se usa',
+      ),
     );
   return `${ROBOTS}/${meta.id}`;
 }
@@ -296,6 +322,7 @@ async function waitForRun(
 }
 
 export function createMaxunClient(deps: MaxunDeps = {}): MaxunClient {
+  let existing = 0; // desde la última página leída
   return {
     async renderPage(url, cancel) {
       const config = readConfig(deps.env ?? process.env);
@@ -308,6 +335,12 @@ export function createMaxunClient(deps: MaxunDeps = {}): MaxunClient {
         url,
         deps.createTimeoutMs ?? CREATE_TIMEOUT_MS,
       );
+      if (!robotPath) {
+        const message = 'Maxun devolvió un robot que ya existía: no se usa';
+        throw ++existing < MAX_EXISTING
+          ? new BrowserPageError(message)
+          : new BrowserUnavailableError(message);
+      }
       try {
         if (signal.aborted) throw interrupted(signal);
         const executed = await call(
@@ -332,6 +365,7 @@ export function createMaxunClient(deps: MaxunDeps = {}): MaxunClient {
         const { html, url: finalUrl } = parse(contentSchema, run.data);
         if (!html.trim())
           throw new BrowserPageError('Maxun devolvió la página vacía');
+        existing = 0;
         return { html, finalUrl: finalUrl ?? null };
       } finally {
         await cleanUp(config, 'DELETE', robotPath);

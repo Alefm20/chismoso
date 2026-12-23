@@ -292,6 +292,31 @@ describe('I3 · los fallos de Maxun no son de la tienda', () => {
   });
 });
 
+it('N5 · robots que ya existían una y otra vez: UNAVAILABLE, no SITE_DOWN', async () => {
+  await maxun({
+    [CREATE]: json(200, {
+      existing: true,
+      data: { recording_meta: { id: 'r-1' } },
+    }),
+  });
+  const numbers = [1, 2, 3, 4, 5, 6];
+  const web = await shop(
+    Object.fromEntries(numbers.map((n) => [`GET /c${n}`, html(SHELL)])),
+  );
+  const { stats, errors } = await runRecipe(
+    recipe('browser', {
+      categories: numbers.map((n) => ({
+        name: `C${n}`,
+        url: `${SITE}/c${n}`,
+        categoryKey: `c${n}`,
+      })),
+    }),
+    web.deps,
+  );
+  expect(stats).toMatchObject({ stopReason: 'UNAVAILABLE', complete: false });
+  expect(codes(errors)).toEqual(['READ_FAILED', 'READ_FAILED', 'UNAVAILABLE']);
+});
+
 describe('I5 · nada sigue después de entregar el resultado', () => {
   /** Reloj al que le quedan 40 ms en cuanto se consulta el estado de Maxun. */
   function almostOver() {
