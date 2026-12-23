@@ -24,6 +24,7 @@ import { createMasterMatcher, equivalenceIssues, type MasterForMatch, type Maste
 
 /** Ofertas por llamada a suggestFor: cabe con holgura en los 5 s de una transacción. */
 export const SUGGEST_MAX = 500;
+const CONFIRM_BATCH = 200;
 
 const masterInclude = { category: { select: { path: true, market: { select: { key: true, comparableUnit: true } } } } } satisfies Prisma.MasterProductInclude;
 const matchInclude = { masterProduct: { include: masterInclude } } satisfies Prisma.OfferProductMatchInclude;
@@ -138,6 +139,50 @@ export class MatchesService {
       });
       if (ids.length < SUGGEST_MAX) return total;
       after = ids.at(-1);
+    }
+  }
+
+  /**
+   * Confirma de una vez las sugerencias de marca y modelo exactos y sin ningún aviso, en las
+   * ofertas de esos canales. Solo para la carga por orden, con el permiso que la persona ya
+   * dio: `note` lo dice en la auditoría de cada una. No toca lo confirmado ni lo rechazado,
+   * y con dos modelos exactos no elige.
+   */
+  async confirmExact(ctx: RequestCtx, channelUrls: string[], note: string): Promise<number> {
+    const tenantId = tenantOf(ctx);
+    const matcher = await this.db.run(tenantId, (tx) => this.loadMatcher(tx));
+    let total = 0;
+    for (let after: string | undefined; ; ) {
+      const last = await this.db.run(tenantId, async (tx) => {
+        const batch = await tx.offer.findMany({
+          where: { archivedAt: null, itemType: 'PRODUCTO', channel: { baseUrl: { in: channelUrls } }, matches: { some: { status: 'PENDIENTE' }, none: { status: 'CONFIRMADO' } }, ...(after ? { id: { gt: after } } : {}) },
+          select: { id: true }, orderBy: { id: 'asc' }, take: CONFIRM_BATCH,
+        });
+        const ids = batch.map((o) => o.id);
+        await tx.$queryRaw`SELECT id FROM offer WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
+        // Con las ofertas bloqueadas: lo que alguien decidiera entretanto ya se ve.
+        const offers = await tx.offer.findMany({ where: { id: { in: ids }, archivedAt: null, matches: { none: { status: 'CONFIRMADO' } } }, select: { id: true, ...offerFields, matches: true } });
+        const chosen = offers.flatMap((o) => {
+          const rejected = new Set(o.matches.filter((m) => m.status === 'RECHAZADO').map((m) => m.masterProductId));
+          const exact = matcher(forMatch(o), rejected).filter((s) => s.method === 'EXACTO');
+          const match = exact.length === 1 && exact[0].warnings.length === 0 ? o.matches.find((m) => m.masterProductId === exact[0].masterProductId && m.status === 'PENDIENTE') : undefined;
+          return match ? [match] : [];
+        });
+        if (chosen.length > 0) {
+          await tx.offerProductMatch.updateMany({ where: { id: { in: chosen.map((m) => m.id) }, status: 'PENDIENTE' }, data: { status: 'CONFIRMADO', decidedBy: ctx.userId, decidedAt: new Date() } });
+          await this.audit.recordMany(
+            chosen.map((m) => ({
+              tenantId, actorType: 'PERSON', actorId: ctx.userId, userId: ctx.userId, action: 'ofertas.emparejar.confirmar', entityType: 'offer_product_match', entityId: m.id,
+              before: { status: 'PENDIENTE' }, after: { status: 'CONFIRMADO', offerId: m.offerId, masterProductId: m.masterProductId, method: 'EXACTO', nota: note },
+            })),
+            tx,
+          );
+        }
+        total += chosen.length;
+        return ids.length < CONFIRM_BATCH ? null : ids.at(-1)!;
+      });
+      if (last === null) return total;
+      after = last;
     }
   }
 

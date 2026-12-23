@@ -15,6 +15,7 @@ import { CatalogService, likeWords } from '../catalog/catalog.service.js';
 import { DEFAULT_TZ, fromDay, toDay, todayIn } from '../fx/exchange-rate.service.js';
 import { changedOfferIds } from '../summary/price-changes.js';
 import { comparableOf, measureOf } from '../study/comparable-unit.js';
+import { isBaitPrice, isPrivateSeller } from './bait-price.js';
 import { evaluateConfidence, marketSettingsFrom, median, type ConfidenceResult, type ConfidenceRules } from './confidence-rules.js';
 import { CONTACTS_READ_ACTION } from './competitors.service.js';
 import { ContactCipher } from './contact-cipher.js';
@@ -33,6 +34,18 @@ function dayStart(date: string): Date {
   return todayIn(DEFAULT_TZ, summer) === date ? summer : new Date(`${date}T05:00:00.000Z`);
 }
 const nextDay = (date: string) => fromDay(new Date(toDay(date).getTime() + 86_400_000));
+
+/**
+ * A mano no se guarda un precio de reclamo. Sin competencia no se sabe que sea una tienda:
+ * cuenta como particular, salvo en el canal de una.
+ */
+function assertRealPrice(price: { amount: string; currency: string }, from: { channel: { type: string; baseUrl: string }; url?: string | null; seller?: string | null; competitorId?: string | null }) {
+  const { type, baseUrl } = from.channel;
+  const privateSeller = isPrivateSeller({ channelType: type, channelUrl: baseUrl, url: from.url, seller: from.seller }) || (!from.competitorId && type !== 'COMPETIDOR');
+  if (!isBaitPrice(price, privateSeller)) return;
+  const message = 'Un particular pone 1 o menos para salir en los filtros: no es un precio. Deja la oferta sin precio o, si es de una tienda, anótala con su competencia';
+  throw unprocessable('OFFER_PRICE_BAIT', message, { fieldErrors: { price: [message] } });
+}
 
 @Injectable()
 export class OffersService {
@@ -82,8 +95,11 @@ export class OffersService {
    *
    * Cada precio se compara con los que se ofrecen por lo mismo: igual título, sin mirar
    * mayúsculas, o el mismo producto confirmado, en otras ofertas; las 500 más recientes.
+   *
+   * `shared`: ofertas cuyo precio es uno solo para varios modelos. Quedan dudosas sea cual
+   * sea la regla, y su precio no sirve para juzgar a las demás.
    */
-  async applyConfidenceMany(tx: TenantTx, offerIds: readonly string[], rules: ConfidenceRules): Promise<Map<string, ConfidenceResult>> {
+  async applyConfidenceMany(tx: TenantTx, offerIds: readonly string[], rules: ConfidenceRules, shared: ReadonlySet<string> = new Set()): Promise<Map<string, ConfidenceResult>> {
     const ids = [...new Set(offerIds)];
     if (ids.length === 0) return new Map();
     type Target = { id: string; title: string; price: Dec | null; usd: Dec | null; url: string | null; type: string; master: string | null };
@@ -121,7 +137,12 @@ export class OffersService {
     for (const t of targets) {
       const same = new Map([...(groups.get(`t:${t.title}`) ?? []), ...(t.master ? (groups.get(`m:${t.master}`) ?? []) : [])].map((p) => [p.id, p]));
       same.delete(t.id);
+      for (const id of shared) same.delete(id);
       const nearest = [...same.values()].sort((a, b) => b.seen.getTime() - a.seen.getTime() || (a.id < b.id ? -1 : 1)).slice(0, MAX_COMPARED);
+      if (shared.has(t.id)) {
+        results.set(t.id, { confidence: 'DUDOSO', rule: 'precio_compartido', median: null });
+        continue;
+      }
       results.set(t.id, evaluateConfidence({ amountUsd: dec(t.usd), hasPrice: t.price !== null, channelType: t.type, url: t.url, peersUsd: nearest.map((p) => p.usd.toFixed(4)) }, rules));
     }
     for (const confidence of ['CONFIRMADO', 'RUMOR', 'DUDOSO'] as const) {
@@ -200,12 +221,13 @@ export class OffersService {
   async create(ctx: RequestCtx, input: z.infer<typeof CreateOfferSchema>) {
     const tenantId = tenantOf(ctx);
     return this.db.run(tenantId, async (tx) => {
-      const channel = await tx.sourceChannel.findFirst({ where: { id: input.channelId, archivedAt: null }, select: { id: true } });
+      const channel = await tx.sourceChannel.findFirst({ where: { id: input.channelId, archivedAt: null }, select: { id: true, type: true, baseUrl: true } });
       if (!channel) throw unprocessable('CHANNEL_INVALID', 'El canal no existe', { fieldErrors: { channelId: ['El canal no existe'] } });
       await this.assertCompetitor(tx, input.competitorId);
       if (input.categoryId && !(await tx.category.findFirst({ where: { id: input.categoryId, archivedAt: null }, select: { id: true } }))) {
         throw unprocessable('CATEGORY_INVALID', 'La categoría no existe', { fieldErrors: { categoryId: ['La categoría no existe'] } });
       }
+      if (input.price) assertRealPrice({ amount: input.price, currency: input.currency! }, { channel, url: input.url, seller: input.sellerName, competitorId: input.competitorId });
       const externalId = input.externalId ? this.cipher.publicId(input.externalId) : `manual:${randomUUID()}`;
       if (await tx.offer.findFirst({ where: { channelId: channel.id, externalId }, select: { id: true } })) throw conflict('OFFER_EXISTS', 'Ya hay una oferta con ese identificador en el canal');
       const date = input.date ?? todayIn(DEFAULT_TZ);
@@ -248,6 +270,8 @@ export class OffersService {
       if (input.price !== undefined) {
         const currency = input.currency ?? before.currency?.trim();
         if (!currency) throw unprocessable('VALIDATION_ERROR', 'Datos no válidos', { formErrors: [], fieldErrors: { currency: ['Indica la moneda del precio'] } });
+        const channel = await tx.sourceChannel.findUniqueOrThrow({ where: { id: before.channelId }, select: { type: true, baseUrl: true } });
+        assertRealPrice({ amount: input.price, currency }, { channel, url: before.url, competitorId: before.competitorId });
         const r = await this.prices.observe(tx, before, { amount: input.price, currency, date: input.date ?? todayIn(DEFAULT_TZ), correction: true });
         priceUpdate = { late: r.late, currentChanged: r.changed };
       }
