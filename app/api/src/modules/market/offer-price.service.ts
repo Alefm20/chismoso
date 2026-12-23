@@ -124,7 +124,30 @@ export class OfferPriceService {
     const now = new Date();
     const clean = items.map((i) => checkObservation(i.obs, now));
     const { tenantId, offers } = await this.lockOffers(tx, [...new Set(items.map((i) => i.offer.id))]);
+    const { results, counted, rows } = await this.apply(tx, tenantId, offers, items, clean, now);
+    if (rows.length > 0) await tx.offerPriceHistory.createMany({ data: rows });
+    await this.saveOffers(tx, [...offers.values()]);
+    if (rows.length > 0 || counted.some((r) => r.changed)) await this.auditSystem(tx, tenantId, items, clean, counted, rows.length);
+    return results;
+  }
 
+  /**
+   * Qué haría observeMany con lo que hay ahora, sin escribir, bloquear ni auditar: para
+   * enseñar una carga antes de confirmarla. Sin tope de observaciones. `newOn`: la oferta
+   * aún no existe y se crearía vista ese día; su `id` es cualquiera que no se repita.
+   */
+  async previewMany(tx: TenantTx, tenantId: string, items: readonly { offer: { id: string; newOn?: string }; obs: Observation }[]): Promise<ObserveResult[]> {
+    const now = new Date();
+    const clean = items.map((i) => checkObservation(i.obs, now));
+    const fresh = new Map(items.flatMap((i) => (i.offer.newOn ? [[i.offer.id, seenAt(i.offer.newOn, now)] as const] : [])));
+    const ids = [...new Set(items.map((i) => i.offer.id))].filter((id) => !fresh.has(id));
+    const offers = ids.length > 0 ? (await this.readOffers(tx, ids)).offers : new Map<string, OfferState>();
+    for (const [id, seen] of fresh) offers.set(id, { id, firstSeenAt: seen, lastSeenAt: seen, points: [], price: null });
+    return (await this.apply(tx, tenantId, offers, items, clean, now)).results;
+  }
+
+  /** Aplica las observaciones a las ofertas leídas, en memoria. */
+  private async apply(tx: TenantTx, tenantId: string, offers: Map<string, OfferState>, items: readonly { offer: { id: string } }[], clean: Clean[], now: Date) {
     const results: ObserveResult[] = [];
     const rows: NewRow[] = [];
     const quotes = new Map<string, Quote>();
@@ -142,16 +165,17 @@ export class OfferPriceService {
     items.forEach((_, i) => {
       results[i] ??= { ...results[kept.get(keyOf(i))!], added: false, changed: false };
     });
-    if (rows.length > 0) await tx.offerPriceHistory.createMany({ data: rows });
-    await this.saveOffers(tx, [...offers.values()]);
-    if (rows.length > 0 || counted.some((r) => r.changed)) await this.auditSystem(tx, tenantId, items, clean, counted, rows.length);
-    return results;
+    return { results, counted, rows };
   }
 
   /** Bloquea las ofertas (en orden, para que dos lotes no se esperen entre sí) y lee su historial. */
   private async lockOffers(tx: TenantTx, ids: string[]) {
     await tx.$queryRaw`SELECT id FROM offer WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
     // Después del bloqueo: se ve lo que confirmó quien lo tuviera antes.
+    return this.readOffers(tx, ids);
+  }
+
+  private async readOffers(tx: TenantTx, ids: string[]) {
     const found = await tx.offer.findMany({
       where: { id: { in: ids } },
       select: { id: true, tenantId: true, firstSeenAt: true, lastSeenAt: true },
