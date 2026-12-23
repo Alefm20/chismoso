@@ -48,11 +48,11 @@ export const GENERAL_HELP: ScreenHelp = {
     {
       title: "Dónde está cada cosa",
       actions: [
-        { label: "Resumen", detail: "Lo que necesita tu atención y la actividad reciente." },
+        { label: "Resumen", detail: "Lo que espera tu decisión, lo que cambió y cómo va la recogida." },
         { label: "Asistente", detail: "El chat a pantalla completa y tus conversaciones." },
-        { label: "Centro del agente", detail: "Lo que el agente sabe, sus tareas y la auditoría." },
+        { label: "Centro del agente", detail: "Lo que el agente sabe, los agentes programados, sus tareas y lo que espera aprobación." },
         { label: "Configuración", detail: "Autonomía del agente, presupuestos y parada de emergencia." },
-        { label: "Notificaciones", detail: "Avisos del agente y lo que espera tu decisión." },
+        { label: "Notificaciones", detail: "Cambios de precio, webs que no se leen y avisos del agente." },
         { label: "Mercado, Nuestra tienda y Datos", detail: "Competencias, ofertas, productos, tasas y recogida de precios. Las marcadas con «Pronto» están en preparación." },
       ],
     },

@@ -38,14 +38,15 @@ describe('scope registry', () => {
 
   it('reparte las skills por ámbito; `all` tiene todas las del chat', () => {
     expect(scopeDef('all').skills).toEqual(CHAT_SKILLS);
-    expect(scopeDef('all').skills).toContain(TEST_SKILL);
+    // La de ejemplo no la declara ninguna pantalla.
     for (const k of SCOPE_KEYS.filter((x) => x !== 'all')) expect(scopeDef(k).skills).not.toContain(TEST_SKILL);
+    expect(scopeDef('study').skills).toContain('estudio-de-mercado');
   });
 
   it('la vista pública da nombre y descripción (del SKILL.md) de cada skill', () => {
     const source = testSkillsSource();
     const root = buildSkillPlugins(source);
-    expect(scopeViews(root).find((v) => v.key === 'all')!.skills).toEqual(CHAT_SKILLS.map((name) => ({ name, description: `Descripción de ${name}` })));
+    expect(scopeViews(root).find((v) => v.key === 'all')!.skills).toContainEqual({ name: TEST_SKILL, description: `Descripción de ${TEST_SKILL}` });
     // Sin plugin configurado no hay skills que ofrecer.
     expect(scopeViews().find((v) => v.key === 'all')!.skills).toEqual([]);
     for (const d of [source, root]) rmSync(d, { recursive: true, force: true });

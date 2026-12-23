@@ -24,8 +24,29 @@ export interface SystemSettings {
 
 export type AgentGoalStatus = "ACTIVE" | "PAUSED" | "STOPPED" | "COMPLETED"
 
+/** Los que trabajan con horario; CLIENT es el objetivo libre, sin él. */
+export const SCHEDULED_KINDS = ["VIGILAR_PRECIOS", "INFORME_SEMANAL", "REPARAR_CANALES"] as const
+export type ScheduledKind = (typeof SCHEDULED_KINDS)[number]
+/** Hora de Cuba; días de 1 (lunes) a 7 (domingo). */
+export interface AgentSchedule {
+  hour: number
+  weekdays: number[]
+}
+
+/** Cuerpo de POST /goals para un agente programado. */
+export interface NewScheduledAgent {
+  kind: ScheduledKind
+  title: string
+  description?: string
+  schedule: AgentSchedule
+  budget: { maxTurns: number; tokensPerDay: number }
+  /** Solo VIGILAR_PRECIOS. */
+  params?: { minChangePct: number }
+}
+
 export interface AgentGoal {
   id: string
+  kind: "CLIENT" | ScheduledKind
   title: string
   description: string | null
   targetCount: number | null
@@ -34,6 +55,15 @@ export interface AgentGoal {
   createdAt: string
   updatedAt: string
   stoppedAt: string | null
+  schedule?: AgentSchedule | null
+  params?: { minChangePct?: number } | null
+  budget?: { maxTurns: number; tokensPerDay: number } | null
+  /** Por qué lo paró el sistema; null si lo pausó una persona. */
+  pausedReason?: string | null
+  // Solo en GET /goals y GET /goals/:id.
+  createdBy?: { id: string; name: string | null } | null
+  lastRun?: Pick<AgentRun, "id" | "window" | "status" | "summary" | "error" | "startedAt" | "finishedAt"> | null
+  nextRunAt?: string | null
 }
 
 export type AgentRunStatus = "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED" | "SKIPPED"
@@ -97,6 +127,10 @@ export type NotificationKind =
   | "BUDGET_EXHAUSTED"
   | "GOAL_COMPLETED"
   | "KILL_SWITCH"
+  | "CHANNEL_BROKEN"
+  | "RECIPE_PENDING"
+  | "PRICE_CHANGED"
+  | "PASSWORD_RESET_REQUESTED"
 
 export interface AppNotification {
   id: string
@@ -109,5 +143,9 @@ export interface AppNotification {
   entityId: string | null
   dedupeKey: string | null
   readAt: string | null
+  /** Veces que se repitió mientras nadie lo leía. */
+  count: number
+  /** La última; null si no se agrupa. */
+  lastAt: string | null
   createdAt: string
 }

@@ -144,7 +144,7 @@ export class AssistantController {
       if (res.writableEnded) return;
       res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
     };
-    const run = await this.assistant.start(viewerOf(ctx), id, body.content, emit, body.model, body.attachmentIds);
+    const run = await this.assistant.start(viewerOf(ctx), id, body.content, emit, body.model, body.attachmentIds, body.screen);
 
     res.status(200);
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');

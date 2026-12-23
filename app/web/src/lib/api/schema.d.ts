@@ -2360,7 +2360,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    tool: "cancel_plan" | "create_product" | "update_product" | "start_collection" | "save_rate" | "create_competitor" | "update_competitor" | "create_offer" | "match_offer" | "activate_recipe" | "create_web_channel" | "save_market_report";
+                    tool: "cancel_plan" | "create_scheduled_agent" | "create_product" | "update_product" | "start_collection" | "save_rate" | "create_competitor" | "update_competitor" | "create_offer" | "match_offer" | "activate_recipe" | "create_web_channel" | "save_market_report";
                     params: {
                         [key: string]: unknown;
                     };
@@ -2602,6 +2602,12 @@ export interface operations {
                     /** @enum {string} */
                     model?: "claude-haiku-5-5" | "claude-sonnet-5-5" | "claude-opus-5-5";
                     attachmentIds?: string[];
+                    screen?: {
+                        /** Format: uuid */
+                        competitorId?: string;
+                        /** Format: uuid */
+                        productId?: string;
+                    };
                 };
             };
         };
@@ -4493,10 +4499,21 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    kind: "CLIENT";
+                    kind: "CLIENT" | "VIGILAR_PRECIOS" | "INFORME_SEMANAL" | "REPARAR_CANALES";
                     title: string;
                     description?: string;
                     targetCount?: number;
+                    schedule?: {
+                        hour: number;
+                        weekdays: unknown;
+                    };
+                    budget?: {
+                        maxTurns?: number;
+                        tokensPerDay?: number;
+                    };
+                    params?: {
+                        minChangePct: number;
+                    };
                 };
             };
         };

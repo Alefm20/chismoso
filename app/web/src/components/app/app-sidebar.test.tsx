@@ -27,7 +27,7 @@ describe("AppSidebar", () => {
   it("avisa de las que están en preparación y solo de esas", () => {
     render(<AppSidebar />)
     for (const n of NAV.filter((n) => !n.ready)) expect(screen.getByRole("link", { name: `${n.label} Pronto` })).toBeTruthy()
-    expect(screen.getAllByText("Pronto")).toHaveLength(NAV.filter((n) => !n.ready).length)
+    expect(screen.queryAllByText("Pronto")).toHaveLength(NAV.filter((n) => !n.ready).length)
   })
 
   it.each([

@@ -36,7 +36,7 @@ export function ChatComposer({ bare = false, className }: { bare?: boolean; clas
         onKeyDown={slash.onKeyDown}
         above={
           <>
-            <SlashMenu menu={slash} />
+            <SlashMenu menu={slash} known={a.scopes.length > 0} />
             {hasFiles && (
               <div className="space-y-1 px-3 pt-3">
                 <AttachmentChips names={composer.files.map((f) => f.name)} onRemove={composer.removeFile} />

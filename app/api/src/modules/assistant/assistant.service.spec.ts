@@ -1,3 +1,4 @@
+import { CHAT_SKILLS } from './scopes/scope-skills.js';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -6,7 +7,6 @@ import { ConfigService } from '@nestjs/config';
 import { viewer } from '../../core/prisma/fake-tenant-db.js';
 import { fakeIdentity } from './runtime/fake-identity.js';
 import { AssistantService } from './assistant.service.js';
-import { CHAT_SKILLS } from './scopes/scope-skills.js';
 
 const ME = viewer('ia.usar');
 
@@ -23,16 +23,16 @@ describe('AssistantService settings', () => {
     expect(s.pluginDir).toBe(resolve(process.cwd(), '../claude'));
   });
 
-  it('sin variables usa el MCP por defecto y las skills de la API ', () => {
+  it('sin variables usa el MCP por defecto y las skills de la API', () => {
     const s = make({}).settings;
     expect(s.mcpServerPath).toBe(resolve(process.cwd(), '../claude/dist/main.js'));
     expect(s.pluginDir!.startsWith(join(tmpdir(), 'chismoso-skill-plugins-'))).toBe(true);
   });
 
-  it.each([['', []], ['../claude', CHAT_SKILLS]])('con ASSISTANT_PLUGIN_DIR %j el asistente general ofrece las que hay y no avisa', async (dir, skills) => {
+  it.each([['', []], ['../claude', CHAT_SKILLS]])('ofrece las skills registradas del plugin y no avisa (%j)', async (dir, expected) => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const service = make({ ASSISTANT_PLUGIN_DIR: dir });
-    expect((await (service as unknown as AssistantService).scopes(ME)).scopes.find((x) => x.key === 'all')!.skills.map((x) => x.name)).toEqual(skills);
+    expect((await (service as unknown as AssistantService).scopes(ME)).scopes.find((x) => x.key === 'all')!.skills.map((x) => x.name)).toEqual(expected);
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });

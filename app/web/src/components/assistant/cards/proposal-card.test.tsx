@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { ProposalCard } from "./proposal-card";
 import { BlockRenderer } from "./block-renderer";
 import type { ProposalBlockData, ProposalView } from "@/lib/api/assistant-types";
+import { onDataChange } from "@/lib/api/data-changing-tools";
 import * as actions from "@/server-actions/assistant";
 
 const nav = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -204,6 +205,49 @@ describe("decidir", () => {
     await click(/Confirmar/);
     expect(screen.getByRole("alert").textContent).toContain("Algo ha fallado");
     expect(button(/Confirmar/)).toBeTruthy();
+  });
+});
+
+describe("la pantalla abierta se pone al día", () => {
+  const listen = () => {
+    const changed = vi.fn();
+    stop = onDataChange(changed);
+    return changed;
+  };
+  let stop = () => {};
+  afterEach(() => stop());
+
+  it("al confirmar aquí avisa a las pantallas que piden sus datos en el navegador", async () => {
+    vi.mocked(actions.confirmProposal).mockResolvedValue(ok({ ...closed, status: "CONFIRMED", decidedBy: ANA }));
+    const changed = listen();
+    renderCard();
+    await click(/Confirmar/);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it("también cuando la confirma otra persona; si la rechaza, no", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const changed = listen();
+    renderCard(waiting);
+    server = () => Response.json(view({ ...closed, mine: true, status: "CONFIRMED", decidedBy: ANA }));
+    await act(() => vi.advanceTimersByTimeAsync(16_000));
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+    cleanup();
+    changed.mockClear();
+    server = () => Response.json(view(waiting));
+    renderCard(waiting);
+    server = () => Response.json(view({ ...closed, mine: true, status: "REJECTED", decidedBy: ANA }));
+    await act(() => vi.advanceTimersByTimeAsync(16_000));
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("una que ya estaba hecha al abrir el chat no refresca nada", async () => {
+    const changed = listen();
+    server = () => Response.json(view({ ...closed, mine: true, status: "CONFIRMED", decidedBy: ANA }));
+    render(<ul><ProposalCard proposal={{ ...base, status: "CONFIRMED" }} /></ul>);
+    await waitFor(() => expect(status()).toMatch(/La confirmó Ana/));
+    expect(changed).not.toHaveBeenCalled();
   });
 });
 

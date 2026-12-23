@@ -730,6 +730,7 @@
                     "type": "string",
                     "enum": [
                       "cancel_plan",
+                      "create_scheduled_agent",
                       "create_product",
                       "update_product",
                       "start_collection",
@@ -1220,6 +1221,22 @@
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     }
+                  },
+                  "screen": {
+                    "type": "object",
+                    "properties": {
+                      "competitorId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "productId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -6862,7 +6879,10 @@
                   "kind": {
                     "type": "string",
                     "enum": [
-                      "CLIENT"
+                      "CLIENT",
+                      "VIGILAR_PRECIOS",
+                      "INFORME_SEMANAL",
+                      "REPARAR_CANALES"
                     ]
                   },
                   "title": {
@@ -6879,6 +6899,52 @@
                     "minimum": 0,
                     "exclusiveMinimum": true,
                     "maximum": 1000
+                  },
+                  "schedule": {
+                    "type": "object",
+                    "properties": {
+                      "hour": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 23
+                      },
+                      "weekdays": {}
+                    },
+                    "required": [
+                      "hour",
+                      "weekdays"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "budget": {
+                    "type": "object",
+                    "properties": {
+                      "maxTurns": {
+                        "type": "integer",
+                        "minimum": 5,
+                        "maximum": 50
+                      },
+                      "tokensPerDay": {
+                        "type": "integer",
+                        "minimum": 1000,
+                        "maximum": 2000000
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "params": {
+                    "type": "object",
+                    "properties": {
+                      "minChangePct": {
+                        "type": "number",
+                        "minimum": 0.1,
+                        "maximum": 100
+                      }
+                    },
+                    "required": [
+                      "minChangePct"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [

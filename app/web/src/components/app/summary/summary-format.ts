@@ -1,28 +1,57 @@
 import { actorName } from "@/lib/format/actor"
-import type { SummaryActivityItem } from "@/lib/api/summary-types"
+import { canOpen } from "@/components/app/nav/nav.config"
+import type { Permission } from "@/lib/session/permission-keys"
+import type { Summary, SummaryActivityItem } from "@/lib/api/summary-types"
 
 interface AttentionConfig {
   text: (n: number) => string
   href: string
   cta: string
+  /** Permiso para resolverlo. Quien lo tiene lo ve en «Espera tu decisión»; sin él, es para estar al tanto. */
+  decides?: Permission
+  /** Cómo se dice a quien no puede decidirlo. */
+  waiting?: (n: number) => string
 }
 
 // Claves de `attention` en GET /summary.
 const ATTENTION_CONFIG: Record<string, AttentionConfig> = {
   pending_plans: {
     text: (n) => (n === 1 ? "1 plan espera tu aprobación" : `${n} planes esperan tu aprobación`),
+    waiting: (n) => (n === 1 ? "1 plan espera a quien aprueba" : `${n} planes esperan a quien aprueba`),
     href: "/agent?tab=planes",
     cta: "Revisar",
+    decides: "ia.aprobar",
   },
   plans_attention: {
     text: (n) => (n === 1 ? "1 plan necesita tu atención" : `${n} planes necesitan tu atención`),
     href: "/agent?tab=planes",
     cta: "Ver planes",
+    decides: "ia.usar",
   },
   pending_proposals: {
     text: (n) => (n === 1 ? "1 acción espera tu confirmación" : `${n} acciones esperan tu confirmación`),
+    waiting: (n) => (n === 1 ? "1 acción que pediste espera a quien aprueba" : `${n} acciones que pediste esperan a quien aprueba`),
     href: "/agent?tab=approvals",
     cta: "Revisar",
+    decides: "ia.aprobar",
+  },
+  pending_recipes: {
+    text: (n) => (n === 1 ? "1 web espera que apruebes cómo se lee" : `${n} webs esperan que apruebes cómo se leen`),
+    waiting: (n) => (n === 1 ? "1 web espera a quien aprueba cómo se lee" : `${n} webs esperan a quien aprueba cómo se leen`),
+    href: "/collection",
+    cta: "Revisar",
+    decides: "estrategias.aprobar",
+  },
+  pending_matches: {
+    text: (n) => (n === 1 ? "1 oferta espera que confirmes su producto" : `${n} ofertas esperan que confirmes su producto`),
+    href: "/matching",
+    cta: "Emparejar",
+    decides: "ofertas.editar",
+  },
+  broken_channels: {
+    text: (n) => (n === 1 ? "1 web no se puede leer" : `${n} webs no se pueden leer`),
+    href: "/collection",
+    cta: "Ver recogida",
   },
   failed_tasks: {
     text: (n) => `${n} ${n === 1 ? "tarea fallida" : "tareas fallidas"} esta semana`,
@@ -39,6 +68,35 @@ const ATTENTION_CONFIG: Record<string, AttentionConfig> = {
 // Un aviso que la web aún no conoce se muestra igual, para no esconder pendientes.
 export function attentionConfig(key: string): AttentionConfig {
   return ATTENTION_CONFIG[key] ?? { text: (n) => `${key.replaceAll("_", " ")}: ${n}`, href: "/agent", cta: "Ver" }
+}
+
+export interface AttentionEntry {
+  key: string
+  severity: Summary["attention"][number]["severity"]
+  text: string
+  /** Null si su rol no le deja abrir esa pantalla. */
+  href: string | null
+  cta: string
+}
+
+/** Lo que esta persona puede decidir, y lo que solo le conviene saber. */
+export function splitAttention(attention: Summary["attention"], can: (permission: Permission) => boolean) {
+  const decide: AttentionEntry[] = []
+  const know: AttentionEntry[] = []
+  for (const { key, count, severity } of attention) {
+    const config = attentionConfig(key)
+    const decides = config.decides !== undefined && can(config.decides)
+    const text = config.decides && !decides && config.waiting ? config.waiting(count) : config.text(count)
+    const entry = { key, severity, text, href: canOpen(config.href, can) ? config.href : null, cta: config.cta }
+    ;(decides ? decide : know).push(entry)
+  }
+  return { decide, know }
+}
+
+/** «−3.8 %», «+12 %»; null si no se puede comparar. */
+export function changeText(pct: number | null): string | null {
+  if (pct === null) return null
+  return `${pct > 0 ? "+" : pct < 0 ? "−" : ""}${Math.abs(pct)}\u00a0%`
 }
 
 /** Quién lo hizo, para la persona `myId`. */

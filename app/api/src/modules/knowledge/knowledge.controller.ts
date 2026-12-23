@@ -57,11 +57,12 @@ export class KnowledgeController {
     return this.query.overview(viewerOf(ctx));
   }
 
-  /** Memoria compacta para el agente (knowledge_context); `focus` añade lo relacionado. */
+  /** Memoria compacta para el agente (knowledge_context); `focus` añade lo relacionado, y `competitorId` y `productId`, lo que se sabe de ellos. */
   @Get('context')
   @RequirePermission('cerebro.ver')
   context(@Ctx() ctx: RequestCtx, @Query(new ZodValidationPipe(contextQuerySchema)) q: ContextQuery) {
-    return this.contextBuilder.build(viewerOf(ctx), { focus: q.focus });
+    const { focus, ...screen } = q;
+    return this.contextBuilder.build(viewerOf(ctx), { focus, screen });
   }
 
   /** propose_knowledge: solo el agente (plugin); todo queda PENDING (RULE-016). */
@@ -135,7 +136,7 @@ export class KnowledgeController {
     const before = await this.query.counts(viewer);
     const { obsoleted } = await this.projector.projectAll(tenantId);
     const after = await this.query.counts(viewer);
-    // Lo que se reconstruye son planes: los recuentos, solo de lo que ve quien lo pide, y
+    // Hay planes y conversaciones de otras personas: los recuentos, solo de lo que ve quien lo pide, y
     // ninguno en la auditoría, que la ve más gente.
     const result = { nodes: after.nodes - before.nodes, edges: after.edges - before.edges, obsoleted: ctx.permissions.has('ia.aprobar') ? obsoleted : 0 };
     await this.audit.record({

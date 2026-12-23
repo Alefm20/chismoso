@@ -133,7 +133,8 @@ describe('buildClaudeArgs', () => {
     const { allowed } = scopeTooling('all', true);
     expect(allowed).not.toContain('Skill');
     expect(allowed.filter((t) => t.startsWith('Skill('))).toEqual(CHAT_SKILLS.map((s) => `Skill(${skillId(s)})`));
-    expect(allowed.filter((t) => t.includes('ejemplo'))).toEqual(['Skill(chismoso-mercado:ejemplo-mercado)']);
+    expect(allowed).toContain('Skill(chismoso-mercado:ejemplo-mercado)');
+    expect(allowed.join()).not.toContain(TEST_BACKGROUND_SKILL);
   });
 
   it('un prompt que empieza por -- nunca aparece en argv (inyección de opciones)', () => {

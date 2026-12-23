@@ -4,7 +4,9 @@ import { KnowledgeQueryService } from './knowledge-query.service.js';
 import { KnowledgeController } from './knowledge.controller.js';
 import { KnowledgeExtractorWorker } from './knowledge-extractor-worker.service.js';
 import { KnowledgeLedger } from './knowledge.ledger.js';
+import { GraphSync } from './graph-sync.service.js';
 import { KnowledgeProjector } from './knowledge.projector.js';
+import { MarketProjector } from './market.projector.js';
 import { KnowledgeService } from './knowledge.service.js';
 
 // Global como AuditModule: proyección, ledger y asistente escriben en el
@@ -12,7 +14,7 @@ import { KnowledgeService } from './knowledge.service.js';
 @Global()
 @Module({
   controllers: [KnowledgeController],
-  providers: [KnowledgeService, KnowledgeProjector, KnowledgeLedger, KnowledgeQueryService, ContextBuilder],
+  providers: [KnowledgeService, GraphSync, MarketProjector, KnowledgeProjector, KnowledgeLedger, KnowledgeQueryService, ContextBuilder],
   exports: [KnowledgeService, KnowledgeProjector, KnowledgeLedger, ContextBuilder],
 })
 export class KnowledgeModule {}

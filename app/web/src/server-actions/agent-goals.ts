@@ -1,8 +1,9 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { getApi, unwrap } from "@/lib/api/client"
-import type { SuggestionStatus } from "@/lib/api/autonomy-types"
+import type { ActionResult } from "@/lib/api/api-errors"
+import { apiFetch, getApi, unwrap } from "@/lib/api/client"
+import type { AgentGoal, NewScheduledAgent, SuggestionStatus } from "@/lib/api/autonomy-types"
 import { attempt } from "./result"
 
 type Result = { error: string | null }
@@ -21,6 +22,13 @@ export async function createGoal(input: {
   // La API aún exige el tipo y la lista de búsquedas; la web ya no los pregunta.
   const body = { ...input, kind: "CLIENT" as const, searchDefinitionIds: [] }
   return run(async () => unwrap(await (await getApi()).POST("/goals", { body })))
+}
+
+/** Trabaja en nombre de quien lo crea: la API comprueba que tiene los permisos que pide su tipo. */
+export async function createScheduledAgent(input: NewScheduledAgent): Promise<ActionResult<AgentGoal>> {
+  const result = await attempt(() => apiFetch<AgentGoal>("/goals", { method: "POST", body: JSON.stringify(input) }))
+  if (result.error === null) revalidatePath("/agent")
+  return result
 }
 
 export async function pauseGoal(id: string): Promise<Result> {
