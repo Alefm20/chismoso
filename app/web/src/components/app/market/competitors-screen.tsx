@@ -2,7 +2,8 @@
 // Competencias: quién ofrece lo mismo que nosotros, dónde y cómo va la lectura de su web.
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { PlusIcon } from "lucide-react"
+import { PlusIcon, RadarIcon } from "lucide-react"
+import { AddCompetitorFlow } from "@/components/app/collection/add-competitor-flow"
 import { Can, usePermissions } from "@/components/ds/permissions/permissions"
 import { DEFAULT_PAGE_SIZE, ListScreen, type ListQuery } from "@/components/ds/screens/list-screen"
 import { ErrorState } from "@/components/ds/states/error-state"
@@ -17,6 +18,9 @@ import { competitorOptions, listCompetitors } from "@/server-actions/market"
 import { CompetitorDialog } from "./competitor-dialog"
 import { WARNING_BADGE } from "./market-parts"
 import { cubaDay, HEALTH_LABEL } from "./market-utils"
+
+/** Pestaña de la ficha donde se ve y se aprueba la muestra. */
+export const READING_TAB = "reading"
 
 /** Cómo va la lectura automática; null es que todavía no se lee sola. */
 export function HealthBadge({ health }: { health: Competitor["health"] }) {
@@ -73,9 +77,18 @@ export function CompetitorsScreen() {
           <CompetitorDialog
             onSaved={open}
             trigger={
-              <Button>
+              <Button variant="outline">
                 <PlusIcon aria-hidden />
                 Nueva competencia
+              </Button>
+            }
+          />
+          <AddCompetitorFlow
+            onAdded={({ competitorId }) => router.push(`/competitors/${competitorId}?tab=${READING_TAB}`)}
+            trigger={
+              <Button>
+                <RadarIcon aria-hidden />
+                Agregar con su web
               </Button>
             }
           />
