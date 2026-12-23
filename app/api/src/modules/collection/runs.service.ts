@@ -23,6 +23,8 @@ import { READABLE, READY } from './strategies.service.js';
 
 /** Evento de auditoría con el que termina toda ejecución, acabe como acabe. */
 export const FINISHED_ACTION = 'collection.finished';
+/** Un canal que se leía bien pasa a ROTO. Lo que se propone después: authoring/repair.service.ts. */
+export const BROKEN_ACTION = 'channel.broken';
 const DAY_AND_A_BIT_MS = 26 * 3_600_000;
 
 type Closing = {
@@ -261,6 +263,13 @@ export class RunsService {
       if (worst) await tx.competitor.updateMany({ where: { id: before.competitor_id }, data: { health: worst } });
     }
     if (health !== 'ROTO' || before.health === 'ROTO') return;
+    await this.audit.record(
+      {
+        tenantId: run.tenantId, userId: run.userId, actorType: 'SYSTEM', actorId: TASK_TYPE, action: BROKEN_ACTION, entityType: 'source_channel', entityId: run.channelId,
+        after: { runId: run.id, codes: [...new Set(end.errors.map((e) => e.code))] },
+      },
+      tx,
+    );
     const found = end.counts?.itemsExtracted ?? 0;
     const why = end.errors.find((e) => ['ROBOTS', 'BLOCKED'].includes(e.code)) ?? (found > 0 ? undefined : end.errors[0]);
     await this.notice(tx, run, {

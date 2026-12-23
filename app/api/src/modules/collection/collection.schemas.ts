@@ -1,6 +1,7 @@
 // Contratos (Zod -> OpenAPI) de los canales que se leen solos y de sus ejecuciones.
 import { z } from 'zod';
 import { ChannelSchema } from '../market/market.schemas.js';
+import { PageDigestSchema } from './authoring/page-digest.js';
 
 const Health = z.enum(['OK', 'DEGRADADO', 'ROTO']);
 const RunStatus = z.enum(['EN_CURSO', 'COMPLETADA', 'FALLIDA', 'CANCELADA']);
@@ -67,3 +68,70 @@ export const UpdateChannelSchema = z
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, 'Indica al menos un campo');
+
+// ---------- Crear un canal que se lee solo ----------
+const line = (max: number) => z.string().trim().min(1).max(max).refine((v) => !/[\p{Cc}\p{Cf}]/u.test(v), 'quita los caracteres invisibles');
+export const CreateWebChannelSchema = z
+  .object({
+    url: z.string().trim().min(1).max(500),
+    name: line(120).optional(),
+    type: z.enum(['COMPETIDOR', 'COMPRAVENTA']).default('COMPETIDOR'),
+    competitorId: z.uuid().nullable().optional(),
+    currency: z.string().trim().regex(/^[A-Z]{3}$/, 'código de 3 letras, p. ej. USD').nullable().optional(),
+    dailyHour: z.number().int().min(0).max(23).nullable().default(6).describe('Hora de Cuba; null: no se lee sola'),
+  })
+  .strict();
+
+// ---------- Escribir, probar y aprobar recetas ----------
+export const ReadPageSchema = z.object({ url: z.string().trim().min(1).max(2000) }).strict();
+export const ReadPageResultSchema = z.object({ note: z.string(), page: PageDigestSchema });
+export const CreateStrategySchema = z
+  .object({
+    json: z.record(z.string(), z.unknown()).refine((v) => JSON.stringify(v).length <= 60_000, 'la receta es demasiado grande'),
+    reason: z.string().trim().max(500).optional(),
+  })
+  .strict();
+export const ApproveStrategySchema = z.object({ dailyHour: z.number().int().min(0).max(23).optional() }).strict();
+
+const TestSchema = z.object({
+  id: z.string(),
+  passed: z.boolean(),
+  createdAt: z.string(),
+  problems: z.array(z.string()).describe('Por qué no vale; vacío si es correcta'),
+  found: Count,
+  withTitle: Count,
+  withPrice: Count,
+  withErrors: Count,
+  skipped: Count,
+  pagesRead: Count,
+  stopReason: z.string(),
+  complete: z.boolean(),
+  seconds: Count,
+  errors: RunSchema.shape.errors,
+  sample: z.array(
+    z.object({
+      title: z.string().nullable(), price: z.string().nullable(), currency: z.string().nullable(), sku: z.string().nullable(), brand: z.string().nullable(),
+      available: z.boolean().nullable(), url: z.string().nullable(), category: z.string().nullable(), problems: z.array(z.object({ field: z.string(), code: z.string() })),
+    }),
+  ).describe('Hasta 20 productos'),
+});
+export const StrategySchema = z.object({
+  id: z.string(),
+  channel: z.object({ id: z.string(), name: z.string() }),
+  version: Count,
+  status: z.enum(['BORRADOR', 'PROPUESTA', 'APROBADA', 'RETIRADA']),
+  isActive: z.boolean(),
+  createdBy: z.enum(['PERSONA', 'AGENTE']),
+  reason: z.string().nullable(),
+  parentVersion: Count.nullable(),
+  createdAt: z.string(),
+  approvedBy: z.string().nullable(),
+  approvedAt: z.string().nullable(),
+  canApprove: z.boolean().describe('La receta lo permite; además hace falta estrategias.aprobar'),
+  canRestore: z.boolean(),
+  testing: z.enum(['EN_COLA', 'EN_CURSO']).nullable(),
+  testError: z.string().nullable().describe('Por qué no se pudo hacer la última prueba pedida'),
+  lastTest: TestSchema.nullable(),
+});
+export const StrategiesSchema = z.array(StrategySchema);
+export const StrategyDetailSchema = StrategySchema.extend({ json: z.unknown() });

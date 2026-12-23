@@ -11,7 +11,7 @@ import { parseWebUrl, sameSite } from '../recipe/site-url.js';
 
 const MAX_CONSECUTIVE_FAILURES = 5;
 const MAX_ERRORS = 200;
-const BLOCKED_STATUS = new Set([401, 403, 429]);
+export const BLOCKED_STATUS = new Set([401, 403, 429]);
 const CHALLENGE_TITLE =
   /^(just a moment|attention required|access denied|acceso denegado|captcha|robot check|are you a robot|un momento(…|\.\.\.|$)|verificando|verifying (that )?you are human)/;
 const CHALLENGE_MARK =
