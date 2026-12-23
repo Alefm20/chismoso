@@ -5,11 +5,15 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
+import { STORE_SETTINGS, type StoreSettings } from '../src/modules/store/store.settings.js';
 import { bootApi, createMember, createTenant, sessionCookie, templateRoleId, webClient } from './auth/helpers.js';
 import { cleanupTenants, createOwnerPrisma } from './db/helpers.js';
 import { agentSession } from './helpers/agent-session.js';
 
 type Person = { id: string; cookie: string; tenantId: string };
+
+// Una tienda que no existe: la API solo deja pedida la lectura, nunca la llama.
+const STORE = { origin: `https://${randomUUID()}.example`, currency: 'USD', hasAccount: false, error: null } as StoreSettings;
 
 describe('El asistente propone lecturas (integración)', () => {
   let app: INestApplication<App>;
@@ -38,7 +42,7 @@ describe('El asistente propone lecturas (integración)', () => {
   };
 
   beforeAll(async () => {
-    app = await bootApi();
+    app = await bootApi((b) => b.overrideProvider(STORE_SETTINGS).useValue(STORE));
     owner = await createOwnerPrisma();
     [mia, otra] = [(await createTenant(owner, 'RecogidaMia')).id, (await createTenant(owner, 'RecogidaAjena')).id];
     [ana, ventas, dora] = [await person('dueno', mia), await person('ventas', mia), await person('dueno', otra)];
@@ -71,5 +75,21 @@ describe('El asistente propone lecturas (integración)', () => {
     expect((await propose(ana, 'start_collection', { channelId: draft.id })).status).toBe(409);
     expect((await propose(ventas, 'start_collection', { channelId: c.id })).status).toBe(403);
     expect((await propose(dora, 'start_collection', { channelId: c.id })).status).toBe(404);
+  });
+
+  it('leer la tienda: la propone quien la ve, la confirma quien la configura, y solo una a la vez', async () => {
+    expect((await propose(dora, 'start_store_sync')).status).toBe(422);
+    const connection = await owner.storeConnection.create({ data: { tenantId: mia, baseUrl: STORE.origin! } });
+    const runs = () => owner.storeSyncRun.count({ where: { connectionId: connection.id } });
+    const res = await propose(ventas, 'start_store_sync');
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ waitsFor: 'approver', summary: expect.stringContaining('no cambia nada en la tienda') });
+    expect(await runs()).toBe(0);
+    await webClient(app).set('Cookie', ventas.cookie).post(`/assistant/proposals/${res.body.id}/confirm`).expect(403);
+    expect(await confirm(ana, res.body.id)).toMatchObject({ status: 'CONFIRMED', error: null });
+    expect(await runs()).toBe(1);
+    expect((await propose(ana, 'start_store_sync')).status).toBe(409);
+    // Ni con los permisos de la Dueña puede pedirla el asistente por su cuenta.
+    await (await agent(ana)).post('/store/sync').expect(403);
   });
 });

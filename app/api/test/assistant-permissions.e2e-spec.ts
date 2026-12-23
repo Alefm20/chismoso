@@ -67,6 +67,10 @@ const TOOL_ROUTES: Record<string, string[]> = {
   get_run: ['GET /runs/{id}'],
   get_recipe: ['GET /channels/{id}'],
   trigger_collection: ['POST /assistant/proposals'],
+  get_store_status: ['GET /store/status'],
+  search_store_products: ['GET /store/products'],
+  get_store_product_history: ['GET /store/products/{id}/history'],
+  trigger_store_sync: ['POST /assistant/proposals'],
 };
 // Las que crean una propuesta: la ruta es común y el permiso lo pone su acción.
 const TOOL_ACTIONS: Record<string, ProposalActionName> = {
@@ -79,6 +83,7 @@ const TOOL_ACTIONS: Record<string, ProposalActionName> = {
   propose_offer: 'create_offer',
   propose_match: 'match_offer',
   trigger_collection: 'start_collection',
+  trigger_store_sync: 'start_store_sync',
 };
 
 class FakeChild extends EventEmitter {

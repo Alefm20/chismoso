@@ -122,6 +122,8 @@ const BLOCK_TOOLS: Record<string, string> = {
   propose_match: 'proposal',
   // Recogida: leer un canal ahora.
   trigger_collection: 'proposal',
+  // TioDomin: leer la tienda ahora.
+  trigger_store_sync: 'proposal',
 };
 
 const UUID = /^[0-9a-f-]{36}$/i;

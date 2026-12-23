@@ -266,6 +266,10 @@ const TOOL_LABEL: Record<string, string> = {
   get_run: "Mirando la lectura",
   get_recipe: "Mirando la receta",
   trigger_collection: "Preparando una propuesta",
+  get_store_status: "Mirando la conexión con la tienda",
+  search_store_products: "Buscando en la tienda",
+  get_store_product_history: "Mirando la evolución en la tienda",
+  trigger_store_sync: "Preparando una propuesta",
   Skill: "Cargando la skill",
   WebSearch: "Buscando en la web",
   WebFetch: "Leyendo una página web",
@@ -308,6 +312,10 @@ const TOOL_ABILITY: Record<string, string> = {
   get_run: "explicar cómo va la lectura de precios",
   get_recipe: "explicar cómo va la lectura de precios",
   trigger_collection: "proponer que se lea un canal",
+  get_store_status: "consultar la tienda TioDomin",
+  search_store_products: "consultar la tienda TioDomin",
+  get_store_product_history: "consultar la tienda TioDomin",
+  trigger_store_sync: "proponer que se lea la tienda",
 };
 
 const isProposal = (tool: string) => tool.startsWith("propose_");

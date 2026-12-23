@@ -10,6 +10,8 @@
     "get_rate",
     "get_recipe",
     "get_run",
+    "get_store_product_history",
+    "get_store_status",
     "knowledge_context",
     "knowledge_neighbors",
     "list_active_plans",
@@ -32,9 +34,11 @@
     "search_competitors",
     "search_offers",
     "search_products",
+    "search_store_products",
     "suggest_matches",
     "system_health",
     "trigger_collection",
+    "trigger_store_sync",
     "update_competitor"
   ]
 }
