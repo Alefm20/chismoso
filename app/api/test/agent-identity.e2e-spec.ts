@@ -4,9 +4,11 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { signAgentToken } from '../src/core/auth/agent-token.js';
+import { PLUGIN_DENIED_PERMISSIONS } from '../src/core/auth/permission-registry.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { bootApi, createEmptyRole, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webKey } from './auth/helpers.js';
 import { cleanupTenants, createOwnerPrisma } from './db/helpers.js';
+import { routeAccess } from './helpers/route-access.js';
 import { agentHeaders, agentSession, otherId } from './helpers/agent-session.js';
 
 describe('Identidad del agente (integración)', () => {
@@ -112,6 +114,18 @@ describe('Identidad del agente (integración)', () => {
     // Ni con la conversación de otra persona.
     const c = await agentSession(owner, await person(), tenantId);
     await get((await agentSession(owner, p, tenantId, { over: { sessionId: c.sessionId, runId: c.runId } })).headers).expect(401);
+  });
+
+  it('ninguna ruta @WebOnly ni con permiso vetado se abre con el token de un Dueño', async () => {
+    const { headers } = await agentSession(owner, await person(), tenantId);
+    const closed = routeAccess(app).filter((r) => r.webOnly || PLUGIN_DENIED_PERMISSIONS.has(r.access ?? ''));
+    // Catálogo incluido: todas sus escrituras son de la web.
+    for (const area of ['markets', 'categories', 'master-products', 'products']) expect(closed.some((r) => r.write && r.route.includes(` /${area}`)), area).toBe(true);
+    for (const { route, webOnly } of closed) {
+      const [method, path] = route.split(' ');
+      const res = await request.agent(app.getHttpServer())[method.toLowerCase() as 'get'](path.replace(/\{[^}]+\}/g, otherId())).set(headers).send({});
+      expect([route, res.status, res.body.error?.code]).toEqual([route, 403, webOnly ? 'WEB_ONLY' : 'FORBIDDEN']);
+    }
   });
 
   it('un Dueño no presta al agente los permisos vetados ni las rutas solo de la web', async () => {

@@ -10,7 +10,8 @@ import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { ProductsService } from '../../src/modules/catalog/products.service.js';
 import { buildOpenApi } from '../../src/openapi.js';
 import { cleanupTenants, cleanupUsers, createOwnerPrisma, createPg } from '../db/helpers.js';
-import { bootApi, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient } from '../auth/helpers.js';
+import { bootApi, createMember, createTenant, sessionCookie, templateRoleId, webClient } from '../auth/helpers.js';
+import { agentSession } from '../helpers/agent-session.js';
 import { buildConsumiblesWorkbook, buildListadoWorkbook } from '../fixtures/catalog-xlsx.js';
 import { rawRow, rawXlsx } from '../fixtures/raw-xlsx.js';
 
@@ -138,8 +139,9 @@ describe('Catálogo (integración)', () => {
     }
   });
 
-  it('el plugin lee, pero no escribe ni con la sesión del Dueño: sus cambios pasan por una propuesta', async () => {
-    const plugin = (r: request.Test) => as(r, principalOwner, principal).set('x-client-key', pluginKey());
+  it('el plugin lee, pero no escribe ni actuando por un Dueño: sus cambios pasan por una propuesta', async () => {
+    const { headers } = await agentSession(owner, { id: await member(principal, 'dueno') }, principal);
+    const plugin = (r: request.Test) => r.set(headers);
     for (const path of ['/markets', '/categories', '/master-products', '/products']) await plugin(http().get(path)).expect(200);
     for (const [op, write] of WRITES) {
       const res = await plugin(write());
