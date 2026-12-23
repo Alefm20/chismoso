@@ -79,6 +79,7 @@ describe('Migración sobre una base con datos previos (integración)', () => {
     }
     const { rows } = await pg.query('SELECT items_without_price, stats, scheduled_for, user_id FROM scrape_run');
     expect(rows).toEqual([{ items_without_price: 0, stats: {}, scheduled_for: null, user_id: null }]);
+    expect((await pg.query('SELECT seen_urls, absent_days, last_absent_on FROM offer')).rows).toEqual([{ seen_urls: [], absent_days: 0, last_absent_on: null }]);
     expect((await pg.query('SELECT count, last_at FROM notification')).rows).toEqual([{ count: 1, last_at: null }]);
   });
 

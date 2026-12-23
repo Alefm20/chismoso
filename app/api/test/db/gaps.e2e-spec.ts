@@ -45,6 +45,7 @@ describe('Huecos del esquema y reglas de datos (integración)', () => {
 
   const COLUMNS: [table: string, column: string, type: string, required?: boolean][] = [
     ['offer', 'category_id', 'uuid'], ['offer', 'brand', 'text'], ['offer', 'sku', 'text'],
+    ['offer', 'seen_urls', 'text[]', true], ['offer', 'absent_days', 'integer', true], ['offer', 'last_absent_on', 'date'],
     ['agent_goal', 'schedule', 'jsonb'], ['agent_goal', 'params', 'jsonb'],
     ['agent_goal', 'budget', 'jsonb'], ['agent_goal', 'paused_reason', 'text'],
     ['agent_plan', 'entity_type', 'text'], ['agent_plan', 'entity_id', 'text'],
