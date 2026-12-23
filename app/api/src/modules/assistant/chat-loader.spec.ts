@@ -1,3 +1,4 @@
+import * as loader from './chat-loader.js';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -104,6 +105,22 @@ describe('plugins de skills', () => {
       expect(existsSync(join(first, 'skills', TEST_SKILL, 'SKILL.md'))).toBe(true);
     } finally {
       for (const d of [source, first, second]) rmSync(d, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('hasPlanTemplates', () => {
+  it('solo si alguna skill registrada trae plan.md', () => {
+    const source = testSkillsSource();
+    try {
+      expect(loader.hasPlanTemplates(source)).toBe(false);
+      writeFileSync(join(source, 'plan.md'), 'x'); // suelto: no es de ninguna skill
+      expect(loader.hasPlanTemplates(source)).toBe(false);
+      writeFileSync(join(source, TEST_SKILL, 'plan.md'), 'x');
+      expect(loader.hasPlanTemplates(source)).toBe(true);
+      expect(loader.hasPlanTemplates()).toBe(false); // la API hoy no trae ninguna
+    } finally {
+      rmSync(source, { recursive: true, force: true });
     }
   });
 });
