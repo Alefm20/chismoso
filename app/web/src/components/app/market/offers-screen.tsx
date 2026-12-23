@@ -122,6 +122,7 @@ function OfferList({ list, values, competitor, canAdd = true, openId, onOpen }: 
     ...(filters.available && { available: filters.available }),
     ...(filters.kind && { kind: filters.kind }),
     ...(filters.changed && { changedDays: Number(filters.changed) }),
+    ...(filters.archived && { archived: filters.archived }),
     ...(dates.from && { from: dates.from }),
     ...(dates.to && { to: dates.to }),
   } as OffersQuery
@@ -133,7 +134,7 @@ function OfferList({ list, values, competitor, canAdd = true, openId, onOpen }: 
     list.onQueryChange({ ...list.query, page: 1 })
   }
   const refresh = async () => void (await Promise.all([offers.reload(), channels.reload()]))
-  const filtered = Boolean(filters.q.trim() || filters.confidence || filters.channel || filters.market || filters.available || filters.kind || filters.changed || dates.from || dates.to)
+  const filtered = Boolean(filters.q.trim() || filters.confidence || filters.channel || filters.market || filters.available || filters.kind || filters.changed || filters.archived || dates.from || dates.to)
   const canEdit = canAdd && can("ofertas.editar")
 
   return (
@@ -180,6 +181,7 @@ function OfferList({ list, values, competitor, canAdd = true, openId, onOpen }: 
             { id: "available", label: "Disponibles", allLabel: "Todas", options: [{ value: "true", label: "Sí" }, { value: "false", label: "No" }] },
             { id: "kind", label: "Qué es", allLabel: "Todo", options: [{ value: "OFERTA", label: "Ofertas" }, { value: "SOLICITUD", label: "Solicitudes de compra" }] },
             { id: "changed", label: "Cambió de precio", allLabel: "Da igual", options: CHANGED_OPTIONS },
+            { id: "archived", label: "Ver", allLabel: "En uso", options: [{ value: "true", label: "Archivadas" }] },
           ],
           more: <DateRange label="Visto entre" value={range} onChange={changeRange} />,
           moreCount: range.from || range.to ? 1 : 0,
@@ -206,6 +208,7 @@ const URL_FIELDS = {
   available: oneOf("true", "false"),
   kind: oneOf("OFERTA", "SOLICITUD"),
   changed: oneOf(...CHANGED_OPTIONS.map((o) => o.value)),
+  archived: oneOf("true"),
 }
 type UrlFields = { [K in keyof typeof URL_FIELDS]: string }
 

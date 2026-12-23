@@ -20,7 +20,7 @@ const change = (over: Partial<SummaryPriceChange> = {}): SummaryPriceChange => (
 })
 const channel = (id: string, over: Partial<CollectionChannel> = {}): CollectionChannel => ({
   id, name: `Web ${id}`, type: "COMPETIDOR", baseUrl: "https://demo.example", status: "ACTIVO", health: "OK", competitorId: null, offerCount: 1, dailyHour: 6,
-  method: "HTML", recipeVersion: 1, recipePending: false, nextRunAt: "2099-01-02T11:00:00Z", lastRun: null, lastSuccessAt: null, ...over,
+  method: "HTML", recipeVersion: 1, recipePending: false, nextRunAt: "2099-01-02T11:00:00Z", lastRun: null, lastSuccessAt: null, archivedAt: null, ...over,
 })
 
 afterEach(() => {

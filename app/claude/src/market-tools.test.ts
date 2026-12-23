@@ -108,3 +108,47 @@ describe('propuestas del mercado', () => {
     expect(calls).toEqual([]);
   });
 });
+
+describe('corregir, archivar y recuperar', () => {
+  const DAY = '2026-12-10';
+  const cases: [string, Record<string, unknown>, Record<string, unknown>?][] = [
+    ['propose_archive_competitor', { competitorId: ID, action: 'archivar' }],
+    ['propose_archive_product', { productId: ID, action: 'recuperar' }],
+    ['propose_archive_offer', { offerId: ID, action: 'archivar' }],
+    ['propose_archive_channel', { channelId: ID, action: 'recuperar' }],
+    ['propose_offer_update', { offerId: ID, price: '95.5', currency: 'usd', date: DAY, available: false, note: null }, { offerId: ID, price: '95.5', currency: 'USD', date: DAY, available: false, note: null }],
+    ['propose_channel_update', { channelId: ID, status: 'PAUSADO', dailyHour: null }],
+    ['propose_match_rejection', { offerId: ID, modelId: MODEL }],
+    ['propose_knowledge_update', { nodeId: ID, action: 'corregir', label: 'Otro texto' }],
+  ];
+
+  it('solo crean una propuesta, con el nombre de su acción y la conversación', async () => {
+    const { calls, call } = await connect(() => ({}));
+    for (const [tool, args, params = args] of cases) {
+      expect([tool, (await call(tool, args)).isError]).toEqual([tool, false]);
+      expect(calls.at(-1)).toMatchObject({ method: 'POST', path: '/assistant/proposals', body: { tool, params, sessionId: 's1' } });
+    }
+    expect(calls).toHaveLength(cases.length);
+  });
+
+  it('lo que no está claro no llega a la API', async () => {
+    const { calls, call } = await connect(() => ({}));
+    for (const [tool, args] of [
+      ['propose_archive_offer', { offerId: ID, action: 'eliminar' }],
+      ['propose_offer_update', { offerId: ID, price: '1.234' }],
+      ['propose_channel_update', { channelId: ID, dailyHour: 24 }],
+      ['propose_knowledge_update', { nodeId: ID, action: 'corregir' }],
+      ['propose_knowledge_update', { nodeId: ID, action: 'archivar', label: 'x' }],
+    ] as const) expect([tool, (await call(tool, args)).isError]).toEqual([tool, true]);
+    expect(calls).toEqual([]);
+  });
+
+  it('las listas de archivados piden solo lo archivado y no dan contactos', async () => {
+    const { calls, call } = await connect((path) => (path === '/channels' ? [] : path === '/products' ? { items: [], total: 0, page: 1 } : answer(path)));
+    const offers = await call('list_archived_offers', { query: 'panel' });
+    expect(offers.text).not.toMatch(/234|seller|contact/i);
+    await call('list_archived_products');
+    await call('list_archived_channels');
+    expect(calls.map((c) => [c.path, c.query.archived])).toEqual([['/offers', 'true'], ['/products', 'true'], ['/channels', 'true']]);
+  });
+});

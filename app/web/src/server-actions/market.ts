@@ -101,6 +101,12 @@ export async function createOffer(body: OfferInput) {
   return attempt(async () => unwrap(await (await getApi()).POST("/offers", { body })))
 }
 
+/** Sale de las listas y las medianas; se recupera con `updateOffer(id, { archived: false })`. */
+export async function archiveOffer(id: string) {
+  if (!isUuid(id)) return invalid
+  return attempt(() => orNotFound(OFFER_GONE, async () => unwrap(await (await getApi()).DELETE("/offers/{id}", { params: { path: { id } } }))))
+}
+
 /** Un precio va siempre con su moneda: sin ella la API pondría la que tenga la oferta en ese momento. */
 export async function updateOffer(id: string, body: OfferChanges) {
   if (!isUuid(id) || (body?.price !== undefined && !body.currency)) return invalid

@@ -24,6 +24,7 @@ export const collectionHelp: ScreenHelp = {
       description: "Un canal es una web de la que se leen precios. Las horas son de Cuba.",
       actions: [
         { label: "Filtros", detail: "Por salud, por estado (en marcha, en pausa o con muestra por aprobar) y por tipo. Al principio salen solo las webs que se leen solas; las anotadas a mano están en «Canales». Los filtros quedan en la dirección de la página: se puede copiar para enseñar lo mismo." },
+        { label: "Ver: Archivados", detail: "Los que alguien quitó de la lista. Abre uno para recuperarlo." },
         { label: "Se lee bien", detail: "La última lectura encontró los productos esperados." },
         { label: "Se lee con fallos", detail: "Se leen los productos, pero a más de 3 de cada 10 les falta el precio." },
         { label: "No se puede leer", detail: "No salió ningún producto, salieron menos de la mitad de lo habitual o la web bloqueó la lectura. Sus ofertas guardadas no se dan por agotadas." },
@@ -34,6 +35,7 @@ export const collectionHelp: ScreenHelp = {
       actions: [
         { label: "Leer ahora", detail: "Pide una lectura sin esperar a la del día. Empieza en un minuto, más o menos." },
         { label: "Pausar y reanudar", detail: "En pausa no se lee y, si se estaba leyendo, se detiene. Lo que ya se guardó se conserva." },
+        { label: "Archivar", detail: "Lo quita de la lista y deja de leerse; si se estaba leyendo, la lectura se cancela. Sus ofertas y sus precios se conservan. Al recuperarlo vuelve con el estado y la hora que tenía." },
         { label: "Si deja de funcionar", detail: "En «Cómo se lee», pulsa «Pedir al asistente que la arregle». Prepara una versión nueva y la compara con la que está en uso, que sigue hasta que apruebes la nueva." },
         { label: "Cambiar la hora", detail: "A qué hora se lee cada día, o que no se lea sola." },
         { label: "Lecturas", detail: "Pulsa una para ver qué encontró, qué falló y qué puedes hacer. Una que está en marcha se puede cancelar desde ahí." },
