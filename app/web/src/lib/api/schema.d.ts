@@ -7256,6 +7256,7 @@ export interface operations {
                 q?: string;
                 linked?: "true" | "false";
                 presence?: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                stock?: "CON_EXISTENCIAS" | "SIN_EXISTENCIAS" | "SIN_CONFIRMAR";
                 productId?: string;
                 page?: number;
                 pageSize?: number;

@@ -15,20 +15,21 @@ import type { StoreProduct, StoreProductsQuery } from "@/lib/api/store-types"
 import { formatDay } from "@/lib/fx/rates"
 import { listStoreProducts } from "@/server-actions/store"
 import { StoreEvolution } from "./store-evolution"
-import { paidText, PRESENCE, PRESENCE_OPTIONS, stockText } from "./store-labels"
+import { paidText, PRESENCE, PRESENCE_OPTIONS, STOCK_OPTIONS, stockText } from "./store-labels"
 import { StoreLinkDialog, StoreUnlinkDialog } from "./store-link-dialog"
 
 export function StoreProductsTable({ readId, onChange }: { /** La última lectura: al cambiar, se pide la lista otra vez. */ readId: string | null; onChange: () => Promise<void> }) {
   const canLink = usePermissions().can("tienda.configurar")
   const [list, setList] = useState<ListQuery>({ filters: { q: "" }, page: 1, pageSize: DEFAULT_PAGE_SIZE })
   const [open, setOpen] = useState<StoreProduct | null>(null)
-  const { q, linked, presence } = list.filters
+  const { q, linked, presence, stock } = list.filters
   const query = {
     page: list.page,
     pageSize: list.pageSize,
     ...(q.trim() && { q: q.trim() }),
     ...(linked && { linked: linked as StoreProductsQuery["linked"] }),
     ...(presence && { presence: presence as StoreProductsQuery["presence"] }),
+    ...(stock && { stock: stock as StoreProductsQuery["stock"] }),
   }
   const products = useApiQuery(async () => unwrapAction(await listStoreProducts(query)), [JSON.stringify(query), readId])
   const { reload } = products
@@ -108,13 +109,14 @@ export function StoreProductsTable({ readId, onChange }: { /** La última lectur
         getRowId={(p) => p.id}
         rowLabel={(p) => p.name}
         onRowClick={setOpen}
-        emptyMessage={q.trim() || linked || presence ? "No hay productos con esos filtros." : "Todavía no se ha leído ningún producto de la tienda."}
+        emptyMessage={q.trim() || linked || presence || stock ? "No hay productos con esos filtros." : "Todavía no se ha leído ningún producto de la tienda."}
         itemLabel="productos"
         filters={{
           searchLabel: "Buscar nombre, SKU o marca",
           selects: [
             { id: "linked", label: "Unión", allLabel: "Todas", options: [{ value: "false", label: "Sin unir" }, { value: "true", label: "Unidos" }] },
             { id: "presence", label: "En la tienda", options: PRESENCE_OPTIONS },
+            { id: "stock", label: "Existencias", allLabel: "Todas", options: STOCK_OPTIONS },
           ],
         }}
         query={products}

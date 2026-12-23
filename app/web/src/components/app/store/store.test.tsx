@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { pickOption } from "@/components/ds/forms/pick-option.test-data"
 import { PermissionsProvider } from "@/components/ds/permissions/permissions"
 import type { StorePhoto } from "@/lib/api/store-types"
 import { groupIssues, paidText, soldText, stockText, storeChart, warningTexts } from "./store-labels"
@@ -100,6 +101,14 @@ describe("productos de la tienda", () => {
     expect(actions.linkStoreProduct).not.toHaveBeenCalled()
   })
 
+  it("filtra por existencias en el servidor, con lo que no se sabe aparte", async () => {
+    show(<StoreScreen />)
+    await press(await screen.findByRole("tab", { name: "Productos" }))
+    await screen.findByText("Panel Demo 550")
+    await pickOption(/^Existencias/, "Sin confirmar")
+    await waitFor(() => expect(actions.listStoreProducts).toHaveBeenLastCalledWith({ page: 1, pageSize: 25, stock: "SIN_CONFIRMAR" }))
+  })
+
   it("al pulsar uno sale su evolución", async () => {
     show(<StoreScreen />)
     await press(await screen.findByRole("tab", { name: "Productos" }))
@@ -122,6 +131,7 @@ describe("textos", () => {
   const plain = (s: string) => s.replace(/\u00a0/g, " ")
   it("lo que no se sabe no sale como cero", () => {
     expect(stockText({ ...PHOTO, stock: null, available: null })).toBe("No se sabe")
+    expect(stockText({ ...PHOTO, stock: null, available: false })).toBe("Puede estar agotado")
     expect(stockText({ ...PHOTO, stock: "0.0000", warnings: ["STOCK_ZERO_UNCERTAIN"] })).toBe("0, sin confirmar")
     expect(stockText({ ...PHOTO, warnings: ["STOCK_FROM_EARLIER_READ"] })).toBe("7 en una lectura anterior; puede estar agotado")
     expect(soldText({ ...PHOTO, soldInDay: null, soldNote: "HUECO_DE_DIAS" })).toBe("Faltan días antes")

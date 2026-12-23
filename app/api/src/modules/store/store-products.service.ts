@@ -2,15 +2,15 @@
 // nuestros. No llama a la tienda ni crea productos.
 import { Injectable } from '@nestjs/common';
 import type { z } from 'zod';
-import type { Prisma } from '../../generated/prisma/client.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import { notFound } from '../../core/errors/app-error.js';
 import { assertUuid } from '../../core/iam/iam.service.js';
 import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { DEFAULT_TZ, fromDay, toDay, todayIn } from '../fx/exchange-rate.service.js';
-import type { HistoryQuerySchema, PhotoSchema, PRESENCES, ProductsQuerySchema, StoreProductSchema } from './store.schemas.js';
+import type { HistoryQuerySchema, PhotoSchema, PRESENCES, ProductsQuerySchema, STOCK_STATES, StoreProductSchema } from './store.schemas.js';
 import { NO_CONNECTION, StoreSyncService } from './store-sync.service.js';
-import { soldInDay } from './store-snapshot.js';
+import { DOUBTFUL_STOCK_WARNINGS, soldInDay } from './store-snapshot.js';
 
 export type StorePhoto = z.infer<typeof PhotoSchema>;
 export type StoreProductView = z.infer<typeof StoreProductSchema>;
@@ -98,6 +98,7 @@ export class StoreProductsService {
         AND: [
           q.productId ? { tenantProductId: q.productId } : {},
           q.presence ? presenceWhere(q.presence, reads) : {},
+          q.stock ? { id: { in: await this.idsWithStock(tx, connectionId, q.stock) } } : {},
           ...words.map((word) => {
             const contains = { contains: word.replace(/[\\%_]/g, (c) => `\\${c}`), mode: 'insensitive' as const };
             return { OR: [{ name: contains }, { sku: contains }, { brand: contains }] };
@@ -159,6 +160,21 @@ export class StoreProductsService {
 
   private async connectionId(tx: TenantTx): Promise<string> {
     return (await this.sync.connectionOf(tx))?.id ?? NO_CONNECTION;
+  }
+
+  /** Los que están así en su última foto. Los estados, en STOCK_STATES. */
+  private async idsWithStock(tx: TenantTx, connectionId: string, state: (typeof STOCK_STATES)[number]): Promise<string[]> {
+    // Un «no disponible» sin cantidad sale del mismo cálculo de la tienda que el 0 dudoso: no basta.
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT p.id FROM store_product p
+        LEFT JOIN LATERAL (SELECT s.stock, s.available, s.warnings FROM store_product_snapshot s WHERE s.store_product_id = p.id ORDER BY s.day DESC LIMIT 1) f ON true
+       WHERE p.connection_id = ${connectionId}::uuid
+         AND CASE WHEN f.warnings && ${DOUBTFUL_STOCK_WARNINGS}::text[] THEN 'SIN_CONFIRMAR'
+                  WHEN f.stock > 0 THEN 'CON_EXISTENCIAS'
+                  WHEN f.stock <= 0 THEN 'SIN_EXISTENCIAS'
+                  WHEN f.available THEN 'CON_EXISTENCIAS'
+                  ELSE 'SIN_CONFIRMAR' END = ${state}`;
+    return rows.map((r) => r.id);
   }
 
   private async reads(tx: TenantTx, connectionId: string): Promise<Reads> {

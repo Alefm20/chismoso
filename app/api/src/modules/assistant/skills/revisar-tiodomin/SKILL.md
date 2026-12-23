@@ -19,7 +19,7 @@ description: Revisa los datos que Chismoso lee cada día de nuestra tienda TioDo
    - Sin leer: todavía no hay datos; pasa al punto 5.
    - Con error: di qué falló y sigue con los datos de la última lectura buena, con su fecha.
    - Sin cuenta de la tienda: no hay existencias ni vendidos. Dilo una vez y no los estimes.
-2. `search_store_products` para cada revisión que toque: sin unir al catálogo, sin existencias, ocultos o retirados. Da el total y hasta 10 ejemplos.
+2. `search_store_products` para cada revisión que toque: sin unir al catálogo, sin existencias, ocultos o retirados. Da el total y hasta 10 ejemplos. Para las existencias usa el filtro `stock`: `SIN_EXISTENCIAS` son las que sí se saben; `SIN_CONFIRMAR` va aparte, nunca sumadas a las agotadas.
 3. Lee los avisos antes de afirmar nada:
    - Cero existencias dudoso: «puede estar agotado», no «agotado».
    - Existencias de una lectura anterior del mismo día: «7 en una lectura anterior de hoy; puede estar agotado».

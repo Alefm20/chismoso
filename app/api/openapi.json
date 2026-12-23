@@ -15101,6 +15101,20 @@
             }
           },
           {
+            "name": "stock",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "description": "Existencias en la última lectura guardada. SIN_CONFIRMAR: no se sabe o es dudoso; nunca cuenta como 0",
+              "type": "string",
+              "enum": [
+                "CON_EXISTENCIAS",
+                "SIN_EXISTENCIAS",
+                "SIN_CONFIRMAR"
+              ]
+            }
+          },
+          {
             "name": "productId",
             "required": false,
             "in": "query",
