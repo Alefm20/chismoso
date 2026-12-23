@@ -117,7 +117,24 @@ export async function cleanupTenants(tenantIds: string[], userEmails: string[] =
     );
     await pg.query('DELETE FROM role WHERE tenant_id = ANY($1::uuid[])', [tenantIds]);
     await pg.query('DELETE FROM tenant WHERE id = ANY($1::uuid[])', [tenantIds]);
+    await pg.query('DELETE FROM password_reset_token WHERE user_id IN (SELECT id FROM "user" WHERE email = ANY($1::text[]))', [userEmails]);
     await pg.query('DELETE FROM "user" WHERE email = ANY($1::text[])', [userEmails]);
+    await pg.query('COMMIT');
+  } finally {
+    await pg.end();
+  }
+}
+
+/** Borra personas de prueba de una empresa que se conserva (y su auditoría). */
+export async function cleanupUsers(userIds: string[]): Promise<void> {
+  const pg = await createPg('owner');
+  try {
+    await pg.query('BEGIN');
+    await pg.query('SET LOCAL session_replication_role = replica');
+    await pg.query('DELETE FROM audit_event WHERE user_id = ANY($1::uuid[])', [userIds]);
+    await pg.query('DELETE FROM password_reset_token WHERE user_id = ANY($1::uuid[])', [userIds]);
+    await pg.query('DELETE FROM membership WHERE user_id = ANY($1::uuid[])', [userIds]);
+    await pg.query('DELETE FROM "user" WHERE id = ANY($1::uuid[])', [userIds]);
     await pg.query('COMMIT');
   } finally {
     await pg.end();

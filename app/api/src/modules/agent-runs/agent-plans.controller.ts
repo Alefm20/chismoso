@@ -14,6 +14,7 @@ import {
 } from './agent-plans.schemas.js';
 import { AgentPlansService } from './plans/agent-plans.service.js';
 import { PlanStreamService } from './plans/plan-stream.service.js';
+import { ProvisionalOwner } from '../../core/auth/decorators.js';
 
 const SSE_HEARTBEAT_MS = 15_000;
 export const MAX_SSE_CONNECTIONS = 20;
@@ -22,6 +23,7 @@ let openStreams = 0;
 // El plugin (o la web) propone; SOLO la persona, desde la web, aprueba,
 // rechaza o cancela. La clave del plugin nunca decide un plan.
 @ApiTags('agent-plans')
+@ProvisionalOwner()
 @Controller('agent-plans')
 export class AgentPlansController {
   constructor(

@@ -5,12 +5,12 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { CLAUDE_SPAWNER, type ClaudeChild, type ClaudeSpawner } from '../src/modules/assistant/runtime/claude-spawner.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
 import { pdfWithText } from './helpers/minimal-pdf.js';
+import { ownerSession } from './helpers/owner-session.js';
 import { purgeAudit } from './helpers/purge-audit.js';
 
 class FakeChild extends EventEmitter {
@@ -29,10 +29,11 @@ class FakeChild extends EventEmitter {
 describe('Adjuntos del chat (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
+  let session: Awaited<ReturnType<typeof ownerSession>>;
   let dir: string;
   const web = () => process.env.WEB_CLIENT_KEY as string;
   const plugin = () => process.env.PLUGIN_CLIENT_KEY as string;
-  const http = () => request(app.getHttpServer());
+  const http = () => session.http(app);
   const calls: { args: string[]; input: string }[] = [];
   const spawner: ClaudeSpawner = (_c, args, options) => {
     const child = new FakeChild();
@@ -54,6 +55,7 @@ describe('Adjuntos del chat (e2e)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(CLAUDE_SPAWNER).useValue(spawner).compile();
     app = moduleRef.createNestApplication();
     await app.init();
+    session = await ownerSession();
     prisma = app.get(PrismaService);
     await prisma.assistantSession.deleteMany({});
   });
@@ -62,6 +64,7 @@ describe('Adjuntos del chat (e2e)', () => {
     await prisma.assistantSession.deleteMany({});
     await purgeAudit(prisma, { entityType: { in: ['AssistantSession', 'AssistantAttachment'] } });
     await app.close();
+    await session.cleanup();
     rmSync(dir, { recursive: true, force: true });
   });
 

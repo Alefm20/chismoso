@@ -1,26 +1,87 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service.js';
-import type { AuditActorType } from '../../generated/prisma/enums.js';
+import type { AuditActorType, AuditOrigin } from '../../generated/prisma/enums.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { requestScope } from '../context/request-context.js';
+import { PrismaService, type TenantTx } from '../prisma/prisma.service.js';
+import { TenantDb } from '../prisma/tenant-db.js';
+
+type Json = Prisma.InputJsonValue | null;
 
 export interface RecordAuditEventInput {
+  /** Sin ella: la de la petición en curso o, en los trabajadores, la principal. */
+  tenantId?: string;
   actorType: AuditActorType;
   actorId?: string;
+  /** Persona responsable. Sin ella, la de la petición en curso. */
+  userId?: string | null;
+  origin?: AuditOrigin;
   action: string;
   entityType: string;
   entityId: string;
-  before?: Prisma.InputJsonValue;
-  after?: Prisma.InputJsonValue;
+  before?: Json;
+  after?: Json;
+  ip?: string | null;
 }
 
+export interface AuditQuery {
+  userId?: string;
+  action?: string;
+  entityType?: string;
+  origin?: AuditOrigin;
+  from?: Date;
+  to?: Date;
+  page: number;
+  pageSize: number;
+}
+
+const SECRET_KEYS = new Set(['password', 'passwordhash', 'token', 'tokenhash', 'secret', 'link', 'cookie', 'authorization']);
+
+/** Red de seguridad: ninguna clave con un secreto llega a la auditoría. */
+function redact(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redact);
+  if (value === null || typeof value !== 'object' || value instanceof Date) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [k, SECRET_KEYS.has(k.toLowerCase()) && v !== null ? '[oculto]' : redact(v)]),
+  );
+}
+const json = (v: Json | undefined) => (v === null || v === undefined ? undefined : (redact(v) as Prisma.InputJsonValue));
+
 // RULE-009/DEC-011: registro append-only. No se exponen métodos update/delete
-// a propósito — una vez escrito, un AuditEvent no se modifica ni se borra.
+// a propósito — una vez escrito, un AuditEvent no se modifica ni se borra
+// (además lo impide un trigger en la base).
 @Injectable()
 export class AuditService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly db: TenantDb,
+  ) {}
 
-  async record(input: RecordAuditEventInput) {
-    return this.prisma.auditEvent.create({ data: input });
+  /** Con `tx`, en la misma transacción que la escritura auditada. */
+  async record(input: RecordAuditEventInput, tx?: TenantTx) {
+    const ctx = requestScope.getStore();
+    const tenantId = input.tenantId ?? ctx?.tenantId ?? undefined;
+    const data = {
+      ...(tenantId ? { tenantId } : {}),
+      actorType: input.actorType,
+      actorId: input.actorId,
+      userId: input.userId !== undefined ? input.userId : (ctx?.userId ?? null),
+      origin: input.origin ?? this.originOf(input.actorType, ctx?.client),
+      action: input.action,
+      entityType: input.entityType,
+      entityId: input.entityId,
+      before: json(input.before),
+      after: json(input.after),
+      ip: input.ip !== undefined ? input.ip : (ctx?.ip ?? null),
+    };
+    if (tx) return tx.auditEvent.create({ data });
+    if (tenantId) return this.db.run(tenantId, (t) => t.auditEvent.create({ data }));
+    return this.prisma.auditEvent.create({ data });
+  }
+
+  private originOf(actorType: AuditActorType, client: 'web' | 'plugin' | undefined): AuditOrigin | null {
+    if (actorType === 'SYSTEM') return 'SISTEMA';
+    if (actorType === 'AGENT' || client === 'plugin') return 'ASISTENTE';
+    return client === 'web' ? 'WEB' : null;
   }
 
   async listForEntity(entityType: string, entityId: string) {
@@ -30,13 +91,19 @@ export class AuditService {
     });
   }
 
-  // Vista global para el "Centro del agente" del dashboard; listForEntity
-  // sigue usándose donde ya se conoce la entidad exacta.
-  async list(entityType?: string) {
-    return this.prisma.auditEvent.findMany({
-      where: entityType ? { entityType } : undefined,
-      orderBy: { occurredAt: 'desc' },
-      take: 200,
+  async list(tenantId: string, q: AuditQuery) {
+    const where: Prisma.AuditEventWhereInput = {
+      ...(q.userId ? { userId: q.userId } : {}),
+      ...(q.action ? { action: { contains: q.action, mode: 'insensitive' } } : {}),
+      ...(q.entityType ? { entityType: q.entityType } : {}),
+      ...(q.origin ? { origin: q.origin } : {}),
+      ...(q.from || q.to ? { occurredAt: { ...(q.from ? { gte: q.from } : {}), ...(q.to ? { lte: q.to } : {}) } } : {}),
+    };
+    return this.db.run(tenantId, async (tx) => {
+      const items = await tx.auditEvent.findMany({
+        where, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], skip: (q.page - 1) * q.pageSize, take: q.pageSize,
+      });
+      return { items, total: await tx.auditEvent.count({ where }), page: q.page, pageSize: q.pageSize };
     });
   }
 }

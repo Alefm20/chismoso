@@ -4,8 +4,10 @@ import { ZodApiQuery } from '../../core/common/zod-openapi.js';
 import { ZodValidationPipe } from '../../core/common/zod-validation.pipe.js';
 import { SummaryService } from './summary.service.js';
 import { summaryQuerySchema, type SummaryQuery } from './summary.schemas.js';
+import { ProvisionalOwner } from '../../core/auth/decorators.js';
 
 @ApiTags('summary')
+@ProvisionalOwner()
 @Controller('summary')
 export class SummaryController {
   constructor(private readonly summary: SummaryService) {}

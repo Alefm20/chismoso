@@ -2,8 +2,10 @@ import { Controller, Get, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { TasksService } from './tasks.service.js';
 import type { BackgroundTaskStatus } from '../../generated/prisma/enums.js';
+import { ProvisionalOwner } from '../auth/decorators.js';
 
 @ApiTags('tasks')
+@ProvisionalOwner()
 @Controller('tasks')
 export class TasksController {
   constructor(private readonly tasks: TasksService) {}

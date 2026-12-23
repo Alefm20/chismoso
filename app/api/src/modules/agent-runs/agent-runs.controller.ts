@@ -6,10 +6,12 @@ import { zodBodySchema } from '../../core/common/zod-openapi.js';
 import { ZodValidationPipe } from '../../core/common/zod-validation.pipe.js';
 import { ProposalsService } from '../assistant/proposals/proposals.service.js';
 import { AgentRunsService } from './agent-runs.service.js';
+import { ProvisionalOwner } from '../../core/auth/decorators.js';
 
 const decideSchema = z.object({ status: z.enum(['ACCEPTED', 'DISMISSED']) });
 
 @ApiTags('agent-runs')
+@ProvisionalOwner()
 @Controller('agent-runs')
 export class AgentRunsController {
   constructor(

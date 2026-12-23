@@ -2,8 +2,10 @@ import { Controller, Get, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs
 import { ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { NotificationsService } from './notifications.service.js';
+import { ProvisionalOwner } from '../../core/auth/decorators.js';
 
 @ApiTags('notifications')
+@ProvisionalOwner()
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}

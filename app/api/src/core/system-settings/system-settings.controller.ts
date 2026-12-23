@@ -10,8 +10,10 @@ import {
   type KillSwitchInput,
   type UpdateSystemSettingsInput,
 } from './system-settings.schemas.js';
+import { ProvisionalOwner } from '../auth/decorators.js';
 
 @ApiTags('system-settings')
+@ProvisionalOwner()
 @Controller('system-settings')
 export class SystemSettingsController {
   constructor(private readonly settings: SystemSettingsService) {}

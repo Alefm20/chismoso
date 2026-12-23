@@ -89,7 +89,7 @@ describe('Row Level Security por tenant (integración)', () => {
     const save = (tenantId: string, label: string) =>
       db.run(tenantId, (tx) => {
         const client = tx as unknown as PrismaService;
-        return new KnowledgeService(client, new AuditService(client)).upsertNode({ ...node, label }, { kind: 'SYSTEM' });
+        return new KnowledgeService(client, new AuditService(client, db)).upsertNode({ ...node, label }, { kind: 'SYSTEM' });
       });
     const inA = await save(a.tenant.id, 'Yo en A');
     const inB = await save(b.tenant.id, 'Yo en B');

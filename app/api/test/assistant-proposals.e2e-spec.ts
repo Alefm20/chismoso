@@ -1,10 +1,10 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
 import { planData, stepData } from './helpers/plan-data.js';
+import { ownerSession } from './helpers/owner-session.js';
 import { purgeAudit } from './helpers/purge-audit.js';
 
 // El agente propone; solo la persona (clave web) ejecuta. DEC-075, REQ-003.
@@ -12,9 +12,10 @@ import { purgeAudit } from './helpers/purge-audit.js';
 describe('Propuestas de acción del asistente (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
+  let session: Awaited<ReturnType<typeof ownerSession>>;
   const web = () => process.env.WEB_CLIENT_KEY as string;
   const plugin = () => process.env.PLUGIN_CLIENT_KEY as string;
-  const http = () => request(app.getHttpServer());
+  const http = () => session.http(app);
 
   async function cleanup() {
     await purgeAudit(prisma, { entityType: { in: ['ActionProposal', 'AgentPlan'] } });
@@ -37,6 +38,7 @@ describe('Propuestas de acción del asistente (e2e)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
+    session = await ownerSession();
     prisma = app.get(PrismaService);
     await cleanup();
   });
@@ -44,6 +46,7 @@ describe('Propuestas de acción del asistente (e2e)', () => {
   afterAll(async () => {
     await cleanup();
     await app.close();
+    await session.cleanup();
   });
 
   it('el agente crea una propuesta PENDING con un resumen calculado por la API; no expone hash ni parámetros', async () => {

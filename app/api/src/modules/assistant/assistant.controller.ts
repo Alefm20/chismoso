@@ -14,11 +14,13 @@ import {
 } from './assistant.schemas.js';
 import { AttachmentsService, MAX_ATTACHMENT_BYTES } from './attachments/attachments.service.js';
 import { AssistantService, type AssistantStreamEvent } from './assistant.service.js';
+import { ProvisionalOwner } from '../../core/auth/decorators.js';
 
 // Cada cuánto se manda un comentario SSE para mantener viva la conexión.
 const SSE_HEARTBEAT_MS = 30_000;
 
 @ApiTags('assistant')
+@ProvisionalOwner()
 @Controller('assistant')
 export class AssistantController {
   constructor(

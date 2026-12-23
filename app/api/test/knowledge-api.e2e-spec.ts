@@ -1,10 +1,10 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { KnowledgeService } from '../src/modules/knowledge/knowledge.service.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import { ownerSession } from './helpers/owner-session.js';
 import { purgeAudit } from './helpers/purge-audit.js';
 
 // S4 · API del cerebro: resumen, listado, ficha, vecindario con layout,
@@ -12,10 +12,11 @@ import { purgeAudit } from './helpers/purge-audit.js';
 describe('Knowledge API (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
+  let session: Awaited<ReturnType<typeof ownerSession>>;
   let knowledge: KnowledgeService;
   const webKey = () => process.env.WEB_CLIENT_KEY as string;
   const pluginKey = () => process.env.PLUGIN_CLIENT_KEY as string;
-  const http = () => request(app.getHttpServer());
+  const http = () => session.http(app);
   const system = { kind: 'SYSTEM' as const };
   const ids: Record<string, string> = {};
 
@@ -31,6 +32,7 @@ describe('Knowledge API (e2e)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
+    session = await ownerSession();
     prisma = app.get(PrismaService);
     knowledge = app.get(KnowledgeService);
     await cleanup();
@@ -54,6 +56,7 @@ describe('Knowledge API (e2e)', () => {
   afterAll(async () => {
     await cleanup();
     await app.close();
+    await session.cleanup();
   });
 
   it('GET /knowledge/overview da totales, estados, tipos, recientes y evolución', async () => {

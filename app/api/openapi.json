@@ -177,9 +177,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "agent-plans"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       },
       "get": {
         "operationId": "AgentPlansController_list",
@@ -253,9 +259,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "agent-plans"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/agent-plans/activity": {
@@ -267,9 +279,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "agent-plans"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/agent-plans/events": {
@@ -281,9 +299,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "agent-plans"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/agent-plans/{id}": {
@@ -304,9 +328,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "agent-plans"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/agent-plans/{id}/approve": {
@@ -348,9 +378,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "agent-plans"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/agent-plans/{id}/cancel": {
@@ -371,9 +407,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "agent-plans"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/agent-plans/{id}/events": {
@@ -394,9 +436,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "agent-plans"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/agent-plans/{id}/reject": {
@@ -417,9 +465,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "agent-plans"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/agent-runs": {
@@ -440,9 +494,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "agent-runs"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/agent-runs/{id}": {
@@ -463,9 +523,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "agent-runs"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/agent-runs/{id}/suggestions/{index}": {
@@ -517,9 +583,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "agent-runs"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/assistant/proposals": {
@@ -563,9 +635,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "assistant"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       },
       "get": {
         "operationId": "ProposalsController_list",
@@ -575,9 +653,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "assistant"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/assistant/proposals/{id}": {
@@ -598,9 +682,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "assistant"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/assistant/proposals/{id}/confirm": {
@@ -621,9 +711,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "assistant"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/assistant/proposals/{id}/reject": {
@@ -644,9 +740,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "assistant"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/assistant/scopes": {
@@ -658,9 +760,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "assistant"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/assistant/sessions": {
@@ -722,9 +830,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "assistant"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       },
       "get": {
         "operationId": "AssistantController_list",
@@ -734,9 +848,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "assistant"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/assistant/sessions/{id}": {
@@ -757,9 +877,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "assistant"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       },
       "delete": {
         "operationId": "AssistantController_remove",
@@ -778,9 +904,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "assistant"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/assistant/sessions/{id}/attachments": {
@@ -801,9 +933,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "assistant"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/assistant/sessions/{id}/messages": {
@@ -862,9 +1000,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "assistant"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/assistant/sessions/{id}/run": {
@@ -885,9 +1029,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "assistant"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/assistant/status": {
@@ -899,9 +1049,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "assistant"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/assistant/suggestions": {
@@ -940,9 +1096,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "assistant"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/audit": {
@@ -950,9 +1112,91 @@
         "operationId": "AuditController_list",
         "parameters": [
           {
-            "name": "entityType",
-            "required": true,
+            "name": "userId",
+            "required": false,
             "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "action",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "entityType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "origin",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WEB",
+                "ASISTENTE",
+                "SISTEMA"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -960,11 +1204,530 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "actorType": {
+                            "type": "string",
+                            "enum": [
+                              "PERSON",
+                              "AGENT",
+                              "SYSTEM"
+                            ]
+                          },
+                          "actorId": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "userId": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "origin": {
+                            "nullable": true,
+                            "type": "string",
+                            "enum": [
+                              "WEB",
+                              "ASISTENTE",
+                              "SISTEMA"
+                            ]
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "entityType": {
+                            "type": "string"
+                          },
+                          "entityId": {
+                            "type": "string"
+                          },
+                          "before": {
+                            "nullable": true
+                          },
+                          "after": {
+                            "nullable": true
+                          },
+                          "sessionId": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "proposalId": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "ip": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "occurredAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "actorType",
+                          "actorId",
+                          "userId",
+                          "origin",
+                          "action",
+                          "entityType",
+                          "entityId",
+                          "before",
+                          "after",
+                          "sessionId",
+                          "proposalId",
+                          "ip",
+                          "occurredAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "pageSize"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "audit"
+        ],
+        "x-permission": "auditoria.ver"
+      }
+    },
+    "/auth/invitations/accept": {
+      "post": {
+        "operationId": "AuthController_acceptInvitation",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 200
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "tenantId": {
+                      "type": "string"
+                    },
+                    "userCreated": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "tenantId",
+                    "userCreated"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         },
         "tags": [
-          "audit"
+          "auth"
+        ]
+      }
+    },
+    "/auth/invitations/{token}": {
+      "get": {
+        "operationId": "AuthController_invitationPreview",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    },
+                    "tenantName": {
+                      "type": "string"
+                    },
+                    "roleName": {
+                      "type": "string"
+                    },
+                    "expired": {
+                      "type": "boolean"
+                    },
+                    "used": {
+                      "type": "boolean"
+                    },
+                    "userExists": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "email",
+                    "tenantName",
+                    "roleName",
+                    "expired",
+                    "used",
+                    "userExists"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "operationId": "AuthController_login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {},
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "ip": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "sessionVersion": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "email",
+                        "name",
+                        "sessionVersion"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "tenants": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tenantId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "slug": {
+                            "type": "string"
+                          },
+                          "roleId": {
+                            "type": "string"
+                          },
+                          "roleKey": {
+                            "type": "string"
+                          },
+                          "roleName": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "tenantId",
+                          "name",
+                          "slug",
+                          "roleId",
+                          "roleKey",
+                          "roleName"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "user",
+                    "tenants"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/password-reset": {
+      "post": {
+        "operationId": "AuthController_passwordReset",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {}
+                },
+                "required": [
+                  "email"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/password-reset/confirm": {
+      "post": {
+        "operationId": "AuthController_passwordResetConfirm",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 200
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "token",
+                  "password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "auth"
         ]
       }
     },
@@ -977,9 +1740,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "goals"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       },
       "post": {
         "operationId": "GoalsController_create",
@@ -1027,9 +1796,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "goals"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/goals/{id}": {
@@ -1050,9 +1825,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "goals"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/goals/{id}/pause": {
@@ -1073,9 +1854,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "goals"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/goals/{id}/resume": {
@@ -1096,9 +1883,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "goals"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/goals/{id}/stop": {
@@ -1119,9 +1912,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "goals"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/health": {
@@ -1147,9 +1946,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "knowledge"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/knowledge/export": {
@@ -1161,9 +1966,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "knowledge"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/knowledge/nodes": {
@@ -1175,9 +1986,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "knowledge"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/knowledge/nodes/{id}": {
@@ -1198,9 +2015,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "knowledge"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       },
       "patch": {
         "operationId": "KnowledgeController_curate",
@@ -1300,9 +2123,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "knowledge"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/knowledge/nodes/{id}/neighbors": {
@@ -1323,9 +2152,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "knowledge"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/knowledge/overview": {
@@ -1337,9 +2172,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "knowledge"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/knowledge/project": {
@@ -1351,9 +2192,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "knowledge"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/knowledge/proposals": {
@@ -1422,8 +2269,147 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "knowledge"
+        ],
+        "x-permission": "provisional.dueno"
+      }
+    },
+    "/me": {
+      "get": {
+        "operationId": "MeController_me",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "email",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "tenants": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tenantId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "slug": {
+                            "type": "string"
+                          },
+                          "roleId": {
+                            "type": "string"
+                          },
+                          "roleKey": {
+                            "type": "string"
+                          },
+                          "roleName": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "tenantId",
+                          "name",
+                          "slug",
+                          "roleId",
+                          "roleKey",
+                          "roleName"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "activeTenantId": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "role": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "key": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "key",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "permissions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "user",
+                    "tenants",
+                    "activeTenantId",
+                    "role",
+                    "permissions"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "me"
         ]
       }
     },
@@ -1453,9 +2439,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "notifications"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/notifications/read-all": {
@@ -1467,9 +2459,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "notifications"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/notifications/unread-count": {
@@ -1481,9 +2479,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "notifications"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/notifications/{id}/read": {
@@ -1504,9 +2508,470 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "notifications"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
+      }
+    },
+    "/permissions": {
+      "get": {
+        "operationId": "PermissionsController_list",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "risk": {
+                        "type": "string",
+                        "enum": [
+                          "BAJO",
+                          "MEDIO",
+                          "ALTO"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "description",
+                      "risk"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "permissions"
+        ],
+        "x-permission": "roles.ver"
+      }
+    },
+    "/roles": {
+      "get": {
+        "operationId": "RolesController_list",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "isTemplate": {
+                        "type": "boolean"
+                      },
+                      "permissions": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "memberCount": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "key",
+                      "name",
+                      "isTemplate",
+                      "permissions",
+                      "memberCount"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "roles"
+        ],
+        "x-permission": "roles.ver"
+      },
+      "post": {
+        "operationId": "RolesController_create",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 60
+                  },
+                  "permissions": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "empresa.ver",
+                        "empresa.editar",
+                        "usuarios.ver",
+                        "usuarios.gestionar",
+                        "roles.ver",
+                        "roles.gestionar",
+                        "auditoria.ver",
+                        "catalogo.ver",
+                        "catalogo.editar",
+                        "catalogo.maestro",
+                        "tasas.ver",
+                        "tasas.editar",
+                        "competidores.ver",
+                        "competidores.editar",
+                        "contactos.ver",
+                        "ofertas.ver",
+                        "ofertas.editar",
+                        "canales.ver",
+                        "canales.gestionar",
+                        "estrategias.ver",
+                        "estrategias.aprobar",
+                        "ejecuciones.ver",
+                        "ejecuciones.lanzar",
+                        "tienda.ver",
+                        "tienda.configurar",
+                        "estudio.ver",
+                        "ia.usar",
+                        "ia.aprobar",
+                        "ia.configurar"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "permissions"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "isTemplate": {
+                      "type": "boolean"
+                    },
+                    "permissions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "memberCount": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "key",
+                    "name",
+                    "isTemplate",
+                    "permissions",
+                    "memberCount"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "roles"
+        ],
+        "x-permission": "roles.gestionar"
+      }
+    },
+    "/roles/{id}": {
+      "patch": {
+        "operationId": "RolesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 60
+                  },
+                  "permissions": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "empresa.ver",
+                        "empresa.editar",
+                        "usuarios.ver",
+                        "usuarios.gestionar",
+                        "roles.ver",
+                        "roles.gestionar",
+                        "auditoria.ver",
+                        "catalogo.ver",
+                        "catalogo.editar",
+                        "catalogo.maestro",
+                        "tasas.ver",
+                        "tasas.editar",
+                        "competidores.ver",
+                        "competidores.editar",
+                        "contactos.ver",
+                        "ofertas.ver",
+                        "ofertas.editar",
+                        "canales.ver",
+                        "canales.gestionar",
+                        "estrategias.ver",
+                        "estrategias.aprobar",
+                        "ejecuciones.ver",
+                        "ejecuciones.lanzar",
+                        "tienda.ver",
+                        "tienda.configurar",
+                        "estudio.ver",
+                        "ia.usar",
+                        "ia.aprobar",
+                        "ia.configurar"
+                      ]
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "isTemplate": {
+                      "type": "boolean"
+                    },
+                    "permissions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "memberCount": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "key",
+                    "name",
+                    "isTemplate",
+                    "permissions",
+                    "memberCount"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "roles"
+        ],
+        "x-permission": "roles.gestionar"
+      },
+      "delete": {
+        "operationId": "RolesController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "roles"
+        ],
+        "x-permission": "roles.gestionar"
       }
     },
     "/summary": {
@@ -1525,9 +2990,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "summary"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/system-settings": {
@@ -1539,9 +3010,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "system-settings"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       },
       "put": {
         "operationId": "SystemSettingsController_update",
@@ -1687,9 +3164,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "system-settings"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/system-settings/kill-switch": {
@@ -1720,9 +3203,15 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "system-settings"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
       }
     },
     "/tasks": {
@@ -1743,9 +3232,543 @@
             "description": ""
           }
         },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "tasks"
-        ]
+        ],
+        "x-permission": "provisional.dueno"
+      }
+    },
+    "/tenant": {
+      "get": {
+        "operationId": "TenantController_get",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "isPrincipal": {
+                      "type": "boolean"
+                    },
+                    "baseCurrency": {
+                      "type": "string"
+                    },
+                    "timezone": {
+                      "type": "string"
+                    },
+                    "country": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "slug",
+                    "isPrincipal",
+                    "baseCurrency",
+                    "timezone",
+                    "country"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "tenant"
+        ],
+        "x-permission": "empresa.ver"
+      },
+      "patch": {
+        "operationId": "TenantController_update",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 120
+                  },
+                  "baseCurrency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 64
+                  },
+                  "country": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "isPrincipal": {
+                      "type": "boolean"
+                    },
+                    "baseCurrency": {
+                      "type": "string"
+                    },
+                    "timezone": {
+                      "type": "string"
+                    },
+                    "country": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "slug",
+                    "isPrincipal",
+                    "baseCurrency",
+                    "timezone",
+                    "country"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "tenant"
+        ],
+        "x-permission": "empresa.editar"
+      }
+    },
+    "/users": {
+      "get": {
+        "operationId": "UsersController_list",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "members": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "userId": {
+                            "type": "string"
+                          },
+                          "email": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "INVITADO",
+                              "ACTIVO",
+                              "DESACTIVADO"
+                            ]
+                          },
+                          "roleId": {
+                            "type": "string"
+                          },
+                          "roleName": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "userId",
+                          "email",
+                          "name",
+                          "status",
+                          "roleId",
+                          "roleName"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "invitations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "email": {
+                            "type": "string"
+                          },
+                          "roleId": {
+                            "type": "string"
+                          },
+                          "roleName": {
+                            "type": "string"
+                          },
+                          "expiresAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "email",
+                          "roleId",
+                          "roleName",
+                          "expiresAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "members",
+                    "invitations"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "users"
+        ],
+        "x-permission": "usuarios.ver"
+      }
+    },
+    "/users/invitations": {
+      "post": {
+        "operationId": "UsersController_invite",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {},
+                  "roleId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "email",
+                  "roleId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "roleId": {
+                      "type": "string"
+                    },
+                    "roleName": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string"
+                    },
+                    "link": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "email",
+                    "roleId",
+                    "roleName",
+                    "expiresAt",
+                    "link"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "users"
+        ],
+        "x-permission": "usuarios.gestionar"
+      }
+    },
+    "/users/{id}": {
+      "patch": {
+        "operationId": "UsersController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "roleId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ACTIVO",
+                      "DESACTIVADO"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "userId": {
+                      "type": "string"
+                    },
+                    "roleId": {
+                      "type": "string"
+                    },
+                    "roleName": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "INVITADO",
+                        "ACTIVO",
+                        "DESACTIVADO"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "roleId",
+                    "roleName",
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "users"
+        ],
+        "x-permission": "usuarios.gestionar"
+      }
+    },
+    "/users/{id}/password-reset": {
+      "post": {
+        "operationId": "UsersController_passwordReset",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "link": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "link",
+                    "expiresAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "users"
+        ],
+        "x-permission": "usuarios.gestionar"
       }
     }
   },
@@ -1758,6 +3781,13 @@
   "tags": [],
   "servers": [],
   "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "authjs.session-token"
+      }
+    },
     "schemas": {}
   }
 }
