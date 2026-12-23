@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiClient } from './api-client.js';
 
-const client = (fetchFn: typeof fetch) => new ApiClient({ baseUrl: 'http://api.test', clientKey: 'k', fetchFn });
+const client = (fetchFn: typeof fetch) => new ApiClient({ baseUrl: 'http://api.test', clientKey: 'k', agentToken: 'token-de-prueba', fetchFn });
 const empty = async () => new Response(null, { status: 200 });
 
 // Regresión: GET /profile/preferences responde 200 sin cuerpo cuando no hay

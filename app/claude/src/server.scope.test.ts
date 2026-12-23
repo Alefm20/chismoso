@@ -6,7 +6,7 @@ import { ApiClient } from './api-client.js';
 import { createServer, parseAllowedTools } from './server.js';
 
 async function listTools(allowedTools?: Set<string> | null) {
-  const api = new ApiClient({ baseUrl: 'http://api.test', clientKey: 'k', fetchFn: async () => Response.json({}) });
+  const api = new ApiClient({ baseUrl: 'http://api.test', clientKey: 'k', agentToken: 'token-de-prueba', fetchFn: async () => Response.json({}) });
   const [clientT, serverT] = InMemoryTransport.createLinkedPair();
   await createServer(api, { allowedTools }).connect(serverT);
   const client = new Client({ name: 'test', version: '0' });
