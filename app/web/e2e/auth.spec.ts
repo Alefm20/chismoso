@@ -1,9 +1,21 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import { account, consoleErrors, createRole, grant, invite, login, newPerson, owner, OWNER_STATE, unique } from "./helpers"
 
 // Contra la API real y una base de pruebas con su semilla. La persona de `page` es el Dueño.
 const NOBODY = { cookies: [], origins: [] }
 const SESSION = "authjs.session-token"
+const sessionOf = async (context: BrowserContext) => {
+  const { value, expires } = (await context.cookies()).find((c) => c.name === SESSION)!
+  return { value, expires }
+}
+/** Lo que haría el cliente de Auth.js para «actualizar» la sesión: aquí no existe y no toca la cookie. */
+async function updateSession(context: BrowserContext, data: object) {
+  const { csrfToken } = (await (await context.request.get("/auth/csrf")).json()) as { csrfToken: string }
+  for (const res of [await context.request.post("/auth/session", { data: { csrfToken, data } }), await context.request.get("/auth/session")]) {
+    expect(res.status()).toBe(404)
+    expect(res.headers()["set-cookie"]).toBeUndefined()
+  }
+}
 const menu = (page: Page) => page.getByRole("navigation", { name: "Principal" })
 
 test.describe("sin sesión", () => {
@@ -64,7 +76,7 @@ test.describe("con sesión", () => {
     await luis.context.close()
   })
 
-  test("salir anula la cookie, y actualizar la sesión desde el navegador no la revive", async ({ page, browser }) => {
+  test("salir anula la cookie, y nada de lo que se mande desde el navegador la revive", async ({ page, browser }) => {
     const luis = await newPerson(browser, page, await createRole(page, ["Tasas: Ver"]))
     const stolen = await luis.context.cookies()
     await account(luis.page, luis.name).click()
@@ -76,9 +88,8 @@ test.describe("con sesión", () => {
     const other = await thief.newPage()
     await other.goto("/rates")
     await expect(other).toHaveURL(/\/login/)
-    const { csrfToken } = (await (await thief.request.get("/auth/csrf")).json()) as { csrfToken: string }
     for (const data of [{ sv: 2 }, { sv: 99, user: { sessionVersion: 99 } }, { userId: "00000000-0000-4000-8000-000000000000" }]) {
-      await thief.request.post("/auth/session", { data: { csrfToken, data } })
+      await updateSession(thief, data)
       expect((await thief.request.get("/api/agent-plans/activity")).status(), JSON.stringify(data)).toBe(401)
       await other.goto("/rates")
       await expect(other).toHaveURL(/\/login/)
@@ -89,12 +100,30 @@ test.describe("con sesión", () => {
 
   test("actualizar la sesión desde el navegador no cambia de persona", async ({ page, browser }) => {
     const luis = await newPerson(browser, page, await createRole(page, ["Tasas: Ver"]))
-    const mine = (await (await page.request.get("/auth/session")).json()) as { user: { id: string } }
-    const { csrfToken } = (await (await luis.context.request.get("/auth/csrf")).json()) as { csrfToken: string }
-    const res = await luis.context.request.post("/auth/session", { data: { csrfToken, data: { userId: mine.user.id, user: { id: mine.user.id } } } })
-    expect(((await res.json()) as { user: { id: string } }).user.id).not.toBe(mine.user.id)
+    // El id del Dueño, tal como llega a su propia pantalla.
+    const mine = /\\"user\\":\{\\"id\\":\\"([0-9a-f-]{36})/.exec(await (await page.request.get("/")).text())?.[1]
+    expect(mine).toBeTruthy()
+    const before = await sessionOf(luis.context)
+    await updateSession(luis.context, { userId: mine, user: { id: mine } })
+    expect(await sessionOf(luis.context)).toEqual(before)
     await luis.page.goto("/rates")
     await expect(account(luis.page, luis.name)).toBeVisible()
+    await luis.context.close()
+  })
+
+  test("la sesión caduca a los 7 días de entrar: ninguna ruta de acceso la alarga", async ({ page, browser }) => {
+    const luis = await newPerson(browser, page, await createRole(page, ["Tasas: Ver"]))
+    const before = await sessionOf(luis.context)
+    const days = (before.expires - Date.now() / 1000) / 86_400
+    expect(days).toBeGreaterThan(6.9)
+    expect(days).toBeLessThanOrEqual(7)
+    // La caducidad va en segundos: así una cookie nueva no podría tener la misma.
+    await luis.page.waitForTimeout(1_100)
+    for (const path of ["/auth/session", "/auth/session/", "/auth//session", "/auth/SESSION", "/auth/%73ession", "/auth/session?update", "/auth/csrf", "/auth/providers", "/auth/signin", "/rates"]) {
+      await luis.context.request.get(path)
+      await luis.context.request.post(path, { data: {} })
+      expect(await sessionOf(luis.context), path).toEqual(before)
+    }
     await luis.context.close()
   })
 

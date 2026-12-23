@@ -8,5 +8,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],
+    // next-auth importa "next/server" sin extensión: Node solo no lo encuentra, Vite sí.
+    server: { deps: { inline: ["next-auth"] } },
   },
 });

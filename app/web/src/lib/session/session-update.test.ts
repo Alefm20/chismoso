@@ -1,8 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { Auth } from "@auth/core"
-import { decode } from "@auth/core/jwt"
-import { ANA, LUIS, sessionCookie, TEST_SECRET } from "./session.test-data"
+import { LUIS, sessionCookie, TEST_SECRET } from "./session.test-data"
 
 const NAME = "authjs.session-token"
 const URL_BASE = "http://localhost:3000/auth"
@@ -16,13 +15,15 @@ afterEach(() => vi.unstubAllEnvs())
 
 const cookiesOf = (res: Response) => res.headers.getSetCookie().map((c) => c.split(";")[0])
 
-// Auth.js deja que el navegador mande datos a POST /auth/session (trigger «update»). La API
-// anula una cookie comparando su `sv`: si se copiara lo que llega, una anulada reviviría.
+// La ruta /auth/session está cerrada (route.test.ts). Esta es la segunda barrera: aunque una
+// petición llegara a Auth.js, no firma una cookie nueva. Si lo hiciera duraría siete días más,
+// y si copiara lo que manda el navegador reviviría una anulada (la API compara su `sv`).
 it.each([
+  ["nada", undefined],
   ["su número de sesión", { sv: 99, user: { sessionVersion: 99 } }],
   ["la persona", { userId: LUIS, user: { id: LUIS }, sub: LUIS }],
   ["la versión del token", { v: 2 }],
-])("el navegador no puede cambiar %s", async (_what, data) => {
+])("actualizar la sesión no emite otra cookie, aunque se mande %s", async (_what, data) => {
   const { authConfig } = await import("./auth-config")
   const config = authConfig as unknown as Parameters<typeof Auth>[1]
   const csrf = await Auth(new Request(`${URL_BASE}/csrf`), config)
@@ -35,10 +36,11 @@ it.each([
     }),
     config,
   )
-  expect(await res.json()).toMatchObject({ user: { id: ANA } })
-  const emitted = cookiesOf(res).find((c) => c.startsWith(`${NAME}=`))!.slice(NAME.length + 1)
-  const token = (await decode({ token: emitted, secret: TEST_SECRET, salt: NAME })) as Record<string, unknown>
-  expect({ userId: token.userId, v: token.v, sv: token.sv }).toEqual({ userId: ANA, v: 1, sv: 1 })
-  expect(token).not.toHaveProperty("user")
-  expect(token).not.toHaveProperty("sub")
+  expect(cookiesOf(res).filter((c) => c.startsWith(NAME))).toEqual([`${NAME}=`])
+})
+
+it("leerla tampoco", async () => {
+  const { authConfig } = await import("./auth-config")
+  const res = await Auth(new Request(`${URL_BASE}/session`, { headers: { cookie: await sessionCookie() } }), authConfig as unknown as Parameters<typeof Auth>[1])
+  expect(cookiesOf(res).filter((c) => c.startsWith(NAME))).toEqual([`${NAME}=`])
 })

@@ -49,13 +49,13 @@ export const authConfig = {
     }),
   ],
   callbacks: {
-    // Solo lo que espera la API: ni correo ni nombre. `user` solo llega al entrar. Todo lo
-    // demás (también trigger «update», que manda el navegador con los datos que quiera) deja
-    // el token como estaba: si copiara su `sv`, una sesión anulada volvería a valer.
-    jwt({ token, user }) {
-      if (!user) return token
+    // Solo lo que espera la API: ni correo ni nombre. `user` solo llega al entrar. Sin él,
+    // Auth.js quiere volver a firmar una cookie que ya existe (leer o «actualizar» la sesión):
+    // null lo impide. Así los siete días cuentan desde que se entra, y nada de lo que mande
+    // el navegador llega a la cookie.
+    jwt({ user }) {
+      if (!user) return null
       return { userId: user.id, v: SESSION_TOKEN_VERSION, sv: (user as unknown as LoginUser).sessionVersion }
     },
-    session: ({ session, token }) => ({ expires: session.expires, user: { id: token.userId as string } }),
   },
 } satisfies NextAuthConfig
