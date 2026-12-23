@@ -66,6 +66,17 @@ export const CODE_TEXT: Record<string, string> = {
   IMPORT_TOO_LARGE: "El archivo es demasiado grande. Divídelo en varios.",
   IMPORT_INVALID_FILE: "No se pudo abrir el archivo. Comprueba que es un Excel (.xlsx) sin contraseña.",
   IMPORT_UNREADABLE: "No se pudo leer el Excel. Copia solo los datos en un libro nuevo y vuelve a subirlo.",
+  OFFER_PRICE_INVALID: "El precio no vale: tiene que ser mayor que cero.",
+  OFFER_CURRENCY_INVALID: "Elige la moneda del precio.",
+  OFFER_DATE_INVALID: "La fecha no vale.",
+  // OFFER_DATE_RANGE no está: el texto de la API ya dice qué fechas se admiten.
+  OFFER_EXISTS: "Esa oferta ya está anotada en ese canal.",
+  CHANNEL_INVALID: "Ese canal ya no existe. Elige otro.",
+  CHANNEL_EXISTS: "Ya hay un canal con esa dirección.",
+  COMPETITOR_INVALID: "Esa competencia ya no existe o está archivada. Elige otra.",
+  CONTACT_EMPTY: "El contacto se quedaría vacío. Si ya no sirve, archívalo.",
+  CONTACTS_NOT_CONFIGURED: "No se pueden guardar ni ver contactos: falta configurar su cifrado en el servidor. Avisa a quien administra Chismoso. Lo demás funciona.",
+  CONTACTS_UNREADABLE: "No se puede leer un contacto: se guardó con otra clave de cifrado o está dañado. Avisa a quien administra Chismoso. Lo demás funciona.",
   IMPORT_BUSY: "Se están leyendo otros archivos. Prueba otra vez en un minuto.",
 }
 
