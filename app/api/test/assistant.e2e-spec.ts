@@ -15,6 +15,7 @@ import { AssistantService } from '../src/modules/assistant/assistant.service.js'
 import { buildSkillPlugins } from '../src/modules/assistant/chat-loader.js';
 import { SummaryService } from '../src/modules/summary/summary.service.js';
 import { CLAUDE_SPAWNER, type ClaudeChild, type ClaudeSpawner } from '../src/modules/assistant/runtime/claude-spawner.js';
+import { purgeAudit } from './helpers/purge-audit.js';
 
 // Slice S4 (DEC-042/DEC-041): chat del asistente. El subproceso `claude -p`
 // se sustituye por uno falso: los tests nunca lanzan Claude de verdad.
@@ -97,7 +98,7 @@ describe('Assistant (e2e)', () => {
 
   async function cleanup() {
     await prisma.assistantSession.deleteMany({});
-    await prisma.auditEvent.deleteMany({ where: { entityType: 'AssistantSession' } });
+    await purgeAudit(prisma, { entityType: 'AssistantSession' });
   }
 
   async function newSession() {

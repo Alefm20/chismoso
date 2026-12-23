@@ -5,6 +5,7 @@ import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
 import { planData } from './helpers/plan-data.js';
+import { purgeAudit } from './helpers/purge-audit.js';
 
 // Integración contra Postgres real (DEC-028).
 // GET /summary: pendientes, actividad reciente y estado de planes y tareas.
@@ -19,7 +20,7 @@ describe('Summary (e2e)', () => {
 
   async function cleanup() {
     // La auditoría es append-only y otros e2e dejan eventos: aquí se parte de cero.
-    await prisma.auditEvent.deleteMany();
+    await purgeAudit(prisma);
     await prisma.actionProposal.deleteMany();
     await prisma.agentPlan.deleteMany();
     await prisma.agentRun.deleteMany();

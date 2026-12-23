@@ -127,4 +127,45 @@ describe('Rol de runtime y permisos mínimos (integración)', () => {
       expect.objectContaining({ message: expect.not.stringContaining('OR 1=1') }),
     );
   });
+
+  it('REQ-096: auth_revoke_sessions sube la versión de sesión sin dar acceso a la tabla user', async () => {
+    const { rows } = await pg.query<{ v: number }>('SELECT auth_revoke_sessions($1) AS v', [userId]);
+    expect(rows[0].v).toBe(2);
+    const profile = await pg.query('SELECT session_version FROM auth_user_profile($1)', [userId]);
+    expect(profile.rows).toEqual([{ session_version: 2 }]);
+  });
+
+  it('REQ-040: app_active_tenant_ids da solo ids de empresas activas, para que los trabajadores las recorran', async () => {
+    await owner.tenant.update({ where: { id: b.tenant.id }, data: { status: 'SUSPENDIDO' } });
+    const { rows, fields } = await pg.query<{ id: string }>('SELECT * FROM app_active_tenant_ids()');
+    expect(fields.map((f) => f.name)).toEqual(['id']);
+    const ids = rows.map((r) => r.id);
+    expect(ids).toContain(a.tenant.id);
+    expect(ids).not.toContain(b.tenant.id);
+  });
+
+  it('REQ-097: una empresa cambia sus datos, pero no puede hacerse principal', async () => {
+    const update = (data: { name?: string; isPrincipal?: boolean }) =>
+      prisma.withTenant(a.tenant.id, (tx) => tx.tenant.update({ where: { id: a.tenant.id }, data }));
+    await expect(update({ name: 'Nombre nuevo' })).resolves.toMatchObject({ name: 'Nombre nuevo' });
+    await expect(update({ isPrincipal: true })).rejects.toThrow(/permission denied/);
+  });
+
+  it('REQ-040: los datos globales solo se escriben con chismoso_global_admin y desde la empresa principal', async () => {
+    const write = async (tenantId: string) => {
+      await pg.query('BEGIN');
+      try {
+        await pg.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
+        await pg.query('SET LOCAL ROLE chismoso_global_admin');
+        await pg.query(
+          "INSERT INTO market (id, key, name, comparable_unit, updated_at) VALUES (gen_random_uuid(), 'test-global', 'x', 'x', now())",
+        );
+      } finally {
+        await pg.query('ROLLBACK');
+      }
+    };
+    await expect(write(a.tenant.id)).rejects.toThrow(/Solo el tenant principal/);
+    const principal = await owner.tenant.findFirstOrThrow({ where: { slug: 'ingenius' } });
+    await expect(write(principal.id)).resolves.toBeUndefined();
+  });
 });

@@ -6,6 +6,7 @@ import { KnowledgeProjector } from '../src/modules/knowledge/knowledge.projector
 import { KnowledgeService } from '../src/modules/knowledge/knowledge.service.js';
 import { planData, stepData } from './helpers/plan-data.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import { purgeAudit } from './helpers/purge-audit.js';
 
 // S2 · Proyección: lo que Chismoso ya sabe entra al cerebro sin duplicar,
 // respetando lo que la persona curó (CA1).
@@ -19,7 +20,7 @@ describe('Knowledge projection (e2e)', () => {
   const person = { kind: 'PERSON' as const, id: 'web' };
 
   async function wipeGraph() {
-    await prisma.auditEvent.deleteMany({ where: { entityType: 'KnowledgeNode' } });
+    await purgeAudit(prisma, { entityType: 'KnowledgeNode' });
     await prisma.knowledgeEdge.deleteMany({});
     await prisma.knowledgeNode.deleteMany({});
   }

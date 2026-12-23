@@ -11,6 +11,7 @@ import { AppModule } from '../src/app.module.js';
 import { CLAUDE_SPAWNER, type ClaudeChild, type ClaudeSpawner } from '../src/modules/assistant/runtime/claude-spawner.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
 import { pdfWithText } from './helpers/minimal-pdf.js';
+import { purgeAudit } from './helpers/purge-audit.js';
 
 class FakeChild extends EventEmitter {
   stdout = new PassThrough();
@@ -59,7 +60,7 @@ describe('Adjuntos del chat (e2e)', () => {
 
   afterAll(async () => {
     await prisma.assistantSession.deleteMany({});
-    await prisma.auditEvent.deleteMany({ where: { entityType: { in: ['AssistantSession', 'AssistantAttachment'] } } });
+    await purgeAudit(prisma, { entityType: { in: ['AssistantSession', 'AssistantAttachment'] } });
     await app.close();
     rmSync(dir, { recursive: true, force: true });
   });

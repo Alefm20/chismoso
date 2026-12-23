@@ -8,6 +8,7 @@ import { KnowledgeProjector } from '../src/modules/knowledge/knowledge.projector
 import { KnowledgeService } from '../src/modules/knowledge/knowledge.service.js';
 import { planData } from './helpers/plan-data.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import { purgeAudit } from './helpers/purge-audit.js';
 
 // Regresiones de la revisión del Cerebro: curar un nodo cura su relación con
 // la persona (y entra en la memoria), la proyección no deshace correcciones y
@@ -25,7 +26,7 @@ describe('Knowledge review regressions (e2e)', () => {
 
   async function wipe() {
     await prisma.knowledgeEvent.deleteMany({});
-    await prisma.auditEvent.deleteMany({ where: { entityType: 'KnowledgeNode' } });
+    await purgeAudit(prisma, { entityType: 'KnowledgeNode' });
     await prisma.knowledgeEdge.deleteMany({});
     await prisma.knowledgeNode.deleteMany({});
     await prisma.agentPlan.deleteMany({});
@@ -93,6 +94,6 @@ describe('Knowledge review regressions (e2e)', () => {
     expect((await ledger.tick()).ingested).toBe(1);
     const again = await ledger.tick();
     expect(again.ingested).toBe(0);
-    await prisma.auditEvent.deleteMany({ where: { action: 'kgr.x' } });
+    await purgeAudit(prisma, { action: 'kgr.x' });
   });
 });

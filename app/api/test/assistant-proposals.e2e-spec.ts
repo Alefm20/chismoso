@@ -5,6 +5,7 @@ import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
 import { planData, stepData } from './helpers/plan-data.js';
+import { purgeAudit } from './helpers/purge-audit.js';
 
 // El agente propone; solo la persona (clave web) ejecuta. DEC-075, REQ-003.
 // La única acción del catálogo es cancel_plan.
@@ -16,7 +17,7 @@ describe('Propuestas de acción del asistente (e2e)', () => {
   const http = () => request(app.getHttpServer());
 
   async function cleanup() {
-    await prisma.auditEvent.deleteMany({ where: { entityType: { in: ['ActionProposal', 'AgentPlan'] } } });
+    await purgeAudit(prisma, { entityType: { in: ['ActionProposal', 'AgentPlan'] } });
     await prisma.actionProposal.deleteMany();
     await prisma.agentPlan.deleteMany();
   }

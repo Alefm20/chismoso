@@ -6,6 +6,7 @@ import { KnowledgeLedger } from '../src/modules/knowledge/knowledge.ledger.js';
 import { KnowledgeProjector } from '../src/modules/knowledge/knowledge.projector.js';
 import { planData, stepData } from './helpers/plan-data.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import { purgeAudit } from './helpers/purge-audit.js';
 
 // S3 · Ledger y extractor: auditoría → KnowledgeEvent → cerebro, idempotente,
 // con reintentos, y sin presentar un plan fallido como completado.
@@ -17,10 +18,10 @@ describe('Knowledge ledger (e2e)', () => {
 
   async function cleanup() {
     await prisma.knowledgeEvent.deleteMany({});
-    await prisma.auditEvent.deleteMany({ where: { entityType: 'KnowledgeNode' } });
+    await purgeAudit(prisma, { entityType: 'KnowledgeNode' });
     await prisma.knowledgeEdge.deleteMany({});
     await prisma.knowledgeNode.deleteMany({});
-    await prisma.auditEvent.deleteMany({ where: { action: { startsWith: 'kgl.' } } });
+    await purgeAudit(prisma, { action: { startsWith: 'kgl.' } });
     await prisma.agentPlan.deleteMany({});
   }
 
@@ -80,11 +81,11 @@ describe('Knowledge ledger (e2e)', () => {
     const spy = vi.spyOn(projector, 'projectPlan').mockRejectedValueOnce(new Error('boom'));
     await ledger.record('PLAN_CHANGED', { entityType: 'AgentPlan', entityId: 'p' }, 'test:retry');
     await ledger.processPending();
-    let ev = await prisma.knowledgeEvent.findUniqueOrThrow({ where: { idempotencyKey: 'test:retry' } });
+    let ev = await prisma.knowledgeEvent.findFirstOrThrow({ where: { idempotencyKey: 'test:retry' } });
     expect(ev).toMatchObject({ attempts: 1, error: 'boom', processedAt: null });
 
     await ledger.processPending();
-    ev = await prisma.knowledgeEvent.findUniqueOrThrow({ where: { idempotencyKey: 'test:retry' } });
+    ev = await prisma.knowledgeEvent.findFirstOrThrow({ where: { idempotencyKey: 'test:retry' } });
     expect(ev.processedAt).not.toBeNull();
     expect(ev.error).toBeNull();
     spy.mockRestore();

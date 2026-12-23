@@ -5,6 +5,7 @@ import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { KnowledgeService } from '../src/modules/knowledge/knowledge.service.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import { purgeAudit } from './helpers/purge-audit.js';
 
 // S4 · API del cerebro: resumen, listado, ficha, vecindario con layout,
 // curación (solo web) y exportación graph.json.
@@ -20,7 +21,7 @@ describe('Knowledge API (e2e)', () => {
 
   async function cleanup() {
     await prisma.knowledgeEvent.deleteMany({ where: { type: 'KNOWLEDGE_PROPOSED' } });
-    await prisma.auditEvent.deleteMany({ where: { entityType: 'KnowledgeNode' } });
+    await purgeAudit(prisma, { entityType: 'KnowledgeNode' });
     await prisma.knowledgeEdge.deleteMany({});
     await prisma.knowledgeNode.deleteMany({});
   }

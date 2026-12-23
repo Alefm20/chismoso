@@ -4,6 +4,7 @@ import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { KnowledgeService } from '../src/modules/knowledge/knowledge.service.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import { purgeAudit } from './helpers/purge-audit.js';
 
 // S1 · Cerebro: upserts idempotentes, RULE-016 (el agente no confirma ni pisa
 // decisiones de la persona) y curación auditada.
@@ -17,7 +18,7 @@ describe('Knowledge service (e2e)', () => {
 
   async function cleanup() {
     const nodes = await prisma.knowledgeNode.findMany({ where: { key: { startsWith: 'kgt-' } }, select: { id: true } });
-    await prisma.auditEvent.deleteMany({ where: { entityType: 'KnowledgeNode', entityId: { in: nodes.map((n) => n.id) } } });
+    await purgeAudit(prisma, { entityType: 'KnowledgeNode', entityId: { in: nodes.map((n) => n.id) } });
     await prisma.knowledgeNode.deleteMany({ where: { key: { startsWith: 'kgt-' } } });
   }
 

@@ -9,6 +9,7 @@ import { CLAUDE_SPAWNER, type ClaudeChild, type ClaudeSpawner } from '../src/mod
 import { ContextBuilder } from '../src/modules/knowledge/context-builder.js';
 import { KnowledgeService } from '../src/modules/knowledge/knowledge.service.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import { purgeAudit } from './helpers/purge-audit.js';
 
 // S5 · Memoria del chat (CA6): una conversación nueva, sin --resume, recibe
 // lo que Chismoso sabe; lo rechazado no entra; borrar el chat no toca el
@@ -51,7 +52,7 @@ describe('Knowledge memory in the assistant (e2e)', () => {
 
   async function cleanup() {
     await prisma.assistantSession.deleteMany({});
-    await prisma.auditEvent.deleteMany({ where: { entityType: { in: ['AssistantSession', 'KnowledgeNode'] } } });
+    await purgeAudit(prisma, { entityType: { in: ['AssistantSession', 'KnowledgeNode'] } });
     await prisma.knowledgeEdge.deleteMany({});
     await prisma.knowledgeNode.deleteMany({});
   }

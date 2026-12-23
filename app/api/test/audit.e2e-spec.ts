@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { AppModule } from '../src/app.module.js';
 import { AuditService } from '../src/core/audit/audit.service.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import { purgeAudit } from './helpers/purge-audit.js';
 
 // Integración contra Postgres real (DEC-028): base de pruebas.
 describe('AuditService (e2e)', () => {
@@ -22,7 +23,7 @@ describe('AuditService (e2e)', () => {
   });
 
   afterAll(async () => {
-    await prisma.auditEvent.deleteMany({ where: { entityType: 'test-entity' } });
+    await purgeAudit(prisma, { entityType: 'test-entity' });
     await app.close();
   });
 
