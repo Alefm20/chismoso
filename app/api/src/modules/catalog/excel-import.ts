@@ -1,10 +1,10 @@
-// Lector del Excel (.xlsx) de productos con exceljs.
+// Lector del Excel (.xlsx) de productos: interpreta las celdas que devuelve
+// core/files/xlsx.
 // El contenido del archivo es un DATO: nunca se evalúa nada. De una celda con
 // fórmula solo se toma el resultado guardado; si no lo hay, la celda está
 // vacía. Busca la cabecera en las primeras filas de cada hoja; las columnas que
 // no conoce (precios, costos, notas) no se leen.
-import type ExcelJS from 'exceljs';
-import { cellValue, ImportFileError, loadXlsx, type Scalar } from '../../core/files/xlsx.js';
+import { ImportFileError, readXlsx, type Scalar, type XlsxSheet } from '../../core/files/xlsx.js';
 import { Prisma } from '../../generated/prisma/client.js';
 
 export const MAX_IMPORT_ROWS = 5000;
@@ -13,7 +13,9 @@ const CONTROL = /\p{Cc}/u;
 const MAX_SKU = 64;
 const MAX_NAME = 300;
 const GENERATED_SKU_LENGTH = 40;
-export { cellValue, ImportFileError };
+/** Columnas en las que se buscan nombre, SKU y stock. */
+const MAX_COLUMNS = 256;
+export { ImportFileError };
 
 const MAX_QTY = new Prisma.Decimal('99999999999999.9999'); // Decimal(18,4)
 
@@ -89,38 +91,42 @@ function generatedSku(name: string): string {
   return normalize(name).toUpperCase().replace(/ /g, '-').slice(0, GENERATED_SKU_LENGTH).replace(/-+$/, '');
 }
 
-function findHeader(ws: ExcelJS.Worksheet): { row: number; cols: Partial<Record<keyof ImportColumns, { col: number; label: string }>> } | null {
-  const last = Math.min(ws.rowCount, HEADER_SCAN_ROWS);
-  for (let r = 1; r <= last; r++) {
-    const cols: Partial<Record<keyof ImportColumns, { col: number; label: string }>> = {};
-    ws.getRow(r).eachCell((cell, col) => {
-      const v = cellValue(cell.value);
+type Header = { row: number; cols: Partial<Record<keyof ImportColumns, { col: number; label: string }>> };
+
+function findHeader(sheet: XlsxSheet): Header | null {
+  for (const { row, cells } of sheet.rows) {
+    if (row > HEADER_SCAN_ROWS) break;
+    const cols: Header['cols'] = {};
+    cells.forEach((v, col) => {
       if (typeof v !== 'string') return;
       const n = normalize(v);
       for (const key of Object.keys(HEADERS) as (keyof ImportColumns)[]) {
         if (!cols[key] && HEADERS[key].includes(n)) cols[key] = { col, label: v.trim() };
       }
     });
-    if (cols.name && (cols.sku || cols.stock)) return { row: r, cols };
+    if (cols.name && (cols.sku || cols.stock)) return { row, cols };
   }
   return null;
 }
 
+const tooMuchText = () => new ImportFileError('IMPORT_TOO_LARGE', 'El archivo tiene demasiado texto: deja solo la hoja y las columnas de productos');
+
 export async function parseProductsXlsx(buffer: Buffer): Promise<ParsedImport> {
-  const wb = await loadXlsx(buffer);
-  for (const ws of wb.worksheets) {
-    const header = findHeader(ws);
+  const sheets = await readXlsx(buffer, { maxRows: HEADER_SCAN_ROWS + MAX_IMPORT_ROWS, maxColumns: MAX_COLUMNS });
+  for (const sheet of sheets) {
+    const header = findHeader(sheet);
     if (!header) continue;
     const { name, sku, stock } = header.cols;
-    if (ws.rowCount - header.row > MAX_IMPORT_ROWS) {
+    if (sheet.rowCount - header.row > MAX_IMPORT_ROWS) {
       throw new ImportFileError('IMPORT_TOO_MANY_ROWS', `El archivo tiene más de ${MAX_IMPORT_ROWS} filas`);
     }
+    if (!sheet.complete) throw tooMuchText();
     const rows: ParsedImportRow[] = [];
     const firstRowOfSku = new Map<string, number>();
-    for (let r = header.row + 1; r <= ws.rowCount; r++) {
-      const row = ws.getRow(r);
-      const nameText = text(cellValue(row.getCell(name!.col).value));
-      const skuText = sku ? text(cellValue(row.getCell(sku.col).value)) : '';
+    for (const { row: r, cells } of sheet.rows) {
+      if (r <= header.row) continue;
+      const nameText = text(cells[name!.col] ?? null);
+      const skuText = sku ? text(cells[sku.col] ?? null) : '';
       if (!nameText && !skuText) continue;
       const errors: string[] = [];
       if (!nameText) errors.push('Falta el nombre');
@@ -130,7 +136,7 @@ export async function parseProductsXlsx(buffer: Buffer): Promise<ParsedImport> {
       if (!finalSku) errors.push('Falta el SKU');
       else if (finalSku.length > MAX_SKU) errors.push(`El SKU supera ${MAX_SKU} caracteres`);
       else if (CONTROL.test(finalSku)) errors.push('El SKU tiene caracteres no válidos');
-      const qty = stock ? parseQuantity(cellValue(row.getCell(stock.col).value)) : ({ ok: true, value: '0.0000' } as const);
+      const qty = stock ? parseQuantity(cells[stock.col] ?? null) : ({ ok: true, value: '0.0000' } as const);
       if (!qty.ok) errors.push(qty.error);
       if (finalSku) {
         const key = finalSku.toUpperCase();
@@ -141,8 +147,10 @@ export async function parseProductsXlsx(buffer: Buffer): Promise<ParsedImport> {
       rows.push({ row: r, sku: finalSku, name: nameText, stockOnHand: qty.ok ? qty.value : '0.0000', skuGenerated: !sku, errors });
     }
     const columns: ImportColumns = { name: name!.label, ...(sku ? { sku: sku.label } : {}), ...(stock ? { stock: stock.label } : {}) };
-    return { sheet: ws.name, headerRow: header.row, columns, rows };
+    return { sheet: sheet.name, headerRow: header.row, columns, rows };
   }
+  // Si alguna hoja no cupo entera, la cabecera puede estar en lo que no se leyó.
+  if (sheets.some((s) => !s.complete && s.rowCount <= HEADER_SCAN_ROWS + MAX_IMPORT_ROWS)) throw tooMuchText();
   throw new ImportFileError('IMPORT_NO_HEADER', 'No se encontró una cabecera con Nombre y SKU o stock en las primeras filas');
 }
 

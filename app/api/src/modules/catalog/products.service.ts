@@ -212,7 +212,7 @@ export class ProductsService {
     try {
       parsed = await parseProductsXlsx(file.buffer);
     } catch (err) {
-      if (err instanceof ImportFileError) throw unprocessable(err.code, err.message);
+      if (err instanceof ImportFileError) throw err.code === 'IMPORT_BUSY' ? new AppError(429, err.code, err.message) : unprocessable(err.code, err.message);
       throw err;
     }
     const { existing, masters } = await this.db.run(tenantId, async (tx) => ({

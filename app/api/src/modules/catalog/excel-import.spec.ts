@@ -1,11 +1,12 @@
-import ExcelJS from 'exceljs';
+import type ExcelJS from 'exceljs';
 import {
   buildConsumiblesWorkbook,
   buildListadoWorkbook,
   buildUnrecognizedWorkbook,
 } from '../../../test/fixtures/catalog-xlsx.js';
 import { rawRow, rawXlsx } from '../../../test/fixtures/raw-xlsx.js';
-import { cellValue, createMatcher, ImportFileError, MAX_IMPORT_ROWS, parseProductsXlsx, parseQuantity, suggestMatch } from './excel-import.js';
+import { cellValue } from '../../core/files/xlsx-child.js';
+import { createMatcher, ImportFileError, MAX_IMPORT_ROWS, parseProductsXlsx, parseQuantity, suggestMatch } from './excel-import.js';
 
 describe('parser de Excel de productos', () => {
   it('formato listado: encuentra la cabecera de la fila 6 y mapea Nombre, SKU y Disp. en almacén', async () => {
