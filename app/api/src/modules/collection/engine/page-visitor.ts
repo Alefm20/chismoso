@@ -13,23 +13,31 @@ const MAX_CONSECUTIVE_FAILURES = 5;
 const MAX_ERRORS = 200;
 const BLOCKED_STATUS = new Set([401, 403, 429]);
 const CHALLENGE_TITLE =
-  /^(just a moment|attention required|access denied|acceso denegado|captcha|robot check|are you a robot|un momento(…|\.\.\.|$)|verificando)/;
+  /^(just a moment|attention required|access denied|acceso denegado|captcha|robot check|are you a robot|un momento(…|\.\.\.|$)|verificando|verifying (that )?you are human)/;
 const CHALLENGE_MARK =
-  /px-captcha|captcha-delivery\.com|cf-chl-|_Incapsula_Resource/;
+  /px-captcha|captcha-delivery\.com|cf-chl-|Incapsula incident|<iframe[^>]{0,500}_Incapsula_Resource/;
 
 // Búsqueda directa y acotada: una expresión regular sobre la página entera se
 // vuelve cuadrática con «<title» repetido y bloquea el proceso.
 function pageTitle(html: string): string {
   const head = html.slice(0, 64 * 1024).toLowerCase();
-  const tag = head.indexOf('<title');
+  let tag = head.indexOf('<title');
+  // El <title> de un dibujo es su descripción, no el título de la página.
+  for (let svg = head.indexOf('<svg'); svg >= 0 && svg < tag;) {
+    const close = head.indexOf('</svg', svg);
+    if (close < 0) return '';
+    if (tag < close) tag = head.indexOf('<title', close);
+    svg = head.indexOf('<svg', close);
+  }
   const start = tag < 0 ? -1 : head.indexOf('>', tag);
   if (start < 0) return '';
-  const text = head.slice(start + 1, start + 300);
-  return text.split('<', 1)[0].trim();
+  const text = head.slice(start + 1, start + 300).split('<', 1)[0];
+  return text.replace(/&(hellip|#8230|#x2026);/g, '…').trim();
 }
 
 /** ¿Es una comprobación antirrobots en vez de la página pedida? */
-export function isChallengePage(html: string): boolean {
+export function isChallengePage(html: string | null | undefined): boolean {
+  if (!html) return false;
   return (
     CHALLENGE_TITLE.test(pageTitle(html)) ||
     (html.length < 10_000 && CHALLENGE_MARK.test(html))
@@ -47,8 +55,13 @@ export class StopRun extends Error {
 export class PageVisitor {
   readonly pages: PageVisit[] = [];
   readonly errors: RunError[] = [];
-  /** Quedó algo sin leer: la ejecución no sirve para retirar ofertas. */
-  incomplete = false;
+  /** Categorías con algo sin leer: no sirven para retirar ofertas. */
+  readonly failedKeys = new Set<string | null>();
+  /** El fallo no es de una categoría concreta: afecta a todas. */
+  failedAll = false;
+  /** Categoría que se está leyendo; `undefined` si es algo común a todas. */
+  scope: string | null | undefined;
+  lastCode: RunError['code'] = 'READ_FAILED';
   private failures = 0;
   private readonly deadline: number;
 
@@ -68,14 +81,20 @@ export class PageVisitor {
   ) {
     if (this.errors.length < MAX_ERRORS)
       this.errors.push({ code, message, url });
-    if (incomplete) this.incomplete = true;
+    this.lastCode = code;
+    if (incomplete) this.fail();
   }
 
-  /** `undefined` si la página no se pudo usar; `missingOk` calla un 404 (fin de la paginación). */
+  fail() {
+    if (this.scope === undefined) this.failedAll = true;
+    else this.failedKeys.add(this.scope);
+  }
+
+  /** `undefined` si la página no se pudo usar; `endStatus`: respuestas que solo significan que no hay más páginas. */
   async visit(
     url: string,
     categoryKey: string | null,
-    missingOk = false,
+    endStatus: number[] = [],
   ): Promise<PageResult | undefined> {
     const target = parseWebUrl(url);
     if (!target || !sameSite(target, this.recipe.entryUrls[0])) {
@@ -108,10 +127,10 @@ export class PageVisitor {
     }
     visit.finalUrl = page.url;
     visit.status = page.status;
-    return this.check(page, visit.url, missingOk) ? page : undefined;
+    return this.check(page, visit.url, endStatus) ? page : undefined;
   }
 
-  private check(page: PageResult, url: string, missingOk: boolean): boolean {
+  private check(page: PageResult, url: string, endStatus: number[]): boolean {
     const final = parseWebUrl(page.url);
     if (!final || !sameSite(final, this.recipe.entryUrls[0])) {
       this.report(
@@ -130,9 +149,9 @@ export class PageVisitor {
       );
       throw new StopRun('BLOCKED');
     }
+    if (endStatus.includes(page.status)) return false;
     if (page.status === 404 || page.status === 410) {
-      if (!missingOk)
-        this.report('HTTP', `la página no existe (${page.status})`, url, false);
+      this.report('HTTP', `la página no existe (${page.status})`, url, false);
       return false;
     }
     if (page.status < 200 || page.status >= 300) {

@@ -1,5 +1,5 @@
 import type { CheerioAPI } from 'cheerio';
-import { identityUrl, parseWebUrl } from '../recipe/site-url.js';
+import { identityUrl, parseWebUrl, sameSite } from '../recipe/site-url.js';
 import {
   distinct,
   parseJson,
@@ -33,7 +33,7 @@ function findProducts($: CheerioAPI): { products: unknown[]; broken: boolean } {
     try {
       walk(parseJson(text), 0);
     } catch {
-      if (text.includes('Product')) broken = true;
+      if (text.includes('"Product"')) broken = true;
     }
   });
   return { products: found, broken };
@@ -53,27 +53,35 @@ export function jsonLdUnits($: CheerioAPI): { units: Unit[]; broken: boolean } {
 }
 
 /**
- * Ficha: el producto que declara la URL de la página o, si ninguno, los que no
- * declaran ninguna (si difieren, sus campos quedan ambiguos). Uno que declara
- * otra URL nunca se lee como si fuera el de esta página.
+ * Ficha: el producto que declara la URL de la página o la canónica. Solo si
+ * ninguno declara URL se leen los que no la dicen (si difieren, sus campos
+ * quedan ambiguos). Uno que declara otra nunca se lee como el de esta página.
  */
 export function jsonLdPageUnit(
   $: CheerioAPI,
   pageUrl: string,
 ): { unit: Unit } | { problem: 'BROKEN' | 'URL_MISMATCH' } {
   const { products, broken } = findProducts($);
-  if (broken) return { problem: 'BROKEN' };
-  const identity = identityUrl(new URL(pageUrl));
+  const own = ownIdentities($, pageUrl);
   const declared = products.map((product) => valuesAt(product, 'url'));
-  const own = products.filter((_, i) =>
+  const matching = products.filter((_, i) =>
     declared[i].some(({ text }) => {
       const url = parseWebUrl(text, pageUrl);
-      return url !== undefined && identityUrl(url) === identity;
+      return url !== undefined && own.has(identityUrl(url));
     }),
   );
-  if (own.length > 0) return { unit: unitOf(own) };
-  const unnamed = products.filter((_, i) => declared[i].length === 0);
-  if (products.length > 0 && unnamed.length === 0)
+  if (matching.length > 0) return { unit: unitOf(matching) };
+  if (declared.some((urls) => urls.length > 0))
     return { problem: 'URL_MISMATCH' };
-  return { unit: unitOf(unnamed) };
+  return broken ? { problem: 'BROKEN' } : { unit: unitOf(products) };
+}
+
+function ownIdentities($: CheerioAPI, pageUrl: string): Set<string> {
+  const own = new Set([identityUrl(new URL(pageUrl))]);
+  const href = $('link[rel="canonical"]').first().attr('href');
+  const canonical = href ? parseWebUrl(href, pageUrl) : undefined;
+  // Una canónica mal puesta en la portada no identifica a ningún producto.
+  if (canonical && canonical.pathname !== '/' && sameSite(canonical, pageUrl))
+    own.add(identityUrl(canonical));
+  return own;
 }

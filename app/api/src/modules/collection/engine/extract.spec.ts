@@ -43,24 +43,53 @@ describe('extracción HTML', () => {
     expect(texts(cssValues(deep, deep('i'), ':scope'))).toEqual(['fin']);
   });
 
-  it('rechaza el anidamiento desmedido, no los párrafos sin cerrar', () => {
-    expect(() => loadHtml('<div>'.repeat(5000))).toThrow('anidados');
-    expect(loadHtml('<p>a'.repeat(5000))('p')).toHaveLength(5000);
+  // Todas las formas se miden con el analizador real, no contando etiquetas.
+  const formatos = Array.from(
+    { length: 500 },
+    (_, i) => `<p><b class="${i}"><i class="${i}">`,
+  ).join('');
+  it.each<[string, string]>([
+    ['21 KB de formato sin cerrar', formatos],
+    ['5 MB de <div>', '<div>'.repeat(1_000_000)],
+    ['5 MB de <b> con cierres falsos', '<b><!--</b>-->'.repeat(350_000)],
+    ['<!-->', '<!--><b>'.repeat(300_000)],
+    ['<!-- --!>', '<!-- --!><b>'.repeat(300_000)],
+    ['<b =">', '<b =">'.repeat(300_000)],
+    ['<b a=x=">', '<b a=x=">'.repeat(300_000)],
+    ['<div<></div>', '<div<></div>'.repeat(300_000)],
+    ['<svg><style><b>', '<svg><style><b>'.repeat(300_000)],
+  ])('acotado: %s', (_, html) => {
+    const started = performance.now();
+    const memory = process.memoryUsage().rss;
+    let outcome = 'leída';
+    try {
+      const $ = loadHtml(html);
+      cssValues($, $.root(), '.precio');
+    } catch (err) {
+      outcome = (err as Error).message;
+    }
+    expect(['leída', 'demasiados elementos anidados']).toContain(outcome);
+    expect(performance.now() - started).toBeLessThan(1500);
+    expect(process.memoryUsage().rss - memory).toBeLessThan(200 * 1024 ** 2);
+  });
+
+  it('sitemap muy anidado: se rechaza sin bloquear', () => {
+    expect(() => parseSitemap('<a>'.repeat(1_000_000))).toThrow('anidados');
   });
 
   it.each([
-    '<b></i>',
-    '<b></p>',
-    '<b><!--</b>-->',
-    '<b a="</b>">',
-    '<b a=">">',
-    '<b ">',
-    '<svg><style><b>',
-  ])('el anidamiento no se disimula con %j', (piece) => {
+    ['con página completa', '<html><body>', '</body></html>'],
+    ['sueltas', '', ''],
+  ])('50.000 tarjetas normales %s', (_, before, after) => {
+    const cards = Array.from(
+      { length: 50_000 },
+      (_, i) => `<li class="card"><a href="/p/${i}">T</a><i>5 USD</i></li>`,
+    ).join('');
     const started = performance.now();
-    expect(() => loadHtml(piece.repeat(300_000))).toThrow('anidados');
-    expect(() => parseSitemap(piece.repeat(300_000))).toThrow('anidados');
-    expect(performance.now() - started).toBeLessThan(1000);
+    const units = htmlUnits(loadHtml(before + cards + after), '.card');
+    expect(units).toHaveLength(50_000);
+    expect(texts(units[49_999](src('css', 'a', 'href')))).toEqual(['/p/49999']);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 
   it('un sitemap con miles de raíces sueltas no bloquea el proceso', () => {
@@ -69,9 +98,9 @@ describe('extracción HTML', () => {
     expect(performance.now() - started).toBeLessThan(2000);
   });
 
-  it('scripts, dibujos y etiquetas cerradas no cuentan como anidamiento', () => {
+  it('scripts, dibujos y párrafos sin cerrar no cuentan como anidamiento', () => {
     const normal =
-      '<script>if (a<b) x("<div>")</script><svg><path d="M0"/></svg><div>x</div>';
+      '<script>if (a<b) x("<div>")</script><svg><path d="M0"/></svg><p>a<div>x</div>';
     expect(loadHtml(normal.repeat(3000))('div')).toHaveLength(3000);
   });
 
@@ -102,6 +131,46 @@ describe('extracción JSON-LD', () => {
 
   it('si todos declaran otra URL no se lee ninguno', () => {
     expect(ficha('https://tienda.example/otra')).toBe('URL_MISMATCH');
+  });
+
+  const block = (value: object) =>
+    `<script type="application/ld+json">${JSON.stringify(value)}</script>`;
+  const named = (name: string, url?: string) =>
+    block({ '@type': 'Product', name, url });
+  const read = (html: string) => {
+    const $ = load(html);
+    const product = jsonLdPageUnit(
+      $,
+      'https://tienda.example/collections/toner/products/a',
+    );
+    return 'unit' in product
+      ? texts(product.unit(src('json-ld', 'name')))
+      : product.problem;
+  };
+
+  it('el principal declara otra URL y el relacionado ninguna: no se lee', () => {
+    expect(read(named('A', '/products/z') + named('Relacionado'))).toBe(
+      'URL_MISMATCH',
+    );
+  });
+
+  it('acepta la URL canónica de la página, salvo portada u otro sitio', () => {
+    const canonical = (href: string) => `<link rel="canonical" href="${href}">`;
+    expect(read(canonical('/products/a') + named('A', '/products/a'))).toEqual([
+      'A',
+    ]);
+    expect(read(canonical('/') + named('A', '/'))).toBe('URL_MISMATCH');
+    const other = 'https://otra.example/products/a';
+    expect(read(canonical(other) + named('A', other))).toBe('URL_MISMATCH');
+  });
+
+  it('un bloque roto solo cuenta si dice "Product" y falta el propio', () => {
+    const own = named('A', '/collections/toner/products/a');
+    const broken = (type: string) =>
+      `<script type="application/ld+json">{"@type":"${type}",</script>`;
+    expect(read(broken('Product') + own)).toEqual(['A']);
+    expect(read(broken('Product') + named('B'))).toBe('BROKEN');
+    expect(read(broken('ProductList') + named('A'))).toEqual(['A']);
   });
 
   it('en un listado, cada producto es un elemento', () => {
@@ -148,6 +217,11 @@ describe('paginación', () => {
       ),
     ).toHaveProperty('error');
     expect(nextLink([], 'https://tienda.example/t')).toEqual({});
+    for (const end of ['javascript:void(0)', 'javascript:;', '#', ''])
+      expect(nextLink([{ text: end }], 'https://tienda.example/t')).toEqual({});
+    expect(
+      nextLink([{ text: 'javascript:mas()' }], 'https://tienda.example/t'),
+    ).toHaveProperty('error');
   });
 
   it('sitemap: páginas, índices y contenido que no lo es', () => {

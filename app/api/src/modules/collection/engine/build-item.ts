@@ -32,7 +32,9 @@ const oneLine = (text: string) =>
     .slice(0, MAX_FIELD_TEXT);
 
 export type Link =
-  { url: string } | { problem: 'MISSING' | 'AMBIGUOUS' | 'OFF_SITE' };
+  | { url: string }
+  | { problem: 'MISSING' | 'AMBIGUOUS' }
+  | { problem: 'OFF_SITE'; offSiteUrl?: string };
 
 /** Enlace a la ficha en forma canónica, solo si es del sitio de la receta. */
 export function resolveLink(
@@ -43,7 +45,10 @@ export function resolveLink(
   if (values.length === 0) return { problem: 'MISSING' };
   const urls = values.map((v) => parseWebUrl(v.text, pageUrl));
   if (urls.some((url) => !url || !sameSite(url, siteUrl)))
-    return { problem: 'OFF_SITE' };
+    return {
+      problem: 'OFF_SITE',
+      offSiteUrl: urls.length === 1 ? urls[0]?.toString() : undefined,
+    };
   const distinct = new Set(urls.map((url) => identityUrl(url!)));
   return distinct.size === 1
     ? { url: canonicalUrl(urls[0]!) }

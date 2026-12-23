@@ -1,13 +1,12 @@
-import { type Cheerio, type CheerioAPI, load } from 'cheerio';
+import type { Cheerio, CheerioAPI } from 'cheerio';
 import { distinct, type RawValue, type Unit } from './extract-json-api.js';
-import { assertShallow } from './nesting.js';
+import { loadDocument } from './load-document.js';
 
 type Selection = Cheerio<any>;
 
-/** Analiza el HTML; lanza si anida miles de elementos. */
+/** Lanza si la página anida demasiado. */
 export function loadHtml(html: string): CheerioAPI {
-  assertShallow(html, 'html');
-  return load(html);
+  return loadDocument(html, 'html');
 }
 
 /** Valores distintos de un selector dentro de `root` (`:scope` es el propio contenedor). */

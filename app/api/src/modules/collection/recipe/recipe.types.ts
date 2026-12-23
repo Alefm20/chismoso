@@ -76,6 +76,8 @@ export type RunErrorCode =
   | 'BAD_SKU' // sku ambiguo o no válido: el producto se descarta
   | 'ID_CONFLICT' // un identificador con datos distintos: se descartan todos
   | 'URL_MISMATCH' // la ficha describe el producto de otra URL
+  | 'REDIRECT' // la ficha pedida lleva a otra página que no sirve
+  | 'TOO_MANY_SKIPPED'
   | 'MIN_ITEMS';
 
 export interface RunError {
@@ -93,15 +95,35 @@ export type StopReason =
   | 'SITE_DOWN'
   | 'UNAVAILABLE';
 
+/**
+ * Producto que está en el sitio pero no se pudo leer con seguridad. Que falte
+ * en `items` no significa que se haya retirado.
+ */
+export interface SkippedProduct {
+  url: string;
+  externalId?: string;
+  categoryKey: string | null;
+  reason: RunErrorCode;
+}
+
+export interface CategoryStatus {
+  /** `null`: productos sin categoría conocida. */
+  categoryKey: string | null;
+  complete: boolean;
+}
+
 export interface RunStats {
   startedAt: string;
   finishedAt: string;
   stopReason: StopReason;
   /**
-   * Se recorrió todo sin fallos. Solo una ejecución completa puede contar
+   * Se leyeron todas las páginas y categorías. Los productos sueltos que no
+   * se pudieron leer están en `skipped` y no cambian este valor si son pocos. Solo una ejecución completa puede contar
    * para retirar una oferta que no apareció (RULE-021).
    */
   complete: boolean;
+  /** Igual que `complete`, por categoría; útil si la ejecución se cortó. */
+  categories: CategoryStatus[];
   pagesRead: number;
   itemsFound: number;
   itemsWithErrors: number;
@@ -112,6 +134,7 @@ export interface RunResult {
   items: CollectedItem[];
   pages: PageVisit[];
   errors: RunError[];
+  skipped: SkippedProduct[];
   stats: RunStats;
 }
 

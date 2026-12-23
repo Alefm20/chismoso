@@ -13,6 +13,10 @@ describe('parseAmount', () => {
     ['1.234,56', '1234.56'],
     ['1\u202f200 MLC', '1200'],
     ['Precio: 12 USD', '12'],
+    ['25 MN', '25'],
+    ['25 USD c/u', '25'],
+    ['25 USD.', '25'],
+    ['$ 1 250.00', '1250'],
     ['$\n1,234.56\nUSD', '1234.56'],
     ['$1\u00a0200,50 CUP', '1200.5'],
     ['USD 12.00', '12'],
@@ -68,6 +72,9 @@ describe('parseAmount', () => {
     '1,234.56.78',
     'Tóner 85 USD',
     '12 MXN',
+    '25 USDCUP',
+    '25 pesos',
+    'Pack 2 500.00 CUP',
   ])('no es un importe: %j', (text) => {
     expect(parseAmount(text)).toHaveProperty('error');
   });
@@ -100,6 +107,7 @@ describe('parseCurrency', () => {
     ['MLC 5', 'MLC'],
     ['5 €', 'EUR'],
     ['$12 USD', 'USD'],
+    ['25 MN', 'CUP'],
   ])('%s → %s', (text, value) =>
     expect(parseCurrency(text)).toEqual({ value }),
   );
@@ -135,6 +143,17 @@ describe('disponibilidad y estado', () => {
     ['Disponible: 5', 'IN_STOCK'],
     ['En stock', 'IN_STOCK'],
     ['Quedan 3 unidades', 'IN_STOCK'],
+    ['Hay existencias', 'IN_STOCK'],
+    ['Stock: 10', 'IN_STOCK'],
+    ['Existencias: 5', 'IN_STOCK'],
+    ['Más de 10 disponibles', 'IN_STOCK'],
+    ['Producto disponible', 'IN_STOCK'],
+    ['Disponibilidad: En stock', 'IN_STOCK'],
+    ['Stock: 0', 'OUT_OF_STOCK'],
+    ['Existencias: 0', 'OUT_OF_STOCK'],
+    ['Disponibilidad: 0', 'OUT_OF_STOCK'],
+    ['Producto no disponible', 'OUT_OF_STOCK'],
+    ['Disponibilidad: Agotado', 'OUT_OF_STOCK'],
   ])('%s → %s', (text, value) =>
     expect(parseAvailability(text)).toEqual({ value }),
   );

@@ -11,11 +11,11 @@ const ambiguous = (message: string) => ({
 
 export const MAX_FIELD_TEXT = 500;
 const HARD_SPACE = '\u00a0\u2007\u2009\u202f';
-const CURRENCY = String.raw`(?:us\$|\$|€|usd|cup|mlc|eur)`;
+const CURRENCY = String.raw`(?:us\$|\$|€|(?:usd|cup|mn|mlc|eur)(?![a-z]))`;
 // Etiqueta, moneda, número y moneda; cualquier otra cosa invalida el importe.
 // El salto de línea separa elementos de la página: nunca va dentro del número.
 const AMOUNT = new RegExp(
-  String.raw`^(?:(precio|price|pvp)(?![a-z])[\s:]*)?(?:${CURRENCY}\s*)*(\d(?:[\d., ${HARD_SPACE}]*\d)?)(?:\s*${CURRENCY})*$`,
+  String.raw`^(?:(precio|price|pvp)(?![a-z])[\s:]*)?(?:${CURRENCY}\s*)*(\d(?:[\d., ${HARD_SPACE}]*\d)?)(?:\s*${CURRENCY})*(?:\s*c\/u)?\.?$`,
   'i',
 );
 
@@ -36,7 +36,9 @@ export function parseAmount(text: string, decimal?: '.' | ','): Parsed<string> {
       : invalid('no es un importe reconocible');
   }
   const [, label, written] = match;
-  if (written.includes(' ') && (!decimal || label))
+  // «1 250.00»: el punto decimal aclara que es un solo importe.
+  const clear = /^\d{1,3}( \d{3})+\.\d{2}$/.test(written);
+  if (written.includes(' ') && !clear && (!decimal || label))
     return ambiguous(`«${written}»: ¿un importe o varios números?`);
   const token = written.replace(new RegExp(`[${HARD_SPACE}]`, 'g'), ' ');
 
@@ -86,7 +88,7 @@ export function compareDecimals(a: string, b: string): number {
 
 const CURRENCIES: [string, RegExp][] = [
   ['USD', /(?<![a-z])usd(?![a-z])|(?<![a-z])us\$/i],
-  ['CUP', /(?<!\p{L})cup(?!\p{L})/iu],
+  ['CUP', /(?<!\p{L})(cup|mn)(?!\p{L})/iu],
   ['MLC', /(?<![a-z])mlc(?![a-z])/i],
   ['EUR', /€|(?<![a-z])eur(?![a-z])/i],
 ];
@@ -121,13 +123,17 @@ const NOT_YET =
 const OUT_OF_STOCK =
   /outofstock|soldout|out of stock|sold out|discontinued|unavailable|indisponible|(not|no longer)( currently)? (available|in stock)|agotad[oa]s?|fuera de stock|sin (stock|existencias?)( disponibles?)?|(?<!\w)no (quedan?|hay|esta|tenemos)?( ?(mas|unidades|articulos|existencias?|stock|disponibles?))+|(?<!\w)(disponibles?|stock|existencias?|unidades)( disponibles?)?( ?: ?| )0(?![\d.,])|(?<![\d.,])0 (unidades|disponibles?|en stock|in stock)( disponibles?)?/g;
 const SAYS_AVAILABLE = /disponible|available|in ?stock|en stock/;
+const STOCK_COUNT = /^(stock|existencias?|unidades) ?:? ?\d+$/;
 const IN_STOCK =
-  /^((quedan?|solo|only) )*(\d+ )?(instock|limitedavailability|instoreonly|onlineonly|in stock|en stock|en existencia|disponibles?|available|unidades|unidades disponibles|unidades en stock)( ?[:(]? ?\d+( unidades)? ?\)?)?[.!]?$/;
+  /^((quedan?|solo|only|mas de) )*(\d+ )?(instock|limitedavailability|instoreonly|onlineonly|in stock|en stock|en existencia|disponibles?|available|hay (existencias?|stock)|unidades|unidades disponibles|unidades en stock)( ?[:(]? ?\d+( unidades)? ?\)?)?[.!]?$/;
 
 /** Solo textos conocidos: lo dudoso queda con error, nunca como agotado. */
 export function parseAvailability(text: string): Parsed<Availability> {
   if (text.length > MAX_FIELD_TEXT) return invalid('texto demasiado largo');
-  const value = plain(text);
+  const value = plain(text).replace(
+    /^((disponibilidad|availability) ?: ?|producto )/,
+    '',
+  );
   if (/^0+$|^false$/.test(value)) return { value: 'OUT_OF_STOCK' };
   if (/^\d+$|^true$/.test(value)) return { value: 'IN_STOCK' };
   if (NOT_YET.test(value)) return invalid('no dice si está disponible ahora');
@@ -138,7 +144,7 @@ export function parseAvailability(text: string): Parsed<Availability> {
     return SAYS_AVAILABLE.test(rest)
       ? ambiguous('dice a la vez disponible y agotado')
       : { value: 'OUT_OF_STOCK' };
-  if (IN_STOCK.test(value) && value !== 'unidades')
+  if (STOCK_COUNT.test(value) || (IN_STOCK.test(value) && value !== 'unidades'))
     return { value: 'IN_STOCK' };
   return invalid('disponibilidad no reconocida');
 }

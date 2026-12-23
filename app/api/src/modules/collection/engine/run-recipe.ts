@@ -14,7 +14,8 @@ import {
   parseWebUrl,
   sameSite,
 } from '../recipe/site-url.js';
-import { buildItem, resolveLink } from './build-item.js';
+import { buildItem, type Link, resolveLink } from './build-item.js';
+import { Collected } from './collected.js';
 import { cssValues, htmlUnits, loadHtml, pageUnit } from './extract-html.js';
 import {
   jsonUnits,
@@ -46,14 +47,33 @@ interface Listing {
   next: RawValue[];
 }
 
+interface Context {
+  /** Ficha del producto, si es del sitio. */
+  itemUrl?: string;
+  /** Enlace que sí se conoce pero sale del sitio: solo para `skipped`. */
+  offSiteUrl?: string;
+  pageUrl: string;
+  categoryKey: string | null;
+}
+
+const PROBLEMS = {
+  BAD_SKU: ['BAD_SKU', 'el sku es ambiguo o no válido: se descarta'],
+  NO_ID: ['NO_ID', 'un producto no tiene sku ni enlace propio: se descarta'],
+  EMPTY: ['NO_ITEMS', 'no se encontró ningún campo del producto'],
+} as const;
+
 class RecipeRun {
   private readonly now: () => number;
   private readonly visitor: PageVisitor;
-  private readonly items = new Map<string, CollectedItem>();
-  private readonly identities = new Map<string, string | undefined>();
-  private readonly conflicts = new Set<string>();
+  private readonly collected = new Collected();
   private readonly openedDetails = new Set<string>();
-  private duplicates = 0;
+  /** Página en la que acabó cada ficha abierta. */
+  private readonly finals = new Map<
+    string,
+    { url: string; categoryKey: string | null; externalId?: string }
+  >();
+  /** Categorías que faltan por terminar. */
+  private pending: (string | null)[] = [];
 
   constructor(
     private readonly recipe: Recipe,
@@ -65,41 +85,79 @@ class RecipeRun {
 
   async execute(): Promise<RunResult> {
     const startedAt = new Date(this.now()).toISOString();
+    const starts = this.starts();
+    this.pending = starts.map((start) => start.categoryKey);
+    const keys = [...new Set(this.pending)];
     let stopReason: StopReason = 'COMPLETED';
     try {
-      await this.crawl();
+      await this.crawl(starts);
     } catch (err) {
+      this.visitor.scope = undefined;
       if (err instanceof StopRun) stopReason = err.reason;
       else this.visitor.report('PARSE', 'fallo inesperado del motor', null);
     }
-    const items = [...this.items.values()];
-    const { minItems } = this.recipe.validation;
-    if (stopReason === 'COMPLETED' && items.length < minItems) {
-      this.visitor.report(
-        'MIN_ITEMS',
-        `se esperaban al menos ${minItems} productos y hay ${items.length}`,
-        null,
-      );
-    }
+    const { visitor, collected } = this;
+    const { items, skipped } = collected;
+    this.checkTotals(stopReason, items.length);
     return {
       items,
-      pages: this.visitor.pages,
-      errors: this.visitor.errors,
+      pages: visitor.pages,
+      errors: visitor.errors,
+      skipped,
       stats: {
         startedAt,
         finishedAt: new Date(this.now()).toISOString(),
         stopReason,
-        complete: stopReason === 'COMPLETED' && !this.visitor.incomplete,
-        pagesRead: this.visitor.pages.length,
+        complete:
+          stopReason === 'COMPLETED' &&
+          !visitor.failedAll &&
+          visitor.failedKeys.size === 0,
+        categories: keys.map((categoryKey) => ({
+          categoryKey,
+          complete:
+            !visitor.failedAll &&
+            !visitor.failedKeys.has(categoryKey) &&
+            !this.pending.includes(categoryKey) &&
+            !collected.lostTooMany(categoryKey),
+        })),
+        pagesRead: visitor.pages.length,
         itemsFound: items.length,
         itemsWithErrors: items.filter((item) => item.errors.length > 0).length,
-        duplicates: this.duplicates,
+        duplicates: collected.duplicates,
       },
     };
   }
 
-  private async crawl() {
-    const { method, pagination, categories, entryUrls } = this.recipe;
+  private checkTotals(stopReason: StopReason, found: number) {
+    const { minItems } = this.recipe.validation;
+    this.visitor.scope = undefined;
+    if (this.collected.lostTooMany())
+      this.visitor.report(
+        'TOO_MANY_SKIPPED',
+        'más del 10 % de los productos se descartó o ya no existe',
+        null,
+      );
+    if (found >= minItems) return;
+    if (stopReason !== 'COMPLETED') return this.visitor.fail();
+    this.visitor.report(
+      'MIN_ITEMS',
+      `se esperaban al menos ${minItems} productos y hay ${found}`,
+      null,
+    );
+  }
+
+  /** Listados que se recorren; con sitemap, las categorías posibles. */
+  private starts(): { url: string; categoryKey: string | null }[] {
+    const { pagination, categories, entryUrls } = this.recipe;
+    const entry = { url: entryUrls[0], categoryKey: null };
+    if (pagination.type === 'sitemap') return [...categories, entry];
+    return categories.length > 0
+      ? categories
+      : entryUrls.map((url) => ({ url, categoryKey: null }));
+  }
+
+  private async crawl(starts: { url: string; categoryKey: string | null }[]) {
+    const { method, pagination } = this.recipe;
     if (method === 'browser') {
       this.visitor.report(
         'UNAVAILABLE',
@@ -108,22 +166,33 @@ class RecipeRun {
       );
       throw new StopRun('UNAVAILABLE');
     }
-    if (pagination.type === 'sitemap')
-      return this.crawlSitemap(pagination.url, pagination.pathPrefix);
-    const starts =
-      categories.length > 0
-        ? categories
-        : entryUrls.map((url) => ({ url, categoryKey: null }));
-    for (const start of starts)
+    if (pagination.type === 'sitemap') {
+      await this.crawlSitemap(pagination.url, pagination.pathPrefix);
+      this.pending = [];
+      return;
+    }
+    for (const start of starts) {
+      this.visitor.scope = start.categoryKey;
       await this.crawlListing(start.url, start.categoryKey);
+      this.pending.shift();
+    }
   }
 
   /** Un fallo al interpretar una página se anota y no pierde lo anterior. */
-  private attempt<T>(url: string, work: () => T): T | undefined {
+  private attempt<T>(
+    url: string,
+    work: () => T,
+    incomplete = true,
+  ): T | undefined {
     try {
       return work();
     } catch {
-      this.visitor.report('PARSE', 'no se pudo interpretar la página', url);
+      this.visitor.report(
+        'PARSE',
+        'no se pudo interpretar la página',
+        url,
+        incomplete,
+      );
       return undefined;
     }
   }
@@ -139,9 +208,13 @@ class RecipeRun {
       const current: string = url;
       visited.add(current);
       const mayBeLast = pagination.type === 'param' && index > 0;
-      const page = await this.visitor.visit(current, categoryKey, mayBeLast);
+      const page = await this.visitor.visit(
+        current,
+        categoryKey,
+        mayBeLast ? this.endStatus(seen.size > 0) : [],
+      );
       if (!page && !mayBeLast) {
-        this.visitor.incomplete = true;
+        this.visitor.fail();
         return;
       }
       const listing = page
@@ -173,6 +246,12 @@ class RecipeRun {
         url = next.url;
       }
     }
+  }
+
+  /** Respuestas que solo dicen que no hay más páginas. */
+  private endStatus(foundAny: boolean): number[] {
+    const badRequest = this.recipe.method === 'json-api' && foundAny;
+    return badRequest ? [400, 404, 410] : [404, 410];
   }
 
   private reportEmptyListing(url: string) {
@@ -212,7 +291,7 @@ class RecipeRun {
     if (item.path) return { units: htmlUnits($, item.path), next };
     if (item.link?.from === 'json-ld') {
       const { units, broken } = jsonLdUnits($);
-      if (broken) this.reportBrokenProduct(page.url);
+      if (broken) this.reportBrokenProduct(page.url, true);
       return { units, next };
     }
     // Fichas sin contenedor: cada enlace encontrado es un producto.
@@ -225,8 +304,13 @@ class RecipeRun {
     return { units: links.map((link) => () => [link]), next };
   }
 
-  private reportBrokenProduct(url: string) {
-    this.visitor.report('PARSE', 'un bloque Product de JSON-LD está roto', url);
+  private reportBrokenProduct(url: string, incomplete: boolean) {
+    this.visitor.report(
+      'PARSE',
+      'un bloque Product de JSON-LD está roto',
+      url,
+      incomplete,
+    );
   }
 
   /** Un producto del listado: se lee ahí mismo o se abre su ficha. */
@@ -238,57 +322,106 @@ class RecipeRun {
   ) {
     const source = this.recipe.item.link!;
     const attr = source.from === 'css' ? (source.attr ?? 'href') : undefined;
-    const link = this.attempt(pageUrl, () =>
+    const link: Link | undefined = this.attempt(pageUrl, () =>
       resolveLink(unit({ ...source, attr }), pageUrl, this.recipe.entryUrls[0]),
     );
     if (!link) return;
+    const itemUrl = 'url' in link ? link.url : undefined;
+    const offSiteUrl = 'offSiteUrl' in link ? link.offSiteUrl : undefined;
+    const known = itemUrl ?? offSiteUrl;
+    if (known) seen.add(identityUrl(new URL(known)));
+    const { detail } = this.recipe.item;
     if ('problem' in link && link.problem === 'OFF_SITE') {
       this.visitor.report(
         'OFF_SITE',
         'el enlace del producto sale del sitio: no se usa',
         pageUrl,
-        this.recipe.item.detail,
+        detail && !offSiteUrl,
       );
-    }
-    const itemUrl = 'url' in link ? link.url : undefined;
-    if (!this.recipe.item.detail) {
-      const id = this.keep(unit, { itemUrl, pageUrl, categoryKey });
-      if (id) seen.add(id);
-      return;
-    }
-    if (itemUrl) {
-      seen.add(identityUrl(new URL(itemUrl)));
-      await this.openDetail(itemUrl, categoryKey);
-    } else if ('problem' in link && link.problem !== 'OFF_SITE') {
+      if (detail && offSiteUrl)
+        this.collected.skip({
+          url: offSiteUrl,
+          categoryKey,
+          reason: 'OFF_SITE',
+        });
+    } else if (detail && !itemUrl) {
       this.visitor.report(
         'NO_ID',
         'un producto del listado no tiene un enlace claro',
         pageUrl,
       );
     }
+    if (detail) {
+      if (itemUrl) await this.openDetail(itemUrl, categoryKey);
+      return;
+    }
+    const context = { itemUrl, offSiteUrl, pageUrl, categoryKey };
+    const item = this.read(unit, context);
+    if (!item) return;
+    this.store(item, itemUrl);
+    seen.add(item.externalId);
   }
 
   private async openDetail(url: string, categoryKey: string | null) {
     const identity = identityUrl(new URL(url));
     if (this.openedDetails.has(identity)) {
-      this.duplicates++;
+      this.collected.duplicates++;
       return;
     }
     this.openedDetails.add(identity);
     const page = await this.visitor.visit(url, categoryKey);
-    if (!page) return;
-    const itemUrl = canonicalUrl(new URL(page.url));
-    if (new URL(itemUrl).pathname === '/' && new URL(url).pathname !== '/') {
-      this.visitor.report(
-        'HTTP',
-        'la ficha redirige a la portada: ya no existe',
-        url,
-        false,
-      );
+    if (!page) {
+      const status = this.visitor.pages.at(-1)?.status;
+      const reason = this.visitor.lastCode;
+      if (reason === 'HTTP' && (status === 404 || status === 410))
+        this.collected.markGone(url, categoryKey);
+      else this.collected.skip({ url, categoryKey, reason });
       return;
     }
-    const unit = this.attempt(page.url, () => this.readDetail(page));
-    if (unit) this.keep(unit, { itemUrl, pageUrl: page.url, categoryKey });
+    const itemUrl = canonicalUrl(new URL(page.url));
+    const final = identityUrl(new URL(itemUrl));
+    const other = this.finals.get(final);
+    if (other) {
+      if (other.externalId) this.collected.drop(other.externalId, 'REDIRECT');
+      this.rejectRedirect(other.url, other.categoryKey);
+      this.rejectRedirect(url, categoryKey);
+      return;
+    }
+    const opened: {
+      url: string;
+      categoryKey: string | null;
+      externalId?: string;
+    } = { url, categoryKey };
+    this.finals.set(final, opened);
+
+    const moved = final !== identity;
+    if (moved && new URL(final).pathname === '/')
+      return this.rejectRedirect(url, categoryKey);
+    const context = { itemUrl, pageUrl: page.url, categoryKey };
+    const unit = this.attempt(page.url, () => this.readDetail(page), false);
+    if (!unit) {
+      const reason = this.visitor.lastCode;
+      if (moved) this.rejectRedirect(url, categoryKey);
+      else this.collected.skip({ url, categoryKey, reason });
+      return;
+    }
+    const item = this.read(unit, context);
+    const { required } = this.recipe.validation;
+    // Tras una redirección puede ser cualquier página: se exige ficha completa.
+    if (moved && (!item || required.some((field) => item[field] === null)))
+      return this.rejectRedirect(url, categoryKey);
+    if (!item) return;
+    opened.externalId = item.externalId;
+    this.store(item, itemUrl);
+  }
+
+  private rejectRedirect(url: string, categoryKey: string | null) {
+    this.visitor.report(
+      'REDIRECT',
+      'la ficha lleva a una página que no es la suya: se descarta',
+      url,
+    );
+    this.collected.skip({ url, categoryKey, reason: 'REDIRECT' });
   }
 
   private readDetail(page: PageResult): Unit | undefined {
@@ -298,80 +431,52 @@ class RecipeRun {
       return pageUnit($);
     const product = jsonLdPageUnit($, page.url);
     if ('unit' in product) return pageUnit($, product.unit);
-    if (product.problem === 'BROKEN') this.reportBrokenProduct(page.url);
+    if (product.problem === 'BROKEN') this.reportBrokenProduct(page.url, false);
     else
       this.visitor.report(
         'URL_MISMATCH',
         'la ficha describe el producto de otra URL: se descarta',
         page.url,
+        false,
       );
     return undefined;
   }
 
-  /** Guarda el producto y devuelve su identificador. */
-  private keep(
-    unit: Unit,
-    context: { itemUrl?: string; pageUrl: string; categoryKey: string | null },
-  ) {
-    const item = this.attempt(context.pageUrl, () =>
-      buildItem(this.recipe, unit, {
-        ...context,
-        capturedAt: new Date(this.now()).toISOString(),
-      }),
+  /** Lee el producto; si no se puede, lo anota y lo pasa a `skipped`. */
+  private read(unit: Unit, context: Context): CollectedItem | undefined {
+    const { pageUrl, categoryKey } = context;
+    const url = context.itemUrl ?? context.offSiteUrl;
+    // Sin saber qué producto es, no se puede proteger: ejecución incompleta.
+    const incomplete = !url;
+    const item = this.attempt(
+      pageUrl,
+      () =>
+        buildItem(this.recipe, unit, {
+          itemUrl: context.itemUrl,
+          pageUrl,
+          categoryKey,
+          capturedAt: new Date(this.now()).toISOString(),
+        }),
+      incomplete,
     );
-    if (!item) return undefined;
-    if (item === 'BAD_SKU') {
-      this.visitor.report(
-        'BAD_SKU',
-        'el sku de un producto es ambiguo o no válido: se descarta',
-        context.itemUrl ?? context.pageUrl,
-      );
-      return undefined;
+    if (item && typeof item !== 'string') return item;
+    if (item) {
+      const [code, message] = PROBLEMS[item];
+      this.visitor.report(code, message, url ?? pageUrl, incomplete);
     }
-    if (item === 'NO_ID') {
-      this.visitor.report(
-        'NO_ID',
-        'un producto no tiene sku ni enlace propio: se descarta',
-        context.pageUrl,
-      );
-      return undefined;
-    }
-    if (item === 'EMPTY') {
-      this.visitor.report(
-        'NO_ITEMS',
-        'no se encontró ningún campo del producto',
-        context.pageUrl,
-      );
-      return undefined;
-    }
-    this.store(item, context.itemUrl);
-    return item.externalId;
+    if (url)
+      this.collected.skip({ url, categoryKey, reason: this.visitor.lastCode });
+    return undefined;
   }
 
-  /** Dos lecturas distintas con el mismo identificador: ninguna es de fiar. */
   private store(item: CollectedItem, itemUrl?: string) {
-    const id = item.externalId;
-    const identity = itemUrl && identityUrl(new URL(itemUrl));
-    const previous = this.items.get(id);
-    if (this.conflicts.has(id)) return;
-    if (!previous) {
-      this.items.set(id, item);
-      this.identities.set(id, identity);
-      return;
-    }
-    this.duplicates++;
-    if (
-      previous.price === item.price &&
-      previous.currency === item.currency &&
-      this.identities.get(id) === identity
-    )
-      return;
-    this.conflicts.add(id);
-    this.items.delete(id);
+    const result = this.collected.add(item, itemUrl);
+    if (result === 'OK') return;
     this.visitor.report(
       'ID_CONFLICT',
-      `«${id.slice(0, 120)}» aparece con precio o URL distintos: se descarta`,
+      `«${item.externalId.slice(0, 120)}» aparece con datos distintos: se descarta`,
       item.sourceUrl,
+      result === 'UNKNOWN_URL',
     );
   }
 
@@ -392,7 +497,7 @@ class RecipeRun {
       visited.add(url);
       const page = await this.visitor.visit(url, null);
       if (!page) {
-        this.visitor.incomplete = true;
+        this.visitor.fail();
         continue;
       }
       const sitemap = this.attempt(page.url, () => parseSitemap(page.html));
@@ -403,15 +508,25 @@ class RecipeRun {
       pending.push(...sitemap.sitemaps);
       for (const loc of sitemap.pages) {
         const target = parseWebUrl(loc, page.url);
+        if (target && !target.pathname.startsWith(pathPrefix)) continue;
         if (!target || !sameSite(target, this.recipe.entryUrls[0])) {
           this.visitor.report(
             'OFF_SITE',
             'el sitemap enlaza fuera del sitio: no se visita',
             loc.slice(0, 300),
+            !target,
           );
-        } else if (target.pathname.startsWith(pathPrefix)) {
-          await this.openDetail(canonicalUrl(target), this.categoryOf(target));
+          if (target)
+            this.collected.skip({
+              url: target.toString(),
+              categoryKey: null,
+              reason: 'OFF_SITE',
+            });
+          continue;
         }
+        this.visitor.scope = this.categoryOf(target);
+        await this.openDetail(canonicalUrl(target), this.visitor.scope);
+        this.visitor.scope = undefined;
       }
     }
   }
