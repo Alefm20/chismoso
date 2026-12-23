@@ -23,11 +23,14 @@ function citedTools(md: string): string[] {
 }
 
 describe('skills ↔ catálogo de tools', () => {
-  it.each(ALL_SKILLS.map((s) => [s]))('%s: cada tool citada está en un ámbito que carga la skill', (skill) => {
-    const text = readFileSync(resolve(CLAUDE_ROOT, 'skills', skill, 'SKILL.md'), 'utf8');
-    const scopes = SCOPE_KEYS.filter((k) => k !== 'all' && scopeDef(k).skills.includes(skill));
-    const exposed = new Set(scopes.flatMap((k) => toolsForScope(k).map((t) => t.id)));
-    const missing = citedTools(text).filter((id) => !exposed.has(id));
+  // Sin skills registradas no hay nada que comparar, pero el contrato sigue en pie.
+  it('cada tool citada por una skill está en un ámbito que la carga', () => {
+    const missing = ALL_SKILLS.flatMap((skill) => {
+      const text = readFileSync(resolve(CLAUDE_ROOT, 'skills', skill, 'SKILL.md'), 'utf8');
+      const scopes = SCOPE_KEYS.filter((k) => k !== 'all' && scopeDef(k).skills.includes(skill));
+      const exposed = new Set(scopes.flatMap((k) => toolsForScope(k).map((t) => t.id)));
+      return citedTools(text).filter((id) => !exposed.has(id)).map((id) => `${skill}: ${id}`);
+    });
     expect(missing).toEqual([]);
   });
 });

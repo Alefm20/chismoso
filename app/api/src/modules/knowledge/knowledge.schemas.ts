@@ -39,8 +39,8 @@ export const curateNodeSchema = z.discriminatedUnion('decision', [
 export type CurateNodeInput = z.infer<typeof curateNodeSchema>;
 
 // S6 · Lo que el agente puede proponer desde el chat (RULE-016: queda
-// PENDING hasta que la persona lo confirme). Nunca empresas ni actividad:
-// eso lo registra FindWork con lo que realmente pasó.
+// PENDING hasta que la persona lo confirme). Nunca actividad:
+// eso lo registra Chismoso con lo que realmente pasó.
 export const PROPOSABLE_TYPES = ['Preference', 'Exclusion', 'Goal', 'Technology', 'Skill', 'Language', 'Learning'] as const;
 
 export const proposeKnowledgeSchema = z.object({

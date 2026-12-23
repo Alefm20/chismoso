@@ -28,9 +28,9 @@ describe('AgentPlansService.createProposed', () => {
     const plan = await t.service.createProposed(validInput());
     expect(plan.status).toBe('PROPOSED');
     expect(plan.steps).toHaveLength(3);
-    expect(plan.steps[0].tools).toContain('run_osm_search');
+    expect(plan.steps[0].tools).toContain('knowledge_context');
     expect(plan.steps[1].tools).toEqual([]);
-    expect(plan.steps[0].skills).toEqual(['buscar-empleadores']);
+    expect(plan.steps[0].skills).toEqual(['ejemplo-mercado']);
     const ms = plan.expiresAt.getTime() - Date.now();
     expect(ms).toBeGreaterThan(23.9 * 3600_000);
     expect(ms).toBeLessThanOrEqual(24 * 3600_000);
@@ -39,16 +39,16 @@ describe('AgentPlansService.createProposed', () => {
   });
 
   it('falla claro si la skill no tiene plan.md', async () => {
-    await rejects(t.service.createProposed({ ...validInput(), skill: 'buscar-empleos' }), /plan\.md/);
+    await rejects(t.service.createProposed({ ...validInput(), skill: 'ejemplo-fondo' }), /plan\.md/);
   });
   it('rechaza una skill con traversal', async () => {
     await rejects(t.service.createProposed({ ...validInput(), skill: '../x' }), /plan\.md/);
-    await rejects(t.service.createProposed({ ...validInput(), skill: '../buscar-empleadores' }), /plan\.md/);
+    await rejects(t.service.createProposed({ ...validInput(), skill: '../ejemplo-mercado' }), /plan\.md/);
   });
   it('rechaza un subagente fuera de la plantilla', async () => {
     const i = validInput();
-    i.steps[1].subagentType = 'clasificador-clientes';
-    await rejects(t.service.createProposed(i), /clasificador-clientes/);
+    i.steps[1].subagentType = 'ejemplo-ajeno';
+    await rejects(t.service.createProposed(i), /ejemplo-ajeno/);
   });
   it('rechaza más de 2 pasos por ola', async () => {
     const i = validInput();
@@ -61,7 +61,7 @@ describe('AgentPlansService.createProposed', () => {
     await rejects(t.service.createProposed(i), /depende/);
   });
   it('rechaza un tope o una tool de limits fuera de la plantilla', async () => {
-    await rejects(t.service.createProposed({ ...validInput(), limits: { run_osm_search: 4 } }), /run_osm_search/);
+    await rejects(t.service.createProposed({ ...validInput(), limits: { knowledge_context: 4 } }), /knowledge_context/);
     await rejects(t.service.createProposed({ ...validInput(), limits: { send_mail: 1 } }), /send_mail/);
   });
   it('rechaza un presupuesto mayor que el de la plantilla', async () => {

@@ -4,11 +4,10 @@ import { KNOWLEDGE_EVENT_TYPES, KnowledgeLedger } from './knowledge.ledger.js';
 import { LAYER_BY_TYPE, NODE_TYPES, RELATIONS } from './knowledge.catalog.js';
 
 // Cerebro y fuentes en memoria: lo justo que usa projectPlan.
-function setup(plan: Record<string, any> | null, existing: { type: string; key: string }[] = []) {
+function setup(plan: Record<string, any> | null, existing: string[] = []) {
   const nodes = new Map<string, any>();
   const edges = new Map<string, any>();
-  for (const e of existing) nodes.set(`${e.type}:${e.key}`, { id: `n:${e.type}:${e.key}`, ...e });
-  // existing: nodos Company de empresas citadas por CompanyTarget -> `co-<id>`
+  for (const id of existing) nodes.set(`Learning:${id}`, { id, type: 'Learning', key: id });
   const knowledge: any = {
     upsertNode: vi.fn(async (input: any) => {
       const n = { id: `n:${input.type}:${input.key}`, ...input };
@@ -31,13 +30,8 @@ function setup(plan: Record<string, any> | null, existing: { type: string; key: 
   };
   const prisma: any = {
     agentPlan: { findUnique: vi.fn(async () => plan) },
-    companyTarget: {
-      findMany: vi.fn(async ({ where }: any) => (where.id.in as string[]).map((id) => ({ id, companyId: `co-${id}` }))),
-    },
     knowledgeNode: {
-      findMany: vi.fn(async ({ where }: any) =>
-        (where.key.in as string[]).flatMap((k) => nodes.get(`${where.type}:${k}`) ?? []),
-      ),
+      findMany: vi.fn(async ({ where }: any) => [...nodes.values()].filter((n) => where.id.in.includes(n.id)).map((n) => ({ id: n.id }))),
       updateMany: vi.fn(async ({ where, data }: any) => {
         const n = nodes.get(`${where.type}:${where.key}`);
         if (n && n.status !== 'OBSOLETE') Object.assign(n, data);
@@ -62,9 +56,9 @@ function setup(plan: Record<string, any> | null, existing: { type: string; key: 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const plan = (over: Record<string, any> = {}) => ({
   id: 'p1',
-  title: 'Prospección Madrid',
-  skill: 'prospect',
-  scope: 'empresas',
+  title: 'Estudio de neveras',
+  skill: 'mercado',
+  scope: 'neveras',
   origin: 'CHAT',
   status: 'PROPOSED',
   summary: null,
@@ -95,7 +89,7 @@ describe('projectPlan', () => {
     const { projector, nodes } = setup(plan());
     await projector.projectPlan('p1');
     const n = nodes.get('Plan:p1');
-    expect(n).toMatchObject({ label: 'Prospección Madrid', status: 'CONFIRMED', origin: 'ACTIVITY', refEntityType: 'AgentPlan', refEntityId: 'p1' });
+    expect(n).toMatchObject({ label: 'Estudio de neveras', status: 'CONFIRMED', origin: 'ACTIVITY', refEntityType: 'AgentPlan', refEntityId: 'p1' });
     expect(n.value.steps).toEqual([
       { order: 1, subagentType: 'researcher', status: 'PENDING' },
       { order: 2, subagentType: 'writer', status: 'PENDING' },
@@ -112,7 +106,7 @@ describe('projectPlan', () => {
 
   it('DONE con summary: PlanOutcome INFERRED/AGENT con conteos y aristas solo a nodos existentes', async () => {
     const reports = [
-      { status: 'DONE', summary: 'x', findings: [], refs: { CompanyTarget: [U(1), U(2)], JobOpportunity: [U(3), U(9)] } },
+      { status: 'DONE', summary: 'x', findings: [], refs: { KnowledgeNode: [U(1), U(3), U(9)] } },
     ];
     const { projector, nodes, edges } = setup(
       plan({
@@ -121,27 +115,21 @@ describe('projectPlan', () => {
         finishedAt: new Date('2026-12-02T10:00:00Z'),
         steps: [{ order: 1, subagentType: 'researcher', status: 'DONE', report: reports[0] }],
       }),
-      [
-        { type: 'Company', key: `company:co-${U(1)}` },
-        { type: 'Opportunity', key: `opportunity:${U(3)}` },
-      ],
+      [U(1), U(3)],
     );
     await projector.projectPlan('p1');
     const o = nodes.get('PlanOutcome:p1');
     expect(o).toMatchObject({ status: 'INFERRED', origin: 'AGENT', refEntityType: 'AgentPlan', refEntityId: 'p1' });
-    expect(o.value).toMatchObject({ skill: 'prospect', summary: 'Hecho', results: { CompanyTarget: 2, JobOpportunity: 2 } });
+    expect(o.value).toMatchObject({ skill: 'mercado', summary: 'Hecho', results: { KnowledgeNode: 3 } });
     const keys = [...edges.keys()];
-    expect(keys).toEqual([
-      `n:Plan:p1|PRODUCED|n:Company:company:co-${U(1)}`,
-      `n:Plan:p1|PRODUCED|n:Opportunity:opportunity:${U(3)}`,
-    ]);
+    expect(keys).toEqual([`n:Plan:p1|PRODUCED|${U(1)}`, `n:Plan:p1|PRODUCED|${U(3)}`]);
     expect(nodes.size).toBe(2 + 2 + 0); // existentes + plan + PlanOutcome, sin inventar
   });
 
   it('es idempotente', async () => {
     const { projector, nodes, edges } = setup(
-      plan({ status: 'DONE', summary: 's', steps: [{ order: 1, subagentType: 'a', status: 'DONE', report: { refs: { Company: [U(5)] } } }] }),
-      [{ type: 'Company', key: `company:${U(5)}` }],
+      plan({ status: 'DONE', summary: 's', steps: [{ order: 1, subagentType: 'a', status: 'DONE', report: { refs: { KnowledgeNode: [U(5)] } } }] }),
+      [U(5)],
     );
     await projector.projectPlan('p1');
     const n = nodes.size;
@@ -175,7 +163,9 @@ describe('projectPlan: refs no confiables', () => {
     ['refs null', { refs: null }],
     ['refs string', { refs: 'x' }],
     ['refs array', { refs: [1, 2] }],
-    ['tipo con valor no array', { refs: { Company: 'x', JobOpportunity: { a: 1 }, Application: null } }],
+    ['tipo con valor objeto', { refs: { KnowledgeNode: { a: 1 } } }],
+    ['tipo con valor null', { refs: { KnowledgeNode: null } }],
+    ['tipo con valor no array', { refs: { KnowledgeNode: 'x' } }],
   ])('%s no rompe ni crea aristas', async (_n, report) => {
     const p = plan({ status: 'DONE', summary: 's', steps: [{ order: 1, subagentType: 'a', status: 'DONE', report }] });
     const { projector, edges, nodes } = setup(p);
@@ -185,28 +175,28 @@ describe('projectPlan: refs no confiables', () => {
   });
 
   it('ignora ids no string o no uuid', async () => {
-    const { projector, nodes } = setup(doneWith({ Company: [1, null, {}, 'abc', "x' OR 1=1", U(1)] }));
+    const { projector, nodes } = setup(doneWith({ KnowledgeNode: [1, null, {}, 'abc', "x' OR 1=1", U(1)] }));
     await projector.projectPlan('p1');
-    expect(nodes.get('PlanOutcome:p1').value.results).toEqual({ Company: 1 });
+    expect(nodes.get('PlanOutcome:p1').value.results).toEqual({ KnowledgeNode: 1 });
   });
 
   it('ignora tipos desconocidos, incluido __proto__', async () => {
-    const refs = JSON.parse(`{"__proto__": ["${U(1)}"], "constructor": ["${U(1)}"], "Foo": ["${U(1)}"], "Company": ["${U(2)}"]}`);
+    const refs = JSON.parse(`{"__proto__": ["${U(1)}"], "constructor": ["${U(1)}"], "Foo": ["${U(1)}"], "KnowledgeNode": ["${U(2)}"]}`);
     const { projector, nodes } = setup(doneWith(refs));
     await projector.projectPlan('p1');
     const results = nodes.get('PlanOutcome:p1').value.results;
-    expect(results).toEqual({ Company: 1 });
+    expect(results).toEqual({ KnowledgeNode: 1 });
     expect(Object.getPrototypeOf(results)).toBe(Object.prototype);
     expect(({} as any).polluted).toBeUndefined();
   });
 
-  it('1000 ids quedan en 50 y se busca con un findMany por tipo', async () => {
+  it('1000 ids quedan en 50 y se busca con un solo findMany', async () => {
     const ids = Array.from({ length: 1000 }, (_, i) => U(i + 1));
-    const { projector, nodes, prisma } = setup(doneWith({ Company: [...ids, ...ids] }));
+    const { projector, nodes, prisma } = setup(doneWith({ KnowledgeNode: [...ids, ...ids] }));
     await projector.projectPlan('p1');
-    expect(nodes.get('PlanOutcome:p1').value.results).toEqual({ Company: 50 });
+    expect(nodes.get('PlanOutcome:p1').value.results).toEqual({ KnowledgeNode: 50 });
     expect(prisma.knowledgeNode.findMany).toHaveBeenCalledTimes(1);
-    expect(prisma.knowledgeNode.findMany.mock.calls[0][0].where.key.in).toHaveLength(50);
+    expect(prisma.knowledgeNode.findMany.mock.calls[0][0].where.id.in).toHaveLength(50);
   });
 
   it('recorta summary a 2000 caracteres', async () => {
@@ -215,27 +205,23 @@ describe('projectPlan: refs no confiables', () => {
     expect(nodes.get('PlanOutcome:p1').value.summary).toHaveLength(2000);
   });
 
-  it('aristas a Company, Application y SearchDefinition existentes', async () => {
-    const { projector, edges } = setup(doneWith({ Company: [U(1)], Application: [U(2)], SearchDefinition: [U(3)] }), [
-      { type: 'Company', key: `company:${U(1)}` },
-      { type: 'Application', key: `application:${U(2)}` },
-      { type: 'Search', key: `search:${U(3)}` },
-    ]);
+  it('un plan que se cita a sí mismo no se enlaza consigo', async () => {
+    const { projector, edges, knowledge } = setup(doneWith({ KnowledgeNode: [U(1), U(2)] }), [U(2)]);
+    const upsert = knowledge.upsertNode.getMockImplementation();
+    knowledge.upsertNode.mockImplementation(async (input: any) => {
+      const n = await upsert(input);
+      if (input.type === 'Plan') n.id = U(1);
+      return n;
+    });
     await projector.projectPlan('p1');
-    expect([...edges.keys()].sort()).toEqual(
-      [
-        `n:Plan:p1|PRODUCED|n:Application:application:${U(2)}`,
-        `n:Plan:p1|PRODUCED|n:Company:company:${U(1)}`,
-        `n:Plan:p1|PRODUCED|n:Search:search:${U(3)}`,
-      ].sort(),
-    );
+    expect([...edges.keys()]).toEqual([`${U(1)}|PRODUCED|${U(2)}`]);
   });
 });
 
 describe('projectPlan: bajas', () => {
   it('un plan que deja de estar DONE obsoleta PlanOutcome y sus aristas', async () => {
-    const existing = [{ type: 'Company', key: `company:${U(1)}` }];
-    const { projector, nodes, edges } = setup(doneWith({ Company: [U(1)] }), existing);
+    const existing = [U(1)];
+    const { projector, nodes, edges } = setup(doneWith({ KnowledgeNode: [U(1)] }), existing);
     await projector.projectPlan('p1');
     expect([...edges.values()].map((e) => e.status)).toEqual(['INFERRED']);
     const { projector: p2 } = { projector };
@@ -247,7 +233,7 @@ describe('projectPlan: bajas', () => {
   });
 
   it('un plan rechazado obsoleta también sus aristas PRODUCED', async () => {
-    const { projector, nodes, edges } = setup(doneWith({ Company: [U(1)] }), [{ type: 'Company', key: `company:${U(1)}` }]);
+    const { projector, nodes, edges } = setup(doneWith({ KnowledgeNode: [U(1)] }), [U(1)]);
     await projector.projectPlan('p1');
     (projector as any).prisma.agentPlan.findUnique = async () => plan({ status: 'REJECTED' });
     await projector.projectPlan('p1');

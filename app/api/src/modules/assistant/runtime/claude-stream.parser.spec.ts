@@ -33,13 +33,13 @@ describe('ClaudeStreamParser (stream-json -> eventos SSE)', () => {
         type: 'assistant',
         message: {
           content: [
-            { type: 'tool_use', id: 't1', name: 'mcp__findwork__search_companies', input: { city: 'Valencia' } },
+            { type: 'tool_use', id: 't1', name: 'mcp__findwork__knowledge_neighbors', input: { query: 'neveras' } },
           ],
         },
       }),
     );
     expect(use).toEqual([
-      { type: 'tool_use', id: 't1', name: 'search_companies', summary: '{"city":"Valencia"}' },
+      { type: 'tool_use', id: 't1', name: 'knowledge_neighbors', summary: '{"query":"neveras"}' },
     ]);
     const res = p.push(
       line({
@@ -47,89 +47,7 @@ describe('ClaudeStreamParser (stream-json -> eventos SSE)', () => {
         message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: [{ type: 'text', text: '{"items":[]}' }] }] },
       }),
     );
-    expect(res).toEqual([{ type: 'tool_result', id: 't1', name: 'search_companies', isError: false, summary: '{"items":[]}' }]);
-  });
-
-  it('convierte propose_companies y create_company_target en tarjetas de empresas', () => {
-    const p = new ClaudeStreamParser();
-    p.push(
-      line({
-        type: 'assistant',
-        message: {
-          content: [
-            { type: 'tool_use', id: 'a', name: 'mcp__findwork__propose_companies', input: {} },
-            { type: 'tool_use', id: 'b', name: 'mcp__findwork__create_company_target', input: {} },
-          ],
-        },
-      }),
-    );
-    const proposed = p.push(
-      line({
-        type: 'user',
-        message: {
-          content: [
-            {
-              type: 'tool_result',
-              tool_use_id: 'a',
-              content: [{ type: 'text', text: JSON.stringify({ companies: [{ name: 'Acme', website: 'https://acme.test' }] }) }],
-            },
-          ],
-        },
-      }),
-    );
-    expect(proposed[1]).toEqual({
-      type: 'companies',
-      companies: [{ name: 'Acme', website: 'https://acme.test', created: false }],
-    });
-    const created = p.push(
-      line({
-        type: 'user',
-        message: {
-          content: [
-            {
-              type: 'tool_result',
-              tool_use_id: 'b',
-              content: JSON.stringify({ id: 'T1', company: { id: 'C1', name: 'Beta' } }),
-            },
-          ],
-        },
-      }),
-    );
-    expect(created[1]).toEqual({
-      type: 'companies',
-      companies: [{ name: 'Beta', companyId: 'C1', targetId: 'T1', created: true }],
-    });
-  });
-
-  it('descarta website que no sea http/https (javascript:, data:…)', () => {
-    const p = new ClaudeStreamParser();
-    p.push(line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a', name: 'mcp__findwork__propose_companies', input: {} }] } }));
-    const ev = p.push(
-      line({
-        type: 'user',
-        message: {
-          content: [
-            {
-              type: 'tool_result',
-              tool_use_id: 'a',
-              content: JSON.stringify({
-                companies: [
-                  { name: 'X', website: 'javascript:alert(1)' },
-                  { name: 'Y', website: 'HTTP://y.test' },
-                ],
-              }),
-            },
-          ],
-        },
-      }),
-    );
-    expect(ev[1]).toEqual({
-      type: 'companies',
-      companies: [
-        { name: 'X', created: false },
-        { name: 'Y', website: 'HTTP://y.test', created: false },
-      ],
-    });
+    expect(res).toEqual([{ type: 'tool_result', id: 't1', name: 'knowledge_neighbors', isError: false, summary: '{"items":[]}' }]);
   });
 
   it('result: done con session id; error si is_error; ignora líneas no JSON', () => {
@@ -216,47 +134,30 @@ describe('ClaudeStreamParser · bloques (propuestas)', () => {
       line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'T', is_error: isError, content: [{ type: 'text', text: typeof result === 'string' ? result : JSON.stringify(result) }] }] } }),
     );
   };
-  const proposal = { id: ID, tool: 'delete_fact', summary: 'Borrar el hecho', risk: 'destructive', status: 'PENDING', expiresAt: '2026-11-26T00:00:00Z', hash: 'secreto', params: { x: 1 } };
+  const proposal = { id: ID, tool: 'cancel_plan', summary: 'Cancelar el plan', risk: 'write', status: 'PENDING', expiresAt: '2026-11-26T00:00:00Z', hash: 'secreto', params: { x: 1 } };
 
   it('una propuesta se emite como bloque `proposal` solo con los campos esperados', () => {
-    const block = run('propose_delete_fact', proposal).find((e) => e.type === 'block');
+    const block = run('propose_cancel_plan', proposal).find((e) => e.type === 'block');
     expect(block).toEqual({
       type: 'block',
       kind: 'proposal',
-      data: { id: ID, tool: 'delete_fact', summary: 'Borrar el hecho', risk: 'destructive', status: 'PENDING', expiresAt: '2026-11-26T00:00:00Z', error: null },
+      data: { id: ID, tool: 'cancel_plan', summary: 'Cancelar el plan', risk: 'write', status: 'PENDING', expiresAt: '2026-11-26T00:00:00Z', error: null },
     });
   });
 
-  it('las tres propose_* generan bloque; otras tools no', () => {
-    for (const t of ['propose_review_fact', 'propose_delete_fact', 'propose_delete_resume', 'propose_discard_email_draft']) {
-      expect(run(t, proposal).some((e) => e.type === 'block'), t).toBe(true);
-    }
-    expect(run('list_facts', proposal).some((e) => e.type === 'block')).toBe(false);
+  it('una tool de lectura no genera bloque aunque devuelva algo parecido', () => {
+    expect(run('get_plan_status', proposal).some((e) => e.type === 'block')).toBe(false);
   });
 
   it('descarta resultados inválidos: id que no es UUID, riesgo o estado desconocidos, JSON roto o tool con error', () => {
     for (const bad of [{ ...proposal, id: '../x' }, { ...proposal, risk: 'external' }, { ...proposal, status: 'HACKED' }, { ...proposal, summary: '' }, 'no es json']) {
-      expect(run('propose_delete_fact', bad).some((e) => e.type === 'block')).toBe(false);
+      expect(run('propose_cancel_plan', bad).some((e) => e.type === 'block')).toBe(false);
     }
-    expect(run('propose_delete_fact', proposal, true).some((e) => e.type === 'block')).toBe(false);
-  });
-
-  it('las propuestas de envío de correo generan bloque con el correo ENTERO (sin recortar)', () => {
-    const body = 'Párrafo largo. '.repeat(200);
-    const summary = `Enviar este correo a «Acme». Lo apruebas al confirmar.\nPara: a@acme.com\nAsunto: Hola\n\n${body}`;
-    for (const [t, tool] of [['propose_outreach_send', 'outreach_email'], ['propose_application_send', 'application_email']]) {
-      const block = run(t, { ...proposal, tool, risk: 'write', summary }).find((e) => e.type === 'block');
-      expect(block?.type === 'block' ? block.data.summary : null, t).toBe(summary);
-    }
-  });
-
-  it('una propuesta de envío demasiado larga no se pinta (nunca se confirma un correo recortado)', () => {
-    const summary = 'x'.repeat(24_001);
-    expect(run('propose_outreach_send', { ...proposal, tool: 'outreach_email', risk: 'write', summary }).some((e) => e.type === 'block')).toBe(false);
+    expect(run('propose_cancel_plan', proposal, true).some((e) => e.type === 'block')).toBe(false);
   });
 
   it('recorta un resumen larguísimo', () => {
-    const block = run('propose_delete_fact', { ...proposal, summary: 'x'.repeat(900) }).find((e) => e.type === 'block');
+    const block = run('propose_cancel_plan', { ...proposal, summary: 'x'.repeat(900) }).find((e) => e.type === 'block');
     expect(block?.type === 'block' ? String(block.data.summary).length : 0).toBeLessThanOrEqual(301);
   });
 });
@@ -299,7 +200,7 @@ describe('ClaudeStreamParser · fetchedUrls / searchUrls (I-A)', () => {
 
   it('ignora otras tools y URLs no http(s)', () => {
     const p = new ClaudeStreamParser();
-    p.push(use('m', 'mcp__findwork__get_company', { url: 'https://no.cuenta' }));
+    p.push(use('m', 'mcp__findwork__system_health', { url: 'https://no.cuenta' }));
     p.push(result('m', 'ok'));
     p.push(use('f', 'WebFetch', { url: 'javascript:alert(1)' }));
     p.push(result('f', 'x'));
@@ -316,13 +217,13 @@ describe('ClaudeStreamParser · bloque `plan` (propose_plan)', () => {
       line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'T', is_error: isError, content: [{ type: 'text', text: typeof result === 'string' ? result : JSON.stringify(result) }] }] } }),
     );
   };
-  const plan = { id: ID, title: 'Buscar empleadores', hash: 'a'.repeat(64), status: 'PROPOSED', steps: [{ instructions: 'no pasa' }], limits: { x: 1 } };
+  const plan = { id: ID, title: 'Estudiar neveras', hash: 'a'.repeat(64), status: 'PROPOSED', steps: [{ instructions: 'no pasa' }], limits: { x: 1 } };
 
   it('el plan creado se emite como bloque `plan` solo con planId, hash, title y status', () => {
     expect(run(plan).find((e) => e.type === 'block')).toEqual({
       type: 'block',
       kind: 'plan',
-      data: { planId: ID, hash: 'a'.repeat(64), title: 'Buscar empleadores', status: 'PROPOSED' },
+      data: { planId: ID, hash: 'a'.repeat(64), title: 'Estudiar neveras', status: 'PROPOSED' },
     });
   });
 
