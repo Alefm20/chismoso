@@ -4,7 +4,7 @@ import { createOwnerPrisma, migrateTestDb, testDbMigrateUrl } from './helpers.js
 
 const SEEDED_TABLES = [
   'market', 'category', 'permission', 'role', 'role_permission',
-  'tenant', 'user', 'membership', 'exchange_rate_series',
+  'tenant', 'user', 'membership', 'exchange_rate_series', 'exchange_rate', 'tenant_rate_usage', 'audit_event',
 ] as const;
 
 // El mismo dueño que siembran los tests de acceso: en la base solo puede haber uno.
@@ -120,6 +120,66 @@ describe('Seed idempotente (integración)', () => {
     expect(owner.memberships).toEqual([
       expect.objectContaining({ tenantId: principal.id, status: 'ACTIVO', role: expect.objectContaining({ key: 'dueno' }) }),
     ]);
+  });
+
+  it('no pisa un mercado o una categoría que cambió una persona', async () => {
+    const tenant = await prisma.tenant.findFirstOrThrow({ where: { isPrincipal: true } });
+    const market = await prisma.market.findUniqueOrThrow({ where: { key: 'materiales' } });
+    const category = await prisma.category.findUniqueOrThrow({ where: { path: 'materiales/cables' } });
+    const edited = [['market', market.id], ['category', category.id]].map(([entityType, entityId]) => ({ tenantId: tenant.id, actorType: 'PERSON' as const, action: 'prueba.editar', entityType, entityId }));
+    await prisma.market.update({ where: { id: market.id }, data: { name: 'Otro nombre', attributeSchema: { type: 'object' } } });
+    await prisma.category.update({ where: { id: category.id }, data: { name: 'Otra categoría' } });
+    await prisma.auditEvent.createMany({ data: edited });
+    try {
+      expect(runSeed()).toMatchObject({ status: 0 });
+      expect(await prisma.market.findUniqueOrThrow({ where: { id: market.id } })).toMatchObject({ name: 'Otro nombre', attributeSchema: { type: 'object' } });
+      expect((await prisma.category.findUniqueOrThrow({ where: { id: category.id } })).name).toBe('Otra categoría');
+    } finally {
+      // La auditoría no se borra: solo aquí, con los disparadores apagados.
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe('SET LOCAL session_replication_role = replica');
+        await tx.auditEvent.deleteMany({ where: { action: 'prueba.editar' } });
+      });
+      await prisma.market.update({ where: { id: market.id }, data: { name: market.name, attributeSchema: market.attributeSchema as object } });
+      await prisma.category.update({ where: { id: category.id }, data: { name: category.name } });
+    }
+  });
+
+  it('moneda: USD como base, elTOQUE como tasa de mercado y sus tasas a CUP', async () => {
+    const { id, baseCurrency } = await prisma.tenant.findFirstOrThrow({ where: { isPrincipal: true } });
+    expect(baseCurrency).toBe('USD');
+    const use = await prisma.tenantRateUsage.findMany({ where: { tenantId: id, usage: 'MERCADO' }, include: { series: true } });
+    expect(use.map((u) => u.series.key)).toEqual(['ELTOQUE']);
+    const rates = await prisma.exchangeRate.findMany({ where: { series: { key: 'ELTOQUE' }, to: 'CUP' }, orderBy: [{ date: 'asc' }, { rate: 'desc' }] });
+    expect(rates.map((r) => `${r.date.toISOString().slice(0, 10)} ${r.from} ${r.rate.toString()}`)).toEqual([
+      '2026-09-29 USD 925', '2026-12-23 EUR 1015', '2026-12-23 USD 970', '2026-12-23 CAD 627.47', '2026-12-23 MXN 52.83',
+    ]);
+  });
+
+  it('moneda: no pisa una tasa corregida, no resucita una archivada ni cambia lo que eligió la empresa', async () => {
+    const tenant = await prisma.tenant.findFirstOrThrow({ where: { isPrincipal: true } });
+    const rate = (from: string) => prisma.exchangeRate.findFirstOrThrow({ where: { series: { key: 'ELTOQUE' }, from, date: new Date('2026-12-23T00:00:00Z') } });
+    const [eur, cad] = [await rate('EUR'), await rate('CAD')];
+    const bcc = await prisma.exchangeRateSeries.findUniqueOrThrow({ where: { key: 'BCC' } });
+    const use = await prisma.tenantRateUsage.findFirstOrThrow({ where: { tenantId: tenant.id, usage: 'MERCADO' } });
+    const before = await counts();
+    await prisma.exchangeRate.update({ where: { id: eur.id }, data: { rate: '1' } });
+    await prisma.exchangeRate.update({ where: { id: cad.id }, data: { archivedAt: new Date() } });
+    await prisma.tenantRateUsage.update({ where: { id: use.id }, data: { seriesId: bcc.id } });
+    await prisma.tenant.update({ where: { id: tenant.id }, data: { baseCurrency: 'EUR' } });
+    try {
+      expect(runSeed()).toMatchObject({ status: 0 });
+      expect(await counts()).toEqual(before);
+      expect((await rate('EUR')).rate.toString()).toBe('1');
+      expect((await rate('CAD')).archivedAt).not.toBeNull();
+      expect((await prisma.tenantRateUsage.findUniqueOrThrow({ where: { id: use.id } })).seriesId).toBe(bcc.id);
+      expect((await prisma.tenant.findUniqueOrThrow({ where: { id: tenant.id } })).baseCurrency).toBe('EUR');
+    } finally {
+      await prisma.exchangeRate.update({ where: { id: eur.id }, data: { rate: eur.rate } });
+      await prisma.exchangeRate.update({ where: { id: cad.id }, data: { archivedAt: null } });
+      await prisma.tenantRateUsage.update({ where: { id: use.id }, data: { seriesId: use.seriesId } });
+      await prisma.tenant.update({ where: { id: tenant.id }, data: { baseCurrency: tenant.baseCurrency } });
+    }
   });
 
   it('REQ-097: cada rol plantilla lleva exactamente sus permisos', async () => {

@@ -12,7 +12,7 @@ import { ImportFileError, readXlsx, type Scalar, type XlsxRow, type XlsxSheet } 
 import { Prisma } from '../../generated/prisma/client.js';
 import { normalize } from '../catalog/excel-import.js';
 import { isDay } from '../fx/exchange-rate.service.js';
-import { hostOf } from './confidence-rules.js';
+import { BAIT_WARNING, isBaitPrice, isPrivateSeller } from './bait-price.js';
 import { isWebUrl } from './market.schemas.js';
 import { checkObservation } from './offer-price.service.js';
 import { maskPhones } from './phone-mask.js';
@@ -28,6 +28,7 @@ const HEADER_SCAN_ROWS = 20;
 const MAX_COLUMNS = MAX_MARKET_DAYS + 20;
 const MAX_TITLE = 300;
 const MAX_NOTE = 1000;
+const SHARED_WARNING = 'Un solo precio para varios modelos: queda dudoso, y fuera de las medianas, hasta que alguien lo revise';
 
 export type MarketFormat = 'PRECIOS' | 'REVOLICO';
 export type FilePrice = { date: string; amount: string; currency: string };
@@ -60,6 +61,8 @@ export type ParsedMarketOffer = {
   condition: string | null;
   url: string | null;
   category: string | null;
+  /** Su último precio es uno solo para varios modelos del anuncio: no se sabe de cuál es. */
+  sharedPrice: boolean;
   /** Por fecha, sin fechas repetidas. `row`: posición en `rows`. */
   observations: (FilePrice & { row: number })[];
   /** Días en que se vio, con o sin precio. */
@@ -213,6 +216,13 @@ class FileBuilder {
     }
   }
 
+  /** El de reclamo de un particular no es un precio: se avisa y la oferta sigue sin él. */
+  real(row: ParsedMarketRow, price: FilePrice | null, privateSeller: boolean): FilePrice | null {
+    if (!price || !isBaitPrice(price, privateSeller)) return price;
+    if (!row.warnings.includes(BAIT_WARNING)) row.warnings.push(BAIT_WARNING);
+    return null;
+  }
+
   /** Un día sin precio pasa las mismas comprobaciones de fecha. */
   validDay(row: ParsedMarketRow, date: string) {
     return this.price(row, date, '1', 'USD') !== null;
@@ -250,7 +260,7 @@ class FileBuilder {
       const o = this.offers.get(e.key) ?? { ...e.fields, key: e.key, observations: [], days: [] };
       const changed = o.condition && e.fields.condition && normalize(o.condition) !== normalize(e.fields.condition);
       if (changed) this.rows[e.index].warnings.push('La condición no es la misma que en la fecha anterior de esta oferta: comprueba que el precio es por lo mismo');
-      Object.assign(o, e.fields);
+      Object.assign(o, e.fields, e.price ? {} : { sharedPrice: o.sharedPrice });
       if (!o.days.includes(e.day)) o.days.push(e.day);
       if (e.price && o.observations.at(-1)?.date !== e.day) o.observations.push({ ...e.price, row: e.index });
       this.offers.set(e.key, o);
@@ -266,9 +276,6 @@ function webUrl(row: ParsedMarketRow, v: Scalar): string | null {
   row.warnings.push('El enlace no es una página web o es de contacto: no se guarda');
   return null;
 }
-
-const CLASSIFIEDS = /revolico/i;
-const isPrivate = (seller: string, url: string | null) => CLASSIFIEDS.test(seller) || CLASSIFIEDS.test(hostOf(url) ?? '');
 
 function parsePrecios(h: Header, evo: Header | null, b: FileBuilder) {
   const c = {
@@ -304,14 +311,15 @@ function parsePrecios(h: Header, evo: Header | null, b: FileBuilder) {
     const url = webUrl(row, get(r.cells, c.enlace));
     const cellCurrency = rowCurrency(row, get(r.cells, c.moneda), amount.ok && amount.value !== null);
     if (!date.ok || !amount.ok) continue;
+    const privateSeller = isPrivateSeller({ seller, url });
     let price: FilePrice | null = null;
     if (amount.value !== null) {
       const currency = b.currency(row, amount.currency ?? cellCurrency, headerCurrency ?? cellCurrency);
-      if (currency) price = b.price(row, date.day, amount.value, currency);
+      if (currency) price = b.real(row, b.price(row, date.day, amount.value, currency), privateSeller);
     } else if (b.validDay(row, date.day)) row.warnings.push('Sin precio: se anota la oferta, sin nada en su historial');
     if (row.errors.length > 0) continue;
     b.add(row, date.day, price, {
-      title, brand: null, model: null, seller, phone: null, privateSeller: isPrivate(seller, url), province: null,
+      title, brand: null, model: null, seller, phone: null, privateSeller, province: null, sharedPrice: false,
       note: safe(get(r.cells, c.nota), MAX_NOTE), condition: safe(get(r.cells, c.condicion), 200), url, category: safe(get(r.cells, c.categoria), 120),
     });
   }
@@ -338,6 +346,7 @@ function parsePrecios(h: Header, evo: Header | null, b: FileBuilder) {
     seen.set(row.key!, r.row);
     const offer = b.offers.get(row.key!);
     const known = offer?.observations ?? [];
+    const privateSeller = offer?.privateSeller ?? isPrivateSeller({ seller });
     const byDate = new Map(known.map((o) => [o.date, o]));
     // Sin moneda en la hoja: la de los precios de esa oferta, si es una sola.
     const used = new Set(known.map((o) => o.currency));
@@ -353,6 +362,7 @@ function parsePrecios(h: Header, evo: Header | null, b: FileBuilder) {
       if (!amount.ok || amount.value === null) continue;
       const currency = b.currency(row, amount.currency, column);
       if (!currency) break;
+      if (!b.real(row, { date, amount: amount.value, currency }, privateSeller)) continue;
       const same = (o: FilePrice) => o.amount === amount.value && o.currency === currency;
       const inPrices = byDate.get(date);
       if (inPrices && !same(inPrices)) row.errors.push(`El precio del ${date} no es el de la hoja de precios (fila ${b.rows[inPrices.row].row}): corrige uno`);
@@ -371,7 +381,7 @@ function parsePrecios(h: Header, evo: Header | null, b: FileBuilder) {
       continue;
     }
     const target = offer ?? {
-      key: row.key!, title, brand: null, model: null, seller, phone: null, privateSeller: isPrivate(seller, null), province: null,
+      key: row.key!, title, brand: null, model: null, seller, phone: null, privateSeller, province: null, sharedPrice: false,
       note: null, condition: null, url: null, category: null, observations: [], days: [],
     };
     target.observations = [...target.observations, ...added].sort((x, y) => x.date.localeCompare(y.date));
@@ -429,13 +439,15 @@ function parseRevolico(h: Header, b: FileBuilder) {
     let price: FilePrice | null = null;
     if (amount.value !== null) {
       const currency = b.currency(row, amount.currency, column);
-      if (currency) price = b.price(row, date.day, amount.value, currency);
+      if (currency) price = b.real(row, b.price(row, date.day, amount.value, currency), true);
     } else if (b.validDay(row, date.day)) row.warnings.push('Sin precio: se anota la oferta, sin nada en su historial');
     if (row.errors.length > 0) continue;
+    const sharedPrice = price !== null && normalize(origin ?? '').startsWith('precio unico');
+    if (sharedPrice) row.warnings.push(SHARED_WARNING);
     const phone = clean(get(c.telefono)).slice(0, 40);
     b.add(row, date.day, price, {
       title, brand, model, seller: clean(get(c.vendedor)).slice(0, 200) || null, phone: phone.replace(/\D/g, '').length >= 6 ? phone : null, privateSeller: true,
-      province: safe(get(c.municipio), 120), note: origin && `Origen del precio: ${origin}`, condition: safe(get(c.condicion), 200), url: isWebUrl(ad) ? ad : null, category: null,
+      province: safe(get(c.municipio), 120), note: origin && `Origen del precio: ${origin}`, condition: safe(get(c.condicion), 200), url: isWebUrl(ad) ? ad : null, category: null, sharedPrice,
     });
     if (phone && phone.replace(/\D/g, '').length < 6) row.warnings.push('El teléfono no es válido: no se guarda');
   }

@@ -127,6 +127,33 @@ describe('Excel de ofertas de Revolico', () => {
   });
 });
 
+describe('precio de reclamo y precio compartido', () => {
+  it('Revolico: 1 o menos es «sin precio», con aviso; un precio para varios modelos queda señalado', async () => {
+    const ad = (model: string, price: number | null, currency: string | null, origin: string, n: string, day = '2026-11-20'): RevolicoRow => ['HP', model, price, currency, origin, day, 'Plaza', '50000011', n];
+    const shared = 'Precio único del anuncio (varios modelos)';
+    const f = await parse(await buildRevolicoWorkbook([
+      ad('12A', 1, 'USD', 'Precio del anuncio', '1'), ad('17A', 1, 'CUP', shared, '2'), ad('26A', 8, 'USD', shared, '3'), ad('30A', 8, 'USD', 'Precio por modelo en el texto', '3'),
+      ad('26A', null, null, 'Sin precio (a consultar)', '3', '2026-11-22'),
+    ]));
+    expect(errorsOf(f)).toEqual([]);
+    expect(f.offers.map((o) => [o.title, o.observations.length, o.sharedPrice])).toEqual([['HP 12A', 0, false], ['HP 17A', 0, false], ['HP 26A', 1, true], ['HP 30A', 1, false]]);
+    expect(f.rows.slice(0, 2).map((r) => [r.price, r.warnings])).toEqual([[null, [expect.stringMatching(/reclamo/)]], [null, [expect.stringMatching(/reclamo/)]]]);
+    expect(f.rows[2].warnings).toEqual([expect.stringMatching(/varios modelos/)]);
+  });
+
+  it('Precios: el de un particular no cuenta, tampoco en Evolución; el de una tienda sí', async () => {
+    const d = (s: string) => new Date(`${s}T00:00:00Z`);
+    const f = await parse(await buildSheets({
+      Precios: [PRECIOS_HEADER, [d('2026-11-20'), 'Taco', 'Tienda Demo', 0.5], [d('2026-11-20'), 'Panel A', 'Ana (Revolico)', 1]],
+      Evolución: [['Producto', 'Vendedor', d('2026-11-20'), d('2026-11-25')], ['Taco', 'Tienda Demo', 0.5, 1], ['Panel A', 'Ana (Revolico)', 1, 1]],
+    }));
+    expect(errorsOf(f)).toEqual([]);
+    expect(prices(f, 'Taco')).toEqual(['2026-11-20 0.5000 USD', '2026-11-25 1.0000 USD']);
+    expect(prices(f, 'Panel A')).toEqual([]);
+    expect(f.rows[1].warnings).toEqual([expect.stringMatching(/reclamo/)]);
+  });
+});
+
 describe('archivo', () => {
   it('sin las columnas conocidas: IMPORT_UNKNOWN_FORMAT; con más filas de la cuenta, se rechaza entero', async () => {
     await expect(parse(await buildSheets({ Hoja: [[null, 'Nombre', 'SKU']] }))).rejects.toMatchObject({ code: 'IMPORT_UNKNOWN_FORMAT' });

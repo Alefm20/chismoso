@@ -38,14 +38,14 @@ const MAX_PREVIEW_PRICES = 100_000;
 export const IMPORT_CHUNK = 300;
 
 /** Canal al que van las ofertas de cada formato. No es una web que se lea. */
-const CHANNELS: Record<MarketFormat, { name: string; baseUrl: string }> = {
+export const IMPORT_CHANNELS: Record<MarketFormat, { name: string; baseUrl: string }> = {
   PRECIOS: { name: 'Excel · Precios de la competencia', baseUrl: 'importacion:precios' },
   REVOLICO: { name: 'Excel · Ofertas de Revolico', baseUrl: 'importacion:revolico' },
 };
 
 type Bytes = Uint8Array<ArrayBuffer> | null;
 /** Qué pasa con una oferta. Tiene que ser igual al confirmar que en la vista previa. */
-type Plan = { exists: boolean; archived: boolean; competitorId: string | null; /** Hay varias competencias con ese nombre o teléfono: no se elige ni se crea otra. */ ambiguous: boolean; links: boolean; added: boolean[]; usdMissing: boolean[] };
+type Plan = { exists: boolean; archived: boolean; /** La que ya está cargada tiene competencia, aunque se haya archivado o cambiado de nombre. */ hasCompetitor: boolean; competitorId: string | null; /** Hay varias competencias con ese nombre o teléfono: no se elige ni se crea otra. */ ambiguous: boolean; links: boolean; /** Ya cargada con un precio para varios modelos y sin marcar como dudosa. */ doubt: boolean; added: boolean[]; usdMissing: boolean[] };
 type StoredOffer = Omit<ParsedMarketOffer, 'key' | 'seller' | 'phone' | 'category' | 'observations'> & {
   externalId: string;
   sellerKey: string | null;
@@ -111,7 +111,26 @@ export class MarketPreviewStore {
 const changedSincePreview = () => conflict('IMPORT_CHANGED', 'Las ofertas, las competencias o las tasas han cambiado desde la vista previa: vuelve a subir el archivo');
 const samePlan = (a: Plan, b: Plan) => JSON.stringify(a) === JSON.stringify(b);
 const count = (list: boolean[]) => list.filter(Boolean).length;
-const touches = (p: Plan) => p.exists && (p.links || p.added.includes(true));
+const touches = (p: Plan) => p.exists && (p.links || p.doubt || p.added.includes(true));
+/** Su vendedor se puede dar de alta: ni ella ni nadie tienen ya competencia para él. */
+const unowned = (p: Plan) => !p.archived && !p.hasCompetitor && !p.competitorId && !p.ambiguous;
+const ARCHIVED_OFFER = 'Esta oferta está archivada: no se carga';
+
+/** Alta de un vendedor de Revolico como competencia. Su `numero` no se repite aunque se le cambie el nombre. */
+const PRIVATE_SELLER_ACTION = 'competidores.registrar_vendedor';
+const PRIVATE_SELLER = 'Revolico · Vendedor ';
+
+/** Lo que haría una carga, sin escribir ni guardar nada. */
+export type ImportCheck = {
+  parsed: ParsedMarketFile;
+  /** Filas que el archivo trae mal. Las de una oferta archivada no cuentan: es decisión de una persona. */
+  fileErrors: number;
+  archived: number;
+  /** Primer día con un precio que quedaría sin USD, por no tener tasa. */
+  usdMissingFrom: string | null;
+  /** Hay algo que cargar o que unir. */
+  pending: boolean;
+};
 
 /** Trozos de ofertas enteras. Las de igual título van seguidas: la confianza las compara entre sí. */
 export function chunkOffers<T extends { title: string; prices: unknown[] }>(offers: readonly T[], max = IMPORT_CHUNK): T[][] {
@@ -149,17 +168,7 @@ export class MarketImportService {
   async preview(ctx: RequestCtx, file: UploadedXlsx | undefined, currency?: string): Promise<z.infer<typeof MarketImportPreviewSchema>> {
     ProductsService.assertXlsx(file);
     const tenantId = tenantOf(ctx);
-    const parsed = await this.parse(file.buffer, currency);
-    const { offers, competitors, unregistered } = await this.db.run(tenantId, async (tx) => {
-      const stored = this.protect(parsed.format, parsed.offers, await this.categories(tx));
-      const plans = await this.plan(tx, tenantId, parsed.format, stored);
-      const ids = [...new Set(plans.flatMap((p) => p.competitorId ?? []))];
-      const names = await tx.competitor.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
-      const planned: PlannedOffer[] = stored.map((o, i) => ({ ...o, plan: plans[i] }));
-      const free = planned.filter((o) => o.sellerKey && !o.privateSeller && !o.plan.competitorId && !o.plan.ambiguous && !o.plan.archived);
-      return { offers: planned, competitors: new Map(names.map((c) => [c.id, c])), unregistered: new Set(free.map((o) => o.sellerKey)).size };
-    });
-
+    const { parsed, offers, competitors, unregistered } = await this.analyze(tenantId, file, currency);
     const rows = this.describeRows(parsed, offers, competitors);
     const invalid = rows.filter((r) => r.status === 'ERROR').length;
     const good = offers.filter((o) => !o.plan.archived);
@@ -184,6 +193,80 @@ export class MarketImportService {
     };
   }
 
+  private async analyze(tenantId: string, file: UploadedXlsx, currency?: string) {
+    const parsed = await this.parse(file.buffer, currency);
+    return this.db.run(tenantId, async (tx) => {
+      const stored = this.protect(parsed.format, parsed.offers, await this.categories(tx));
+      const plans = await this.plan(tx, tenantId, parsed.format, stored);
+      const ids = [...new Set(plans.flatMap((p) => p.competitorId ?? []))];
+      const names = await tx.competitor.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
+      const planned: PlannedOffer[] = stored.map((o, i) => ({ ...o, plan: plans[i] }));
+      const free = planned.filter((o) => o.sellerKey && !o.privateSeller && !o.plan.competitorId && !o.plan.ambiguous && !o.plan.archived);
+      return { parsed, offers: planned, competitors: new Map(names.map((c) => [c.id, c])), unregistered: new Set(free.map((o) => o.sellerKey)).size };
+    });
+  }
+
+  /** Para la carga por orden: qué falta por hacer con ese archivo. No escribe, ni siquiera auditoría. */
+  async check(ctx: RequestCtx, file: UploadedXlsx): Promise<ImportCheck> {
+    ProductsService.assertXlsx(file);
+    const { parsed, offers } = await this.analyze(tenantOf(ctx), file);
+    const good = offers.filter((o) => !o.plan.archived);
+    return {
+      parsed,
+      fileErrors: parsed.rows.filter((r) => r.errors.length > 0).length,
+      archived: offers.length - good.length,
+      usdMissingFrom: good.flatMap((o) => o.prices.filter((_, i) => o.plan.usdMissing[i]).map((p) => p.date)).sort()[0] ?? null,
+      pending: good.some((o) => !o.plan.exists || touches(o.plan) || (o.sellerKey !== null && !o.privateSeller && unowned(o.plan))),
+    };
+  }
+
+  /**
+   * Da de alta como competencia a cada vendedor particular del archivo que tenga teléfono:
+   * una por teléfono, con un nombre que no dice quién es. Solo lo pide la carga por orden;
+   * después, la carga une sus ofertas por el teléfono. Todos o ninguno, así que un corte no
+   * deja números sueltos. Quien ya tenga ese teléfono, aunque esté archivado, no se repite.
+   */
+  async registerPrivateSellers(ctx: RequestCtx, parsed: ParsedMarketFile, note: string): Promise<number> {
+    const tenantId = tenantOf(ctx);
+    return this.db.run(tenantId, async (tx) => {
+      await this.lock(tx, tenantId);
+      const offers = this.protect(parsed.format, parsed.offers, () => null);
+      const plans = await this.plan(tx, tenantId, parsed.format, offers);
+      const sellers = new Map<string, { offer: StoredOffer; places: string[] }>();
+      offers.forEach((o, i) => {
+        if (!o.privateSeller || !o.phoneHash || !unowned(plans[i])) return;
+        const seller = sellers.get(o.phoneHash) ?? { offer: o, places: [] };
+        sellers.set(o.phoneHash, seller);
+        if (o.province) seller.places.push(o.province);
+      });
+      const known = await tx.competitorContact.findMany({ where: { phoneHash: { in: [...sellers.keys()] } }, select: { phoneHash: true } });
+      for (const c of known) sellers.delete(c.phoneHash!);
+      if (sellers.size === 0) return 0;
+
+      const registered = await tx.auditEvent.findMany({ where: { action: PRIVATE_SELLER_ACTION, entityType: 'competitor' }, select: { after: true } });
+      const named = await tx.competitor.findMany({ where: { name: { startsWith: PRIVATE_SELLER } }, select: { name: true } });
+      const used = [...registered.map((e) => Number((e.after as { numero?: number } | null)?.numero)), ...named.map((c) => Number.parseInt(c.name.slice(PRIVATE_SELLER.length), 10))];
+      let numero = used.reduce((max, n) => (n > max ? n : max), 0);
+      const rows = [...sellers].map(([phoneHash, { offer, places }]) => {
+        numero++;
+        const place = mostCommon(places);
+        return { id: randomUUID(), numero, name: `${PRIVATE_SELLER}${numero}${place ? ` · ${place}` : ''}`, province: place, phoneHash, offer };
+      });
+      await tx.competitor.createMany({ data: rows.map(({ id, name, province }) => ({ id, tenantId, name, province, channels: ['Revolico'] })) });
+      await tx.competitorContact.createMany({ data: rows.map(({ id, phoneHash, offer }) => ({ tenantId, competitorId: id, nameEnc: offer.sellerNameEnc, phoneEnc: offer.sellerPhoneEnc, phoneHash })) });
+      await this.audit.recordMany(
+        rows.map(({ id, numero, name, province }) => ({ tenantId, actorType: 'PERSON', actorId: ctx.userId, userId: ctx.userId, action: PRIVATE_SELLER_ACTION, entityType: 'competitor', entityId: id, after: { name, province, numero, telefono: true, nota: note } })),
+        tx,
+      );
+      return rows.length;
+    });
+  }
+
+  /** De una en una por empresa: dos personas con el mismo archivo no lo cargan dos veces. */
+  private async lock(tx: TenantTx, tenantId: string) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`mercado:importar:${tenantId}`}, 0))`;
+  }
+
   private async parse(buffer: Buffer, currency?: string) {
     try {
       return await parseMarketXlsx(buffer, { currency });
@@ -194,7 +277,7 @@ export class MarketImportService {
   }
 
   /** Categoría por su nombre o por el final de su ruta («Paneles»), si solo hay una. */
-  private async categories(tx: TenantTx): Promise<(name: string | null) => string | null> {
+  async categories(tx: TenantTx): Promise<(name: string | null) => string | null> {
     const found = new Map<string, Set<string>>();
     for (const c of await tx.category.findMany({ where: { archivedAt: null }, select: { id: true, name: true, path: true } })) {
       for (const key of [normalize(c.name), normalize(c.path.split('/').at(-1)!)]) found.set(key, (found.get(key) ?? new Set()).add(c.id));
@@ -237,7 +320,7 @@ export class MarketImportService {
     const channel = await this.channel(tx, format);
     const existing = new Map(
       channel
-        ? (await tx.offer.findMany({ where: { channelId: channel.id, externalId: { in: offers.map((o) => o.externalId) } }, select: { id: true, externalId: true, archivedAt: true, competitorId: true } })).map((o) => [o.externalId, o])
+        ? (await tx.offer.findMany({ where: { channelId: channel.id, externalId: { in: offers.map((o) => o.externalId) } }, select: { id: true, externalId: true, archivedAt: true, competitorId: true, confidence: true, currentPrice: true, currency: true } })).map((o) => [o.externalId, o])
         : [],
     );
     // Un nombre o un teléfono de dos competencias no dice cuál es: no se une con ninguna.
@@ -257,22 +340,39 @@ export class MarketImportService {
       return o.prices.map((obs) => ({ offer: old ? { id: old.id } : { id: `nueva:${i}`, newOn: firstDay(o) }, obs }));
     });
     const results = (await this.prices.previewMany(tx, tenantId, items)).values();
+    const unmarked = offers.flatMap((o) => {
+      const old = o.sharedPrice ? existing.get(o.externalId) : undefined;
+      return old && !old.archivedAt && old.confidence !== 'DUDOSO' ? [old.id] : [];
+    });
+    const decided = await this.confidenceSetByPerson(tx, unmarked);
     return offers.map((o) => {
       const old = existing.get(o.externalId);
       const found = ownersOf(o);
       const competitorId = found.length === 1 ? found[0] : null;
       const seen = o.prices.map(() => results.next().value!);
+      // El precio compartido es el vigente, o lo será al cargar: si una persona puso otro después, no se toca.
+      const last = o.prices.at(-1);
+      const current = seen.at(-1)?.changed || (last !== undefined && old?.currency?.trim() === last.currency && old.currentPrice?.toFixed(4) === last.amount);
       return {
-        exists: old !== undefined, archived: Boolean(old?.archivedAt), competitorId, ambiguous: found.length > 1, links: old !== undefined && old.competitorId === null && competitorId !== null,
+        exists: old !== undefined, archived: Boolean(old?.archivedAt), hasCompetitor: Boolean(old?.competitorId), competitorId, ambiguous: found.length > 1, links: old !== undefined && old.competitorId === null && competitorId !== null,
+        doubt: old !== undefined && unmarked.includes(old.id) && !decided.has(old.id) && Boolean(current),
         added: seen.map((r) => r.added), usdMissing: seen.map((r) => r.added && r.usdMissing),
       };
     });
   }
 
+  /** De esas ofertas, a cuáles les cambió la confianza una persona. */
+  private async confidenceSetByPerson(tx: TenantTx, offerIds: string[]): Promise<Set<string>> {
+    if (offerIds.length === 0) return new Set();
+    const events = await tx.auditEvent.findMany({ where: { entityType: 'offer', entityId: { in: offerIds }, actorType: { not: 'SYSTEM' } }, select: { entityId: true, before: true, after: true } });
+    const of = (view: unknown) => (view as { confidence?: string } | null)?.confidence;
+    return new Set(events.filter((e) => of(e.before) !== undefined && of(e.after) !== undefined && of(e.before) !== of(e.after)).map((e) => e.entityId));
+  }
+
   private async channel(tx: TenantTx, format: MarketFormat) {
-    const channel = await tx.sourceChannel.findFirst({ where: { baseUrl: CHANNELS[format].baseUrl, scopeKey: '' }, select: { id: true, archivedAt: true } });
+    const channel = await tx.sourceChannel.findFirst({ where: { baseUrl: IMPORT_CHANNELS[format].baseUrl, scopeKey: '' }, select: { id: true, archivedAt: true } });
     // Lo archivó una persona: cargar en él dejaría ofertas en un canal que no se ve.
-    if (channel?.archivedAt) throw conflict('CHANNEL_ARCHIVED', `El canal «${CHANNELS[format].name}» está archivado: recupéralo en Recogida antes de cargar el archivo`);
+    if (channel?.archivedAt) throw conflict('CHANNEL_ARCHIVED', `El canal «${IMPORT_CHANNELS[format].name}» está archivado: recupéralo en Recogida antes de cargar el archivo`);
     return channel;
   }
 
@@ -283,7 +383,7 @@ export class MarketImportService {
     const started = new Set<PlannedOffer>();
     return parsed.rows.map((r, i) => {
       const offer = r.errors.length === 0 && r.key !== null ? byKey.get(r.key) : undefined;
-      const errors = offer?.plan.archived ? ['Esta oferta está archivada: no se carga'] : r.errors;
+      const errors = offer?.plan.archived ? [ARCHIVED_OFFER] : r.errors;
       const warnings = [...r.warnings];
       const first = offer !== undefined && !started.has(offer);
       if (offer) started.add(offer);
@@ -293,7 +393,7 @@ export class MarketImportService {
       let status: 'NUEVA' | 'ACTUALIZA' | 'SIN_CAMBIOS' | 'ERROR' = 'SIN_CAMBIOS';
       if (errors.length > 0) status = 'ERROR';
       else if (first && !offer.plan.exists) status = 'NUEVA';
-      else if (pricesToAdd > 0 || (first && offer.plan.links)) status = 'ACTUALIZA';
+      else if (pricesToAdd > 0 || (first && (offer.plan.links || offer.plan.doubt))) status = 'ACTUALIZA';
       const competitor = offer?.plan.competitorId ? (competitors.get(offer.plan.competitorId) ?? null) : null;
       const seller = !offer ? null : competitor ? ('COMPETENCIA' as const) : offer.privateSeller ? ('PARTICULAR' as const) : ('SIN_REGISTRAR' as const);
       return { sheet: r.sheet, row: r.row, status, title: r.title, date: r.day, price: r.price?.amount ?? null, currency: r.price?.currency ?? null, pricesToAdd, seller, competitor, errors, warnings };
@@ -370,17 +470,16 @@ export class MarketImportService {
 
   private async write(tx: TenantTx, ctx: RequestCtx, p: StoredPreview, chunk: PlannedOffer[], createCompetitors: boolean, matcher: MasterMatcher) {
     const { tenantId } = p;
-    // De una en una por empresa: dos personas con el mismo archivo no lo cargan dos veces.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`mercado:importar:${tenantId}`}, 0))`;
+    await this.lock(tx, tenantId);
     this.assertUnchanged(p, chunk, await this.plan(tx, tenantId, p.format, chunk));
     const channel =
       (await this.channel(tx, p.format)) ??
-      (await tx.sourceChannel.create({ data: { tenantId, ...CHANNELS[p.format], type: 'IMPORTACION', status: 'ACTIVO' }, select: { id: true } }));
+      (await tx.sourceChannel.create({ data: { tenantId, ...IMPORT_CHANNELS[p.format], type: 'IMPORTACION', status: 'ACTIVO' }, select: { id: true } }));
 
     const created = new Map<string, string>();
     if (createCompetitors) {
       for (const o of chunk) {
-        if (!o.sellerKey || o.privateSeller || o.plan.competitorId || o.plan.ambiguous || p.created.has(o.sellerKey) || created.has(o.sellerKey)) continue;
+        if (!o.sellerKey || o.privateSeller || !unowned(o.plan) || p.created.has(o.sellerKey) || created.has(o.sellerKey)) continue;
         created.set(o.sellerKey, randomUUID());
         await tx.competitor.create({ data: { id: created.get(o.sellerKey), tenantId, name: maskPhones(this.cipher.decrypt(o.sellerNameEnc)!) } });
       }
@@ -405,7 +504,7 @@ export class MarketImportService {
       if (!old) continue;
       const competitorId = old.competitorId === null ? competitorOf(o) : null;
       const adds = o.plan.added.includes(true);
-      if (!adds && !competitorId) continue;
+      if (!adds && !competitorId && !o.plan.doubt) continue;
       updated++;
       // Lo que una persona haya escrito se respeta: solo se rellena lo vacío. La
       // condición y el enlace van con el precio, si es más reciente que el que había.
@@ -414,6 +513,7 @@ export class MarketImportService {
         where: { id: old.id },
         data: {
           ...(competitorId ? { competitorId } : {}),
+          ...(o.plan.doubt ? { confidence: 'DUDOSO' as const } : {}),
           ...(adds ? { note: old.note ?? o.note, categoryId: old.categoryId ?? o.categoryId, province: old.province ?? o.province } : {}),
           ...(newer && o.condition ? { condition: o.condition } : {}),
           ...(newer && o.url ? { url: o.url } : {}),
@@ -430,7 +530,8 @@ export class MarketImportService {
       if (results.some((r, n) => r.added !== group[n].added)) throw changedSincePreview();
     }
     const freshIds = fresh.map((o) => ids.get(o)!);
-    await this.offers.applyConfidenceMany(tx, freshIds, (await this.offers.settings(tx, tenantId)).confidence);
+    const shared = new Set(chunk.filter((o) => o.sharedPrice).map((o) => ids.get(o)!));
+    await this.offers.applyConfidenceMany(tx, freshIds, (await this.offers.settings(tx, tenantId)).confidence, shared);
     const suggested = await this.matches.suggestFor(tx, tenantId, freshIds, matcher);
     const counts = {
       ofertasNuevas: fresh.length,
@@ -438,6 +539,7 @@ export class MarketImportService {
       precios: chunk.reduce((n, o) => n + count(o.plan.added), 0),
       sinUsd: chunk.reduce((n, o) => n + count(o.plan.usdMissing), 0),
       sugerencias: suggested.created,
+      precioCompartido: chunk.filter((o) => o.sharedPrice && (!o.plan.exists || o.plan.doubt)).length,
     };
     await this.audit.record(
       {
@@ -452,3 +554,10 @@ export class MarketImportService {
 
 /** Día en que se crea la oferta: el de su primer precio o, sin ninguno, el primero en que se vio. */
 const firstDay = (o: Pick<StoredOffer, 'prices' | 'days'>) => o.prices[0]?.date ?? o.days[0];
+
+/** El que más se repite; con empate, el primero. */
+function mostCommon(values: string[]): string | null {
+  const times = new Map<string, number>();
+  for (const v of values) times.set(v, (times.get(v) ?? 0) + 1);
+  return [...times].reduce<[string, number] | null>((best, e) => (best && best[1] >= e[1] ? best : e), null)?.[0] ?? null;
+}

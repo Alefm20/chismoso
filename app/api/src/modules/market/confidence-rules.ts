@@ -77,7 +77,7 @@ export type ConfidenceInput = {
   peersUsd: readonly string[];
 };
 
-export type ConfidenceResult = { confidence: Confidence; rule: 'sin_precio' | 'fuera_de_mediana' | 'fuente_oficial' | 'por_defecto'; median: string | null };
+export type ConfidenceResult = { confidence: Confidence; rule: 'sin_precio' | 'precio_compartido' | 'fuera_de_mediana' | 'fuente_oficial' | 'por_defecto'; median: string | null };
 
 export function evaluateConfidence(input: ConfidenceInput, rules: ConfidenceRules): ConfidenceResult {
   if (!input.hasPrice && rules.noPriceDubious) return { confidence: 'DUDOSO', rule: 'sin_precio', median: null };
