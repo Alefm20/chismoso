@@ -34,6 +34,8 @@ const TOOL_ROUTES: Record<string, string[]> = {
   system_health: ['GET /health'],
   get_summary: ['GET /summary'],
   list_notifications: ['GET /notifications'],
+  list_scheduled_agents: ['GET /goals'],
+  propose_scheduled_agent: ['POST /assistant/proposals'],
   knowledge_context: ['GET /knowledge/context'],
   knowledge_neighbors: ['GET /knowledge/nodes', 'GET /knowledge/nodes/{id}/neighbors'],
   propose_knowledge: ['POST /knowledge/proposals'],
@@ -82,6 +84,7 @@ const TOOL_ROUTES: Record<string, string[]> = {
 // Las que crean una propuesta: la ruta es común y el permiso lo pone su acción.
 const TOOL_ACTIONS: Record<string, ProposalActionName> = {
   propose_cancel_plan: 'cancel_plan',
+  propose_scheduled_agent: 'create_scheduled_agent',
   propose_rate: 'save_rate',
   propose_product: 'create_product',
   propose_product_update: 'update_product',

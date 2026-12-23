@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
 import { Check, Loader2, RotateCw, ShieldCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +9,7 @@ import { cn } from "@/lib/utils";
 import type { ProposalBlockData, ProposalView } from "@/lib/api/assistant-types";
 import { formatZonedDateTime } from "@/lib/date";
 import { useProposal } from "../state/use-proposal";
+import { useRefreshScreen } from "../state/use-refresh-screen";
 
 const TZ = "America/Havana";
 const nameOf = (person: ProposalView["requestedBy"]) => person?.name ?? "otra persona";
@@ -58,8 +58,8 @@ export function ProposalCard({
   watch?: boolean;
   stale?: boolean;
 }) {
-  const router = useRouter();
-  const p = useProposal(proposal, { watch, stale });
+  const refreshScreen = useRefreshScreen();
+  const p = useProposal(proposal, { watch, stale, onDone: refreshScreen });
   const { view, status, busy } = p;
   const statusRef = useRef<HTMLParagraphElement>(null);
   const destructive = proposal.risk === "destructive";
@@ -79,7 +79,7 @@ export function ProposalCard({
     if (result.status === "CONFIRMED") {
       toast.success("Hecho");
       // La pantalla muestra el cambio sin recargar.
-      router.refresh();
+      refreshScreen();
     }
   }
 

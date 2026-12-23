@@ -1,6 +1,6 @@
 import { TOOL_CATALOG, type ToolDef } from '../assistant/tools/tool-catalog.js';
 import type { ToolingOverride } from '../assistant/runtime/claude-args.js';
-import type { SkillName } from '../assistant/scopes/scope-skills.js';
+import { ALL_SKILLS, type SkillName } from '../assistant/scopes/scope-skills.js';
 import type { AgentGoalKind } from '../../generated/prisma/client.js';
 import type { ActionType, AutonomyPolicies } from '../../core/system-settings/system-settings.schemas.js';
 
@@ -16,12 +16,21 @@ for (const { id, risk, action } of TOOL_CATALOG) {
 // Lectura útil para decidir.
 const READ_TOOLS = ['system_health', 'knowledge_context', 'knowledge_neighbors'];
 
+// Además, cada tipo lee lo suyo y solo puede escribir propuestas, que decide una persona.
+// Las que aún no existan se suman solas cuando entren en el catálogo.
+const TOOLS_BY_KIND: Record<AgentGoalKind, readonly string[]> = {
+  CLIENT: [],
+  VIGILAR_PRECIOS: ['get_summary', 'search_offers', 'get_offer', 'get_price_history', 'get_competitor', 'search_products', 'compare_product_market', 'convert_amount'],
+  INFORME_SEMANAL: ['get_summary', 'get_market_study', 'get_most_offered', 'get_trends', 'compare_product_market', 'search_offers', 'get_price_history', 'convert_amount'],
+  REPARAR_CANALES: ['get_summary', 'list_channels', 'list_runs', 'get_run', 'get_recipe', 'read_page', 'propose_recipe_activation'],
+};
+const ownTool = (kind: AgentGoalKind, t: ToolDef) => TOOLS_BY_KIND[kind].includes(t.id) && (t.risk === 'read' || (t.risk === 'write' && t.id.startsWith('propose_')));
+
 const SKILLS_BY_KIND: Record<AgentGoalKind, readonly SkillName[]> = {
   CLIENT: [],
-  // Sus skills las pone S14-B; hasta entonces la API no deja crear estos tipos.
-  VIGILAR_PRECIOS: [],
-  INFORME_SEMANAL: [],
-  REPARAR_CANALES: [],
+  VIGILAR_PRECIOS: ['analizar-competencia'],
+  INFORME_SEMANAL: ['estudio-de-mercado'],
+  REPARAR_CANALES: ['recoger-precios'],
 };
 
 export function autonomyTooling(kind: AgentGoalKind, policies: AutonomyPolicies): ToolingOverride {
@@ -33,7 +42,9 @@ export function autonomyTooling(kind: AgentGoalKind, policies: AutonomyPolicies)
   const tools: ToolDef[] = TOOL_CATALOG.filter(
     (t) =>
       (t.risk === 'read' && READ_TOOLS.includes(t.id)) ||
+      ownTool(kind, t) ||
       (t.risk === 'write' && allowedWrite.has(t.id)),
   );
-  return { tools, web: true, skills: SKILLS_BY_KIND[kind] };
+  // Los programados trabajan con los datos de la empresa: sin web abierta.
+  return { tools, web: kind === 'CLIENT', skills: SKILLS_BY_KIND[kind].filter((s) => ALL_SKILLS.includes(s)) };
 }

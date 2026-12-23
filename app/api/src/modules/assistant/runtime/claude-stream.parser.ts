@@ -126,6 +126,8 @@ const BLOCK_TOOLS: Record<string, string> = {
   trigger_store_sync: 'proposal',
   // Estudio: guardar un informe.
   save_market_report: 'proposal',
+  // Agentes programados: crear uno.
+  propose_scheduled_agent: 'proposal',
 };
 
 const UUID = /^[0-9a-f-]{36}$/i;

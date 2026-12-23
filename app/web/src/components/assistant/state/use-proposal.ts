@@ -18,7 +18,7 @@ export type ProposalProblem =
   | "permission"
   | null;
 
-export function useProposal(initial: ProposalBlockData, { watch = true, stale = false }: { watch?: boolean; stale?: boolean } = {}) {
+export function useProposal(initial: ProposalBlockData, { watch = true, stale = false, onDone }: { watch?: boolean; stale?: boolean; /** La confirmó otra persona, o esta en otra pestaña. */ onDone?: () => void } = {}) {
   const [view, setView] = useState<ProposalView | null>(isProposalView(initial) ? initial : null);
   const [problem, setProblem] = useState<ProposalProblem>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -29,6 +29,11 @@ export function useProposal(initial: ProposalBlockData, { watch = true, stale = 
   // Un estado de React no frena el segundo clic del mismo instante.
   const deciding = useRef(false);
   const alive = useRef(true);
+  const sawPending = useRef(initial.status === "PENDING");
+  const onDoneRef = useRef(onDone);
+  useEffect(() => {
+    onDoneRef.current = onDone;
+  });
 
   // La bandeja pasa una versión más nueva.
   const [given, setGiven] = useState(initial);
@@ -46,6 +51,9 @@ export function useProposal(initial: ProposalBlockData, { watch = true, stale = 
       setView(res.data);
       setLoadError(null);
       setProblem(null);
+      // También en las miradas siguientes: pasa a CONFIRMED antes de hacerse.
+      if (res.data.status === "PENDING") sawPending.current = true;
+      else if (res.data.status === "CONFIRMED" && sawPending.current) onDoneRef.current?.();
     } else if (res.status === 404) setProblem("gone");
     else if (res.status === 401) setProblem("session");
     else if (res.status === 403) setProblem("permission");

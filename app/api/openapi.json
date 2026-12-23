@@ -730,6 +730,7 @@
                     "type": "string",
                     "enum": [
                       "cancel_plan",
+                      "create_scheduled_agent",
                       "create_product",
                       "update_product",
                       "start_collection",
@@ -6825,7 +6826,10 @@
                   "kind": {
                     "type": "string",
                     "enum": [
-                      "CLIENT"
+                      "CLIENT",
+                      "VIGILAR_PRECIOS",
+                      "INFORME_SEMANAL",
+                      "REPARAR_CANALES"
                     ]
                   },
                   "title": {
@@ -6842,6 +6846,52 @@
                     "minimum": 0,
                     "exclusiveMinimum": true,
                     "maximum": 1000
+                  },
+                  "schedule": {
+                    "type": "object",
+                    "properties": {
+                      "hour": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 23
+                      },
+                      "weekdays": {}
+                    },
+                    "required": [
+                      "hour",
+                      "weekdays"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "budget": {
+                    "type": "object",
+                    "properties": {
+                      "maxTurns": {
+                        "type": "integer",
+                        "minimum": 5,
+                        "maximum": 50
+                      },
+                      "tokensPerDay": {
+                        "type": "integer",
+                        "minimum": 1000,
+                        "maximum": 2000000
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "params": {
+                    "type": "object",
+                    "properties": {
+                      "minChangePct": {
+                        "type": "number",
+                        "minimum": 0.1,
+                        "maximum": 100
+                      }
+                    },
+                    "required": [
+                      "minChangePct"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
