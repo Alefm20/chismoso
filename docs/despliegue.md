@@ -363,6 +363,14 @@ Construye, arranca, entra, revisa redes, memoria, copias y registros, para, actu
 
 Si se cortó a medias, quita los restos con `bash infra/probar.sh --limpiar`.
 
+**Usarlo con datos, en una sola orden.** Construye, aplica las migraciones, crea tu cuenta, las tasas, la competencia de los Excel y los productos de TioDomin. Se puede repetir sin duplicar nada:
+
+```bash
+bash infra/arrancar.sh "ruta/Precios de la competencia.xlsx" "ruta/Ofertas de Revolico.xlsx"
+```
+
+La primera vez crea `.env` con claves nuevas y pide el correo y la contraseña de la persona dueña. Pon la clave de Claude en `ANTHROPIC_API_KEY`, dentro de `.env`, y aplica el cambio con `docker compose up -d`. Usa un proyecto aparte, `chismoso-local`, y se entra en `https://localhost:8443`.
+
 **Usarlo a mano.** Con `DOMINIO=localhost` en `.env`. Todo queda solo en `127.0.0.1`, y el navegador avisa del certificado porque es propio:
 
 ```bash
