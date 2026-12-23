@@ -42,7 +42,7 @@ export const LAYER_BY_TYPE: Record<NodeType, 'SEMANTIC' | 'EPISODIC' | 'STRATEGI
   PlanOutcome: 'STRATEGIC',
 };
 
-// Nodo raíz único: la persona dueña de Chismoso (sistema de un usuario).
+// Nodo raíz de la memoria, uno por empresa: la memoria se comparte entre sus personas.
 export const PERSON_KEY = 'me';
 
 // Clave estable para nodos de texto libre (preferencias, tecnologías…):
