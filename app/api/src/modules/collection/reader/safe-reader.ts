@@ -15,7 +15,11 @@ const robotsParser = createRequire(import.meta.url)('robots-parser') as (url: st
 export const READER_USER_AGENT = 'Chismoso/0.1 (public page reader)';
 const DEFAULT_MIN_INTERVAL_MS = 1500;
 const REQUEST_TIMEOUT_MS = 15_000;
-const MAX_BODY_BYTES = 1_000_000;
+const MAX_PAGE_BYTES = 5_000_000;
+const MAX_ROBOTS_BYTES = 1_000_000;
+// Texto que se lee: HTML, JSON y XML (APIs y sitemaps). Nada de imágenes, PDF ni binarios.
+const PAGE_ACCEPT = 'text/html,application/xhtml+xml,application/json,application/*+json,application/xml,text/xml,application/*+xml';
+const READABLE_TYPE = /^(?:text\/(?:html|xml)|application\/(?:json|xml|[\w.-]+\+(?:json|xml)))$/;
 const MAX_REDIRECTS = 3;
 const ROBOTS_CACHE_TTL_MS = 60 * 60 * 1000;
 
@@ -123,7 +127,7 @@ export interface SafePage {
   /** URL final, tras las redirecciones dentro del mismo sitio. */
   url: string;
   status: number;
-  /** Vacío si el sitio respondió con error y sin HTML. */
+  /** Cuerpo de texto (HTML, JSON o XML). Vacío si el sitio respondió con error y otro tipo de contenido. */
   html: string;
 }
 
@@ -195,7 +199,7 @@ export function createSafeReader(deps: SafeReaderDeps = {}): SafeReader {
     lastRequestAt.set(key, now());
   }
 
-  async function readCapped(res: Response) {
+  async function readCapped(res: Response, maxBytes: number) {
     if (!res.body) return '';
     const reader = res.body.getReader();
     const chunks: Uint8Array[] = [];
@@ -204,7 +208,7 @@ export function createSafeReader(deps: SafeReaderDeps = {}): SafeReader {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_BODY_BYTES) {
+      if (size > maxBytes) {
         await reader.cancel();
         throw new Error('respuesta demasiado grande');
       }
@@ -264,7 +268,7 @@ export function createSafeReader(deps: SafeReaderDeps = {}): SafeReader {
       } else if (!res.ok) {
         isAllowed = () => false; // robots inaccesible (5xx): no se arriesga
       } else {
-        const robots = robotsParser(robotsUrl.toString(), await readCapped(res));
+        const robots = robotsParser(robotsUrl.toString(), await readCapped(res, MAX_ROBOTS_BYTES));
         isAllowed = (u) => robots.isAllowed(u, READER_USER_AGENT) !== false;
       }
     } catch (err) {
@@ -277,12 +281,12 @@ export function createSafeReader(deps: SafeReaderDeps = {}): SafeReader {
   }
 
   async function fetchPage(url: URL): Promise<SafePage> {
-    const { res, url: finalUrl } = await get(url, 'text/html,application/xhtml+xml', true);
+    const { res, url: finalUrl } = await get(url, PAGE_ACCEPT, true);
     const type = res.headers.get('content-type') ?? '';
-    const isHtml = /text\/html|application\/xhtml\+xml/i.test(type);
-    if (res.ok && !isHtml) throw new Error(`${finalUrl} no es HTML (${type || 'sin content-type'})`);
-    if (!isHtml) await res.body?.cancel();
-    return { url: finalUrl.toString(), status: res.status, html: isHtml ? await readCapped(res) : '' };
+    const readable = READABLE_TYPE.test(type.split(/[;,]/)[0].trim().toLowerCase());
+    if (res.ok && !readable) throw new Error(`${finalUrl} no es HTML, JSON ni XML (${type || 'sin content-type'})`);
+    if (!readable) await res.body?.cancel();
+    return { url: finalUrl.toString(), status: res.status, html: readable ? await readCapped(res, MAX_PAGE_BYTES) : '' };
   }
 
   return {

@@ -50,6 +50,26 @@ describe('lector seguro de páginas (RULE-008)', () => {
     await expect(reader(fetchImpl).readPage('no-es-url')).rejects.toThrow(/URL no válida/);
   });
 
+  it.each(['application/json', 'application/json; charset=utf-8', 'application/ld+json', 'application/xml', 'text/xml; charset=utf-8', 'application/rss+xml'])(
+    'admite %s: el cuerpo de texto va en html',
+    async (type) => {
+      const fetchImpl = site({ [`${HOME}datos`]: () => new Response('{"precio": "año"}', { headers: { 'content-type': type } }) });
+      expect(await reader(fetchImpl).readPage(`${HOME}datos`)).toEqual({ url: `${HOME}datos`, status: 200, html: '{"precio": "año"}' });
+      const accept = (fetchImpl.mock.calls.at(-1)![1]!.headers as Record<string, string>).Accept;
+      for (const t of ['text/html', 'application/json', 'application/*+json', 'application/xml', 'text/xml', 'application/*+xml']) expect(accept.split(',')).toContain(t);
+    },
+  );
+
+  it.each(['image/png', 'image/svg+xml', 'application/pdf', 'application/octet-stream', 'application/gzip', 'application/x-json-fake', ''])('sigue rechazando %j', async (type) => {
+    const fetchImpl = site({ [`${HOME}datos`]: () => new Response(Buffer.from('x'), { headers: type ? { 'content-type': type } : {} }) });
+    await expect(reader(fetchImpl).readPage(`${HOME}datos`)).rejects.toThrow(/no es HTML/);
+  });
+
+  it('un error con cuerpo JSON conserva status y cuerpo', async () => {
+    const fetchImpl = site({ [`${HOME}api`]: () => new Response('{"error":1}', { status: 429, headers: { 'content-type': 'application/json' } }) });
+    expect(await reader(fetchImpl).readPage(`${HOME}api`)).toEqual({ url: `${HOME}api`, status: 429, html: '{"error":1}' });
+  });
+
   it('respeta robots.txt: la página prohibida no se pide', async () => {
     const fetchImpl = site();
     await expect(reader(fetchImpl).readPage(`${HOME}privado/panel`)).rejects.toBeInstanceOf(RobotsBlockedError);
@@ -149,9 +169,16 @@ describe('lector seguro de páginas (RULE-008)', () => {
     expect(fetched(fetchImpl)).not.toContain('https://evil.example/');
   });
 
-  it('corta una respuesta mayor que el tope de tamaño', async () => {
-    const fetchImpl = site({ [HOME]: () => html('x'.repeat(1_000_001)) });
-    await expect(reader(fetchImpl).readPage(HOME)).rejects.toThrow(/demasiado grande/);
+  it('lee páginas de más de 1 MB y corta las que pasan de 5 MB', async () => {
+    const big = site({ [HOME]: () => html('x'.repeat(4_900_000)) });
+    expect((await reader(big).readPage(HOME)).html.length).toBeGreaterThan(4_900_000);
+    const huge = site({ [HOME]: () => html('x'.repeat(5_000_001)) });
+    await expect(reader(huge).readPage(HOME)).rejects.toThrow(/demasiado grande/);
+  });
+
+  it('robots.txt mantiene su tope de 1 MB: si lo pasa, no se lee la página', async () => {
+    const fetchImpl = site({ [`${HOME}robots.txt`]: () => text(`User-agent: *\nDisallow:\n#${'x'.repeat(1_000_001)}`) });
+    await expect(reader(fetchImpl).readPage(HOME)).rejects.toBeInstanceOf(RobotsBlockedError);
   });
 
   it('espera el intervalo mínimo entre peticiones al mismo sitio', async () => {
