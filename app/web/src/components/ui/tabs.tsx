@@ -29,7 +29,8 @@ const tabsListVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-muted",
+        // En pantallas estrechas se desliza: si no, las últimas pestañas quedan fuera.
+        default: "max-w-full justify-start overflow-x-auto bg-muted [scrollbar-width:none]",
         line: "gap-1 bg-transparent",
         pill: "rounded-full bg-secondary p-1",
       },
