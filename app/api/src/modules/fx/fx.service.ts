@@ -1,0 +1,233 @@
+// Pantallas de tasas: listado, alta, corrección, importación y uso por empresa.
+// Las tasas son globales y solo las escribe la empresa principal con
+// tasas.editar; las demás solo eligen su uso. Todo pasa por TenantDb: las
+// escrituras van en la transacción del interceptor de auditoría y dejan su
+// AuditEvent con db.describe().
+import { Injectable } from '@nestjs/common';
+import type { z } from 'zod';
+import { Prisma, type RateUsage } from '../../generated/prisma/client.js';
+import { TenantDb } from '../../core/prisma/tenant-db.js';
+import { conflict, forbidden, notFound, unprocessable } from '../../core/errors/app-error.js';
+import type { TenantTx } from '../../core/prisma/prisma.service.js';
+import { DEFAULT_TZ, ExchangeRateService, fromDay, toDay, todayIn } from './exchange-rate.service.js';
+import { asGlobalAdmin } from '../../core/context/global-admin.js';
+import { parseRatesFile, type ParsedRow } from './fx-import.js';
+import { USAGES, type CreateRateSchema, type ImportRatesSchema, type ImportRow, type RatesQuerySchema } from './fx.schemas.js';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type RateRow = { id: string; from: string; to: string; rate: Prisma.Decimal; date: Date; series: { key: string } };
+const view = (r: RateRow) => ({ id: r.id, seriesKey: r.series.key, from: r.from, to: r.to, rate: new Prisma.Decimal(r.rate).toFixed(4), date: fromDay(r.date) });
+const AUDIT_MAX_ROWS = 200;
+const isUniqueViolation = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
+
+@Injectable()
+export class FxService {
+  constructor(
+    private readonly db: TenantDb,
+    private readonly fx: ExchangeRateService,
+  ) {}
+
+  private async seriesOr422(tx: TenantTx, key: string) {
+    const s = await tx.exchangeRateSeries.findUnique({ where: { key } });
+    if (!s || s.archivedAt) throw unprocessable('FX_NO_SERIES', `La serie ${key} no existe`);
+    return s;
+  }
+
+  /** Solo la empresa principal alimenta las series globales (la base lo repite con un trigger). */
+  private async assertPrincipal(tx: TenantTx, tenantId: string) {
+    const t = await tx.tenant.findUnique({ where: { id: tenantId }, select: { isPrincipal: true } });
+    if (!t?.isPrincipal) throw forbidden('FX_PRINCIPAL_ONLY', 'Solo la empresa principal registra tasas; la tuya elige qué serie usa');
+  }
+
+  /** Hoy en la zona de negocio del tenant (tenant.timezone, por defecto America/Havana). */
+  private async todayOf(tx: TenantTx, tenantId: string) {
+    const t = await tx.tenant.findUnique({ where: { id: tenantId }, select: { timezone: true } });
+    const timezone = t?.timezone || DEFAULT_TZ;
+    return { date: todayIn(timezone), timezone };
+  }
+
+  today(tenantId: string) {
+    return this.db.run(tenantId, (tx) => this.todayOf(tx, tenantId));
+  }
+
+  listSeries(tenantId: string) {
+    return this.db.run(tenantId, (tx) =>
+      tx.exchangeRateSeries.findMany({ where: { archivedAt: null }, orderBy: { key: 'asc' }, select: { key: true, name: true } }),
+    );
+  }
+
+  listRates(tenantId: string, q: z.infer<typeof RatesQuerySchema>) {
+    return this.db.run(tenantId, async (tx) => {
+      const where: Prisma.ExchangeRateWhereInput = {
+        archivedAt: null,
+        ...(q.series ? { series: { key: q.series } } : {}),
+        ...(q.from ? { from: q.from } : {}),
+        ...(q.to ? { to: q.to } : {}),
+        ...(q.desde || q.hasta ? { date: { ...(q.desde ? { gte: toDay(q.desde) } : {}), ...(q.hasta ? { lte: toDay(q.hasta) } : {}) } } : {}),
+      };
+      const [items, total] = await Promise.all([
+        tx.exchangeRate.findMany({
+          where,
+          orderBy: [{ date: 'desc' }, { from: 'asc' }, { to: 'asc' }],
+          skip: (q.page - 1) * q.pageSize,
+          take: q.pageSize,
+          include: { series: { select: { key: true } } },
+        }),
+        tx.exchangeRate.count({ where }),
+      ]);
+      return { items: items.map(view), total, page: q.page, pageSize: q.pageSize };
+    });
+  }
+
+  async rateAt(tenantId: string, series: string, from: string, to: string, date: string) {
+    const hit = await this.db.run(tenantId, (tx) => this.fx.rateAt(series, from, to, date, tx));
+    if (!hit) throw unprocessable('FX_NO_RATE', `No hay tasa ${from}→${to} en ${series} con fecha ≤ ${date}`);
+    return hit;
+  }
+
+  convert(tenantId: string, q: { amount: string; from: string; to: string; date: string; usage?: RateUsage; series?: string }) {
+    return this.db.run(tenantId, (tx) =>
+      this.fx.convert({ amount: q.amount, from: q.from, to: q.to, date: q.date, usage: q.usage, seriesKey: q.series }, tx),
+    );
+  }
+
+  async createRate(tenantId: string, input: z.infer<typeof CreateRateSchema>) {
+    return this.db.run(tenantId, async (tx) => {
+      await this.assertPrincipal(tx, tenantId);
+      const series = await this.seriesOr422(tx, input.seriesKey);
+      const date = toDay(input.date);
+      const dup = await tx.exchangeRate.findUnique({ where: { seriesId_from_to_date: { seriesId: series.id, from: input.from, to: input.to, date } } });
+      if (dup) throw conflict('FX_RATE_EXISTS', `Ya hay una tasa ${input.from}→${input.to} de ${series.key} para ${input.date}; corrígela`);
+      // Carrera con otra alta simultánea: la clave única decide y respondemos igual que el pre-chequeo.
+      const row = await asGlobalAdmin(tx, (t) => t.exchangeRate
+        .create({ data: { seriesId: series.id, from: input.from, to: input.to, date, rate: input.rate }, include: { series: { select: { key: true } } } })
+        .catch((e: unknown) => {
+          if (isUniqueViolation(e)) throw conflict('FX_RATE_EXISTS', `Ya hay una tasa ${input.from}→${input.to} de ${series.key} para ${input.date}; corrígela`);
+          throw e;
+        }));
+      const v = view(row);
+      this.db.describe({ entityType: 'exchange_rate', entityId: row.id, before: null, after: v });
+      return v;
+    });
+  }
+
+  async updateRate(tenantId: string, id: string, rate: string) {
+    if (!UUID_RE.test(id)) throw notFound();
+    return this.db.run(tenantId, async (tx) => {
+      await this.assertPrincipal(tx, tenantId);
+      const before = await tx.exchangeRate.findUnique({ where: { id }, include: { series: { select: { key: true } } } });
+      if (!before || before.archivedAt) throw notFound('Tasa no encontrada');
+      const row = await asGlobalAdmin(tx, (t) => t.exchangeRate.update({ where: { id }, data: { rate }, include: { series: { select: { key: true } } } }));
+      const v = view(row);
+      this.db.describe({ entityType: 'exchange_rate', entityId: id, before: view(before), after: v });
+      return v;
+    });
+  }
+
+  /** Tasas que ya tiene la serie en el intervalo del archivo, en una sola consulta. */
+  private async existingKeys(tx: TenantTx, seriesId: string, parsed: ParsedRow[]): Promise<Set<string>> {
+    const ok = parsed.filter((p) => p.ok);
+    if (ok.length === 0) return new Set();
+    const days = ok.map((p) => p.date!).sort();
+    const found = await tx.exchangeRate.findMany({
+      where: { seriesId, date: { gte: toDay(days[0]), lte: toDay(days[days.length - 1]) } },
+      select: { from: true, to: true, date: true },
+    });
+    return new Set(found.map((r) => `${r.from}|${r.to}|${fromDay(r.date)}`));
+  }
+
+  async importRates(tenantId: string, input: z.infer<typeof ImportRatesSchema>) {
+    const parsed = await parseRatesFile(input.format, input.content);
+    return this.db.run(tenantId, async (tx) => {
+      await this.assertPrincipal(tx, tenantId);
+      const series = await this.seriesOr422(tx, input.seriesKey);
+      const existing = await this.existingKeys(tx, series.id, parsed);
+      const seen = new Set<string>();
+      const rows: ImportRow[] = [];
+      for (const p of parsed) {
+        const { ok, ...rest } = p;
+        if (!ok) {
+          rows.push({ ...rest, status: 'ERROR' });
+          continue;
+        }
+        const k = `${p.from}|${p.to}|${p.date}`;
+        if (seen.has(k)) {
+          rows.push({ ...rest, status: 'ERROR', error: 'Fila repetida en el archivo' });
+          continue;
+        }
+        seen.add(k);
+        rows.push({ ...rest, status: existing.has(k) ? 'EXISTE' : 'NUEVA' });
+      }
+      const fresh = rows.filter((r) => r.status === 'NUEVA');
+      let created = 0;
+      if (!input.dryRun && fresh.length > 0) {
+        // skipDuplicates: si otra carga insertó la misma fecha entre la vista y la confirmación, no falla.
+        const res = await asGlobalAdmin(tx, (t) =>
+          t.exchangeRate.createMany({
+            data: fresh.map((r) => ({ seriesId: series.id, from: r.from!, to: r.to!, date: toDay(r.date!), rate: r.rate! })),
+            skipDuplicates: true,
+          }),
+        );
+        created = res.count;
+      }
+      const result = {
+        dryRun: input.dryRun,
+        rows,
+        created,
+        skipped: rows.filter((r) => r.status === 'EXISTE').length,
+        errors: rows.filter((r) => r.status === 'ERROR').length,
+      };
+      if (input.dryRun) this.db.describe({ skip: true });
+      else {
+        const list = fresh.map((r) => ({ date: r.date!, from: r.from!, to: r.to!, rate: r.rate! }));
+        this.db.describe({
+          entityType: 'exchange_rate_series',
+          entityId: series.id,
+          before: null,
+          after: {
+            seriesKey: series.key,
+            created: result.created,
+            skipped: result.skipped,
+            errors: result.errors,
+            total: list.length,
+            rates: list.slice(0, AUDIT_MAX_ROWS),
+            truncated: list.length > AUDIT_MAX_ROWS,
+          },
+        });
+      }
+      return result;
+    });
+  }
+
+  listUsage(tenantId: string) {
+    return this.db.run(tenantId, async (tx) => {
+      const { date: today } = await this.todayOf(tx, tenantId);
+      const usages = await tx.tenantRateUsage.findMany({ where: { archivedAt: null }, include: { series: { select: { key: true, name: true } } } });
+      return Promise.all(
+        USAGES.map(async (usage) => {
+          const u = usages.find((x) => x.usage === usage);
+          const current = u ? await this.fx.rateAt(u.series.key, 'USD', 'CUP', today, tx) : null;
+          return { usage, seriesKey: u?.series.key ?? null, seriesName: u?.series.name ?? null, current };
+        }),
+      );
+    });
+  }
+
+  async setUsage(tenantId: string, usage: RateUsage, seriesKey: string) {
+    return this.db.run(tenantId, async (tx) => {
+      const series = await this.seriesOr422(tx, seriesKey);
+      const before = await tx.tenantRateUsage.findUnique({ where: { tenantId_usage: { tenantId, usage } }, include: { series: { select: { key: true } } } });
+      const row = await tx.tenantRateUsage.upsert({
+        where: { tenantId_usage: { tenantId, usage } },
+        update: { seriesId: series.id, archivedAt: null },
+        create: { tenantId, usage, seriesId: series.id },
+      });
+      const after = { usage, seriesKey: series.key };
+      this.db.describe({ entityType: 'tenant_rate_usage', entityId: row.id, before: before ? { usage, seriesKey: before.series.key } : null, after });
+      const { date: today } = await this.todayOf(tx, tenantId);
+      const current = await this.fx.rateAt(series.key, 'USD', 'CUP', today, tx);
+      return { usage, seriesKey: series.key, seriesName: series.name, current };
+    });
+  }
+}
