@@ -27,8 +27,8 @@ import { MODEL_CATALOG, resolveModel } from './models/model-catalog.js';
 import { attachmentInput } from './attachments/attachment-input.js';
 import { AttachmentsService } from './attachments/attachments.service.js';
 import { ProposalsService } from './proposals/proposals.service.js';
-import { SCOPE_KEYS, type ScopeKey } from './scopes/scope-keys.js';
-import { scopeDef, scopeSkills, scopeViews } from './scopes/scope-registry.js';
+import type { ScopeKey } from './scopes/scope-keys.js';
+import { scopeDef, scopeSkills, scopeViews, sessionScope } from './scopes/scope-registry.js';
 import { buildSuggestions, hasDynamicSuggestions, type AssistantSuggestion } from './scopes/suggestions.js';
 import { SummaryService } from '../summary/summary.service.js';
 import type { CreateAssistantSessionInput } from './assistant.schemas.js';
@@ -281,9 +281,10 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
         // el directorio aún no existe: se usa la ruta tal cual
       }
       const file = join(configDir, 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'), `${claudeSessionId}.jsonl`);
-      rmSync(file, { force: true });
+      rmSync(file);
       return true;
     } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false; // no había copia
       this.logger.warn(`no se pudo borrar la transcripción de Claude: ${(err as Error).message}`);
       return false;
     }
@@ -338,8 +339,8 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
       const session = await this.prisma.assistantSession.findUnique({ where: { id: sessionId } });
       if (!session) throw new NotFoundException('sesión no encontrada');
       const isFirst = (await this.prisma.assistantMessage.count({ where: { sessionId } })) === 0;
-      // El ámbito queda fijo en la sesión; sesiones antiguas = `all`.
-      const scope: ScopeKey = (SCOPE_KEYS as readonly string[]).includes(session.scope) ? (session.scope as ScopeKey) : 'all';
+      // El ámbito queda fijo en la sesión.
+      const scope = sessionScope(session.scope);
       const modelId = resolveModel(model ?? session.model, settings.defaultModel);
       run.model = modelId;
       limits = settings.limitsFor(scope);

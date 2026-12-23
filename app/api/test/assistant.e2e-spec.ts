@@ -374,6 +374,16 @@ describe('Assistant (e2e)', () => {
     expect(saved?.model).toBe('claude-opus-5-5');
   });
 
+  it('una sesión guardada con un ámbito retirado no gana permisos: sin web ni planes', async () => {
+    const old = await prisma.assistantSession.create({ data: { title: 'Antigua', scope: 'profile', context: {} } });
+    await http().post(`/assistant/sessions/${old.id}/messages`).set('x-client-key', webKey()).send({ content: 'hola' }).expect(200);
+    const at = (f: string) => calls[0].args[calls[0].args.indexOf(f) + 1];
+    expect(at('--tools')).toBe('');
+    expect(at('--allowedTools').split(',').sort()).toEqual(
+      ['knowledge_context', 'knowledge_neighbors', 'propose_knowledge', 'system_health'].map((x) => `mcp__findwork__${x}`),
+    );
+  });
+
   it('rechaza ámbitos y modelos fuera del catálogo (400)', async () => {
     await http().post('/assistant/sessions').set('x-client-key', webKey()).send({ scope: 'root' }).expect(400);
     await http().post('/assistant/sessions').set('x-client-key', webKey()).send({ model: 'claude-fable-5-2' }).expect(400);
