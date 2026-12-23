@@ -304,7 +304,7 @@ describe('Catálogo (integración)', () => {
     const res = await Promise.all(
       ['dup', 'DUP', 'Dup', 'dUP'].map((s) => as(http().post('/products'), comprasA, clientA).send({ sku: `${TAG}-${s}`, name: 'Repetido' })),
     );
-    expect(res.map((r) => r.status).sort()).toEqual([201, 409, 409, 409]);
+    expect(res.map((r) => r.status).sort((x, y) => x - y)).toEqual([201, 409, 409, 409]);
   });
 
   it('ProductsService.search encuentra por palabras sueltas de SKU, nombre, marca o modelo, y por mercado y categoría', async () => {

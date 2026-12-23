@@ -71,7 +71,10 @@ describe('parser de Excel de productos', () => {
   });
 
   it('caracteres de control en SKU o nombre: error de esa fila (la base no los admite)', async () => {
-    const parsed = await parseProductsXlsx(rawXlsx(rawRow(1, 'Nombre', 'SKU') + rawRow(2, 'Panel', 'A_x0000_1') + rawRow(3, 'Pa_x0000_nel', 'A2') + rawRow(4, 'Panel', 'A3')));
+    // Excel los escribe como _x0000_ en la tabla de textos y exceljs los decodifica.
+    const cells = (r: number, name: number, sku: number) => `<row r="${r}"><c r="A${r}" t="s"><v>${name}</v></c><c r="B${r}" t="s"><v>${sku}</v></c></row>`;
+    const shared = ['Nombre', 'SKU', 'Panel', 'A_x0000_1', 'Pa_x0000_nel', 'A2', 'A3'];
+    const parsed = await parseProductsXlsx(rawXlsx(cells(1, 0, 1) + cells(2, 2, 3) + cells(3, 4, 5) + cells(4, 2, 6), { shared }));
     expect(parsed.rows.map((r) => r.errors)).toEqual([['El SKU tiene caracteres no válidos'], ['El nombre tiene caracteres no válidos'], []]);
   });
 
