@@ -11,7 +11,7 @@ import { routeAccess } from './helpers/route-access.js';
 // Con sesión pero sin permiso concreto: solo lo que cada persona hace con su cuenta.
 const SESSION_ROUTES = ['GET /me', 'POST /auth/logout', 'POST /me/password'];
 
-// El permiso de cada ruta del chat, los planes, el cerebro, los avisos y los ajustes.
+// El permiso de cada ruta del chat, los planes, el cerebro, los avisos, la tienda y los ajustes.
 const EXPECTED: Record<string, string> = {
   'GET /agent-plans': 'ia.usar',
   'GET /agent-plans/activity': 'ia.usar',
@@ -59,6 +59,12 @@ const EXPECTED: Record<string, string> = {
   'GET /notifications/unread-count': 'avisos.ver',
   'POST /notifications/read-all': 'avisos.ver',
   'POST /notifications/{id}/read': 'avisos.ver',
+  'GET /store/products': 'tienda.ver',
+  'GET /store/products/{id}/history': 'tienda.ver',
+  'GET /store/status': 'tienda.ver',
+  'POST /store/sync': 'tienda.configurar',
+  'PUT /store/products/{id}/link': 'tienda.configurar',
+  'DELETE /store/products/{id}/link': 'tienda.configurar',
   'GET /summary': 'empresa.ver',
   'GET /system-settings': 'ia.usar',
   'PUT /system-settings': 'ia.configurar',
@@ -89,8 +95,8 @@ describe('Permiso de cada ruta (integración)', () => {
     expect(routeAccess(app).map((r) => r.route).sort()).toEqual(realRoutes(app));
   });
 
-  it('chat, planes, cerebro, avisos y ajustes: cada ruta con su permiso', () => {
-    const areas = /^\w+ \/(agent-plans|agent-runs|assistant|goals|knowledge|notifications|summary|system-settings|tasks)(\/|$)/;
+  it('chat, planes, cerebro, avisos, tienda y ajustes: cada ruta con su permiso', () => {
+    const areas = /^\w+ \/(agent-plans|agent-runs|assistant|goals|knowledge|notifications|store|summary|system-settings|tasks)(\/|$)/;
     const actual = Object.fromEntries(routeAccess(app).filter((r) => areas.test(r.route)).map((r) => [r.route, r.access]));
     expect(actual).toEqual(EXPECTED);
   });

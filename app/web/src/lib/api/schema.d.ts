@@ -1172,6 +1172,86 @@ export interface paths {
         patch: operations["RolesController_update"];
         trace?: never;
     };
+    "/store/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StoreController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store/products/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StoreController_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store/products/{id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["StoreController_link"];
+        post?: never;
+        delete: operations["StoreController_unlink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StoreController_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/store/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StoreController_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/summary": {
         parameters: {
             query?: never;
@@ -4128,6 +4208,558 @@ export interface operations {
                         isTemplate: boolean;
                         permissions: string[];
                         memberCount: number;
+                    };
+                };
+            };
+        };
+    };
+    StoreController_list: {
+        parameters: {
+            query?: {
+                q?: string;
+                linked?: "true" | "false";
+                presence?: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                productId?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            externalId: string;
+                            /** @enum {string} */
+                            kind: "product" | "combo";
+                            name: string;
+                            slug: string | null;
+                            sku: string | null;
+                            brand: string | null;
+                            categories: string[];
+                            hasVariants: boolean | null;
+                            /** @enum {string} */
+                            presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                            /** @description ISO 8601 */
+                            hiddenAt: string | null;
+                            /** @description ISO 8601 */
+                            firstSeenAt: string;
+                            /** @description ISO 8601 */
+                            lastSeenAt: string;
+                            product: {
+                                id: string;
+                                sku: string;
+                                name: string;
+                                archived: boolean;
+                            } | null;
+                            suggestion: {
+                                id: string;
+                                sku: string;
+                                name: string;
+                                /** @enum {string} */
+                                reason: "SKU" | "NOMBRE";
+                                score: number;
+                            } | null;
+                            latest: {
+                                /** @description YYYY-MM-DD, día de Cuba */
+                                day: string;
+                                /** @description ISO 8601 */
+                                readAt: string | null;
+                                currency: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                price: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                salePrice: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceFrom: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceTo: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceUsd: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                salePriceUsd: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceFromUsd: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceToUsd: string | null;
+                                rate: string | null;
+                                /** @description YYYY-MM-DD, día de Cuba */
+                                rateDate: string | null;
+                                rateSeries: string | null;
+                                available: boolean | null;
+                                /** @description Decimal(18,4) como texto */
+                                stock: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                sold: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                soldInDay: string | null;
+                                /** @enum {string|null} */
+                                soldNote: "PRIMERA_FOTO" | "HUECO_DE_DIAS" | "SIN_DATO" | "ACUMULADO_BAJA" | null;
+                                warnings: string[];
+                            } | null;
+                        }[];
+                        total: number;
+                        page: number;
+                        pageSize: number;
+                    };
+                };
+            };
+        };
+    };
+    StoreController_history: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        product: {
+                            id: string;
+                            externalId: string;
+                            /** @enum {string} */
+                            kind: "product" | "combo";
+                            name: string;
+                            slug: string | null;
+                            sku: string | null;
+                            brand: string | null;
+                            categories: string[];
+                            hasVariants: boolean | null;
+                            /** @enum {string} */
+                            presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                            /** @description ISO 8601 */
+                            hiddenAt: string | null;
+                            /** @description ISO 8601 */
+                            firstSeenAt: string;
+                            /** @description ISO 8601 */
+                            lastSeenAt: string;
+                            product: {
+                                id: string;
+                                sku: string;
+                                name: string;
+                                archived: boolean;
+                            } | null;
+                            suggestion: {
+                                id: string;
+                                sku: string;
+                                name: string;
+                                /** @enum {string} */
+                                reason: "SKU" | "NOMBRE";
+                                score: number;
+                            } | null;
+                            latest: {
+                                /** @description YYYY-MM-DD, día de Cuba */
+                                day: string;
+                                /** @description ISO 8601 */
+                                readAt: string | null;
+                                currency: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                price: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                salePrice: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceFrom: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceTo: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceUsd: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                salePriceUsd: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceFromUsd: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                priceToUsd: string | null;
+                                rate: string | null;
+                                /** @description YYYY-MM-DD, día de Cuba */
+                                rateDate: string | null;
+                                rateSeries: string | null;
+                                available: boolean | null;
+                                /** @description Decimal(18,4) como texto */
+                                stock: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                sold: string | null;
+                                /** @description Decimal(18,4) como texto */
+                                soldInDay: string | null;
+                                /** @enum {string|null} */
+                                soldNote: "PRIMERA_FOTO" | "HUECO_DE_DIAS" | "SIN_DATO" | "ACUMULADO_BAJA" | null;
+                                warnings: string[];
+                            } | null;
+                        };
+                        photos: {
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            day: string;
+                            /** @description ISO 8601 */
+                            readAt: string | null;
+                            currency: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            price: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            salePrice: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceFrom: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceTo: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            salePriceUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceFromUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceToUsd: string | null;
+                            rate: string | null;
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            rateDate: string | null;
+                            rateSeries: string | null;
+                            available: boolean | null;
+                            /** @description Decimal(18,4) como texto */
+                            stock: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            sold: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            soldInDay: string | null;
+                            /** @enum {string|null} */
+                            soldNote: "PRIMERA_FOTO" | "HUECO_DE_DIAS" | "SIN_DATO" | "ACUMULADO_BAJA" | null;
+                            warnings: string[];
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    StoreController_link: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    productId: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        externalId: string;
+                        /** @enum {string} */
+                        kind: "product" | "combo";
+                        name: string;
+                        slug: string | null;
+                        sku: string | null;
+                        brand: string | null;
+                        categories: string[];
+                        hasVariants: boolean | null;
+                        /** @enum {string} */
+                        presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                        /** @description ISO 8601 */
+                        hiddenAt: string | null;
+                        /** @description ISO 8601 */
+                        firstSeenAt: string;
+                        /** @description ISO 8601 */
+                        lastSeenAt: string;
+                        product: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            archived: boolean;
+                        } | null;
+                        suggestion: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            /** @enum {string} */
+                            reason: "SKU" | "NOMBRE";
+                            score: number;
+                        } | null;
+                        latest: {
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            day: string;
+                            /** @description ISO 8601 */
+                            readAt: string | null;
+                            currency: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            price: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            salePrice: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceFrom: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceTo: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            salePriceUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceFromUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceToUsd: string | null;
+                            rate: string | null;
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            rateDate: string | null;
+                            rateSeries: string | null;
+                            available: boolean | null;
+                            /** @description Decimal(18,4) como texto */
+                            stock: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            sold: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            soldInDay: string | null;
+                            /** @enum {string|null} */
+                            soldNote: "PRIMERA_FOTO" | "HUECO_DE_DIAS" | "SIN_DATO" | "ACUMULADO_BAJA" | null;
+                            warnings: string[];
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    StoreController_unlink: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        externalId: string;
+                        /** @enum {string} */
+                        kind: "product" | "combo";
+                        name: string;
+                        slug: string | null;
+                        sku: string | null;
+                        brand: string | null;
+                        categories: string[];
+                        hasVariants: boolean | null;
+                        /** @enum {string} */
+                        presence: "VISIBLE" | "OCULTO" | "SIN_CONFIRMAR" | "RETIRADO";
+                        /** @description ISO 8601 */
+                        hiddenAt: string | null;
+                        /** @description ISO 8601 */
+                        firstSeenAt: string;
+                        /** @description ISO 8601 */
+                        lastSeenAt: string;
+                        product: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            archived: boolean;
+                        } | null;
+                        suggestion: {
+                            id: string;
+                            sku: string;
+                            name: string;
+                            /** @enum {string} */
+                            reason: "SKU" | "NOMBRE";
+                            score: number;
+                        } | null;
+                        latest: {
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            day: string;
+                            /** @description ISO 8601 */
+                            readAt: string | null;
+                            currency: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            price: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            salePrice: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceFrom: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceTo: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            salePriceUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceFromUsd: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            priceToUsd: string | null;
+                            rate: string | null;
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            rateDate: string | null;
+                            rateSeries: string | null;
+                            available: boolean | null;
+                            /** @description Decimal(18,4) como texto */
+                            stock: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            sold: string | null;
+                            /** @description Decimal(18,4) como texto */
+                            soldInDay: string | null;
+                            /** @enum {string|null} */
+                            soldNote: "PRIMERA_FOTO" | "HUECO_DE_DIAS" | "SIN_DATO" | "ACUMULADO_BAJA" | null;
+                            warnings: string[];
+                        } | null;
+                    };
+                };
+            };
+        };
+    };
+    StoreController_status: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        state: "SIN_CONFIGURAR" | "CONFIGURACION_INVALIDA" | "SIN_LEER" | "CONECTADA" | "CON_ERROR";
+                        configurationError: string | null;
+                        hasAccount: boolean;
+                        currency: string | null;
+                        /** @description ISO 8601 */
+                        lastSyncAt: string | null;
+                        lastError: string | null;
+                        running: {
+                            id: string;
+                            /** @enum {string} */
+                            status: "EN_CURSO" | "COMPLETADA" | "FALLIDA";
+                            queued: boolean;
+                            /** @description ISO 8601 */
+                            startedAt: string;
+                            /** @description ISO 8601 */
+                            endedAt: string | null;
+                            productsSeen: number;
+                            /** @enum {string|null} */
+                            catalogState: "COMPLETA" | "PARCIAL" | "SIN_CONFIGURAR" | null;
+                            /** @enum {string|null} */
+                            inventoryState: "COMPLETA" | "PARCIAL" | "SIN_CONFIGURAR" | null;
+                            errors: {
+                                stage: string;
+                                code: string;
+                                message: string;
+                            }[];
+                        } | null;
+                        lastRun: {
+                            id: string;
+                            /** @enum {string} */
+                            status: "EN_CURSO" | "COMPLETADA" | "FALLIDA";
+                            queued: boolean;
+                            /** @description ISO 8601 */
+                            startedAt: string;
+                            /** @description ISO 8601 */
+                            endedAt: string | null;
+                            productsSeen: number;
+                            /** @enum {string|null} */
+                            catalogState: "COMPLETA" | "PARCIAL" | "SIN_CONFIGURAR" | null;
+                            /** @enum {string|null} */
+                            inventoryState: "COMPLETA" | "PARCIAL" | "SIN_CONFIGURAR" | null;
+                            errors: {
+                                stage: string;
+                                code: string;
+                                message: string;
+                            }[];
+                        } | null;
+                        /** @description YYYY-MM-DD, día de Cuba */
+                        historySince: string | null;
+                        products: {
+                            total: number;
+                            unlinked: number;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    StoreController_request: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        /** @enum {string} */
+                        status: "EN_CURSO" | "COMPLETADA" | "FALLIDA";
+                        queued: boolean;
+                        /** @description ISO 8601 */
+                        startedAt: string;
+                        /** @description ISO 8601 */
+                        endedAt: string | null;
+                        productsSeen: number;
+                        /** @enum {string|null} */
+                        catalogState: "COMPLETA" | "PARCIAL" | "SIN_CONFIGURAR" | null;
+                        /** @enum {string|null} */
+                        inventoryState: "COMPLETA" | "PARCIAL" | "SIN_CONFIGURAR" | null;
+                        errors: {
+                            stage: string;
+                            code: string;
+                            message: string;
+                        }[];
                     };
                 };
             };
