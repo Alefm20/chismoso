@@ -270,6 +270,10 @@ const TOOL_LABEL: Record<string, string> = {
   search_store_products: "Buscando en la tienda",
   get_store_product_history: "Mirando la evolución en la tienda",
   trigger_store_sync: "Preparando una propuesta",
+  get_summary: "Mirando el resumen",
+  list_notifications: "Leyendo los avisos",
+  list_scheduled_agents: "Mirando los agentes programados",
+  propose_scheduled_agent: "Preparando una propuesta",
   Skill: "Cargando la skill",
   WebSearch: "Buscando en la web",
   WebFetch: "Leyendo una página web",
@@ -321,6 +325,10 @@ const TOOL_ABILITY: Record<string, string> = {
   search_store_products: "consultar la tienda TioDomin",
   get_store_product_history: "consultar la tienda TioDomin",
   trigger_store_sync: "proponer que se lea la tienda",
+  get_summary: "resumir qué cambió y qué está pendiente",
+  list_notifications: "leer tus avisos",
+  list_scheduled_agents: "ver los agentes programados",
+  propose_scheduled_agent: "proponer un agente programado",
 };
 
 const isProposal = (tool: string) => tool.startsWith("propose_");

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import type { SummaryActivityItem } from "@/lib/api/summary-types"
-import { actorLabel, attentionConfig, describeActivity, relativeTime } from "./summary-format"
+import { actorLabel, attentionConfig, changeText, describeActivity, relativeTime, splitAttention } from "./summary-format"
 
 const ACTIONS = [
   ...["proposed", "approved", "rejected", "started", "done", "failed", "cancelled", "needs_attention"].map((a) => `agent_plan.${a}`),
@@ -34,6 +34,9 @@ describe("attentionConfig", () => {
     ["pending_plans", "1 plan espera tu aprobación", "3 planes esperan tu aprobación", "/agent?tab=planes"],
     ["plans_attention", "1 plan necesita tu atención", "3 planes necesitan tu atención", "/agent?tab=planes"],
     ["pending_proposals", "1 acción espera tu confirmación", "3 acciones esperan tu confirmación", "/agent?tab=approvals"],
+    ["pending_recipes", "1 web espera que apruebes cómo se lee", "3 webs esperan que apruebes cómo se leen", "/collection"],
+    ["pending_matches", "1 oferta espera que confirmes su producto", "3 ofertas esperan que confirmes su producto", "/matching"],
+    ["broken_channels", "1 web no se puede leer", "3 webs no se pueden leer", "/collection"],
     ["unread_notifications", "1 aviso sin leer", "3 avisos sin leer", "/notifications?filter=unread"],
   ])("redacta %s y lleva a donde se resuelve", (key, one, many, href) => {
     expect(attentionConfig(key).text(1)).toBe(one)
@@ -43,6 +46,33 @@ describe("attentionConfig", () => {
   it("un aviso desconocido se muestra igualmente", () => {
     expect(attentionConfig("algo_nuevo").text(2)).toBe("algo nuevo: 2")
     expect(attentionConfig("algo_nuevo").href).toBe("/agent")
+  })
+})
+
+describe("splitAttention", () => {
+  const attention = [
+    { key: "pending_proposals", count: 1, severity: "warning" as const },
+    { key: "broken_channels", count: 2, severity: "error" as const },
+    { key: "pending_recipes", count: 1, severity: "warning" as const },
+  ]
+  const as = (...permissions: string[]) => splitAttention(attention, (p) => permissions.includes(p))
+
+  it("separa lo que puede decidir de lo que solo le conviene saber", () => {
+    const { decide, know } = as("ia.usar", "ia.aprobar", "canales.ver", "estrategias.aprobar")
+    expect(decide.map((e) => e.key)).toEqual(["pending_proposals", "pending_recipes"])
+    expect(know.map((e) => e.key)).toEqual(["broken_channels"])
+  })
+  it("a quien no aprueba no le dice que espera su decisión, ni le enlaza una pantalla que no puede abrir", () => {
+    const { decide, know } = as("ia.usar")
+    expect(decide).toEqual([])
+    expect(know[0]).toMatchObject({ text: "1 acción que pediste espera a quien aprueba", href: "/agent?tab=approvals" })
+    expect(know[1].href).toBeNull()
+  })
+})
+
+describe("changeText", () => {
+  it("con signo, y nada si no se puede comparar", () => {
+    expect([changeText(-3.8), changeText(12), changeText(0), changeText(null)]).toEqual(["−3.8\u00a0%", "+12\u00a0%", "0\u00a0%", null])
   })
 })
 

@@ -8,6 +8,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { CUBA } from "@/components/app/market/market-utils"
+import { formatZonedDateTime } from "@/lib/date"
 import type { AgentRun, AgentRunStatus } from "@/lib/api/autonomy-types"
 
 export const runStatusLabel: Record<AgentRunStatus, string> = {
@@ -19,8 +21,7 @@ export const runStatusLabel: Record<AgentRunStatus, string> = {
   SKIPPED: "Omitida",
 }
 
-export const formatDate = (iso: string) =>
-  new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })
+export const formatDate = (iso: string) => formatZonedDateTime(iso, CUBA)
 
 export function RunsTab({ runs, selectedId }: { runs: AgentRun[]; selectedId?: string }) {
   if (runs.length === 0) {

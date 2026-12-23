@@ -89,6 +89,7 @@ const ARGS: Record<string, unknown[]> = {
   listStudyReports: [{}],
   getStudyReport: [ID],
   createGoal: [{ title: "Prueba" }],
+  createScheduledAgent: [{ kind: "VIGILAR_PRECIOS", title: "Prueba", schedule: { hour: 9, weekdays: [1] }, budget: { maxTurns: 15, tokensPerDay: 100000 } }],
   pauseGoal: [ID],
   resumeGoal: [ID],
   stopGoal: [ID],

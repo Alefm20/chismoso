@@ -144,34 +144,42 @@ export class MatchesService {
        ${q.competitor ? Prisma.sql`AND o.competitor_id = ${q.competitor}::uuid` : Prisma.empty}
        ${q.market ? Prisma.sql`AND (${market} OR ${q.market} = ANY(s.markets))` : Prisma.empty}
        ${Prisma.join(likeWords(q.q).map((like) => Prisma.sql`AND lower(concat_ws(' ', o.title, o.brand, o.sku)) LIKE ${like}`).concat(Prisma.empty), ' ')}`;
-    return this.db.run(tenantOf(ctx), async (tx) => {
-      const [{ ids, total }] = await tx.$queryRaw<{ ids: string[]; total: bigint }[]>`
+    const { ids, total, offers, pending } = await this.db.run(tenantOf(ctx), async (tx) => {
+      // Tras una carga grande y hasta el siguiente ANALYZE, Postgres cree que estas tablas están
+      // casi vacías y une fila a fila: 5.000 × 5.000 pasaba de los 5 s de la transacción.
+      await tx.$executeRaw`SET LOCAL enable_nestloop = off`;
+      const [page] = await tx.$queryRaw<{ ids: string[]; total: bigint }[]>`
         WITH found AS MATERIALIZED (SELECT o.id, o.last_seen_at, s.best ${from})
         SELECT ARRAY(SELECT id::text FROM found ORDER BY best DESC NULLS LAST, last_seen_at DESC, id LIMIT ${q.pageSize} OFFSET ${(q.page - 1) * q.pageSize}) AS ids,
                (SELECT count(*) FROM found) AS total`;
-      const offers = new Map((await tx.offer.findMany({ where: { id: { in: ids } }, include: { ...offerInclude, category: offerFields.category } })).map((o) => [o.id, o]));
+      await tx.$executeRaw`SET LOCAL enable_nestloop = on`;
+      const { ids } = page;
+      const offers = await tx.offer.findMany({ where: { id: { in: ids } }, include: { ...offerInclude, category: offerFields.category } });
       const pending = await tx.offerProductMatch.findMany({
         where: { offerId: { in: ids }, status: 'PENDIENTE', masterProduct: { archivedAt: null } },
         include: matchInclude,
         orderBy: [{ confidence: 'desc' }, { id: 'asc' }],
       });
-      const items = ids.map((id) => {
-        const o = offers.get(id)!;
-        const suggestions = pending.filter((m) => m.offerId === id).map((m) => {
-          // El porqué se calcula con los datos de ahora, no con los de cuando se sugirió.
-          const master = masterForMatch(m.masterProduct);
-          const why = createMasterMatcher([master])(forMatch(o)).at(0);
-          const { category } = m.masterProduct;
-          return {
-            id: m.id, masterProductId: m.masterProductId, brand: master.brand, model: master.model, market: master.market, categoryPath: category.path,
-            comparableQty: dec(m.masterProduct.comparableQty), comparableUnit: category.market.comparableUnit, confidence: m.confidence.toFixed(4), method: m.method,
-            reasons: why?.reasons ?? [], warnings: why?.warnings ?? ['El producto o la oferta han cambiado desde que se sugirió'], blocked: equivalenceIssues(forMatch(o), master),
-          };
-        });
-        return { offer: offerView(o), suggestions };
-      });
-      return { items, total: Number(total), page: q.page, pageSize: q.pageSize };
+      return { ...page, offers, pending };
     });
+    // Fuera de la transacción: solo cálculo.
+    const byId = new Map(offers.map((o) => [o.id, o]));
+    const items = ids.map((id) => {
+      const o = byId.get(id)!;
+      const suggestions = pending.filter((m) => m.offerId === id).map((m) => {
+        // El porqué se calcula con los datos de ahora, no con los de cuando se sugirió.
+        const master = masterForMatch(m.masterProduct);
+        const why = createMasterMatcher([master])(forMatch(o)).at(0);
+        const { category } = m.masterProduct;
+        return {
+          id: m.id, masterProductId: m.masterProductId, brand: master.brand, model: master.model, market: master.market, categoryPath: category.path,
+          comparableQty: dec(m.masterProduct.comparableQty), comparableUnit: category.market.comparableUnit, confidence: m.confidence.toFixed(4), method: m.method,
+          reasons: why?.reasons ?? [], warnings: why?.warnings ?? ['El producto o la oferta han cambiado desde que se sugirió'], blocked: equivalenceIssues(forMatch(o), master),
+        };
+      });
+      return { offer: offerView(o), suggestions };
+    });
+    return { items, total: Number(total), page: q.page, pageSize: q.pageSize };
   }
 
   // ---------- Decidir ----------

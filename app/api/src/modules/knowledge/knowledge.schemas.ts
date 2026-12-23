@@ -60,5 +60,8 @@ export type ProposeKnowledgeInput = z.infer<typeof proposeKnowledgeSchema>;
 
 export const contextQuerySchema = z.object({
   focus: z.string().trim().max(100).optional(),
+  // Lo que la persona tiene delante.
+  competitorId: z.uuid().optional(),
+  productId: z.uuid().optional(),
 });
 export type ContextQuery = z.infer<typeof contextQuerySchema>;

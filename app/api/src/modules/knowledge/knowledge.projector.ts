@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { KnowledgeOrigin, KnowledgeStatus } from '../../generated/prisma/enums.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { PERSON_KEY, type Relation } from './knowledge.catalog.js';
+import { MarketProjector } from './market.projector.js';
 import { KnowledgeService, type KnowledgeActor } from './knowledge.service.js';
 
 // Lo que un paso de un plan puede declarar como producido: nodos del cerebro.
@@ -17,8 +18,8 @@ export interface ProjectionResult {
 }
 
 /**
- * Proyecta al cerebro lo que Chismoso ya sabe (DEC-064): la persona y sus
- * planes. Idempotente: se puede repetir y no duplica. Lo reutiliza el
+ * Proyecta al cerebro lo que Chismoso ya sabe (DEC-064): la empresa, sus planes, el
+ * mercado, las conversaciones y las decisiones. Idempotente: se puede repetir y no duplica. Lo reutiliza el
  * extractor de eventos.
  */
 @Injectable()
@@ -28,6 +29,7 @@ export class KnowledgeProjector {
   constructor(
     private readonly db: TenantDb,
     private readonly knowledge: KnowledgeService,
+    private readonly market: MarketProjector,
   ) {}
 
   /** El nodo raíz de la empresa. */
@@ -146,7 +148,9 @@ export class KnowledgeProjector {
     await this.person(tenantId);
     const plans = await this.db.run(tenantId, (tx) => tx.agentPlan.findMany({ select: { id: true } }));
     for (const p of plans) await this.projectPlan(tenantId, p.id);
-    const obsoleted = await this.reconcile(tenantId);
+    const market = await this.market.syncMarket(tenantId);
+    const activity = await this.market.syncActivity(tenantId);
+    const obsoleted = (await this.reconcile(tenantId)) + market.obsoleted + activity.obsoleted;
     const after = await this.counts(tenantId);
     const result = { nodes: after.nodes - before.nodes, edges: after.edges - before.edges, obsoleted };
     this.logger.log(`proyección del cerebro: ${JSON.stringify(result)}`);
