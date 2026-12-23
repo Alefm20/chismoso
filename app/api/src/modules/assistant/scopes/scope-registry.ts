@@ -3,8 +3,18 @@ import { SCOPE_KEYS, type ScopeKey } from './scope-keys.js';
 import { skillView, type SkillName, type SkillView } from './scope-skills.js';
 import { loadChats } from '../chat-loader.js';
 
+/**
+ * Conversación guardada de una pantalla que ya no existe. No es un ámbito más: no
+ * está en SCOPE_KEYS, no se publica ni se puede pedir. Es el valor que dejó la
+ * migración retirar_dominio_empleo, y en él cae también cualquiera desconocido.
+ */
+export const RETIRED_SCOPE = 'retirada';
+
+/** Ámbito con el que puede correr una conversación guardada. */
+export type SessionScope = ScopeKey | typeof RETIRED_SCOPE;
+
 export interface ScopeDef {
-  key: ScopeKey;
+  key: SessionScope;
   label: string;
   // Rutas del dashboard que resuelven a este ámbito. Coincide la ruta exacta
   // o un subnivel (`/products` cubre `/products/123`); `/` solo coincide exacta.
@@ -31,25 +41,35 @@ export const SCOPES: readonly ScopeDef[] = CHATS.map(({ key, label, paths, purpo
   suggestions,
 }));
 
-const BY_KEY = new Map(SCOPES.map((s) => [s.key, s]));
+// Mínimo privilegio: lista fija y solo de lectura. No crece con las tools nuevas.
+const RETIRED_TOOL_IDS = ['knowledge_context', 'knowledge_neighbors', 'list_active_plans', 'get_plan_status'];
+const RETIRED: ScopeDef = {
+  key: RETIRED_SCOPE,
+  label: 'Pantalla retirada',
+  paths: [],
+  purpose:
+    'Esta conversación es de una pantalla que ya no existe en Chismoso. Dilo si te piden algo de ella. Aquí solo puedes consultar la memoria y los planes; para cualquier otra cosa, sugiere abrir una conversación nueva en la pantalla que corresponda.',
+  web: false,
+  skills: [],
+  suggestions: [],
+};
 
-export function scopeDef(key: ScopeKey): ScopeDef {
+const BY_KEY = new Map<SessionScope, ScopeDef>([...SCOPES, RETIRED].map((s) => [s.key, s]));
+
+export function scopeDef(key: SessionScope): ScopeDef {
   return BY_KEY.get(key) as ScopeDef;
 }
 
-// Ámbito para una sesión cuyo ámbito guardado ya no existe: solo lectura y sin web.
-const FALLBACK_SCOPE: ScopeKey = 'summary';
-
-/** Ámbito con el que corre una sesión guardada. Uno retirado nunca gana permisos. */
-export function sessionScope(stored: string): ScopeKey {
-  return (SCOPE_KEYS as readonly string[]).includes(stored) ? (stored as ScopeKey) : FALLBACK_SCOPE;
+/** Ámbito con el que corre una sesión guardada. Uno retirado o desconocido solo lee. */
+export function sessionScope(stored: string): SessionScope {
+  return (SCOPE_KEYS as readonly string[]).includes(stored) ? (stored as ScopeKey) : RETIRED_SCOPE;
 }
 
 /**
  * Skills que el ámbito carga de verdad. `available` sale de la configuración de
  * la API (hay plugin con skills): prompt, tools y «/skill» dependen de esto.
  */
-export function scopeSkills(key: ScopeKey, available: boolean): readonly SkillName[] {
+export function scopeSkills(key: SessionScope, available: boolean): readonly SkillName[] {
   return available ? scopeDef(key).skills : [];
 }
 
@@ -70,9 +90,12 @@ export function scopeViews(pluginDir?: string): ScopeView[] {
   }));
 }
 
-const TOOLS_BY_SCOPE = new Map(CHATS.map((c) => [c.key, c.tools.map((id) => toolDef(id) as ToolDef)]));
+const TOOLS_BY_SCOPE = new Map<SessionScope, ToolDef[]>([
+  ...CHATS.map((c): [SessionScope, ToolDef[]] => [c.key, c.tools.map((id) => toolDef(id) as ToolDef)]),
+  [RETIRED_SCOPE, RETIRED_TOOL_IDS.map((id) => toolDef(id) as ToolDef)],
+]);
 
 /** Tools de un ámbito (las que declara su chat), en el orden del catálogo. */
-export function toolsForScope(key: ScopeKey): readonly ToolDef[] {
+export function toolsForScope(key: SessionScope): readonly ToolDef[] {
   return TOOLS_BY_SCOPE.get(key) as ToolDef[];
 }

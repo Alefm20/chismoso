@@ -1,6 +1,5 @@
 import { assertNoExternal, type ToolDef } from '../tools/tool-catalog.js';
-import { scopeDef, scopeSkills, toolsForScope } from '../scopes/scope-registry.js';
-import type { ScopeKey } from '../scopes/scope-keys.js';
+import { scopeDef, scopeSkills, toolsForScope, type SessionScope } from '../scopes/scope-registry.js';
 import { MCP_SERVER_NAME } from './mcp-tool-name.js';
 import { skillId, skillPluginDirs, type SkillName } from '../scopes/scope-skills.js';
 
@@ -26,7 +25,7 @@ export interface ToolingOverride {
   skills: readonly SkillName[];
 }
 
-export function scopeTooling(scope: ScopeKey, skillsAvailable: boolean, override?: ToolingOverride): ScopeTooling {
+export function scopeTooling(scope: SessionScope, skillsAvailable: boolean, override?: ToolingOverride): ScopeTooling {
   const tools = override ? override.tools : toolsForScope(scope);
   assertNoExternal(tools);
   const mcp = tools.map((t) => t.id);
@@ -55,7 +54,7 @@ export interface ClaudeArgsInput {
   /** La entrada es JSON (mensaje con adjuntos). */
   streamInput?: boolean;
   systemPrompt: string;
-  scope: ScopeKey;
+  scope: SessionScope;
   /** Conversación: el MCP la adjunta a las propuestas para poder rastrearlas. */
   sessionId?: string;
   /** ID completo del modelo (catálogo de models/). */

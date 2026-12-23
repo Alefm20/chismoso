@@ -276,7 +276,6 @@ Aún no tienes herramientas propias de esta pantalla: todavía no puedes consult
       "¿Hay tareas fallidas?",
     ],
     "tools": [
-      "system_health",
       "knowledge_context",
       "knowledge_neighbors",
       "propose_knowledge",
@@ -671,7 +670,6 @@ Aún no tienes herramientas propias de esta pantalla: todavía no puedes consult
       "¿Hay tareas fallidas?",
     ],
     "tools": [
-      "system_health",
       "knowledge_context",
       "knowledge_neighbors",
       "propose_knowledge",
@@ -803,7 +801,7 @@ exports[`golden: argv de claude -p > agent · plugin=false 1`] = `
   "<system>",
   "--exclude-dynamic-system-prompt-sections",
   "--mcp-config",
-  "{"mcpServers":{"chismoso":{"command":"/usr/local/bin/node","args":["/mcp/main.js"],"env":{"API_URL":"\${CHISMOSO_API_URL}","PLUGIN_CLIENT_KEY":"\${PLUGIN_CLIENT_KEY}","CHISMOSO_TOOLS":"system_health,knowledge_context,knowledge_neighbors,propose_knowledge,propose_plan,list_active_plans,get_plan_status,get_plan_step_log,propose_cancel_plan","CHISMOSO_SESSION_ID":"session-1"}}}}",
+  "{"mcpServers":{"chismoso":{"command":"/usr/local/bin/node","args":["/mcp/main.js"],"env":{"API_URL":"\${CHISMOSO_API_URL}","PLUGIN_CLIENT_KEY":"\${PLUGIN_CLIENT_KEY}","CHISMOSO_TOOLS":"knowledge_context,knowledge_neighbors,propose_knowledge,propose_plan,list_active_plans,get_plan_status,get_plan_step_log,propose_cancel_plan","CHISMOSO_SESSION_ID":"session-1"}}}}",
   "--strict-mcp-config",
   "--setting-sources",
   "",
@@ -812,7 +810,7 @@ exports[`golden: argv de claude -p > agent · plugin=false 1`] = `
   "--tools",
   "",
   "--allowedTools",
-  "mcp__chismoso__system_health,mcp__chismoso__knowledge_context,mcp__chismoso__knowledge_neighbors,mcp__chismoso__propose_knowledge,mcp__chismoso__propose_plan,mcp__chismoso__list_active_plans,mcp__chismoso__get_plan_status,mcp__chismoso__get_plan_step_log,mcp__chismoso__propose_cancel_plan",
+  "mcp__chismoso__knowledge_context,mcp__chismoso__knowledge_neighbors,mcp__chismoso__propose_knowledge,mcp__chismoso__propose_plan,mcp__chismoso__list_active_plans,mcp__chismoso__get_plan_status,mcp__chismoso__get_plan_step_log,mcp__chismoso__propose_cancel_plan",
   "--permission-mode",
   "dontAsk",
   "--max-turns",
@@ -835,7 +833,7 @@ exports[`golden: argv de claude -p > agent · plugin=true 1`] = `
   "<system>",
   "--exclude-dynamic-system-prompt-sections",
   "--mcp-config",
-  "{"mcpServers":{"chismoso":{"command":"/usr/local/bin/node","args":["/mcp/main.js"],"env":{"API_URL":"\${CHISMOSO_API_URL}","PLUGIN_CLIENT_KEY":"\${PLUGIN_CLIENT_KEY}","CHISMOSO_TOOLS":"system_health,knowledge_context,knowledge_neighbors,propose_knowledge,propose_plan,list_active_plans,get_plan_status,get_plan_step_log,propose_cancel_plan","CHISMOSO_SESSION_ID":"session-1"}}}}",
+  "{"mcpServers":{"chismoso":{"command":"/usr/local/bin/node","args":["/mcp/main.js"],"env":{"API_URL":"\${CHISMOSO_API_URL}","PLUGIN_CLIENT_KEY":"\${PLUGIN_CLIENT_KEY}","CHISMOSO_TOOLS":"knowledge_context,knowledge_neighbors,propose_knowledge,propose_plan,list_active_plans,get_plan_status,get_plan_step_log,propose_cancel_plan","CHISMOSO_SESSION_ID":"session-1"}}}}",
   "--strict-mcp-config",
   "--setting-sources",
   "",
@@ -844,7 +842,7 @@ exports[`golden: argv de claude -p > agent · plugin=true 1`] = `
   "--tools",
   "",
   "--allowedTools",
-  "mcp__chismoso__system_health,mcp__chismoso__knowledge_context,mcp__chismoso__knowledge_neighbors,mcp__chismoso__propose_knowledge,mcp__chismoso__propose_plan,mcp__chismoso__list_active_plans,mcp__chismoso__get_plan_status,mcp__chismoso__get_plan_step_log,mcp__chismoso__propose_cancel_plan",
+  "mcp__chismoso__knowledge_context,mcp__chismoso__knowledge_neighbors,mcp__chismoso__propose_knowledge,mcp__chismoso__propose_plan,mcp__chismoso__list_active_plans,mcp__chismoso__get_plan_status,mcp__chismoso__get_plan_step_log,mcp__chismoso__propose_cancel_plan",
   "--permission-mode",
   "dontAsk",
   "--max-turns",
@@ -1791,7 +1789,7 @@ exports[`golden: argv de claude -p > worker · tools del chat 1`] = `
   "<system>",
   "--exclude-dynamic-system-prompt-sections",
   "--mcp-config",
-  "{"mcpServers":{"chismoso":{"command":"/usr/local/bin/node","args":["/mcp/main.js"],"env":{"API_URL":"\${CHISMOSO_API_URL}","PLUGIN_CLIENT_KEY":"\${PLUGIN_CLIENT_KEY}","CHISMOSO_TOOLS":"system_health,knowledge_context,knowledge_neighbors,propose_knowledge,propose_plan,list_active_plans,get_plan_status,get_plan_step_log,propose_cancel_plan"}}}}",
+  "{"mcpServers":{"chismoso":{"command":"/usr/local/bin/node","args":["/mcp/main.js"],"env":{"API_URL":"\${CHISMOSO_API_URL}","PLUGIN_CLIENT_KEY":"\${PLUGIN_CLIENT_KEY}","CHISMOSO_TOOLS":"knowledge_context,knowledge_neighbors,propose_knowledge,propose_plan,list_active_plans,get_plan_status,get_plan_step_log,propose_cancel_plan"}}}}",
   "--strict-mcp-config",
   "--setting-sources",
   "",
@@ -1800,7 +1798,7 @@ exports[`golden: argv de claude -p > worker · tools del chat 1`] = `
   "--tools",
   "WebSearch,WebFetch",
   "--allowedTools",
-  "mcp__chismoso__system_health,mcp__chismoso__knowledge_context,mcp__chismoso__knowledge_neighbors,mcp__chismoso__propose_knowledge,mcp__chismoso__propose_plan,mcp__chismoso__list_active_plans,mcp__chismoso__get_plan_status,mcp__chismoso__get_plan_step_log,mcp__chismoso__propose_cancel_plan,WebSearch,WebFetch",
+  "mcp__chismoso__knowledge_context,mcp__chismoso__knowledge_neighbors,mcp__chismoso__propose_knowledge,mcp__chismoso__propose_plan,mcp__chismoso__list_active_plans,mcp__chismoso__get_plan_status,mcp__chismoso__get_plan_step_log,mcp__chismoso__propose_cancel_plan,WebSearch,WebFetch",
   "--permission-mode",
   "dontAsk",
   "--max-turns",
@@ -1814,7 +1812,6 @@ Ayudas a consultar la memoria de Chismoso, las tareas y la auditoría del agente
 Solo actúas a través de las herramientas MCP de chismoso (la API propia). Si algo queda fuera de tus herramientas, dilo y sugiere en qué pantalla se hace.
 
 Herramientas disponibles aquí:
-- system_health: comprueba que la API responde
 - knowledge_context: consulta la memoria de Chismoso (qué sabe de la persona)
 - knowledge_neighbors: recorre las relaciones de un nodo de la memoria
 - propose_knowledge: propone un dato para la memoria (queda pendiente hasta que la persona lo confirme)
@@ -1841,7 +1838,6 @@ Ayudas a consultar la memoria de Chismoso, las tareas y la auditoría del agente
 Solo actúas a través de las herramientas MCP de chismoso (la API propia). Si algo queda fuera de tus herramientas, dilo y sugiere en qué pantalla se hace.
 
 Herramientas disponibles aquí:
-- system_health: comprueba que la API responde
 - knowledge_context: consulta la memoria de Chismoso (qué sabe de la persona)
 - knowledge_neighbors: recorre las relaciones de un nodo de la memoria
 - propose_knowledge: propone un dato para la memoria (queda pendiente hasta que la persona lo confirme)
