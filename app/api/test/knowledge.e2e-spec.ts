@@ -115,7 +115,10 @@ describe('Knowledge service (e2e)', () => {
       'knowledge.node.correct',
       'knowledge.node.obsolete',
     ]);
-    expect(events[1].before).toMatchObject({ status: 'INFERRED', label: 'Híbrido' });
+    // Sin confirmar no lo veía todo el mundo: su texto no va a la auditoría; el corregido, sí.
+    expect(events[1].before).toEqual({ status: 'INFERRED' });
+    expect(events[1].after).toMatchObject({ status: 'CONFIRMED', label: 'Remoto' });
+    expect(events[2].before).toMatchObject({ status: 'CONFIRMED', label: 'Remoto' });
   });
 
   it('el nodo raíz Persona no se cura (dejaría el grafo sin raíz)', async () => {

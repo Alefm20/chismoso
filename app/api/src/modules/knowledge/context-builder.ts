@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { KnowledgeStatus } from '../../generated/prisma/enums.js';
+import type { Viewer } from '../../core/context/identity.js';
 import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
+import { TENTATIVE, visibleNodes } from './visibility.js';
 import { PERSON_KEY } from './knowledge.catalog.js';
 
 // Presupuesto del bloque de memoria (~2k tokens). Cada sección tiene su
@@ -12,7 +14,6 @@ const LABEL_MAX = 160;
 const PROFILE_TYPES = ['Technology', 'Skill', 'Language'];
 const PREFERENCE_TYPES = ['Preference', 'Exclusion', 'Goal'];
 const USABLE: KnowledgeStatus[] = ['CONFIRMED'];
-const TENTATIVE: KnowledgeStatus[] = ['INFERRED', 'PENDING'];
 
 // Cualquier variante de la etiqueta del bloque (</memoria >, < /memoria>…).
 export const MEMORY_TAG = /<\s*\/?\s*memoria\s*>/gi;
@@ -33,17 +34,21 @@ export interface BuiltContext {
 /**
  * Context Builder (S5): convierte el cerebro en un bloque compacto para el
  * prompt. Prioriza lo confirmado, marca lo tentativo como tal y nunca incluye
- * lo rechazado ni lo obsoleto. No depende de --resume (CA6).
+ * lo rechazado ni lo obsoleto, ni lo que propuso el asistente de otra persona y
+ * nadie ha confirmado. No depende de --resume (CA6).
  */
 @Injectable()
 export class ContextBuilder {
   constructor(private readonly db: TenantDb) {}
 
-  async build(tenantId: string, opts: { focus?: string; budget?: number } = {}): Promise<BuiltContext> {
-    return this.db.run(tenantId, (tx) => this.compose(tx, tenantId, opts));
+  /** Para el chat de `who`. */
+  async build(who: Viewer, opts: { focus?: string; budget?: number } = {}): Promise<BuiltContext> {
+    return this.db.run(who.tenantId, (tx) => this.compose(tx, who, opts));
   }
 
-  private async compose(tx: TenantTx, tenantId: string, opts: { focus?: string; budget?: number }): Promise<BuiltContext> {
+  private async compose(tx: TenantTx, who: Viewer, opts: { focus?: string; budget?: number }): Promise<BuiltContext> {
+    const { tenantId } = who;
+    const visible = visibleNodes(who, { chat: true });
     const budget = opts.budget ?? MEMORY_BUDGET_CHARS;
     const me = await tx.knowledgeNode.findUnique({
       where: { tenantId_type_key: { tenantId, type: 'Person', key: PERSON_KEY } },
@@ -55,7 +60,7 @@ export class ContextBuilder {
     const fromMe = (types: string[], statuses: KnowledgeStatus[], take: number) =>
       me
         ? tx.knowledgeEdge.findMany({
-            where: { fromId: me.id, status: { in: statuses }, to: { type: { in: types }, status: { in: statuses } } },
+            where: { fromId: me.id, status: { in: statuses }, to: { type: { in: types }, status: { in: statuses }, ...visible } },
             include: { to: { select: { id: true, type: true, label: true, status: true } } },
             orderBy: { updatedAt: 'desc' },
             take,
@@ -67,7 +72,7 @@ export class ContextBuilder {
     const prefs = await fromMe(PREFERENCE_TYPES, USABLE, 30);
     const tentative = await fromMe([...PREFERENCE_TYPES, ...PROFILE_TYPES], TENTATIVE, 10);
     const learnings = await tx.knowledgeNode.findMany({
-      where: { type: 'Learning', status: 'CONFIRMED' },
+      where: { type: 'Learning', status: 'CONFIRMED', ...visible },
       orderBy: { updatedAt: 'desc' },
       take: 10,
       select: { id: true, label: true },
@@ -126,10 +131,10 @@ export class ContextBuilder {
 
     if (opts.focus) {
       const focus = await tx.knowledgeNode.findMany({
-        where: { label: { contains: opts.focus, mode: 'insensitive' }, status: { in: [...USABLE, ...TENTATIVE] } },
+        where: { label: { contains: opts.focus, mode: 'insensitive' }, status: { in: [...USABLE, ...TENTATIVE] }, ...visible },
         take: 10,
         include: {
-          outgoing: { where: { status: { in: USABLE } }, include: { to: { select: { label: true } } }, take: 5 },
+          outgoing: { where: { status: { in: USABLE }, to: visible }, include: { to: { select: { label: true } } }, take: 5 },
         },
       });
       section(

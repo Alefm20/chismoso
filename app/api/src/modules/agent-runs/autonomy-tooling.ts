@@ -6,8 +6,12 @@ import type { ActionType, AutonomyPolicies } from '../../core/system-settings/sy
 
 // Tools de escritura que el agente autónomo puede usar, por tipo de acción.
 // Solo se exponen si la política de esa acción es AUTONOMOUS en este momento.
-// Hoy ninguna: el agente autónomo solo lee, busca en la web y sugiere.
+// Salen del catálogo (`action`). Hoy ninguna: el agente autónomo solo lee, busca en
+// la web y sugiere.
 export const ACTION_TOOLS: Partial<Record<ActionType, readonly string[]>> = {};
+for (const { id, risk, action } of TOOL_CATALOG) {
+  if (risk === 'write' && action) ACTION_TOOLS[action] = [...(ACTION_TOOLS[action] ?? []), id];
+}
 
 // Lectura útil para decidir.
 const READ_TOOLS = ['system_health', 'knowledge_context', 'knowledge_neighbors'];

@@ -7,7 +7,7 @@ import { writeFileSync } from 'node:fs';
 import { ApiClient } from '../src/api-client.js';
 import { createServer } from '../src/server.js';
 
-const api = new ApiClient({ baseUrl: 'http://manifest.invalid', clientKey: 'x' });
+const api = new ApiClient({ baseUrl: 'http://manifest.invalid', clientKey: 'x', agentToken: 'manifiesto' });
 const [clientT, serverT] = InMemoryTransport.createLinkedPair();
 await createServer(api).connect(serverT);
 const client = new Client({ name: 'manifest', version: '0' });

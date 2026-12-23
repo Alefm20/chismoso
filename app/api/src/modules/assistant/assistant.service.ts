@@ -30,11 +30,12 @@ import { attachmentInput } from './attachments/attachment-input.js';
 import { AttachmentsService } from './attachments/attachments.service.js';
 import { ProposalsService } from './proposals/proposals.service.js';
 import type { ScopeKey } from './scopes/scope-keys.js';
-import { scopeDef, scopeSkills, scopeViews, sessionScope, type SessionScope } from './scopes/scope-registry.js';
+import { scopeDef, scopeSkills, scopeViews, sessionScope, toolsFor, type SessionScope } from './scopes/scope-registry.js';
 import { buildSuggestions, hasDynamicSuggestions, type AssistantSuggestion } from './scopes/suggestions.js';
 import { SummaryService } from '../summary/summary.service.js';
 import type { CreateAssistantSessionInput } from './assistant.schemas.js';
-import { buildClaudeArgs, buildClaudeEnv } from './runtime/claude-args.js';
+import { AgentIdentity } from './runtime/agent-identity.js';
+import { buildClaudeArgs, buildClaudeEnv, hideSecrets } from './runtime/claude-args.js';
 import { limitsForScope } from './runtime/scope-limits.js';
 import { CLAUDE_SPAWNER, type ClaudeChild, type ClaudeSpawner } from './runtime/claude-spawner.js';
 import {
@@ -47,6 +48,9 @@ import {
 
 export type AssistantStreamEvent = AssistantEvent | { type: 'error'; message: string; code: string };
 
+/** `access_lost`: se cerró la sesión de la persona o cambiaron sus permisos. */
+type StopReason = 'cancelled' | 'timeout' | 'access_lost';
+
 interface RunningRun {
   sessionId: string;
   // De quién es la conversación: solo esa persona la ve en curso y la detiene.
@@ -54,7 +58,9 @@ interface RunningRun {
   // Modelo con el que corre este turno (se guarda con la respuesta).
   model?: string;
   child?: ClaudeChild;
-  stop: (reason: 'cancelled' | 'timeout') => void;
+  // Tapa los secretos del proceso en lo que escribe.
+  hide: (text: string) => string;
+  stop: (reason: StopReason) => void;
   // Fuerza el fin del bombeo aunque el proceso no emita close (salvaguarda).
   abandon?: () => void;
   timers: NodeJS.Timeout[];
@@ -62,10 +68,12 @@ interface RunningRun {
 
 export interface AssistantRun {
   done: Promise<void>;
-  cancel: () => void;
+  cancel: (reason?: 'cancelled' | 'access_lost') => void;
 }
 
 const STDERR_TAIL = 500;
+// Se guarda más de lo que se enseña: un secreto cortado por la mitad no se taparía.
+const STDERR_BUFFER = 20_000;
 
 // Directorio de trabajo de cada `claude -p` (aislado del repo).
 const assistantCwd = () => join(tmpdir(), 'chismoso-assistant');
@@ -92,6 +100,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
     private readonly attachments: AttachmentsService,
     @Inject(CLAUDE_SPAWNER) private readonly spawner: ClaudeSpawner,
     private readonly summary: SummaryService,
+    private readonly identity: AgentIdentity,
   ) {}
 
   // Un reinicio de la API pierde los subprocesos: nada puede seguir RUNNING.
@@ -168,10 +177,12 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
   }
 
   // Ámbitos (prompt + tools + sugerencias por página) y modelos elegibles.
-  // El dashboard los consulta para no duplicar la tabla de páginas.
-  scopes() {
+  // El dashboard los consulta para no duplicar la tabla de páginas. Las tools son
+  // las que tendría esta persona, no todas las de la pantalla.
+  async scopes(viewer: Viewer) {
+    const person = await this.identity.of(viewer);
     return {
-      scopes: scopeViews(this.settings.pluginDir),
+      scopes: scopeViews(this.settings.pluginDir, (scope) => (person ? toolsFor(scope, person.access.permissions, person.policies) : [])),
       models: MODEL_CATALOG,
       defaultModel: resolveModel(null, this.settings.defaultModel),
     };
@@ -309,8 +320,8 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
   }
 
   // S5: la memoria sale del cerebro (independiente de --resume).
-  private async memory(tenantId: string): Promise<string> {
-    return (await this.contextBuilder.build(tenantId)).text;
+  private async memory(viewer: Viewer): Promise<string> {
+    return (await this.contextBuilder.build(viewer)).text;
   }
 
   /**
@@ -331,12 +342,13 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
 
     let resolveDone!: () => void;
     const done = new Promise<void>((r) => (resolveDone = r));
-    let stopReason: 'cancelled' | 'timeout' | null = null;
+    let stopReason: StopReason | null = null;
     // Se fija al leer la sesión (turnos y tiempo dependen del ámbito).
     let limits = settings.limitsFor('all');
     const run: RunningRun = {
       sessionId,
       viewer,
+      hide: (text) => text,
       timers: [],
       stop: (reason) => {
         if (stopReason) return;
@@ -365,10 +377,15 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
       // Antes de guardar nada: un «/» no permitido responde 400.
       const message = toClaudeMessage(content, scopeSkills(scope, Boolean(settings.pluginDir)));
 
+      // Lo que puede hacer ahora mismo la persona es lo que puede su asistente.
+      const person = await this.identity.of(viewer);
+      if (!person) throw new ForbiddenException('no puedes usar el asistente');
+      const tools = toolsFor(scope, person.access.permissions, person.policies);
+
       const files = await this.attachments.load(viewer, sessionId, attachmentIds ?? []);
 
-      await db(async (tx) => {
-        await tx.assistantMessage.create({
+      const messageId = await db(async (tx) => {
+        const { id } = await tx.assistantMessage.create({
           data: {
             sessionId,
             role: 'USER',
@@ -386,11 +403,13 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
             ...(modelId !== session.model ? { model: modelId } : {}),
           },
         });
+        return id;
       });
 
       const cwd = assistantCwd();
       mkdirSync(cwd, { recursive: true });
-      const text = firstTurn ? withMemory(await this.memory(viewer.tenantId), message) : message;
+      const memory = firstTurn && person.access.permissions.has('cerebro.ver') ? await this.memory(viewer) : '';
+      const text = firstTurn ? withMemory(memory, message) : message;
       // Con archivos, la entrada es una línea JSON con los bloques.
       const input = files.length ? attachmentInput(text, files) : text;
       const args = buildClaudeArgs({
@@ -399,13 +418,16 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
         scope,
         sessionId,
         model: modelId,
-        systemPrompt: buildSystemPrompt(scope, Boolean(settings.pluginDir)),
+        systemPrompt: buildSystemPrompt(scope, Boolean(settings.pluginDir), undefined, tools),
         mcpServerPath: settings.mcpServerPath,
         maxTurns: limits.maxTurns,
         resumeSessionId: session.claudeSessionId,
         pluginDir: settings.pluginDir,
+        tooling: { tools, web: scopeDef(scope).web, skills: scopeSkills(scope, Boolean(settings.pluginDir)) },
       });
-      const env = buildClaudeEnv(process.env, { apiUrl: settings.apiUrl });
+      const agentToken = tools.length ? await this.identity.token(person, { sessionId, scope, runId: messageId }, limits.timeoutMs + 2 * settings.killGraceMs) : null;
+      const env = buildClaudeEnv(process.env, { apiUrl: settings.apiUrl, agentToken });
+      run.hide = hideSecrets(env);
       run.child = this.spawner(settings.claudeBin, args, { env, cwd, input });
     } catch (err) {
       this.running = null;
@@ -431,7 +453,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
         if (this.running === run) this.running = null;
         resolveDone();
       });
-    return { done, cancel: () => run.stop('cancelled') };
+    return { done, cancel: (reason = 'cancelled') => run.stop(reason) };
   }
 
   // SIGTERM; si sigue vivo tras la espera, SIGKILL; si ni así cierra,
@@ -456,7 +478,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
     run: RunningRun,
     emit: (event: AssistantStreamEvent) => void,
     timeoutMs: number,
-    stopReason: () => 'cancelled' | 'timeout' | null,
+    stopReason: () => StopReason | null,
   ) {
     const db = <T>(fn: (tx: TenantTx) => Promise<T>) => this.db.run(run.viewer.tenantId, fn);
     const child = run.child as ClaudeChild;
@@ -474,7 +496,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
 
     const timer = setTimeout(() => run.stop('timeout'), timeoutMs);
     child.stderr.on('data', (d: Buffer) => {
-      stderr = (stderr + d.toString()).slice(-STDERR_TAIL);
+      stderr = (stderr + d.toString()).slice(-STDERR_BUFFER);
     });
 
     const closed = new Promise<number | null>((resolveClose) => {
@@ -491,7 +513,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
 
     const rl = createInterface({ input: child.stdout });
     for await (const line of rl) {
-      for (const event of parser.push(line)) {
+      for (const event of parser.push(run.hide(line))) {
         if (event.type === 'session') {
           save((tx) => tx.assistantSession.update({ where: { id: run.sessionId }, data: { claudeSessionId: event.claudeSessionId } }));
           continue;
@@ -528,8 +550,10 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
       finalEvent = { type: 'error', code: 'timeout', message: 'El asistente tardó demasiado y se detuvo.' };
     } else if (reason === 'cancelled') {
       finalEvent = { type: 'error', code: 'cancelled', message: 'Detenido por la persona.' };
+    } else if (reason === 'access_lost') {
+      finalEvent = { type: 'error', code: 'access_lost', message: 'La respuesta se detuvo porque tu sesión se cerró o cambiaron tus permisos. Vuelve a entrar y envía otro mensaje.' };
     } else if (!finalEvent) {
-      this.logger.warn(`claude terminó sin resultado (code ${code}): ${stderr}`);
+      this.logger.warn(`claude terminó sin resultado (code ${code}): ${run.hide(stderr).slice(-STDERR_TAIL)}`);
       finalEvent = {
         type: 'error',
         code: 'process_failed',
@@ -561,7 +585,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
         tx.assistantMessage.create({ data: { sessionId: run.sessionId, role: 'SYSTEM', content: message, data: { code: code ?? 'error' } } }),
       );
     }
-    const status = finalEvent.type === 'error' && reason !== 'cancelled' ? 'ERROR' : 'IDLE';
+    const status = finalEvent.type === 'error' && reason !== 'cancelled' && reason !== 'access_lost' ? 'ERROR' : 'IDLE';
     await db((tx) =>
       tx.assistantSession.update({
         where: { id: run.sessionId },

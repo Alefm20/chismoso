@@ -9,6 +9,7 @@ import type { App } from 'supertest/types.js';
 import { Public } from '../../src/core/auth/public.decorator.js';
 import { buildOpenApi } from '../../src/openapi.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import { agentSession } from '../helpers/agent-session.js';
 import { cleanupTenants, createOwnerPrisma } from '../db/helpers.js';
 import { realRoutes } from '../helpers/real-routes.js';
 import { bootApi, createEmptyRole, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient } from './helpers.js';
@@ -165,8 +166,8 @@ describe('Acceso a la API (integración)', () => {
     }
   });
 
-  it('el plugin, aunque lleve la sesión de un Dueño, no gestiona personas, roles ni empresa, ni cierra sesiones', async () => {
-    const cookie = await sessionCookie(ownerA.id);
+  it('el plugin, aunque actúe por un Dueño, no gestiona personas, roles ni empresa, ni cierra sesiones', async () => {
+    const { headers } = await agentSession(owner, ownerA, tenantA);
     const forbiddenKeys = [
       'usuarios.gestionar', 'roles.gestionar', 'empresa.editar', 'ia.aprobar', 'ia.configurar',
       'estrategias.aprobar', 'catalogo.maestro', 'tienda.configurar', 'contactos.ver', 'cerebro.editar',
@@ -174,12 +175,12 @@ describe('Acceso a la API (integración)', () => {
     const denied = ops.filter((o) => forbiddenKeys.includes(o.permission ?? '') || o.path === '/auth/logout');
     expect(denied.length).toBeGreaterThanOrEqual(8);
     for (const op of denied) {
-      const res = await call(op).set('Cookie', cookie).set('x-client-key', pluginKey()).send({});
+      const res = await call(op).set(headers).send({});
       expect({ op: `${op.method} ${op.path}`, status: res.status }).toEqual({ op: `${op.method} ${op.path}`, status: 403 });
     }
-    const me = await webClient(app).get('/me').set('Cookie', cookie).set('x-client-key', pluginKey()).expect(200);
+    const me = await webClient(app).get('/me').set(headers).expect(200);
     for (const key of forbiddenKeys) expect(me.body.permissions).not.toContain(key);
-    await webClient(app).get('/users').set('Cookie', cookie).set('x-client-key', pluginKey()).expect(200);
+    await webClient(app).get('/users').set(headers).expect(200);
   });
 
   it('OpenAPI, de donde salen estas pruebas, tiene exactamente las rutas que atiende el servidor', () => {

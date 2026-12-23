@@ -25,6 +25,10 @@ export interface RecordAuditEventInput {
   before?: Json;
   after?: Json;
   ip?: string | null;
+  /** Conversación del asistente. Sin ella, la de la petición en curso si la hace él. */
+  sessionId?: string | null;
+  /** Propuesta del asistente de la que sale. Sin ella, la que se está ejecutando. */
+  proposalId?: string;
 }
 
 export interface AuditQuery {
@@ -68,7 +72,8 @@ export class AuditService {
     if (!tenantId) throw new Error(`Auditoría sin empresa: ${input.action}`);
     const data = {
       tenantId,
-      actorType: input.actorType,
+      // Lo que llega con el token del asistente lo hizo él, lo declare o no el servicio.
+      actorType: ctx?.agent && input.actorType === 'PERSON' ? 'AGENT' : input.actorType,
       actorId: input.actorId,
       userId: input.userId !== undefined ? input.userId : (ctx?.userId ?? null),
       origin: input.origin ?? this.originOf(input.actorType, ctx?.client),
@@ -77,6 +82,8 @@ export class AuditService {
       entityId: input.entityId,
       before: json(input.before),
       after: json(input.after),
+      sessionId: input.sessionId ?? ctx?.agent?.sessionId ?? ctx?.proposal?.sessionId ?? null,
+      proposalId: input.proposalId ?? ctx?.proposal?.id,
       ip: input.ip !== undefined ? input.ip : (ctx?.ip ?? null),
     };
     if (tx) return tx.auditEvent.create({ data });

@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { registerAgentsTools } from './agents-tools.js';
-import { ApiClient } from './api-client.js';
+import { AccessError, ApiClient } from './api-client.js';
 import { registerCatalogTools } from './catalog-tools.js';
 import { registerCollectionTools } from './collection-tools.js';
 import { registerFxTools } from './fx-tools.js';
@@ -75,6 +75,7 @@ export function createServer(api: ApiClient, options: ServerOptions = {}) {
         const health = await api.get<{ status: string; db: string }>('/health');
         return { content: [{ type: 'text', text: JSON.stringify(health) }] };
       } catch (err) {
+        if (err instanceof AccessError) return fail('No se pudo comprobar el estado', err);
         return {
           isError: true,
           content: [

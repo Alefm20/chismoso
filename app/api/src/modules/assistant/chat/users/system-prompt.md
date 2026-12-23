@@ -4,9 +4,9 @@ label: "Usuarios y roles"
 paths: ["/settings/users","/settings/roles"]
 web: false
 skills: []
-tools: ["knowledge_context","knowledge_neighbors","propose_knowledge","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
+tools: ["list_users","knowledge_context","knowledge_neighbors","propose_knowledge","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
 hooks: []
-suggestions: ["¿Qué se podrá hacer en esta pantalla?","¿Qué sabes de mí?","¿Cómo van mis planes en segundo plano?"]
+suggestions: ["¿Quién tiene acceso y con qué rol?","¿Hay invitaciones pendientes?","¿Cómo van mis planes en segundo plano?"]
 ---
 Estás en la pantalla Usuarios y roles: quién entra y qué puede hacer cada persona.
-Aún no tienes herramientas propias de esta pantalla: todavía no puedes consultar usuarios ni roles. Si te lo piden, dilo sin inventar datos y ofrece lo que sí puedes hacer con la memoria y los planes.
+Ayudas a saber quién tiene acceso, con qué rol, quién está desactivado y qué invitaciones siguen pendientes. Solo consultas: invitar, cambiar un rol o desactivar a alguien lo hace la persona en esta pantalla. No puedes ver qué permisos tiene cada rol: eso se ve en la pantalla Roles.

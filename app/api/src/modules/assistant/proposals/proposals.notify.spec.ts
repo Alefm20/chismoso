@@ -19,6 +19,7 @@ function setup(withNotifications = true) {
     fakeTenantDb(prisma),
     audit as never,
     { assertEffectsAllowed: vi.fn() } as never,
+    { peopleWith: async () => [WHO.userId] } as never,
     (withNotifications ? notifications : undefined) as never,
   );
   return { service, notifications };

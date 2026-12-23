@@ -1,6 +1,7 @@
 import { deniedSitesRule } from '../../collection/reader/safe-reader.js';
 import { hasPlanTemplates, loadBaseTemplate } from '../chat-loader.js';
 import { scopeDef, scopeSkills, toolsForScope, type SessionScope } from '../scopes/scope-registry.js';
+import type { ToolDef } from '../tools/tool-catalog.js';
 import { skillId } from '../scopes/scope-skills.js';
 
 // Reglas comunes a todos los chats (chat/_base.md).
@@ -44,15 +45,21 @@ export function buildSystemPrompt(
   scopeKey: SessionScope,
   skillsAvailable = false,
   plansAvailable = hasPlanTemplates(),
+  /** Las que puede usar la persona (toolsFor). Por defecto, todas las del ámbito. */
+  allowed: readonly ToolDef[] = toolsForScope(scopeKey),
 ): string {
   const scope = scopeDef(scopeKey);
-  const tools = toolsForScope(scopeKey).filter((t) => plansAvailable || t.id !== 'propose_plan');
+  const tools = allowed.filter((t) => plansAvailable || t.id !== 'propose_plan');
   const ids = new Set(tools.map((t) => t.id));
   const lines = BASE_TEMPLATE.replace('{{purpose}}', () => scope.purpose)
     .replace('{{web}}', () => (scope.web ? ' y de WebSearch/WebFetch' : ''))
     .replace('{{plans}}\n\n', () => (!plansAvailable ? `${PLANS_OFF}\n\n` : ids.has('propose_plan') ? `${PLANS_ON}\n\n` : ''))
     .replace('{{tools}}', () => tools.map((t) => `- ${t.id}: ${t.summary}`).join('\n'))
     .split('\n');
+
+  if (allowed.length < toolsForScope(scopeKey).length) {
+    lines.push('Actúas con los permisos de la persona que te escribe: aquí faltan herramientas de esta pantalla porque su rol no las permite. Si te pide algo así, díselo; no busques otra vía.');
+  }
 
   const needAccept = tools.filter((t) => t.acceptance).map((t) => t.id);
   if (needAccept.length) {
