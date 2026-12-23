@@ -33,6 +33,18 @@ const forMatch = (o: OfferFields): OfferForMatch => ({ title: o.title, brand: o.
 type MasterFields = Pick<MasterForMatch, 'id' | 'brand' | 'model' | 'aliases' | 'attributes'> & { category: { market: { key: string } } };
 const masterForMatch = (m: MasterFields): MasterForMatch => ({ id: m.id, brand: m.brand, model: m.model, aliases: m.aliases, attributes: m.attributes, market: m.category.market.key });
 
+/**
+ * Tras una carga grande y hasta el siguiente ANALYZE, Postgres cree que ofertas y sugerencias
+ * están casi vacías y las une fila a fila: con 5.000 × 5.000, varios segundos por consulta. Para
+ * lo que recorre muchas ofertas, dentro de `fn` no se le deja.
+ */
+async function withoutNestedLoops<T>(tx: TenantTx, fn: () => Promise<T>): Promise<T> {
+  await tx.$executeRaw`SET LOCAL enable_nestloop = off`;
+  const result = await fn();
+  await tx.$executeRaw`SET LOCAL enable_nestloop = on`;
+  return result;
+}
+
 @Injectable()
 export class MatchesService {
   constructor(
@@ -59,10 +71,12 @@ export class MatchesService {
     if (offerIds.length === 0) return { created: 0, removed: 0 };
     if (offerIds.length > SUGGEST_MAX) throw new Error(`suggestFor admite hasta ${SUGGEST_MAX} ofertas por llamada`);
     const match = matcher ?? (await this.loadMatcher(tx));
-    const offers = await tx.offer.findMany({
-      where: { id: { in: [...offerIds] }, archivedAt: null, itemType: 'PRODUCTO', matches: { none: { status: 'CONFIRMADO' } } },
-      select: { id: true, ...offerFields, matches: { select: { id: true, masterProductId: true, status: true, confidence: true } } },
-    });
+    const offers = await withoutNestedLoops(tx, () =>
+      tx.offer.findMany({
+        where: { id: { in: [...offerIds] }, archivedAt: null, itemType: 'PRODUCTO', matches: { none: { status: 'CONFIRMADO' } } },
+        select: { id: true, ...offerFields, matches: { select: { id: true, masterProductId: true, status: true, confidence: true } } },
+      }),
+    );
     const created: Prisma.OfferProductMatchCreateManyInput[] = [];
     const removed: string[] = [];
     const changed = new Map<string, { ids: string[]; data: { confidence: number; method: 'EXACTO' | 'ATRIBUTOS' } }>();
@@ -104,12 +118,14 @@ export class MatchesService {
     const total = { offers: 0, created: 0, removed: 0 };
     for (let after: string | undefined; ; ) {
       const ids = await this.db.run(tenantId, async (tx) => {
-        const batch = await tx.offer.findMany({
-          where: { archivedAt: null, itemType: 'PRODUCTO', matches: { none: { status: 'CONFIRMADO' } }, ...(after ? { id: { gt: after } } : {}) },
-          select: { id: true },
-          orderBy: { id: 'asc' },
-          take: SUGGEST_MAX,
-        });
+        const batch = await withoutNestedLoops(tx, () =>
+          tx.offer.findMany({
+            where: { archivedAt: null, itemType: 'PRODUCTO', matches: { none: { status: 'CONFIRMADO' } }, ...(after ? { id: { gt: after } } : {}) },
+            select: { id: true },
+            orderBy: { id: 'asc' },
+            take: SUGGEST_MAX,
+          }),
+        );
         const done = await this.suggestFor(tx, tenantId, batch.map((o) => o.id), matcher);
         if (done.created + done.removed > 0) {
           await this.audit.record({ tenantId, actorType: 'PERSON', actorId: ctx.userId, action: 'ofertas.emparejar.sugerir', entityType: 'offer_product_match', entityId: tenantId, after: { ofertas: batch.length, nuevas: done.created, quitadas: done.removed } }, tx);
@@ -145,14 +161,10 @@ export class MatchesService {
        ${q.market ? Prisma.sql`AND (${market} OR ${q.market} = ANY(s.markets))` : Prisma.empty}
        ${Prisma.join(likeWords(q.q).map((like) => Prisma.sql`AND lower(concat_ws(' ', o.title, o.brand, o.sku)) LIKE ${like}`).concat(Prisma.empty), ' ')}`;
     const { ids, total, offers, pending } = await this.db.run(tenantOf(ctx), async (tx) => {
-      // Tras una carga grande y hasta el siguiente ANALYZE, Postgres cree que estas tablas están
-      // casi vacías y une fila a fila: 5.000 × 5.000 pasaba de los 5 s de la transacción.
-      await tx.$executeRaw`SET LOCAL enable_nestloop = off`;
-      const [page] = await tx.$queryRaw<{ ids: string[]; total: bigint }[]>`
+      const [page] = await withoutNestedLoops(tx, () => tx.$queryRaw<{ ids: string[]; total: bigint }[]>`
         WITH found AS MATERIALIZED (SELECT o.id, o.last_seen_at, s.best ${from})
         SELECT ARRAY(SELECT id::text FROM found ORDER BY best DESC NULLS LAST, last_seen_at DESC, id LIMIT ${q.pageSize} OFFSET ${(q.page - 1) * q.pageSize}) AS ids,
-               (SELECT count(*) FROM found) AS total`;
-      await tx.$executeRaw`SET LOCAL enable_nestloop = on`;
+               (SELECT count(*) FROM found) AS total`);
       const { ids } = page;
       const offers = await tx.offer.findMany({ where: { id: { in: ids } }, include: { ...offerInclude, category: offerFields.category } });
       const pending = await tx.offerProductMatch.findMany({
