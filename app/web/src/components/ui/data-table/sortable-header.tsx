@@ -1,6 +1,6 @@
 "use client"
 
-import type { CSSProperties, ReactNode } from "react"
+import { memo, type CSSProperties, type ReactNode } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { flexRender, type Cell, type Header } from "@tanstack/react-table"
@@ -93,6 +93,17 @@ export function SortableHeader<TData>({
   )
 }
 
+/**
+ * Contenido de una celda. Con memo no se repinta cada vez que dnd-kit avisa a sus celdas:
+ * solo si cambian la fila o las columnas. La función `cell` se llama, no se monta como
+ * componente: si la pantalla la crea de nuevo en cada pintado, montarla cerraría lo que
+ * hubiera abierto dentro (un diálogo, un desplegable) y perdería el foco.
+ */
+const CellContent = memo(function CellContent<TData>({ cell }: { cell: Cell<TData, unknown> }) {
+  const render = cell.column.columnDef.cell
+  return typeof render === "function" ? (render(cell.getContext()) as ReactNode) : flexRender(render, cell.getContext())
+}) as <TData>(props: { cell: Cell<TData, unknown> }) => ReactNode
+
 // Celda del cuerpo que sigue el transform de su columna mientras se arrastra.
 export function DragAlongCell<TData>({
   cell,
@@ -111,7 +122,7 @@ export function DragAlongCell<TData>({
       align={align}
       className="truncate"
     >
-      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+      <CellContent cell={cell} />
     </TableCell>
   )
 }

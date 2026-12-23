@@ -1,15 +1,10 @@
-import { PagePlaceholder } from "@/components/app/page-placeholder"
+import { PageGuard } from "@/components/app/access/page-guard"
+import { RolesScreen } from "@/components/app/access/roles-screen"
 
 export default function RolesPage() {
   return (
-    <PagePlaceholder
-      title="Roles"
-      description="Qué puede ver y hacer cada tipo de usuario."
-      features={[
-        "Consultar los permisos de cada rol",
-        "Crear roles propios",
-        "Cambiar los permisos de un rol",
-      ]}
-    />
+    <PageGuard permission="roles.ver">
+      <RolesScreen />
+    </PageGuard>
   )
 }

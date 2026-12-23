@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { OWNER_STATE } from "./helpers";
+
+test.use({ storageState: OWNER_STATE });
 
 // Requiere app/api y la web levantadas. Ruta → nombre de su asistente.
 const SCREENS = {

@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { AppSidebar } from "./app-sidebar"
 import { NAV, NAV_GROUPS } from "./nav/nav.config"
 
+// Con todos los permisos: el filtro se prueba en nav/visible-nav.test.tsx.
+vi.mock("@/components/ds/permissions/permissions", () => ({ usePermissions: () => ({ can: () => true }) }))
 const nav = vi.hoisted(() => ({ pathname: "/settings/users" }))
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }))
 vi.mock("@/components/app/theme-mode-switch", () => ({ ThemeModeSwitch: () => null }))

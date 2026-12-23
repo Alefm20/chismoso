@@ -3,6 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { RevealGroup } from "@/components/ui/reveal"
 import { NotificationsList } from "@/components/app/notifications/notifications-list"
 import { listNotifications } from "@/server-actions/notifications"
+import { PageGuard } from "@/components/app/access/page-guard"
 
 // searchParams se espera dentro del Suspense (cacheComponents: fuera bloquea
 // el prerender de la página).
@@ -27,18 +28,20 @@ export default function NotificationsPage({
   searchParams: Promise<{ filter?: string }>
 }) {
   return (
-    <RevealGroup className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Notificaciones</h1>
-        <p className="text-sm text-muted-foreground">
-          Avisos del sistema y del agente: aprobaciones y propuestas pendientes, ejecuciones
-          fallidas, presupuestos agotados, objetivos completados y parada de emergencia.
-        </p>
-      </div>
+    <PageGuard permission={null}>
+      <RevealGroup className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold">Notificaciones</h1>
+          <p className="text-sm text-muted-foreground">
+            Avisos del sistema y del agente: aprobaciones y propuestas pendientes, ejecuciones
+            fallidas, presupuestos agotados, objetivos completados y parada de emergencia.
+          </p>
+        </div>
 
-      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-        <NotificationsData searchParams={searchParams} />
-      </Suspense>
-    </RevealGroup>
+        <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+          <NotificationsData searchParams={searchParams} />
+        </Suspense>
+      </RevealGroup>
+    </PageGuard>
   )
 }
