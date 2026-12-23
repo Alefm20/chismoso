@@ -1,6 +1,7 @@
 import { TEST_BACKGROUND_SKILL, TEST_SKILL } from '../scopes/test-skills.js';
 import { UNTITLED_SESSION, buildSystemPrompt, titleFromMessage, withMemory } from './assistant-prompt.js';
-import { SCOPES } from '../scopes/scope-registry.js';
+import { RETIRED_SCOPE, SCOPES } from '../scopes/scope-registry.js';
+import { PLAN_COMMON_TOOLS, PLAN_TABLE, RETIRED_TOOLS } from '../scopes/test-plan-table.js';
 import { READER_DENYLIST } from '../../collection/reader/safe-reader.js';
 
 describe('buildSystemPrompt (S5: skills)', () => {
@@ -112,12 +113,29 @@ describe('planes en segundo plano', () => {
     }
   });
 
-  it('con plan.md, solo las pantallas que tienen la tool explican cómo usarla', () => {
+  it('con plan.md, las 15 pantallas explican cómo proponer un plan; una retirada, no', () => {
     for (const s of SCOPES) {
       const p = buildSystemPrompt(s.key, true, true);
       expect(p, s.key).not.toMatch(/todavía no puedes crear planes/i);
-      expect(p.includes('propose_plan'), s.key).toBe(['all', 'agent'].includes(s.key));
+      // Tabla del plan: las tools generales, y con ellas los planes, están en las 15.
+      expect(PLAN_TABLE, s.key).toHaveProperty(s.key);
+      for (const id of PLAN_COMMON_TOOLS) expect(p, s.key).toContain(`- ${id}:`);
+      expect(p, s.key).toContain('Trabajo en segundo plano: usa `propose_plan`');
       expect(p, s.key).not.toMatch(/\{\{\w+\}\}/);
+    }
+    expect(SCOPES).toHaveLength(Object.keys(PLAN_TABLE).length);
+    expect(buildSystemPrompt(RETIRED_SCOPE, true, true)).not.toMatch(/Trabajo en segundo plano: usa/);
+  });
+});
+
+describe('conversación de una pantalla retirada', () => {
+  it('dice que la pantalla ya no existe y solo lista las tools de lectura', () => {
+    for (const plans of [false, true]) {
+      const p = buildSystemPrompt(RETIRED_SCOPE, true, plans);
+      expect(p).toMatch(/pantalla que ya no existe/);
+      expect([...p.matchAll(/^- (\w+):/gm)].map((m) => m[1]).sort()).toEqual([...RETIRED_TOOLS].sort());
+      expect(p).toMatch(/Aquí solo consultas/);
+      expect(p).not.toMatch(/tools `propose_\*`|WebSearch|herramienta Skill|\{\{\w+\}\}/);
     }
   });
 });

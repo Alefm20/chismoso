@@ -13,6 +13,7 @@ import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
 import { AssistantService } from '../src/modules/assistant/assistant.service.js';
 import { buildSkillPlugins } from '../src/modules/assistant/chat-loader.js';
+import { RETIRED_TOOLS } from '../src/modules/assistant/scopes/test-plan-table.js';
 import { SCOPE_KEYS } from '../src/modules/assistant/scopes/scope-keys.js';
 import { SummaryService } from '../src/modules/summary/summary.service.js';
 import { CLAUDE_SPAWNER, type ClaudeChild, type ClaudeSpawner } from '../src/modules/assistant/runtime/claude-spawner.js';
@@ -374,14 +375,16 @@ describe('Assistant (e2e)', () => {
     expect(saved?.model).toBe('claude-opus-5-5');
   });
 
-  it('una sesión guardada con un ámbito retirado no gana permisos: sin web ni planes', async () => {
+  it('una sesión guardada con un ámbito retirado solo lee: ni web, ni propuestas, ni skills', async () => {
     const old = await prisma.assistantSession.create({ data: { title: 'Antigua', scope: 'profile', context: {} } });
     await http().post(`/assistant/sessions/${old.id}/messages`).set('x-client-key', webKey()).send({ content: 'hola' }).expect(200);
     const at = (f: string) => calls[0].args[calls[0].args.indexOf(f) + 1];
     expect(at('--tools')).toBe('');
     expect(at('--allowedTools').split(',').sort()).toEqual(
-      ['knowledge_context', 'knowledge_neighbors', 'propose_knowledge', 'system_health'].map((x) => `mcp__findwork__${x}`),
+      [...RETIRED_TOOLS].sort().map((x) => `mcp__chismoso__${x}`),
     );
+    expect(JSON.parse(at('--mcp-config')).mcpServers.chismoso.env.CHISMOSO_TOOLS.split(',').sort()).toEqual([...RETIRED_TOOLS].sort());
+    expect(at('--append-system-prompt')).toMatch(/pantalla que ya no existe/);
   });
 
   it('rechaza ámbitos y modelos fuera del catálogo (400)', async () => {

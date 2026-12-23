@@ -8,20 +8,6 @@ import { toolsForScope } from '../scopes/scope-registry.js';
 const scopesOf = (id: string) => SCOPE_KEYS.filter((k) => k !== 'all' && toolsForScope(k).some((t) => t.id === id));
 
 describe('tool catalog', () => {
-  it('son exactamente las 9 tools del contrato con el plugin', () => {
-    expect(TOOL_CATALOG.map((t) => t.id).sort()).toEqual([
-      'get_plan_status',
-      'get_plan_step_log',
-      'knowledge_context',
-      'knowledge_neighbors',
-      'list_active_plans',
-      'propose_cancel_plan',
-      'propose_knowledge',
-      'propose_plan',
-      'system_health',
-    ]);
-  });
-
   it('ids únicos y con snake_case', () => {
     const ids = TOOL_CATALOG.map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -91,7 +77,8 @@ describe('tool catalog', () => {
 
 // Contrato con el plugin: cada tool del catálogo debe existir en su manifiesto
 // (si no, el ámbito la anunciaría y Claude no podría usarla) y al revés (una tool
-// sin catálogo no tendría riesgo, aceptación ni permiso declarados).
+// sin catálogo no tendría riesgo, aceptación ni permiso declarados). Es la única
+// lista: ningún test copia los nombres, para que dos ramas puedan añadir tools a la vez.
 // Se omite si el plugin no está junto a la API (CI de un solo repo).
 const manifestDiff = (catalog: string[], manifest: string[]) => ({
   missing: catalog.filter((id) => !manifest.includes(id)),
