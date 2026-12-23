@@ -71,6 +71,15 @@ describe('lector con navegador', () => {
     expect(renderPage).not.toHaveBeenCalled();
   });
 
+  // PENDIENTE de S1-A: isPrivateAddress no reconoce ::ffff:7f00:1, que es como
+  // queda esta URL al normalizarla. Con su arreglo, cambiar `it.fails` por `it`.
+  it.fails('IPv4 privada envuelta en IPv6: no se pide la página', async () => {
+    const { browser } = setup();
+    await expect(
+      browser.readPage('http://[::ffff:127.0.0.1]/'),
+    ).rejects.toThrow(/privad/);
+  });
+
   it.each([401, 403, 429, 404, 503])(
     'con un %i no se insiste con el navegador',
     async (status) => {
@@ -127,14 +136,16 @@ describe('lector con navegador', () => {
       );
     });
 
-    it.each(['https://otra.example/', 'http://127.0.0.1/', 'no-es-url'])(
-      '%s: se descarta sin visitarla',
-      async (finalUrl) => {
-        const { browser, log } = setup({}, { finalUrl });
-        await expect(browser.readPage(PAGE)).rejects.toThrow(/fuera del sitio/);
-        expect(log.at(-1)).toBe(`maxun ${PAGE}`);
-      },
-    );
+    it.each([
+      'https://otra.example/',
+      'http://127.0.0.1/',
+      'http://[::ffff:127.0.0.1]/',
+      'no-es-url',
+    ])('%s: se descarta sin visitarla', async (finalUrl) => {
+      const { browser, log } = setup({}, { finalUrl });
+      await expect(browser.readPage(PAGE)).rejects.toThrow(/fuera del sitio/);
+      expect(log.at(-1)).toBe(`maxun ${PAGE}`);
+    });
 
     it('bloqueada: devuelve el bloqueo, no lo que vio el navegador', async () => {
       const finalUrl = `${SITE}/alto`;
