@@ -119,8 +119,11 @@ describe('Identidad del agente (integración)', () => {
   it('ninguna ruta @WebOnly ni con permiso vetado se abre con el token de un Dueño', async () => {
     const { headers } = await agentSession(owner, await person(), tenantId);
     const closed = routeAccess(app).filter((r) => r.webOnly || PLUGIN_DENIED_PERMISSIONS.has(r.access ?? ''));
-    // Catálogo incluido: todas sus escrituras son de la web.
-    for (const area of ['markets', 'categories', 'master-products', 'products']) expect(closed.some((r) => r.write && r.route.includes(` /${area}`)), area).toBe(true);
+    // En los datos de la empresa, todas las escrituras: el asistente propone y una persona confirma.
+    const areas = ['markets', 'categories', 'master-products', 'products', 'fx', 'competitors', 'offers', 'channels', 'store'];
+    const writes = routeAccess(app).filter((r) => r.write && areas.includes(r.route.split('/')[1].split('?')[0]));
+    for (const area of areas) expect(writes.some((r) => r.route.includes(` /${area}`)), area).toBe(true);
+    expect(writes.filter((r) => !closed.some((c) => c.route === r.route)).map((r) => r.route)).toEqual([]);
     for (const { route, webOnly } of closed) {
       const [method, path] = route.split(' ');
       const res = await request.agent(app.getHttpServer())[method.toLowerCase() as 'get'](path.replace(/\{[^}]+\}/g, otherId())).set(headers).send({});
