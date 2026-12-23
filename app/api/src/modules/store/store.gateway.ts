@@ -7,8 +7,12 @@ export interface StoreGateway {
    * Catálogo completo. No lanza si la tienda falla a mitad: devuelve lo leído
    * con `catalog: 'PARTIAL'` y el motivo en `issues`.
    *
-   * Un producto que no aparece NO está borrado, ni siquiera en una lectura
-   * completa: puede estar oculto o ser un combo sin existencias.
+   * Un producto que no aparece NO está borrado: puede estar oculto (sale en
+   * `hiddenSlugs`) o faltar por una lectura parcial.
+   *
+   * Un COMBO ausente nunca se da por retirado, tampoco con `catalog:
+   * 'COMPLETE'`: la tienda lo quita de la lista cuando uno de sus productos se
+   * queda sin existencias, y no aparece en ningún otro sitio.
    */
   readCatalog(options?: StoreReadOptions): Promise<StoreCatalogReading>;
   /** Ficha de un producto por su slug; null si la tienda no lo muestra. */
@@ -16,8 +20,8 @@ export interface StoreGateway {
     slug: string,
     options?: StoreReadOptions,
   ): Promise<StoreProductDetail | null>;
-  readBrands(options?: StoreReadOptions): Promise<StoreBrand[]>;
-  readCategories(options?: StoreReadOptions): Promise<StoreCategory[]>;
+  readBrands(options?: StoreReadOptions): Promise<StoreList<StoreBrand>>;
+  readCategories(options?: StoreReadOptions): Promise<StoreList<StoreCategory>>;
 }
 
 export interface StoreReadOptions {
@@ -25,7 +29,10 @@ export interface StoreReadOptions {
 }
 
 export interface StoreCatalogReading {
-  /** COMPLETE solo si se leyó todo lo que la tienda publica. */
+  /**
+   * COMPLETE solo si se leyó todo lo que la tienda publica. No dice nada de los
+   * combos que faltan (ver `readCatalog`) ni de las existencias (`inventory`).
+   */
   catalog: 'COMPLETE' | 'PARTIAL';
   /** Existencias y vendidos, que piden cuenta. */
   inventory: 'COMPLETE' | 'PARTIAL' | 'NOT_CONFIGURED';
@@ -48,6 +55,10 @@ export interface StoreProductDetail {
   sku: string | null;
   name: string;
   brand: string | null;
+  /**
+   * Todas las que da la tienda. En un combo, las de sus productos, y solo en el
+   * catálogo: su ficha suelta no las trae.
+   */
   categories: string[];
 }
 
@@ -126,6 +137,12 @@ export interface StoreIssue {
   message: string;
 }
 
+export interface StoreList<T> {
+  items: T[];
+  /** Elementos ilegibles que no están en `items`. */
+  invalid: number;
+}
+
 export interface StoreBrand {
   externalId: string;
   name: string;
@@ -134,5 +151,6 @@ export interface StoreBrand {
 export interface StoreCategory {
   externalId: string;
   name: string;
+  /** Puede no estar en la lista, si la categoría de encima es ilegible. */
   parentExternalId: string | null;
 }

@@ -132,13 +132,33 @@ describe('esquemas de TioDomin: solo pasan los campos previstos', () => {
   });
 
   it('marcas y categorías: árbol aplanado y sin el nodo «Todas»', () => {
-    expect(brandsSchema.parse(sample.brands())).toEqual([
-      { externalId: '1', name: 'Marca Uno' },
-    ]);
-    expect(departmentsSchema.parse(sample.departments())).toEqual([
-      { externalId: '5', name: 'Energía', parentExternalId: null },
-      { externalId: '6', name: 'Paneles', parentExternalId: '5' },
-    ]);
+    expect(brandsSchema.parse(sample.brands())).toEqual({
+      items: [{ externalId: '1', name: 'Marca Uno' }],
+      invalid: 0,
+    });
+    expect(departmentsSchema.parse(sample.departments())).toEqual({
+      items: [
+        { externalId: '5', name: 'Energía', parentExternalId: null },
+        { externalId: '6', name: 'Paneles', parentExternalId: '5' },
+      ],
+      invalid: 0,
+    });
+  });
+
+  it('una marca o categoría ilegible se cuenta y no tumba la lista', () => {
+    const [brand] = sample.brands().data;
+    expect(brandsSchema.parse({ data: [{ ...brand, id: 2, name: ' ' }, brand, null] })).toEqual({
+      items: [{ externalId: '1', name: 'Marca Uno' }],
+      invalid: 2,
+    });
+    const [all, energy] = sample.departments().data;
+    // Sin nombre no sale, pero sus hijas sí, con el padre que dice la tienda.
+    expect(departmentsSchema.parse({ data: [all, { ...energy, label: '' }, 'x'] })).toEqual({
+      items: [{ externalId: '6', name: 'Paneles', parentExternalId: '5' }],
+      invalid: 2,
+    });
+    expect(brandsSchema.safeParse({ data: null }).success).toBe(false);
+    expect(departmentsSchema.safeParse({}).success).toBe(false);
   });
 
   it('un producto sin id o sin nombre no es válido', () => {

@@ -238,6 +238,10 @@ describe('catálogo de la tienda: precios', () => {
     expect(await only(raw)).toMatchObject({ salePrice: null, regularPrice: '300', warnings: ['PRICE_ZERO'] });
   });
 
+  it('si la lista deja de decir las existencias, no se afirma que no haya variantes', async () => {
+    expect(await only(sample.product(1, { stock: undefined }))).toMatchObject({ hasVariants: null, available: null, warnings: ['VARIANT_PRICE_UNVERIFIED'] });
+  });
+
   it('variantes al mismo precio: el que sale es el del padre, y se marca', async () => {
     const raw = sample.variable(1, '$99.00');
     expect(await only(raw)).toMatchObject({ hasVariants: true, salePrice: '99', priceRange: null, warnings: ['VARIANT_PRICE_UNVERIFIED'] });
@@ -534,7 +538,7 @@ describe('ficha, marcas y categorías', () => {
     });
     expect(await gateway.readProduct('oculto')).toBeNull();
     await expect(gateway.readProduct('caido')).rejects.toMatchObject({ code: 'SERVER_ERROR' });
-    expect(await gateway.readBrands()).toHaveLength(1);
-    expect(await gateway.readCategories()).toHaveLength(2);
+    expect(await gateway.readBrands()).toMatchObject({ items: [{ name: 'Marca Uno' }], invalid: 0 });
+    expect((await gateway.readCategories()).items).toHaveLength(2);
   });
 });

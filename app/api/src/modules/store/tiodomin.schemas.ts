@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { StoreBrand, StoreCategory } from './store.gateway.js';
+import type { StoreBrand, StoreCategory, StoreList } from './store.gateway.js';
 
 // Lista cerrada de campos (RULE-026). z.object descarta lo que no se nombra, y
 // cada esquema copia campo a campo: los `favorites_users_ids` de los listados y
@@ -155,37 +155,48 @@ export const slugsSchema = z
     return { slugs: [...new Set(slugs)], invalid: locs.length - slugs.length };
   });
 
+const brand = z
+  .object({ id, name })
+  .transform((raw): StoreBrand => ({ externalId: raw.id, name: raw.name }));
+/** Una marca ilegible se cuenta y no tumba la lista. */
 export const brandsSchema = z
-  .object({ data: z.array(z.object({ id, name })) })
-  .transform(({ data }): StoreBrand[] =>
-    data.map((brand) => ({ externalId: brand.id, name: brand.name })),
-  );
+  .object({ data: z.array(z.unknown()) })
+  .transform(({ data }): StoreList<StoreBrand> => {
+    const items = data.flatMap((raw) => brand.safeParse(raw).data ?? []);
+    return { items, invalid: data.length - items.length };
+  });
 
-interface Department {
-  id: number;
-  label: string;
-  children: Department[];
+const department = z.object({
+  id: z.number().int(),
+  label: text.catch(null),
+  children: z.array(z.unknown()),
+});
+/** Árbol aplanado. De una categoría sin nombre salen solo sus hijas. */
+function flatten(
+  nodes: unknown[],
+  parentExternalId: string | null,
+): StoreList<StoreCategory> {
+  const items: StoreCategory[] = [];
+  let invalid = 0;
+  for (const raw of nodes) {
+    const { data: node } = department.safeParse(raw);
+    if (!node) {
+      invalid++;
+      continue;
+    }
+    if (node.id <= 0) continue; // -1 es «Todas»
+    const externalId = String(node.id);
+    if (node.label)
+      items.push({ externalId, name: node.label, parentExternalId });
+    else invalid++;
+    const children = flatten(node.children, externalId);
+    items.push(...children.items);
+    invalid += children.invalid;
+  }
+  return { items, invalid };
 }
-const department: z.ZodType<Department> = z.lazy(() =>
-  z.object({
-    id: z.number().int(),
-    label: name,
-    children: z.array(department),
-  }),
-);
-const flatten = (nodes: Department[], parent: string | null): StoreCategory[] =>
-  nodes
-    .filter((node) => node.id > 0) // -1 es «Todas»
-    .flatMap((node) => [
-      {
-        externalId: String(node.id),
-        name: node.label,
-        parentExternalId: parent,
-      },
-      ...flatten(node.children, String(node.id)),
-    ]);
 export const departmentsSchema = z
-  .object({ data: z.array(department) })
+  .object({ data: z.array(z.unknown()) })
   .transform(({ data }) => flatten(data, null));
 
 export const loginSchema = z.object({ token: z.string().min(1) });
