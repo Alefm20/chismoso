@@ -84,6 +84,8 @@ export const CODE_TEXT: Record<string, string> = {
   SITE_BLOCKED_TODAY: "Esa web ya bloqueó una lectura hoy. Prueba mañana.",
   RUN_IN_PROGRESS: "Este canal ya se está leyendo.",
   RUN_FINISHED: "Esa lectura ya había terminado.",
+  STORE_NOT_CONFIGURED: "La conexión con TioDomin no está configurada. Avisa a quien administra el servidor.",
+  STORE_SYNC_RUNNING: "Ya se está leyendo la tienda.",
   IMPORT_BUSY: "Se están leyendo otros archivos. Prueba otra vez en un minuto.",
 }
 
