@@ -1,3 +1,8 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildSkillPlugins } from '../assistant/chat-loader.js';
+import { TEST_SKILL, testSkillsSource } from '../assistant/scopes/test-skills.js';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
@@ -67,16 +72,17 @@ describe('ClaudeRunner', () => {
     expect(argv[argv.indexOf('--model') + 1]).toBe('claude-sonnet-5-5');
   });
 
-  it('skillInstalled comprueba la skill en ASSISTANT_PLUGIN_DIR', () => {
-    const cfg = { get: (k: string) => (k === 'ASSISTANT_PLUGIN_DIR' ? '/no/existe' : undefined) };
-    const runner = new ClaudeRunner(cfg as never, (() => fakeChild()) as never);
-    expect(runner.skillInstalled('investigar-empresa')).toBe(false);
-  });
-
-  it('sin ASSISTANT_PLUGIN_DIR usa las skills de la API; vacía, ninguna', () => {
+  it('skillInstalled: solo si la skill está de verdad en la carpeta configurada', () => {
     const make = (v: string | undefined) =>
       new ClaudeRunner({ get: (k: string) => (k === 'ASSISTANT_PLUGIN_DIR' ? v : undefined) } as never, (() => fakeChild()) as never);
-    expect(make(undefined).skillInstalled('investigar-empresa')).toBe(true);
-    expect(make('').skillInstalled('investigar-empresa')).toBe(false);
+    const dir = testSkillsSource();
+    const root = buildSkillPlugins(dir, mkdtempSync(join(tmpdir(), 'plugins-')));
+    expect(make(root).skillInstalled(TEST_SKILL)).toBe(true);
+    expect(make(root).skillInstalled('no-existe')).toBe(false);
+    expect(make('/no/existe').skillInstalled(TEST_SKILL)).toBe(false);
+    expect(make('').skillInstalled(TEST_SKILL)).toBe(false);
+    // Sin configurar se usa la carpeta de la API, que hoy no tiene skills.
+    expect(make(undefined).skillInstalled(TEST_SKILL)).toBe(false);
+    for (const d of [dir, root]) rmSync(d, { recursive: true, force: true });
   });
 });

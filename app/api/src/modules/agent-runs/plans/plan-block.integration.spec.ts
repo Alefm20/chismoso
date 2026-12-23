@@ -14,7 +14,7 @@ describe('propose_plan → bloque plan → approve', () => {
     const plan = await svc.createProposed(validInput());
     const parser = new ClaudeStreamParser();
     const events = [
-      { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu1', name: 'mcp__findwork__propose_plan', input: {} }] } },
+      { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu1', name: 'mcp__chismoso__propose_plan', input: {} }] } },
       { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content: [{ type: 'text', text: JSON.stringify(planView(plan)) }] }] } },
     ].flatMap((e) => parser.push(JSON.stringify(e)));
     const block = events.find((e) => e.type === 'block');

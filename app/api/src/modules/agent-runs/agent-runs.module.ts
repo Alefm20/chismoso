@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { SearchDefinitionsModule } from '../search-definitions/search-definitions.module.js';
 import { SystemSettingsModule } from '../../core/system-settings/system-settings.module.js';
 import { CLAUDE_SPAWNER, nodeClaudeSpawner } from '../assistant/runtime/claude-spawner.js';
 import { AssistantModule } from '../assistant/assistant.module.js';
@@ -20,7 +19,7 @@ import { SKILLS_DIR } from '../assistant/chat-loader.js';
 
 // API: lectura de ejecuciones y decisión de sugerencias (sin Claude).
 @Module({
-  imports: [SystemSettingsModule, SearchDefinitionsModule, AssistantModule],
+  imports: [SystemSettingsModule, AssistantModule],
   controllers: [AgentRunsController, AgentPlansController],
   providers: [AgentRunsService, AgentPlansService, AgentPlansReadService, PlanStreamService, PlanEventsService, PlanProcesses, PlanSignals, { provide: PLAN_TEMPLATES_DIR, useValue: SKILLS_DIR }],
   exports: [AgentRunsService, AgentPlansService, PlanEventsService],
@@ -29,7 +28,7 @@ export class AgentRunsModule {}
 
 // Worker: el ejecutor autónomo con Claude headless.
 @Module({
-  imports: [SystemSettingsModule, SearchDefinitionsModule],
+  imports: [SystemSettingsModule],
   providers: [AgentRunsService, AgentRunnerWorker, ClaudeRunner, PlanEventsService, PlanProcesses, PlanSignals, PlanOrchestrator, PlanOrchestratorWorker, { provide: CLAUDE_SPAWNER, useValue: nodeClaudeSpawner }],
 })
 export class AgentRunsWorkerModule {}

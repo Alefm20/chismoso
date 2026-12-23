@@ -7,8 +7,8 @@ const api = new ApiClient({
   clientKey: process.env.PLUGIN_CLIENT_KEY ?? '',
 });
 
-// FINDWORK_TOOLS (lo fija la API por ámbito del asistente): solo esas tools existen.
+// CHISMOSO_TOOLS (lo fija la API por ámbito del asistente): solo esas tools existen.
 await createServer(api, {
-  allowedTools: parseAllowedTools(process.env.FINDWORK_TOOLS),
-  sessionId: process.env.FINDWORK_SESSION_ID || undefined,
+  allowedTools: parseAllowedTools(process.env.CHISMOSO_TOOLS),
+  sessionId: process.env.CHISMOSO_SESSION_ID || undefined,
 }).connect(new StdioServerTransport());

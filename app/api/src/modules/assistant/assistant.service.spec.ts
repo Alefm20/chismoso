@@ -1,9 +1,9 @@
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AssistantService } from './assistant.service.js';
-import { BACKGROUND_SKILLS, hasSkills } from './scopes/scope-skills.js';
 
 // S5 review: rutas relativas del .env se resuelven contra la raíz de la API.
 describe('AssistantService settings', () => {
@@ -18,27 +18,48 @@ describe('AssistantService settings', () => {
     expect(s.pluginDir).toBe(resolve(process.cwd(), '../claude'));
   });
 
-  it('sin variables usa el MCP por defecto y las skills de la API', () => {
+  it('sin variables usa el MCP por defecto y las skills de la API (hoy ninguna)', () => {
     const s = make({}).settings;
     expect(s.mcpServerPath).toBe(resolve(process.cwd(), '../claude/dist/main.js'));
-    // Plugin montado desde src/assistant/skills, con todas las del chat.
-    expect(s.pluginDir!.startsWith(join(tmpdir(), 'findwork-skill-plugins-'))).toBe(true);
-    expect(hasSkills(s.pluginDir!)).toBe(true);
-    expect(hasSkills(s.pluginDir!, BACKGROUND_SKILLS)).toBe(true);
+    expect(s.pluginDir!.startsWith(join(tmpdir(), 'chismoso-skill-plugins-'))).toBe(true);
   });
 
-  it.each(['', '../no-existe', '.'])('sin skills utilizables (%j) no hay pluginDir ni skills en los ámbitos', (dir) => {
+  it.each(['', '../claude'])('sin skills registradas ningún ámbito ofrece ni avisa (%j)', (dir) => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const service = make({ ASSISTANT_PLUGIN_DIR: dir });
-    expect(service.settings.pluginDir).toBeUndefined();
-    const { scopes } = (service as unknown as AssistantService).scopes();
-    expect(scopes.flatMap((x) => x.skills)).toEqual([]);
-    // Vacío es desactivarlas a propósito; una ruta que no sirve se avisa (una vez).
-    expect(warn).toHaveBeenCalledTimes(dir ? 1 : 0);
+    expect((service as unknown as AssistantService).scopes().scopes.flatMap((x) => x.skills)).toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });
 
   it('respeta rutas absolutas', () => {
     expect(make({ ASSISTANT_MCP_SERVER: '/opt/mcp/main.js' }).settings.mcpServerPath).toBe('/opt/mcp/main.js');
+  });
+});
+
+describe('borrar la transcripción de Claude', () => {
+  it('solo dice que la borró si existía', () => {
+    const configDir = mkdtempSync(join(tmpdir(), 'chismoso-claude-'));
+    const service = new AssistantService({} as never, {} as never, new ConfigService({ CLAUDE_CONFIG_DIR: configDir }), {} as never, {} as never, {} as never, {} as never, {} as never) as unknown as {
+      removeClaudeTranscript(id: string | null): boolean;
+    };
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      const cwd = join(tmpdir(), 'chismoso-assistant');
+      mkdirSync(cwd, { recursive: true });
+      const dir = join(configDir, 'projects', realpathSync(cwd).replace(/[^A-Za-z0-9]/g, '-'));
+      mkdirSync(dir, { recursive: true });
+      const file = join(dir, 'sess-1.jsonl');
+      writeFileSync(file, '{}');
+      expect(service.removeClaudeTranscript('sess-1')).toBe(true);
+      expect(existsSync(file)).toBe(false);
+      expect(service.removeClaudeTranscript('sess-1')).toBe(false);
+      expect(service.removeClaudeTranscript('../sess-1')).toBe(false);
+      expect(service.removeClaudeTranscript(null)).toBe(false);
+      expect(warn).not.toHaveBeenCalled(); // que no exista no es un fallo
+    } finally {
+      warn.mockRestore();
+      rmSync(configDir, { recursive: true, force: true });
+    }
   });
 });

@@ -22,7 +22,7 @@ describe('PlanOrchestrator.tick (e2e, Postgres real)', () => {
     skillInstalled: () => true,
     run: vi.fn(async (o: { onToolUse?: (name: string) => unknown }) => {
       // La acción en curso se escribe en la BD mientras el subagente trabaja.
-      o.onToolUse?.('start_web_search');
+      o.onToolUse?.('WebSearch');
       await new Promise((r) => setTimeout(r, 100));
       seenAction ??= (await prisma.agentPlanStep.findFirst({ where: { status: 'RUNNING' } }))?.currentAction;
       throw new Error('claude simulado');
@@ -58,7 +58,7 @@ describe('PlanOrchestrator.tick (e2e, Postgres real)', () => {
     const plan = await prisma.agentPlan.create({
       data: {
         title: 'Plan e2e',
-        skill: 'prospectar-clientes',
+        skill: 'mercado',
         scope: 'agent',
         origin: 'USER_REQUEST',
         questions: [],
@@ -70,7 +70,7 @@ describe('PlanOrchestrator.tick (e2e, Postgres real)', () => {
         approvedAt: new Date(),
         expiresAt: new Date(Date.now() + 60_000),
         steps: {
-          create: [{ order: 1, wave: 1, subagentType: 'clasificador-clientes', title: 'Paso e2e', instructions: 'nada', tools: [], skills: [], dependsOn: [] }],
+          create: [{ order: 1, wave: 1, subagentType: 'investigador-web', title: 'Paso e2e', instructions: 'nada', tools: [], skills: [], dependsOn: [] }],
         },
       },
     });
@@ -83,7 +83,7 @@ describe('PlanOrchestrator.tick (e2e, Postgres real)', () => {
     expect(after.claudeCalls).toBeGreaterThanOrEqual(1); // al menos el paso (el coordinador de ola puede sumar otra)
     expect(after.steps[0].startedAt).not.toBeNull();
     expect(claude.run).toHaveBeenCalled();
-    expect(seenAction).toBe('start_web_search');
+    expect(seenAction).toBe('WebSearch');
     expect(after.steps[0].currentAction).toBeNull();
   });
 });

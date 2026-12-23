@@ -10,10 +10,10 @@ vi.mock("@/lib/help/help-content", () => ({
       summary: "Lo que el agente sabe y hace.",
       sections: [{ title: "Tareas", actions: [{ label: "Filtro de estado", detail: "Filtra por estado." }] }],
       tips: ["Recarga para ver cambios."],
-      related: [{ label: "Centro de búsqueda", href: "/search" }],
+      related: [{ label: "Notificaciones", href: "/notifications" }],
     },
   },
-  GENERAL_HELP: { title: "FindWork", summary: "General.", sections: [] },
+  GENERAL_HELP: { title: "Chismoso", summary: "General.", sections: [] },
 }))
 
 const { HelpMenu } = await import("./help-menu")
@@ -30,7 +30,7 @@ describe("HelpMenu", () => {
     expect(screen.getByText("Filtro de estado")).toBeTruthy()
     expect(screen.getByText("Filtra por estado.")).toBeTruthy()
     expect(screen.getByText("Recarga para ver cambios.")).toBeTruthy()
-    expect(screen.getByRole("link", { name: /Centro de búsqueda/ }).getAttribute("href")).toBe("/search")
+    expect(screen.getByRole("link", { name: /Notificaciones/ }).getAttribute("href")).toBe("/notifications")
   })
 
   it("Esc cierra el panel", async () => {
@@ -49,9 +49,9 @@ describe("HelpMenu", () => {
     pathname = "/desconocida"
     render(<HelpMenu />)
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Ayuda: FindWork" }))
+      fireEvent.click(screen.getByRole("button", { name: "Ayuda: Chismoso" }))
     })
-    expect(await screen.findByRole("heading", { name: "FindWork" })).toBeTruthy()
+    expect(await screen.findByRole("heading", { name: "Chismoso" })).toBeTruthy()
     pathname = "/agent"
   })
 })

@@ -1,6 +1,6 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
 import { ApiBody, ApiTags } from '@nestjs/swagger';
-import type { Request, Response } from 'express';
+import type { Request } from 'express';
 import { zodBodySchema } from '../../../core/common/zod-openapi.js';
 import { ZodValidationPipe } from '../../../core/common/zod-validation.pipe.js';
 import {
@@ -32,19 +32,6 @@ export class ProposalsController {
   @Get(':id')
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.proposals.get(id);
-  }
-
-  @Get(':id/preview')
-  async preview(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request, @Res() res: Response) {
-    const pdf = await this.proposals.preview(id, req.client ?? 'web');
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', 'inline; filename="cv-vista-previa.pdf"');
-    res.send(pdf);
-  }
-
-  @Get(':id/version')
-  version(@Param('id', ParseUUIDPipe) id: string) {
-    return this.proposals.versionReview(id);
   }
 
   @Post(':id/confirm')

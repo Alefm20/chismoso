@@ -1,6 +1,5 @@
 import { basename, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { AssistantContext } from './assistant.schemas.js';
 import { buildSystemPrompt } from './prompts/assistant-prompt.js';
 import { toClaudeMessage } from './prompts/slash-command.js';
 import { buildClaudeArgs } from './runtime/claude-args.js';
@@ -14,13 +13,6 @@ import { BACKGROUND_SKILLS, CHAT_SKILLS } from './scopes/scope-skills.js';
 
 const PLUGIN_ROOT = resolve(process.cwd(), '../claude');
 
-const CONTEXTS: Record<string, AssistantContext | null> = {
-  none: null,
-  employer: { objective: 'EMPLOYER', sector: 'fintech', zone: 'CDMX', technologies: ['React', 'Node.js'], notes: 'remoto' },
-  client: { objective: 'CLIENT', sector: 'clínicas', zone: 'Valencia', technologies: [] },
-  jobs: { objective: 'JOBS', technologies: ['TypeScript'] },
-};
-
 // Las rutas absolutas del plugin dependen de la máquina: se fija el área.
 function normalizeArgs(args: string[]) {
   return args.map((a, i) => (args[i - 1] === '--plugin-dir' ? `<plugin>/${basename(a)}` : a));
@@ -28,12 +20,10 @@ function normalizeArgs(args: string[]) {
 
 describe('golden: prompt de sistema por ámbito', () => {
   for (const scope of SCOPE_KEYS) {
-    for (const [name, context] of Object.entries(CONTEXTS)) {
-      for (const skills of [true, false]) {
-        it(`${scope} · ${name} · skills=${skills}`, () => {
-          expect(buildSystemPrompt(scope, context, skills)).toMatchSnapshot();
-        });
-      }
+    for (const skills of [true, false]) {
+      it(`${scope} · skills=${skills}`, () => {
+        expect(buildSystemPrompt(scope, skills)).toMatchSnapshot();
+      });
     }
   }
 });
@@ -58,8 +48,8 @@ describe('golden: argv de claude -p', () => {
     }
   }
 
-  // Worker en segundo plano (claude-runner, enriquecimiento): tools y skills fijadas por la política.
-  it('worker · investigar-empresa', () => {
+  // Worker en segundo plano (claude-runner): tools y skills fijadas por la política.
+  it('worker · skills de segundo plano', () => {
     const args = buildClaudeArgs({
       prompt: 'p',
       systemPrompt: '<system>',
@@ -83,7 +73,7 @@ describe('golden: argv de claude -p', () => {
       mcpServerPath: '/mcp/main.js',
       maxTurns: 15,
       pluginDir: PLUGIN_ROOT,
-      tooling: { tools: toolsForScope('companies'), web: true, skills: CHAT_SKILLS },
+      tooling: { tools: toolsForScope('agent'), web: true, skills: CHAT_SKILLS },
     });
     expect(normalizeArgs(args)).toMatchSnapshot();
   });
@@ -94,7 +84,7 @@ describe('golden: «/skill» por ámbito', () => {
     it(scope, () => {
       const skills = scopeSkills(scope, true);
       const out: Record<string, string> = {};
-      for (const s of CHAT_SKILLS) {
+      for (const s of [...CHAT_SKILLS, 'no-existe']) {
         try {
           out[s] = toClaudeMessage(`/${s} texto`, skills);
         } catch (err) {

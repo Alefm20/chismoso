@@ -11,8 +11,9 @@ vi.mock('../../assistant/tools/tool-catalog.js', async (orig) => {
 });
 
 it('rechaza una tool external en Límites', async () => {
+  await import('../subagents/test-subagents.js');
   const { parsePlanTemplate } = await import('./plan-template.js');
-  const md = readFileSync(new URL('./plan-template.example.md', import.meta.url), 'utf8').replace('- run_osm_search: 3', '- send_mail: 1');
+  const md = readFileSync(new URL('./plan-template.example.md', import.meta.url), 'utf8').replace('- knowledge_context: 3', '- send_mail: 1');
   const r = parsePlanTemplate(md);
   expect(r.ok).toBe(false);
   expect(!r.ok && r.errors.join()).toContain('send_mail es external');

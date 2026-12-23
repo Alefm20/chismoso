@@ -28,15 +28,15 @@ async function connect(fetchFn: typeof fetch, opts: { sessionId?: string; allowe
 const textOf = (r: Awaited<ReturnType<Client['callTool']>>) => (r.content as { type: string; text: string }[])[0].text;
 
 const PLAN = {
-  skill: 'buscar-empleadores',
-  title: 'Buscar empresas con mi stack',
+  skill: 'skill-de-prueba',
+  title: 'Plan de prueba',
   questions: [{ question: '¿Zona?', answer: 'Valencia' }],
-  contemplates: ['Buscar y guardar empresas como objetivo.'],
-  limits: { run_osm_search: 2, create_company_target: 15 },
+  contemplates: ['Leer y guardar datos.'],
+  limits: { tool_a: 2, tool_b: 15 },
   budget: { maxClaudeCalls: 6, maxTurnsPerStep: 20, maxMinutes: 30 },
   steps: [
-    { order: 1, wave: 1, subagentType: 'buscador-empleadores', title: 'Buscar', instructions: 'Busca empresas en Valencia', dependsOn: [] },
-    { order: 2, wave: 2, subagentType: 'evaluador-empresa', title: 'Evaluar', instructions: 'Puntúa las guardadas', dependsOn: [1] },
+    { order: 1, wave: 1, subagentType: 'agente-a', title: 'Buscar', instructions: 'Lee los datos de Valencia', dependsOn: [] },
+    { order: 2, wave: 2, subagentType: 'agente-b', title: 'Evaluar', instructions: 'Puntúa las guardadas', dependsOn: [1] },
   ],
 };
 
@@ -64,7 +64,7 @@ describe('propose_plan', () => {
     const { calls, fetchFn } = recorder(() => Response.json({}));
     const client = await connect(fetchFn);
     expect((await client.callTool({ name: 'propose_plan', arguments: { ...PLAN, steps: [] } })).isError).toBe(true);
-    expect((await client.callTool({ name: 'propose_plan', arguments: { ...PLAN, limits: { run_osm_search: 0 } } })).isError).toBe(true);
+    expect((await client.callTool({ name: 'propose_plan', arguments: { ...PLAN, limits: { tool_a: 0 } } })).isError).toBe(true);
     expect(calls).toHaveLength(0);
   });
 
@@ -76,7 +76,7 @@ describe('propose_plan', () => {
     expect(textOf(r)).toContain('plan inválido');
   });
 
-  it('respeta FINDWORK_TOOLS: no se registra si no está permitida', async () => {
+  it('respeta CHISMOSO_TOOLS: no se registra si no está permitida', async () => {
     const { fetchFn } = recorder(() => Response.json({}));
     const off = await connect(fetchFn, { allowedTools: new Set(['system_health']) });
     expect((await off.listTools()).tools.map((t) => t.name)).not.toContain('propose_plan');
@@ -88,7 +88,7 @@ describe('propose_plan', () => {
 const PID = '11111111-1111-4111-8111-111111111111';
 const DETAIL = {
   id: PID,
-  title: 'Buscar empleadores',
+  title: 'Plan de prueba',
   status: 'RUNNING',
   summary: null,
   error: null,
@@ -97,28 +97,28 @@ const DETAIL = {
   finishedAt: null,
   steps: [
     {
-      order: 1, wave: 1, subagentType: 'buscador-empleadores', title: 'Buscar', instructions: 'x'.repeat(3000), status: 'DONE', currentAction: null,
-      report: { status: 'DONE', summary: '5 empresas', findings: ['a'], refs: { Company: ['c1', 'c2'] } }, tokensUsed: 100, claudeCalls: 1,
+      order: 1, wave: 1, subagentType: 'agente-a', title: 'Buscar', instructions: 'x'.repeat(3000), status: 'DONE', currentAction: null,
+      report: { status: 'DONE', summary: '5 resultados', findings: ['a'], refs: { Item: ['c1', 'c2'] } }, tokensUsed: 100, claudeCalls: 1,
       startedAt: '2026-12-15T10:00:00.000Z', finishedAt: '2026-12-15T10:01:00.000Z', error: null,
       actions: [
-        { tool: 'run_osm_search', input: '{"q":"x"}', result: 'r'.repeat(1000), ok: true, startedAt: '2026-12-15T10:00:01.000Z', finishedAt: '2026-12-15T10:00:03.000Z' },
-        { tool: 'create_company_target', input: null, result: 'duplicada', ok: false, startedAt: '2026-12-15T10:00:04.000Z', finishedAt: '2026-12-15T10:00:05.000Z' },
+        { tool: 'tool_a', input: '{"q":"x"}', result: 'r'.repeat(1000), ok: true, startedAt: '2026-12-15T10:00:01.000Z', finishedAt: '2026-12-15T10:00:03.000Z' },
+        { tool: 'tool_b', input: null, result: 'duplicada', ok: false, startedAt: '2026-12-15T10:00:04.000Z', finishedAt: '2026-12-15T10:00:05.000Z' },
       ],
     },
-    { order: 2, wave: 2, subagentType: 'evaluador-empresa', title: 'Evaluar', status: 'RUNNING', currentAction: 'get_company', report: null, tokensUsed: 20, claudeCalls: 1, startedAt: '2026-12-15T10:01:00.000Z', finishedAt: null, error: null, actions: [] },
+    { order: 2, wave: 2, subagentType: 'agente-b', title: 'Evaluar', status: 'RUNNING', currentAction: 'tool_c', report: null, tokensUsed: 20, claudeCalls: 1, startedAt: '2026-12-15T10:01:00.000Z', finishedAt: null, error: null, actions: [] },
   ],
 };
 
 describe('seguimiento de planes (solo lectura)', () => {
   it('list_active_plans junta la actividad y los planes recientes', async () => {
     const { calls, fetchFn } = recorder((c) =>
-      c.url.pathname.endsWith('/activity') ? Response.json({ plans: [{ id: PID, title: 'Buscar empleadores', status: 'RUNNING' }], steps: [{ planId: PID, order: 2, status: 'RUNNING', currentAction: 'get_company' }] }) : Response.json({ items: [DETAIL], total: 1 }),
+      c.url.pathname.endsWith('/activity') ? Response.json({ plans: [{ id: PID, title: 'Plan de prueba', status: 'RUNNING' }], steps: [{ planId: PID, order: 2, status: 'RUNNING', currentAction: 'tool_c' }] }) : Response.json({ items: [DETAIL], total: 1 }),
     );
     const client = await connect(fetchFn);
     const res = await client.callTool({ name: 'list_active_plans', arguments: {} });
     expect(res.isError).toBeFalsy();
     const data = JSON.parse(textOf(res));
-    expect(data.active.steps[0]).toEqual({ planId: PID, order: 2, status: 'RUNNING', currentAction: 'get_company' });
+    expect(data.active.steps[0]).toEqual({ planId: PID, order: 2, status: 'RUNNING', currentAction: 'tool_c' });
     expect(data.recent[0]).toMatchObject({ id: PID, status: 'RUNNING', steps: 2, done: 1 });
     expect(calls.map((c) => `${c.method} ${c.url.pathname}${c.url.search}`).sort()).toEqual(['GET /agent-plans/activity', 'GET /agent-plans?limit=5']);
   });
@@ -130,8 +130,8 @@ describe('seguimiento de planes (solo lectura)', () => {
     const data = JSON.parse(text);
     expect(text).not.toContain('xxxx');
     expect(JSON.parse(textOf(await (await connect(recorder(() => Response.json({ ...DETAIL, error: 'e'.repeat(5000) })).fetchFn)).callTool({ name: 'get_plan_status', arguments: { planId: PID } }))).error).toHaveLength(300);
-    expect(data.steps[0]).toMatchObject({ status: 'DONE', report: { summary: '5 empresas', refs: { Company: 2 } }, actions: 2 });
-    expect(data.steps[1]).toMatchObject({ status: 'RUNNING', currentAction: 'get_company' });
+    expect(data.steps[0]).toMatchObject({ status: 'DONE', report: { summary: '5 resultados', refs: { Item: 2 } }, actions: 2 });
+    expect(data.steps[1]).toMatchObject({ status: 'RUNNING', currentAction: 'tool_c' });
   });
 
   it('get_plan_step_log devuelve las acciones recortadas con duración y resultado', async () => {
@@ -139,7 +139,7 @@ describe('seguimiento de planes (solo lectura)', () => {
     const client = await connect(fetchFn);
     const data = JSON.parse(textOf(await client.callTool({ name: 'get_plan_step_log', arguments: { planId: PID, order: 1 } })));
     expect(data.actions).toHaveLength(2);
-    expect(data.actions[0]).toMatchObject({ tool: 'run_osm_search', ok: true, ms: 2000 });
+    expect(data.actions[0]).toMatchObject({ tool: 'tool_a', ok: true, ms: 2000 });
     expect(data.actions[0].result).toHaveLength(300);
     expect(data.actions[1]).toMatchObject({ ok: false, result: 'duplicada' });
   });

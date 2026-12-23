@@ -37,7 +37,7 @@ describe("historial del chat", () => {
   });
 
   it("busca por título sin distinguir mayúsculas ni acentos", () => {
-    const list = [s("1", "", "Clínicas en Valencia"), s("2", "", "CV para React")];
+    const list = [s("1", "", "Clínicas en Valencia"), s("2", "", "Informe para React")];
     expect(filterSessions(list, "clinicas").map((x) => x.id)).toEqual(["1"]);
     expect(filterSessions(list, "  ")).toHaveLength(2);
     expect(filterSessions(list, "zzz")).toHaveLength(0);

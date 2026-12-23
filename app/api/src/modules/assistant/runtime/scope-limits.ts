@@ -1,5 +1,4 @@
-import type { ScopeKey } from '../scopes/scope-keys.js';
-import { scopeDef } from '../scopes/scope-registry.js';
+import { scopeDef, type SessionScope } from '../scopes/scope-registry.js';
 
 export interface ScopeLimits {
   maxTurns: number;
@@ -10,7 +9,7 @@ const MAX_TURNS_CAP = 50;
 
 // Los ámbitos de investigación (los que tienen web) necesitan más turnos y
 // tiempo: buscan, leen fuentes y registran resultados. El resto, 12 / 180 s.
-export function limitsForScope(scope: ScopeKey, env: Record<string, string | undefined>): ScopeLimits {
+export function limitsForScope(scope: SessionScope, env: Record<string, string | undefined>): ScopeLimits {
   const num = (key: string, def: number) => {
     const n = Number(env[key]);
     return Number.isFinite(n) && n > 0 ? n : def;

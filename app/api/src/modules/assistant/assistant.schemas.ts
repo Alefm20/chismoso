@@ -4,21 +4,6 @@ import { SCOPE_KEYS } from './scopes/scope-keys.js';
 
 export const ASSISTANT_MESSAGE_MAX_CHARS = 4000;
 
-export const assistantObjectiveSchema = z.enum(['EMPLOYER', 'CLIENT', 'JOBS']);
-
-// Contexto inicial opcional de la sesión (antes, formulario guiado del widget;
-// hoy el chat empieza en blanco y el asistente deduce el objetivo).
-export const assistantContextSchema = z
-  .object({
-    objective: assistantObjectiveSchema,
-    sector: z.string().trim().max(200).optional(),
-    zone: z.string().trim().max(200).optional(),
-    technologies: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
-    notes: z.string().trim().max(2000).optional(),
-  })
-  .strict();
-export type AssistantContext = z.infer<typeof assistantContextSchema>;
-
 export const assistantScopeSchema = z.enum(SCOPE_KEYS);
 export const assistantModelSchema = z.enum(MODEL_IDS);
 
@@ -31,7 +16,6 @@ export type AssistantSuggestionsQuery = z.infer<typeof assistantSuggestionsQuery
 export const createAssistantSessionSchema = z
   .object({
     title: z.string().trim().min(1).max(200).optional(),
-    context: assistantContextSchema.optional(),
     // Ámbito del chat (página desde la que se abre); sin él, `all`.
     scope: assistantScopeSchema.default('all'),
     // Modelo inicial; sin él, el de configuración (Sonnet 5.5).

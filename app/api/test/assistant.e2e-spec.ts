@@ -1,12 +1,20 @@
+// Va primero: registra las skills de ejemplo antes de cargar el asistente.
+import { TEST_SKILL, testSkillsSource } from '../src/modules/assistant/scopes/test-skills.js';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
 import { AssistantService } from '../src/modules/assistant/assistant.service.js';
+import { buildSkillPlugins } from '../src/modules/assistant/chat-loader.js';
+import { RETIRED_TOOLS } from '../src/modules/assistant/scopes/test-plan-table.js';
+import { SCOPE_KEYS } from '../src/modules/assistant/scopes/scope-keys.js';
 import { SummaryService } from '../src/modules/summary/summary.service.js';
 import { CLAUDE_SPAWNER, type ClaudeChild, type ClaudeSpawner } from '../src/modules/assistant/runtime/claude-spawner.js';
 
@@ -41,13 +49,13 @@ class FakeChild extends EventEmitter {
 const SCRIPTED = (c: FakeChild) => {
   c.line({ type: 'system', subtype: 'init', session_id: 'claude-sess-1' });
   c.line({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Te propongo ' } } });
-  c.line({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'una empresa.' } } });
+  c.line({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'un tema.' } } });
   c.line({
     type: 'assistant',
     message: {
       content: [
-        { type: 'text', text: 'Te propongo una empresa.' },
-        { type: 'tool_use', id: 'tu1', name: 'mcp__findwork__propose_companies', input: { companies: [] } },
+        { type: 'text', text: 'Te propongo un tema.' },
+        { type: 'tool_use', id: 'tu1', name: 'mcp__chismoso__knowledge_context', input: { focus: 'neveras' } },
       ],
     },
   });
@@ -58,7 +66,7 @@ const SCRIPTED = (c: FakeChild) => {
         {
           type: 'tool_result',
           tool_use_id: 'tu1',
-          content: [{ type: 'text', text: JSON.stringify({ companies: [{ name: 'Acme S4', city: 'Valencia' }] }) }],
+          content: [{ type: 'text', text: JSON.stringify({ text: 'nada', empty: true }) }],
         },
       ],
     },
@@ -98,7 +106,7 @@ describe('Assistant (e2e)', () => {
     const res = await http()
       .post('/assistant/sessions')
       .set('x-client-key', webKey())
-      .send({ context: { objective: 'CLIENT', sector: 'hostelería', zone: 'Valencia', technologies: ['Next.js'] } })
+      .send({})
       .expect(201);
     return res.body.id as string;
   }
@@ -136,15 +144,14 @@ describe('Assistant (e2e)', () => {
   it('crea, lista y obtiene sesiones con auditoría', async () => {
     const id = await newSession();
     const list = await http().get('/assistant/sessions').set('x-client-key', webKey()).expect(200);
-    expect(list.body.find((s: { id: string }) => s.id === id).title).toBe('Clientes a los que ofrecer apps o automatizaciones · hostelería · Valencia');
+    expect(list.body.find((s: { id: string }) => s.id === id).title).toBe('Nueva conversación');
     const one = await http().get(`/assistant/sessions/${id}`).set('x-client-key', webKey()).expect(200);
-    expect(one.body.context.objective).toBe('CLIENT');
     expect(one.body.messages).toEqual([]);
     const audit = await prisma.auditEvent.findFirst({ where: { action: 'assistant.session.created', entityId: id } });
     expect(audit).not.toBeNull();
   });
 
-  it('valida el formulario y el tamaño máximo del mensaje', async () => {
+  it('rechaza el formulario antiguo y el mensaje demasiado largo', async () => {
     await http().post('/assistant/sessions').set('x-client-key', webKey()).send({ context: { objective: 'X' } }).expect(400);
     const id = await newSession();
     await http()
@@ -154,24 +161,24 @@ describe('Assistant (e2e)', () => {
       .expect(400);
   });
 
-  it('chat en blanco: crea sin contexto y titula con el primer mensaje', async () => {
+  it('chat en blanco: titula con el primer mensaje', async () => {
     const created = await http().post('/assistant/sessions').set('x-client-key', webKey()).send({}).expect(201);
     expect(created.body.title).toBe('Nueva conversación');
     const id = created.body.id as string;
     await http()
       .post(`/assistant/sessions/${id}/messages`)
       .set('x-client-key', webKey())
-      .send({ content: 'Busco clientes para apps en Valencia' })
+      .send({ content: 'Compara precios de neveras' })
       .expect(200);
     const prompt = calls[0].args[calls[0].args.indexOf('--append-system-prompt') + 1];
-    expect(prompt).toMatch(/Deduce de la conversación/);
-    expect(prompt).not.toContain('Contexto del formulario');
+    expect(prompt).toContain('Eres el asistente de Chismoso');
+    expect(prompt).not.toMatch(/\{\{\w+\}\}/); // sin huecos de plantilla
     const one = await http().get(`/assistant/sessions/${id}`).set('x-client-key', webKey()).expect(200);
-    expect(one.body.title).toBe('Busco clientes para apps en Valencia');
+    expect(one.body.title).toBe('Compara precios de neveras');
     // El segundo mensaje ya no cambia el título.
     await http().post(`/assistant/sessions/${id}/messages`).set('x-client-key', webKey()).send({ content: 'otra cosa' }).expect(200);
     const again = await http().get(`/assistant/sessions/${id}`).set('x-client-key', webKey()).expect(200);
-    expect(again.body.title).toBe('Busco clientes para apps en Valencia');
+    expect(again.body.title).toBe('Compara precios de neveras');
   });
 
   it('DELETE /sessions/:id borra la conversación y sus mensajes, con auditoría; 404 si no existe', async () => {
@@ -195,32 +202,32 @@ describe('Assistant (e2e)', () => {
     const res = await http()
       .post(`/assistant/sessions/${id}/messages`)
       .set('x-client-key', webKey())
-      .send({ content: 'Búscame restaurantes' })
+      .send({ content: 'Búscame neveras' })
       .expect(200)
       .expect('content-type', /text\/event-stream/);
     const events = parseSse(res.text);
-    expect(events.map((e) => e.type)).toEqual(['text', 'text', 'tool_use', 'tool_result', 'companies', 'done']);
-    expect(events[4]).toEqual({ type: 'companies', companies: [{ name: 'Acme S4', city: 'Valencia', created: false }] });
+    expect(events.map((e) => e.type)).toEqual(['text', 'text', 'tool_use', 'tool_result', 'done']);
+
 
     const args = calls[0].args;
     // El prompt va por stdin, no en argv.
     // Primer turno: la memoria va antepuesta al mensaje (nunca en argv).
     expect(calls[0].input).toContain('<memoria>');
-    expect(calls[0].input.endsWith('## Mensaje de la persona\nBúscame restaurantes')).toBe(true);
-    expect(args).not.toContain('Búscame restaurantes');
+    expect(calls[0].input.endsWith('## Mensaje de la persona\nBúscame neveras')).toBe(true);
+    expect(args).not.toContain('Búscame neveras');
     expect(args).not.toContain('--resume');
-    expect(args[args.indexOf('--append-system-prompt') + 1]).toContain('Zona: Valencia');
+
     expect(calls[0].env.DATABASE_URL).toBeUndefined();
     expect(calls[0].env.WEB_CLIENT_KEY).toBeUndefined();
-    expect(calls[0].env.FINDWORK_API_URL).toMatch(/^http:\/\//);
+    expect(calls[0].env.CHISMOSO_API_URL).toMatch(/^http:\/\//);
 
     const session = await http().get(`/assistant/sessions/${id}`).set('x-client-key', webKey()).expect(200);
     expect(session.body.claudeSessionId).toBe('claude-sess-1');
     expect(session.body.status).toBe('IDLE');
     expect(session.body.messages.map((m: { role: string }) => m.role)).toEqual(['USER', 'TOOL', 'ASSISTANT']);
     const assistant = session.body.messages[2];
-    expect(assistant.content).toBe('Te propongo una empresa.');
-    expect(assistant.data.companies[0].name).toBe('Acme S4');
+    expect(assistant.content).toBe('Te propongo un tema.');
+
 
     // Segundo mensaje: continúa la conversación con --resume.
     await http().post(`/assistant/sessions/${id}/messages`).set('x-client-key', webKey()).send({ content: 'otra' }).expect(200);
@@ -235,11 +242,11 @@ describe('Assistant (e2e)', () => {
     expect(res.body.models.map((m: { id: string }) => m.id)).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5']);
     expect(res.body.defaultModel).toBe('claude-sonnet-5-5');
     const keys = res.body.scopes.map((s: { key: string }) => s.key);
-    expect(keys).toContain('profile');
-    expect(keys).toContain('all');
-    const profile = res.body.scopes.find((s: { key: string }) => s.key === 'profile');
-    expect(profile.paths).toEqual(['/profile']);
-    expect(profile.tools).not.toContain('trigger_search');
+    expect(keys).toEqual([...SCOPE_KEYS]);
+    const summary = res.body.scopes.find((s: { key: string }) => s.key === 'summary');
+    expect(summary.paths).toEqual(['/']);
+    expect(summary.tools).toContain('knowledge_context');
+    expect(res.body.scopes.find((s: { key: string }) => s.key === 'rates').tools).not.toContain('system_health');
     await http().get('/assistant/scopes').set('x-client-key', process.env.PLUGIN_CLIENT_KEY as string).expect(403);
   });
 
@@ -257,9 +264,9 @@ describe('Assistant (e2e)', () => {
     expect((await get('').expect(200)).body.scope).toBe('all');
     // Ámbito sin reglas: sus sugerencias fijas, tal cual.
     const scopes = (await http().get('/assistant/scopes').set('x-client-key', webKey()).expect(200)).body.scopes;
-    const fixed = scopes.find((s: { key: string }) => s.key === 'profile').suggestions.slice(0, 3);
-    const profile = (await get('?scope=profile').expect(200)).body.suggestions;
-    expect(profile.map((s: { prompt: string }) => s.prompt)).toEqual(fixed);
+    const fixed = scopes.find((s: { key: string }) => s.key === 'settings').suggestions.slice(0, 3);
+    const settings = (await get('?scope=settings').expect(200)).body.suggestions;
+    expect(settings.map((s: { prompt: string }) => s.prompt)).toEqual(fixed);
     await get('?scope=nope').expect(400);
     await http().get('/assistant/suggestions').set('x-client-key', process.env.PLUGIN_CLIENT_KEY as string).expect(403);
   });
@@ -277,30 +284,39 @@ describe('Assistant (e2e)', () => {
     }
   });
 
-  it('GET /assistant/scopes da las skills {name, description} de cada ámbito', async () => {
+  it('sin skills en el repositorio, GET /assistant/scopes las da vacías', async () => {
     const res = await http().get('/assistant/scopes').set('x-client-key', webKey()).expect(200);
-    const of = (key: string) => res.body.scopes.find((s: { key: string }) => s.key === key).skills as { name: string; description: string }[];
-    expect(of('all')).toHaveLength(5);
-    expect(of('search').map((s) => s.name)).not.toContain('evaluar-empresa');
-    expect(of('all')[0].description.length).toBeGreaterThan(20);
-    expect(of('profile').map((s) => s.name)).toEqual(['ingenieria-cv']);
+    expect(res.body.scopes.flatMap((s: { skills: unknown[] }) => s.skills)).toEqual([]);
   });
 
-  it('«/skill» se convierte en instrucción y se guarda lo que escribió la persona', async () => {
-    const id = await newSession();
-    const send = (content: string) => http().post(`/assistant/sessions/${id}/messages`).set('x-client-key', webKey()).send({ content });
-    await send('hola').expect(200);
-    await send('  /buscar-empleos React').expect(200);
-    expect(calls[1].input).toBe('Usa la skill `findwork-busqueda:buscar-empleos` para esta petición.\nReact');
-    const saved = await prisma.assistantMessage.findMany({ where: { sessionId: id, role: 'USER' }, orderBy: { createdAt: 'asc' } });
-    expect(saved[1].content).toBe('/buscar-empleos React');
+  it('con una skill instalada: sale en scopes y «/skill» se convierte en instrucción (se guarda lo que escribió la persona)', async () => {
+    const previous = process.env.ASSISTANT_PLUGIN_DIR;
+    const source = testSkillsSource();
+    const root = buildSkillPlugins(source, mkdtempSync(join(tmpdir(), 'chismoso-e2e-skills-')));
+    process.env.ASSISTANT_PLUGIN_DIR = root;
+    try {
+      const res = await http().get('/assistant/scopes').set('x-client-key', webKey()).expect(200);
+      const all = res.body.scopes.find((s: { key: string }) => s.key === 'all');
+      expect(all.skills).toEqual([{ name: TEST_SKILL, description: `Descripción de ${TEST_SKILL}` }]);
+      const id = await newSession();
+      const send = (content: string) => http().post(`/assistant/sessions/${id}/messages`).set('x-client-key', webKey()).send({ content });
+      await send('hola').expect(200);
+      await send(`  /${TEST_SKILL} neveras`).expect(200);
+      expect(calls[1].input).toBe(`Usa la skill \`chismoso-mercado:${TEST_SKILL}\` para esta petición.\nneveras`);
+      expect(calls[1].args).toContain('--plugin-dir');
+      const saved = await prisma.assistantMessage.findMany({ where: { sessionId: id, role: 'USER' }, orderBy: { createdAt: 'asc' } });
+      expect(saved[1].content).toBe(`/${TEST_SKILL} neveras`);
+    } finally {
+      process.env.ASSISTANT_PLUGIN_DIR = previous;
+      for (const d of [source, root]) rmSync(d, { recursive: true, force: true });
+    }
   });
 
   it('un «/» que no es skill del ámbito responde 400 sin lanzar Claude ni guardar nada', async () => {
     const id = await newSession();
     const before = calls.length;
     const res = await http().post(`/assistant/sessions/${id}/messages`).set('x-client-key', webKey()).send({ content: '/context' }).expect(400);
-    expect(res.body.message).toContain('/buscar-empleos');
+    expect(res.body.message).toMatch(/no puede empezar por «\/»/);
     expect(calls.length).toBe(before);
     expect(await prisma.assistantMessage.count({ where: { sessionId: id } })).toBe(0);
     const session = await prisma.assistantSession.findUnique({ where: { id } });
@@ -315,12 +331,12 @@ describe('Assistant (e2e)', () => {
     try {
       const id = await newSession();
       const send = (content: string) => http().post(`/assistant/sessions/${id}/messages`).set('x-client-key', webKey()).send({ content });
-      await send('/buscar-empleos').expect(400);
+      await send(`/${TEST_SKILL}`).expect(400);
       await send('hola').expect(200);
       const at = (f: string) => calls[0].args[calls[0].args.indexOf(f) + 1];
       expect(at('--allowedTools')).not.toContain('Skill');
       expect(at('--tools')).not.toContain('Skill');
-      expect(at('--append-system-prompt')).not.toMatch(/herramienta Skill|findwork-busqueda|evaluar-empresa/);
+      expect(at('--append-system-prompt')).not.toMatch(/herramienta Skill|chismoso-mercado/);
       expect(calls[0].args).not.toContain('--plugin-dir');
       const res = await http().get('/assistant/scopes').set('x-client-key', webKey()).expect(200);
       expect(res.body.scopes.flatMap((s: { skills: unknown[] }) => s.skills)).toEqual([]);
@@ -333,21 +349,21 @@ describe('Assistant (e2e)', () => {
     const created = await http()
       .post('/assistant/sessions')
       .set('x-client-key', webKey())
-      .send({ scope: 'profile', model: 'claude-haiku-5-5' })
+      .send({ scope: 'rates', model: 'claude-haiku-5-5' })
       .expect(201);
-    expect(created.body.scope).toBe('profile');
+    expect(created.body.scope).toBe('rates');
     expect(created.body.model).toBe('claude-haiku-5-5');
     const before = calls.length;
     await http().post(`/assistant/sessions/${created.body.id}/messages`).set('x-client-key', webKey()).send({ content: 'hola' }).expect(200);
     const args = calls[before].args;
     const at = (f: string) => args[args.indexOf(f) + 1];
     expect(at('--model')).toBe('claude-haiku-5-5');
-    expect(at('--tools')).toBe('Skill');
-    expect(at('--allowedTools')).toContain('Skill(findwork-perfil:ingenieria-cv)');
-    expect(at('--allowedTools')).toContain('mcp__findwork__get_profile');
-    expect(at('--allowedTools')).not.toContain('trigger_search');
-    expect(JSON.parse(at('--mcp-config')).mcpServers.findwork.env.FINDWORK_TOOLS).toContain('get_profile');
-    expect(at('--append-system-prompt')).not.toContain('trigger_search');
+    expect(at('--tools')).toBe('');
+    expect(at('--allowedTools')).not.toMatch(/Skill|WebSearch/);
+    expect(at('--allowedTools')).toContain('mcp__chismoso__knowledge_context');
+    expect(at('--allowedTools')).not.toContain('system_health');
+    expect(JSON.parse(at('--mcp-config')).mcpServers.chismoso.env.CHISMOSO_TOOLS).toContain('knowledge_context');
+    expect(at('--append-system-prompt')).not.toContain('- system_health:');
     // Cambiar de modelo desde un mensaje lo guarda en la sesión.
     await http()
       .post(`/assistant/sessions/${created.body.id}/messages`)
@@ -357,6 +373,18 @@ describe('Assistant (e2e)', () => {
     expect(calls[before + 1].args[calls[before + 1].args.indexOf('--model') + 1]).toBe('claude-opus-5-5');
     const saved = await prisma.assistantSession.findUnique({ where: { id: created.body.id } });
     expect(saved?.model).toBe('claude-opus-5-5');
+  });
+
+  it('una sesión guardada con un ámbito retirado solo lee: ni web, ni propuestas, ni skills', async () => {
+    const old = await prisma.assistantSession.create({ data: { title: 'Antigua', scope: 'profile', context: {} } });
+    await http().post(`/assistant/sessions/${old.id}/messages`).set('x-client-key', webKey()).send({ content: 'hola' }).expect(200);
+    const at = (f: string) => calls[0].args[calls[0].args.indexOf(f) + 1];
+    expect(at('--tools')).toBe('');
+    expect(at('--allowedTools').split(',').sort()).toEqual(
+      [...RETIRED_TOOLS].sort().map((x) => `mcp__chismoso__${x}`),
+    );
+    expect(JSON.parse(at('--mcp-config')).mcpServers.chismoso.env.CHISMOSO_TOOLS.split(',').sort()).toEqual([...RETIRED_TOOLS].sort());
+    expect(at('--append-system-prompt')).toMatch(/pantalla que ya no existe/);
   });
 
   it('rechaza ámbitos y modelos fuera del catálogo (400)', async () => {
@@ -371,7 +399,7 @@ describe('Assistant (e2e)', () => {
     await http().post(`/assistant/sessions/${created.body.id}/messages`).set('x-client-key', webKey()).send({ content: 'hola' }).expect(200);
     const args = calls[before].args;
     expect(args[args.indexOf('--model') + 1]).toBe('claude-sonnet-5-5');
-    expect(args[args.indexOf('--allowedTools') + 1]).toContain('trigger_search');
+    expect(args[args.indexOf('--allowedTools') + 1]).toContain('propose_plan');
   });
 
   it('409 si ya hay un subproceso corriendo; DELETE /run lo cancela', async () => {

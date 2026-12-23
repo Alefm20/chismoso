@@ -1,35 +1,10 @@
-// Tipos y utilidades del asistente (DEC-042 S4). Contrato: findwork-api
+// Tipos y utilidades del asistente (DEC-042 S4). Contrato: app/api
 // src/assistant (eventos SSE normalizados de `claude -p`).
 
 import { AGENT_PLAN_STATUSES, type AgentPlanStatus } from "./agent-plan-types";
 
-export type AssistantObjective = "EMPLOYER" | "CLIENT" | "JOBS";
-
-// Contexto opcional de una sesión: lo traen las conversaciones creadas con el
-// antiguo formulario guiado; las nuevas (chat en blanco) lo tienen vacío.
-export interface AssistantContext {
-  objective: AssistantObjective;
-  sector?: string;
-  zone?: string;
-  technologies: string[];
-  notes?: string;
-}
-
 export type AssistantSessionStatus = "IDLE" | "RUNNING" | "ERROR";
 export type AssistantMessageRole = "USER" | "ASSISTANT" | "TOOL" | "SYSTEM";
-
-export interface AssistantCompanyCard {
-  name: string;
-  website?: string;
-  city?: string;
-  country?: string;
-  industry?: string;
-  reason?: string;
-  relationship?: string;
-  companyId?: string;
-  targetId?: string;
-  created: boolean;
-}
 
 // S7 · Propuesta a la memoria (propose_knowledge). Queda PENDING hasta que la
 // persona la confirma (RULE-016); `known` = ya estaba decidida.
@@ -181,7 +156,6 @@ export interface AssistantMessage {
   content: string;
   toolName: string | null;
   data: {
-    companies?: AssistantCompanyCard[];
     knowledge?: AssistantKnowledgeCard[];
     isError?: boolean;
     code?: string;
@@ -194,7 +168,7 @@ export interface AssistantMessage {
 }
 
 export interface AssistantSession extends AssistantSessionSummary {
-  context: AssistantContext | Record<string, never>;
+  context: Record<string, unknown>;
   claudeSessionId: string | null;
   /** Ámbito fijo de la conversación (`all` en las anteriores al ámbito). */
   scope: string;
@@ -217,7 +191,6 @@ export type AssistantEvent =
       isError: boolean;
       summary: string;
     }
-  | { type: "companies"; companies: AssistantCompanyCard[] }
   | { type: "knowledge"; items: AssistantKnowledgeCard[] }
   | { type: "block"; kind: string; data: Record<string, unknown> }
   | {
@@ -232,63 +205,20 @@ export const ASSISTANT_MESSAGE_MAX_CHARS = 4000;
 
 // Tools que cambian datos que se ven en pantallas del dashboard: al terminar
 // el turno se refresca la pantalla para que el cambio aparezca sin recargar.
-export const DATA_CHANGING_TOOLS = new Set([
-  "create_fact",
-  "update_preferences",
-  "add_technology",
-  "update_skills",
-  "create_company_target",
-  "update_company_target",
-  "run_osm_search",
-  "enrich_company",
-  "trigger_search",
-  // Correo: crean o cambian borradores y candidaturas que se ven en Comunicaciones, Empresas y Candidaturas.
-  "prepare_outreach_email",
-  "prepare_application",
-  "preview_application_email",
-  "revise_email_draft",
-]);
+// Hoy ninguna: las propose_* refrescan al confirmar su tarjeta.
+export const DATA_CHANGING_TOOLS = new Set<string>();
 
 export const toolLabel: Record<string, string> = {
   system_health: "Comprobando la API",
-  get_profile: "Leyendo tu perfil",
-  search_companies: "Buscando en tus empresas",
-  propose_companies: "Preparando propuestas",
-  create_company_target: "Guardando empresa",
-  run_osm_search: "Lanzando búsqueda en mapa",
-  enrich_company: "Investigando la web de la empresa",
   knowledge_context: "Consultando la memoria",
   knowledge_neighbors: "Explorando la memoria",
   propose_knowledge: "Proponiendo a la memoria",
-  propose_review_fact: "Preparando una propuesta",
-  propose_delete_fact: "Preparando una propuesta",
-  propose_delete_resume: "Preparando una propuesta",
-  // Paquete «correo».
-  list_communications: "Revisando tus correos",
-  get_email_draft: "Leyendo el borrador",
-  revise_email_draft: "Editando el borrador",
-  propose_discard_email_draft: "Preparando una propuesta",
-  // Seguimiento de planes con subagentes.
+  // Planes con subagentes.
+  propose_plan: "Preparando un plan",
   list_active_plans: "Revisando los subagentes",
   get_plan_status: "Consultando el plan",
   get_plan_step_log: "Leyendo lo que hizo el subagente",
   propose_cancel_plan: "Preparando una propuesta",
-  list_resumes: "Consultando tus CV",
-  get_resume_brief: "Revisando qué falta para tu CV",
-  update_resume_brief: "Anotando en la ficha de tu CV",
-  get_resume_draft: "Revisando tu borrador de CV",
-  save_resume_draft: "Guardando el borrador de tu CV",
-  propose_resume_version: "Preparando una versión de tu CV",
-  read_resume: "Leyendo tu CV",
-  list_facts: "Revisando tus hechos",
-  get_preferences: "Leyendo tus preferencias",
-  list_technologies: "Buscando en el catálogo de tecnologías",
-  list_skills: "Leyendo tu stack",
-  suggest_skills: "Buscando tecnologías en tu CV",
-  create_fact: "Registrando un hecho",
-  update_preferences: "Actualizando tus preferencias",
-  add_technology: "Añadiendo una tecnología",
-  update_skills: "Actualizando tu stack",
   Skill: "Cargando la skill",
   WebSearch: "Buscando en la web",
   WebFetch: "Leyendo una página web",
@@ -351,7 +281,7 @@ export const FALLBACK_SCOPE = "all";
 
 /**
  * Ámbito de una ruta del dashboard: la coincidencia más larga entre las rutas
- * de cada ámbito (`/profile` cubre `/profile/stack`; `/` solo coincide
+ * de cada ámbito (`/settings` cubre `/settings/roles`; `/` solo coincide
  * exacta). Sin coincidencia, o sin datos aún, cae en `all`.
  */
 export function resolveScope(

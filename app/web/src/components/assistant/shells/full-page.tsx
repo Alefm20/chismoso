@@ -1,14 +1,12 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, PanelLeft, SquarePen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { ChatPanel } from "../chat/chat-panel";
-import { ResumePane } from "../chat/resume-pane";
 import { SessionList } from "../chat/session-list";
 import { useAssistant } from "../state/assistant-provider";
 import { useActiveScope } from "../state/hooks";
@@ -45,7 +43,7 @@ function useSidebarPref(): [boolean, (open: boolean) => void] {
 }
 
 // La página /assistant a pantalla completa: historial plegable, el mismo chat
-// de siempre sobre un fondo con los colores de la app y el CV en grande.
+// de siempre sobre un fondo con los colores de la app.
 export function FullPage() {
   const a = useAssistant();
   const scope = useActiveScope();
@@ -73,7 +71,7 @@ export function FullPage() {
 
   return (
     <div className="relative isolate flex h-full min-h-0 flex-1">
-      <h1 className="sr-only">Asistente de FindWork</h1>
+      <h1 className="sr-only">Asistente de Chismoso</h1>
       <aside
         aria-label="Conversaciones"
         className={cn(
@@ -119,7 +117,7 @@ export function FullPage() {
             <SquarePen />
           </Button>
           <div className="min-w-0 flex-1 px-1">
-            <p className="truncate text-sm font-medium">{a.title ?? (empty ? "" : "Asistente de FindWork")}</p>
+            <p className="truncate text-sm font-medium">{a.title ?? (empty ? "" : "Asistente de Chismoso")}</p>
           </div>
           {scope && <span className="hidden truncate text-xs text-muted-foreground sm:inline">Pantalla: {scope.label}</span>}
         </header>
@@ -127,7 +125,6 @@ export function FullPage() {
           <ChatPanel hero sendOnPick />
         </div>
       </section>
-      <ResumePane />
     </div>
   );
 }
@@ -136,8 +133,7 @@ function ChatSidebar({ onNew, running }: { onNew: () => void; running: boolean }
   return (
     <div className="flex h-full min-h-0 w-64 flex-col md:w-64">
       <div className="flex h-12 shrink-0 items-center gap-2 px-3">
-        <Image src="/brand/fw-logo.png" width={24} height={24} alt="" className="size-6" />
-        <span className="text-sm font-semibold">FindWork</span>
+        <span className="text-sm font-semibold">Chismoso</span>
       </div>
       <div className="px-2 pb-2">
         <Button type="button" variant="ghost" className="w-full justify-start gap-2" onClick={onNew} disabled={running}>

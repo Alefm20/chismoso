@@ -4,7 +4,7 @@ import { GoalsService } from './goals.service.js';
 import { createGoalSchema } from './goals.schemas.js';
 
 function fakes(status = 'ACTIVE', count = 1) {
-  const goal = { id: 'g1', kind: 'JOBS', title: 'Backend Madrid', targetCount: 3, status };
+  const goal = { id: 'g1', kind: 'CLIENT', title: 'Estudiar un sector', targetCount: 3, status };
   const prisma = {
     agentGoal: {
       create: vi.fn().mockResolvedValue(goal),
@@ -20,14 +20,15 @@ function fakes(status = 'ACTIVE', count = 1) {
 describe('GoalsService', () => {
   it('web crea un objetivo y queda auditado', async () => {
     const { service, audit } = fakes();
-    await service.create({ kind: 'JOBS', title: 'Backend Madrid', searchDefinitionIds: [] }, 'web');
+    await service.create({ kind: 'CLIENT', title: 'Estudiar un sector' }, 'web');
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'agent_goal.created' }));
   });
 
   it('el esquema exige título y tipo válidos', () => {
-    expect(createGoalSchema.safeParse({ kind: 'JOBS', title: 'ok' }).success).toBe(false);
+    expect(createGoalSchema.safeParse({ kind: 'CLIENT', title: 'ok' }).success).toBe(false);
+    expect(createGoalSchema.safeParse({ kind: 'JOBS', title: 'Objetivo' }).success).toBe(false);
     expect(createGoalSchema.safeParse({ kind: 'OTHER', title: 'Objetivo' }).success).toBe(false);
-    expect(createGoalSchema.safeParse({ kind: 'CLIENT', title: 'Clientes SaaS' }).success).toBe(true);
+    expect(createGoalSchema.safeParse({ kind: 'CLIENT', title: 'Clientes nuevos' }).success).toBe(true);
   });
 
   it('pausa un objetivo activo con escritura optimista y auditoría', async () => {
@@ -57,7 +58,7 @@ describe('GoalsService', () => {
 
   it('plugin no crea ni cambia objetivos: 403 y auditado (CA-5)', async () => {
     const { service, prisma, audit } = fakes();
-    await expect(service.create({ kind: 'JOBS', title: 'x x x', searchDefinitionIds: [] }, 'plugin')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.create({ kind: 'CLIENT', title: 'x x x' }, 'plugin')).rejects.toBeInstanceOf(ForbiddenException);
     await expect(service.transition('g1', 'stop', 'plugin')).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.agentGoal.create).not.toHaveBeenCalled();
     expect(prisma.agentGoal.updateMany).not.toHaveBeenCalled();

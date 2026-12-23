@@ -32,9 +32,6 @@ describe("NodeDetail", () => {
     expect(getKnowledgeNode).toHaveBeenCalledWith(ID_B)
     expect(screen.getByText("Fintech")).toBeTruthy()
     expect(screen.getByText("80 %")).toBeTruthy()
-    expect(
-      screen.getByRole("link", { name: /Ver en la aplicación/ }).getAttribute("href"),
-    ).toBe("/companies?q=Acme%20Corp")
     expect(screen.getByText(/usa la tecnología/)).toBeTruthy()
     expect(screen.getByText(/apunta a/)).toBeTruthy()
     expect(screen.getByText("Corregido")).toBeTruthy()

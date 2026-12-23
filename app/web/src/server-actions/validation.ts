@@ -17,14 +17,3 @@ export function isOptionalString(value: unknown, max: number): value is string |
 export function isOneOf<T extends string>(value: unknown, options: readonly T[]): value is T {
   return typeof value === "string" && (options as readonly string[]).includes(value)
 }
-
-// Solo se redirige el navegador a la pantalla de consentimiento de Google.
-export function isGoogleConsentUrl(url: unknown): url is string {
-  if (typeof url !== "string") return false
-  try {
-    const parsed = new URL(url)
-    return parsed.protocol === "https:" && parsed.hostname === "accounts.google.com"
-  } catch {
-    return false
-  }
-}

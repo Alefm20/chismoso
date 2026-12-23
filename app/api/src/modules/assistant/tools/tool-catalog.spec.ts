@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TOOL_CATALOG, assertNoExternal, toolDef } from './tool-catalog.js';
 import { SCOPE_KEYS } from '../scopes/scope-keys.js';
@@ -8,23 +8,18 @@ import { toolsForScope } from '../scopes/scope-registry.js';
 const scopesOf = (id: string) => SCOPE_KEYS.filter((k) => k !== 'all' && toolsForScope(k).some((t) => t.id === id));
 
 describe('tool catalog', () => {
-  it('update_company_research escribe con aceptación en empresas y búsqueda (S3)', () => {
-    expect(toolDef('update_company_research')).toMatchObject({ risk: 'write', acceptance: true });
-    expect(scopesOf('update_company_research')).toEqual(['companies', 'search']);
-  });
-
   it('ids únicos y con snake_case', () => {
     const ids = TOOL_CATALOG.map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) expect(id).toMatch(/^[a-z][a-z0-9_]*$/);
   });
 
-  it('`all` expone todo el catálogo y los ámbitos de página solo parte', () => {
+  it('`all` expone todo el catálogo y los ámbitos de página, tools del catálogo', () => {
     expect(toolsForScope('all')).toHaveLength(TOOL_CATALOG.length);
     for (const key of SCOPE_KEYS.filter((k) => k !== 'all')) {
       const tools = toolsForScope(key);
       expect(tools.length).toBeGreaterThan(0);
-      expect(tools.length).toBeLessThan(TOOL_CATALOG.length);
+      for (const tool of tools) expect(TOOL_CATALOG).toContain(tool);
     }
   });
 
@@ -32,105 +27,74 @@ describe('tool catalog', () => {
     for (const t of TOOL_CATALOG) expect(scopesOf(t.id).length).toBeGreaterThan(0);
   });
 
-  it('toda tool que escribe datos exige aceptación, salvo propose_knowledge (queda PENDING)', () => {
-    // Las propose_* no ejecutan: crean una tarjeta que la persona confirma.
-    for (const t of TOOL_CATALOG.filter((x) => x.risk === 'write' && x.id !== 'propose_knowledge' && x.id !== 'propose_plan' && x.id !== 'save_resume_draft' && x.id !== 'update_resume_brief' && x.id !== 'propose_application_send' && x.id !== 'propose_outreach_send' && x.id !== 'start_web_search' && x.id !== 'finish_web_search' && !/^propose_(review|delete|resume|discard|cancel)_/.test(x.id))) {
-      expect(t.acceptance, t.id).toBe(true);
+  it('toda tool que escribe datos exige aceptación, salvo las propose_* (crean una tarjeta que decide la persona)', () => {
+    for (const t of TOOL_CATALOG.filter((x) => x.risk !== 'read')) {
+      expect(t.acceptance || t.id.startsWith('propose_'), t.id).toBe(true);
     }
-    expect(toolDef('propose_knowledge')?.acceptance).toBe(false);
   });
 
-  it('Perfil: solo las tools de escritura permitidas; nada que confirme, borre o suba', () => {
-    const ids = toolsForScope('profile').map((t) => t.id);
-    for (const forbidden of ['review_fact', 'confirm_fact', 'delete_fact', 'delete_resume', 'upload_resume', 'confirm_preferences']) {
-      expect(ids).not.toContain(forbidden);
+  it('cada tool declara su permiso (recurso.accion) o null si no necesita ninguno', () => {
+    for (const t of TOOL_CATALOG) expect(t.permission === null || /^[a-z]+\.[a-z]+$/.test(t.permission), t.id).toBe(true);
+    expect(toolDef('system_health')?.permission).toBeNull();
+    expect(toolDef('propose_plan')?.permission).toBe('ia.usar');
+  });
+
+  it('une los archivos <dominio>.tools.ts: ninguno queda fuera', async () => {
+    const files = readdirSync(resolve(import.meta.dirname)).filter((f) => f.endsWith('.tools.ts'));
+    expect(files.sort()).toEqual(
+      ['agents', 'catalog', 'collection', 'fx', 'general', 'iam', 'market', 'ops', 'recipes', 'store', 'study'].map((d) => `${d}.tools.ts`),
+    );
+    const ids: string[] = [];
+    for (const f of files) {
+      const mod = (await import(`./${f.replace(/\.ts$/, '.js')}`)) as Record<string, { id: string }[]>;
+      for (const list of Object.values(mod)) ids.push(...list.map((t) => t.id));
     }
-    const writes = toolsForScope('profile').filter((t) => t.risk !== 'read').map((t) => t.id).sort();
-    expect(writes).toEqual([
-      'add_manual_offer',
-      'add_technology',
-      'create_fact',
-      'propose_delete_fact',
-      'propose_delete_resume',
-      'propose_knowledge',
-      'propose_resume_version',
-      'propose_review_fact',
-      'research_offer',
-      'save_resume_draft',
-      'update_preferences',
-      'update_resume_brief',
-      'update_skills',
-    ]);
-    for (const id of ['list_resumes', 'read_resume', 'list_facts', 'get_preferences', 'get_profile', 'get_resume_draft']) expect(ids).toContain(id);
+    expect(ids.sort()).toEqual(TOOL_CATALOG.map((t) => t.id).sort());
   });
 
-  it('B3a · ofertas: leer y añadir a mano (con aceptación) solo en Perfil', () => {
-    expect(toolDef('list_saved_offers')).toMatchObject({ risk: 'read', acceptance: false });
-    expect(scopesOf('list_saved_offers')).toEqual(['profile']);
-    expect(toolDef('get_offer')).toMatchObject({ risk: 'read', acceptance: false });
-    expect(scopesOf('get_offer')).toEqual(['profile']);
-    expect(toolDef('add_manual_offer')).toMatchObject({ risk: 'write', acceptance: true });
-    expect(scopesOf('add_manual_offer')).toEqual(['profile']);
-    expect(toolDef('research_offer')).toMatchObject({ risk: 'write', acceptance: true });
-    expect(scopesOf('research_offer')).toEqual(['profile']);
-    expect(toolDef('get_offer_research')).toMatchObject({ risk: 'read', acceptance: false });
-    expect(scopesOf('get_offer_research')).toEqual(['profile']);
+  it('nada en el catálogo aprueba, confirma, envía ni borra', () => {
+    for (const t of TOOL_CATALOG) expect(t.id).not.toMatch(/approve|confirm|send|delete|remove/);
   });
 
-  it('Candidaturas: el agente prepara y propone, pero no hay tool que apruebe ni envíe', () => {
-    const ids = toolsForScope('applications').map((t) => t.id);
-    for (const id of ['prepare_application', 'choose_email_template', 'preview_application_email', 'propose_application_send']) expect(ids).toContain(id);
-    for (const forbidden of ['send_application', 'approve_draft', 'create_approval', 'send_email']) expect(ids).not.toContain(forbidden);
-    expect(toolDef('propose_application_send')?.risk).not.toBe('external');
-  });
-
-  it('S4 · Prospectos: el agente prepara el correo (con aceptación) y propone el envío (tarjeta), nunca aprueba ni envía', () => {
-    for (const scope of ['companies', 'search'] as const) {
-      const ids = toolsForScope(scope).map((t) => t.id);
-      expect(ids, scope).toContain('prepare_outreach_email');
-      expect(ids, scope).toContain('propose_outreach_send');
-      for (const forbidden of ['send_outreach', 'approve_outreach', 'create_approval', 'send_email']) expect(ids).not.toContain(forbidden);
-    }
-    expect(toolDef('prepare_outreach_email')).toMatchObject({ risk: 'write', acceptance: true });
-    expect(toolDef('propose_outreach_send')).toMatchObject({ risk: 'write', acceptance: false });
-  });
-
-  it('S4 · propose_plan: escribe sin aceptación (la tarjeta del plan es la aprobación) y solo está en pantallas que pueden ir a segundo plano', () => {
+  it('S4 · propose_plan: escribe sin aceptación (la tarjeta del plan es la aprobación) y está en todas las pantallas (tools generales del plan)', () => {
     expect(toolDef('propose_plan')).toMatchObject({ risk: 'write', acceptance: false });
-    expect([...scopesOf('propose_plan')].sort()).toEqual(['agent', 'companies', 'opportunities', 'search']);
+    expect(scopesOf('propose_plan')).toEqual(SCOPE_KEYS.filter((k) => k !== 'all'));
     expect(toolsForScope('all').map((t) => t.id)).toContain('propose_plan');
   });
 
   it('el catálogo no tiene tools externas y assertNoExternal las rechaza', () => {
     expect(() => assertNoExternal(TOOL_CATALOG)).not.toThrow();
-    expect(() => assertNoExternal([{ id: 'send_x', risk: 'external', summary: '', acceptance: true }])).toThrow(/send_x/);
-  });
-
-  it('Comunicaciones (paquete correo): lee, edita y propone descartar; nada que apruebe, envíe ni cancele', () => {
-    const writes = toolsForScope('communications').filter((t) => t.risk !== 'read' && t.id !== 'propose_knowledge').map((t) => t.id);
-    expect(writes).toEqual(['revise_email_draft', 'propose_discard_email_draft']);
-    expect(toolDef('revise_email_draft')).toMatchObject({ risk: 'write', acceptance: true });
-    const ids = toolsForScope('communications').map((t) => t.id);
-    for (const forbidden of ['send_email', 'approve_draft', 'create_approval', 'cancel_queued_send', 'propose_outreach_send', 'propose_application_send']) expect(ids).not.toContain(forbidden);
+    expect(() => assertNoExternal([{ id: 'send_x', risk: 'external', summary: '', acceptance: true, permission: null }])).toThrow(/send_x/);
   });
 
   it('los ámbitos de solo lectura no incluyen tools que modifican datos de negocio', () => {
-    for (const key of ['summary', 'opportunities', 'agent', 'settings'] as const) {
+    for (const key of ['summary', 'settings'] as const) {
       const writes = toolsForScope(key).filter((t) => t.risk !== 'read' && t.id !== 'propose_knowledge' && t.id !== 'propose_plan' && t.id !== 'propose_cancel_plan');
       expect(writes.map((t) => t.id), key).toEqual([]);
     }
   });
 });
 
-// Contrato con el plugin (repo hermano): cada tool del catálogo debe existir en
-// su manifiesto; si no, el ámbito la anunciaría y Claude no podría usarla.
-// Se omite si el plugin no está junto a la API (CI de un solo repo).
+// Contrato con el plugin: cada tool del catálogo debe existir en su manifiesto
+// (si no, el ámbito la anunciaría y Claude no podría usarla) y al revés (una tool
+// sin catálogo no tendría riesgo, aceptación ni permiso declarados). Es la única
+// lista: ningún test copia los nombres, para que dos ramas puedan añadir tools a la vez.
+// El manifiesto está versionado: si no está, la prueba falla.
+const manifestDiff = (catalog: string[], manifest: string[]) => ({
+  missing: catalog.filter((id) => !manifest.includes(id)),
+  extra: manifest.filter((id) => !catalog.includes(id)),
+});
 const MANIFEST = resolve(process.cwd(), '../claude/tools.manifest.json');
 
 describe('contrato con app/claude', () => {
-  it.skipIf(!existsSync(MANIFEST))('todas las tools del catálogo existen en tools.manifest.json', () => {
+  it('el catálogo y tools.manifest.json tienen las mismas tools', () => {
     const { tools } = JSON.parse(readFileSync(MANIFEST, 'utf8')) as { tools: string[] };
-    const missing = TOOL_CATALOG.map((t) => t.id).filter((id) => !tools.includes(id));
+    const { missing, extra } = manifestDiff(TOOL_CATALOG.map((t) => t.id), tools);
     expect(missing, 'falta en el plugin (o ejecuta `npm run manifest` allí)').toEqual([]);
+    expect(extra, 'está en el plugin y no en el catálogo: decláralas en tools/<dominio>.tools.ts').toEqual([]);
+  });
+
+  it('detecta tanto las que faltan como las que sobran', () => {
+    expect(manifestDiff(['a', 'b'], ['b', 'c'])).toEqual({ missing: ['a'], extra: ['c'] });
   });
 });

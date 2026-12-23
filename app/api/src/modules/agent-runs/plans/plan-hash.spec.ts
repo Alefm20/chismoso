@@ -3,9 +3,9 @@ import { planHash, type PlanHashInput } from './plan-hash.js';
 
 const base = (): PlanHashInput => ({
   title: 'Plan',
-  skill: 'prospeccion',
-  scope: 'empresas',
-  contemplates: ['leer empresas'],
+  skill: 'mercado',
+  scope: 'neveras',
+  contemplates: ['leer datos'],
   limits: { search: { max: 5 } },
   budget: { maxClaudeCalls: 10, maxTurnsPerStep: 5, maxMinutes: 30 },
   steps: [
@@ -40,9 +40,9 @@ describe('planHash', () => {
       ],
       budget: { maxMinutes: 30, maxTurnsPerStep: 5, maxClaudeCalls: 10 },
       limits: { search: { max: 5 } },
-      contemplates: ['leer empresas'],
-      scope: 'empresas',
-      skill: 'prospeccion',
+      contemplates: ['leer datos'],
+      scope: 'neveras',
+      skill: 'mercado',
       title: 'Plan',
     };
     expect(planHash(a)).toBe(planHash(b));

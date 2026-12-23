@@ -3,12 +3,10 @@
 import { revalidatePath } from "next/cache"
 import { api, unwrap, ApiError } from "@/lib/api/client"
 import type { AutonomyPolicies, Budgets } from "@/lib/api/autonomy-types"
-import type { SendLimits } from "@/lib/api/send-types"
 
 export async function updateSystemSettings(input: {
   autonomyPolicies?: Partial<AutonomyPolicies>
   budgets?: Partial<Budgets>
-  sendLimits?: Partial<SendLimits>
 }) {
   try {
     unwrap(await api.PUT("/system-settings", { body: input }))
