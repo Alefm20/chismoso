@@ -732,7 +732,10 @@
                       "cancel_plan",
                       "create_product",
                       "update_product",
-                      "save_rate"
+                      "save_rate",
+                      "activate_recipe",
+                      "create_web_channel",
+                      "save_market_report"
                     ]
                   },
                   "params": {
@@ -4249,6 +4252,58 @@
           "collection"
         ],
         "x-permission": "canales.gestionar"
+      }
+    },
+    "/collection/browser-status": {
+      "get": {
+        "operationId": "BrowserStatusController_get",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "CONECTADO",
+                        "SIN_CONFIGURAR",
+                        "CAIDO"
+                      ],
+                      "description": "SIN_CONFIGURAR: falta la dirección o la clave, o no valen. CAIDO: no contesta bien o rechaza la clave"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collection"
+        ],
+        "x-permission": "canales.ver"
       }
     },
     "/competitors": {
@@ -18166,6 +18221,2337 @@
           "collection"
         ],
         "x-permission": "canales.gestionar"
+      }
+    },
+    "/study/most-offered": {
+      "get": {
+        "operationId": "StudyController_mostOffered",
+        "parameters": [
+          {
+            "name": "market",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "description": "Clave del mercado, p. ej. energia",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50,
+              "pattern": "^\\P{Cc}*$"
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "description": "Id de la categoría; incluye las que cuelgan de ella",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "description": "Palabras de la marca o el modelo; `rank` sigue siendo el puesto entre todos",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^\\P{Cc}*$"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "basis": {
+                      "type": "string",
+                      "enum": [
+                        "OFERTADO"
+                      ],
+                      "description": "Precios anunciados: no son ventas"
+                    },
+                    "day": {
+                      "type": "string",
+                      "description": "YYYY-MM-DD, día de Cuba"
+                    },
+                    "minOffers": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Ofertas que hacen falta para dar una cifra"
+                    },
+                    "market": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "category": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "path"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "offers": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Todas las contadas en lo pedido, con o sin producto"
+                    },
+                    "excluded": {
+                      "type": "object",
+                      "properties": {
+                        "dubious": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "unavailable": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "withoutPrice": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "withoutUsd": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "requests": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Alguien pide comprar: no es una oferta"
+                        }
+                      },
+                      "required": [
+                        "dubious",
+                        "unavailable",
+                        "withoutPrice",
+                        "withoutUsd",
+                        "requests"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Lo que no entra en ninguna cifra"
+                    },
+                    "withoutProduct": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Productos distintos"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "rank": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "product": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "brand": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "market": {
+                                "type": "object",
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "key",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "category": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "path": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "path"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "brand",
+                              "model",
+                              "market",
+                              "category"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "pct": {
+                            "type": "number",
+                            "description": "Parte de las ofertas contadas"
+                          },
+                          "offers": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "sellers": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "OK",
+                              "DATOS_INSUFICIENTES"
+                            ],
+                            "description": "DATOS_INSUFICIENTES: menos de 3 ofertas; las cifras van a null"
+                          },
+                          "min": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "USD, Decimal(18,4) como texto"
+                          },
+                          "median": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "USD, Decimal(18,4) como texto"
+                          },
+                          "max": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "USD, Decimal(18,4) como texto"
+                          },
+                          "unit": {
+                            "type": "string",
+                            "description": "Medida, p. ej. USD/W"
+                          },
+                          "minUnit": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "USD por unidad de medida, 6 decimales, como texto"
+                          },
+                          "medianUnit": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "USD por unidad de medida, 6 decimales, como texto"
+                          },
+                          "maxUnit": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "USD por unidad de medida, 6 decimales, como texto"
+                          },
+                          "rates": {
+                            "nullable": true,
+                            "description": "Tasas con que se pasaron a USD las ofertas contadas que estaban en otra moneda; null = ninguna",
+                            "type": "object",
+                            "properties": {
+                              "offers": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "series": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "from": {
+                                "type": "string",
+                                "description": "YYYY-MM-DD, día de Cuba"
+                              },
+                              "to": {
+                                "type": "string",
+                                "description": "YYYY-MM-DD, día de Cuba"
+                              }
+                            },
+                            "required": [
+                              "offers",
+                              "series",
+                              "from",
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "from": {
+                            "nullable": true,
+                            "description": "La oferta contada que hace más que no se ve",
+                            "type": "string"
+                          },
+                          "to": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "YYYY-MM-DD, día de Cuba"
+                          }
+                        },
+                        "required": [
+                          "rank",
+                          "product",
+                          "pct",
+                          "offers",
+                          "sellers",
+                          "status",
+                          "min",
+                          "median",
+                          "max",
+                          "unit",
+                          "minUnit",
+                          "medianUnit",
+                          "maxUnit",
+                          "rates",
+                          "from",
+                          "to"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "basis",
+                    "day",
+                    "minOffers",
+                    "market",
+                    "category",
+                    "offers",
+                    "excluded",
+                    "withoutProduct",
+                    "total",
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "study"
+        ],
+        "x-permission": "estudio.ver"
+      }
+    },
+    "/study/overview": {
+      "get": {
+        "operationId": "StudyController_overview",
+        "parameters": [
+          {
+            "name": "market",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "description": "Clave del mercado, p. ej. energia",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50,
+              "pattern": "^\\P{Cc}*$"
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "description": "Id de la categoría; incluye las que cuelgan de ella",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "basis": {
+                      "type": "string",
+                      "enum": [
+                        "OFERTADO"
+                      ],
+                      "description": "Precios anunciados: no son ventas"
+                    },
+                    "day": {
+                      "type": "string",
+                      "description": "YYYY-MM-DD, día de Cuba"
+                    },
+                    "minOffers": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Ofertas que hacen falta para dar una cifra"
+                    },
+                    "market": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "category": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "path"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "offers": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "sellers": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "competitors": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "products": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "withoutProduct": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Ofertas contadas sin producto confirmado"
+                    },
+                    "withoutCategory": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "De ellas, las que tampoco tienen categoría: no salen en ningún mercado"
+                    },
+                    "from": {
+                      "nullable": true,
+                      "description": "La oferta contada que hace más que no se ve",
+                      "type": "string"
+                    },
+                    "to": {
+                      "nullable": true,
+                      "type": "string",
+                      "description": "YYYY-MM-DD, día de Cuba"
+                    },
+                    "rates": {
+                      "nullable": true,
+                      "description": "Tasas con que se pasaron a USD las ofertas contadas que estaban en otra moneda; null = ninguna",
+                      "type": "object",
+                      "properties": {
+                        "offers": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "series": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "from": {
+                          "type": "string",
+                          "description": "YYYY-MM-DD, día de Cuba"
+                        },
+                        "to": {
+                          "type": "string",
+                          "description": "YYYY-MM-DD, día de Cuba"
+                        }
+                      },
+                      "required": [
+                        "offers",
+                        "series",
+                        "from",
+                        "to"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "excluded": {
+                      "type": "object",
+                      "properties": {
+                        "dubious": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "unavailable": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "withoutPrice": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "withoutUsd": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "requests": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Alguien pide comprar: no es una oferta"
+                        }
+                      },
+                      "required": [
+                        "dubious",
+                        "unavailable",
+                        "withoutPrice",
+                        "withoutUsd",
+                        "requests"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Lo que no entra en ninguna cifra"
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "offers": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "lastSeenOn": {
+                            "type": "string",
+                            "description": "YYYY-MM-DD, día de Cuba"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "type",
+                          "offers",
+                          "lastSeenOn"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "markets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "offers": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "sellers": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "products": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "pct": {
+                            "type": "number",
+                            "description": "Porcentaje con dos decimales"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "name",
+                          "offers",
+                          "sellers",
+                          "products",
+                          "pct"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "categories": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "market": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "offers": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "sellers": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "products": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "OK",
+                              "DATOS_INSUFICIENTES"
+                            ],
+                            "description": "DATOS_INSUFICIENTES: menos de 3 ofertas; las cifras van a null"
+                          },
+                          "measuredOffers": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Ofertas con medida: las que forman la cifra"
+                          },
+                          "unit": {
+                            "type": "string"
+                          },
+                          "minUnit": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "USD por unidad de medida, 6 decimales, como texto"
+                          },
+                          "medianUnit": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "USD por unidad de medida, 6 decimales, como texto"
+                          },
+                          "maxUnit": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "USD por unidad de medida, 6 decimales, como texto"
+                          },
+                          "comparable": {
+                            "type": "boolean",
+                            "description": "false: se vende por unidad y mezclaría productos distintos"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "path",
+                          "market",
+                          "offers",
+                          "sellers",
+                          "products",
+                          "status",
+                          "measuredOffers",
+                          "unit",
+                          "minUnit",
+                          "medianUnit",
+                          "maxUnit",
+                          "comparable"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "historyFrom": {
+                      "nullable": true,
+                      "description": "Primer día guardado",
+                      "type": "string"
+                    },
+                    "historyTo": {
+                      "nullable": true,
+                      "type": "string",
+                      "description": "YYYY-MM-DD, día de Cuba"
+                    }
+                  },
+                  "required": [
+                    "basis",
+                    "day",
+                    "minOffers",
+                    "market",
+                    "category",
+                    "offers",
+                    "sellers",
+                    "competitors",
+                    "products",
+                    "withoutProduct",
+                    "withoutCategory",
+                    "from",
+                    "to",
+                    "rates",
+                    "excluded",
+                    "sources",
+                    "markets",
+                    "categories",
+                    "historyFrom",
+                    "historyTo"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "study"
+        ],
+        "x-permission": "estudio.ver"
+      }
+    },
+    "/study/position/{productId}": {
+      "get": {
+        "operationId": "StudyController_position",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "basis": {
+                      "type": "string",
+                      "enum": [
+                        "OFERTADO"
+                      ],
+                      "description": "Precios anunciados: no son ventas"
+                    },
+                    "day": {
+                      "type": "string",
+                      "description": "YYYY-MM-DD, día de Cuba"
+                    },
+                    "minOffers": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "inLinePct": {
+                      "type": "number",
+                      "description": "Hasta esta distancia de la mediana, en %, es EN_LINEA"
+                    },
+                    "product": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "brand": {
+                          "type": "string"
+                        },
+                        "model": {
+                          "type": "string"
+                        },
+                        "market": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "name"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "category": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "path": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "path"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "brand",
+                        "model",
+                        "market",
+                        "category"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "market": {
+                      "type": "object",
+                      "properties": {
+                        "offers": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "sellers": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "OK",
+                            "DATOS_INSUFICIENTES"
+                          ],
+                          "description": "DATOS_INSUFICIENTES: menos de 3 ofertas; las cifras van a null"
+                        },
+                        "min": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "USD, Decimal(18,4) como texto"
+                        },
+                        "median": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "USD, Decimal(18,4) como texto"
+                        },
+                        "max": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "USD, Decimal(18,4) como texto"
+                        },
+                        "unit": {
+                          "type": "string",
+                          "description": "Medida, p. ej. USD/W"
+                        },
+                        "minUnit": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "USD por unidad de medida, 6 decimales, como texto"
+                        },
+                        "medianUnit": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "USD por unidad de medida, 6 decimales, como texto"
+                        },
+                        "maxUnit": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "USD por unidad de medida, 6 decimales, como texto"
+                        },
+                        "rates": {
+                          "nullable": true,
+                          "description": "Tasas con que se pasaron a USD las ofertas contadas que estaban en otra moneda; null = ninguna",
+                          "type": "object",
+                          "properties": {
+                            "offers": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "series": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "from": {
+                              "type": "string",
+                              "description": "YYYY-MM-DD, día de Cuba"
+                            },
+                            "to": {
+                              "type": "string",
+                              "description": "YYYY-MM-DD, día de Cuba"
+                            }
+                          },
+                          "required": [
+                            "offers",
+                            "series",
+                            "from",
+                            "to"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "from": {
+                          "nullable": true,
+                          "description": "La oferta contada que hace más que no se ve",
+                          "type": "string"
+                        },
+                        "to": {
+                          "nullable": true,
+                          "type": "string",
+                          "description": "YYYY-MM-DD, día de Cuba"
+                        },
+                        "excluded": {
+                          "type": "object",
+                          "properties": {
+                            "dubious": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "unavailable": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "withoutPrice": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "withoutUsd": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "requests": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Alguien pide comprar: no es una oferta"
+                            }
+                          },
+                          "required": [
+                            "dubious",
+                            "unavailable",
+                            "withoutPrice",
+                            "withoutUsd",
+                            "requests"
+                          ],
+                          "additionalProperties": false,
+                          "description": "Lo que no entra en ninguna cifra"
+                        }
+                      },
+                      "required": [
+                        "offers",
+                        "sellers",
+                        "status",
+                        "min",
+                        "median",
+                        "max",
+                        "unit",
+                        "minUnit",
+                        "medianUnit",
+                        "maxUnit",
+                        "rates",
+                        "from",
+                        "to",
+                        "excluded"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "ownHidden": {
+                      "type": "boolean",
+                      "description": "true: falta el permiso tienda.ver"
+                    },
+                    "own": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "storeProductId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "sku": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "day": {
+                            "type": "string",
+                            "description": "Día de la foto de la tienda"
+                          },
+                          "available": {
+                            "nullable": true,
+                            "type": "boolean"
+                          },
+                          "priceUsd": {
+                            "nullable": true,
+                            "description": "Lo que se paga; null si la tienda da un rango o no hay tasa",
+                            "type": "string"
+                          },
+                          "priceUnit": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "USD por unidad de medida, 6 decimales, como texto"
+                          },
+                          "diffPct": {
+                            "nullable": true,
+                            "description": "Respecto a la mediana",
+                            "type": "number"
+                          },
+                          "position": {
+                            "nullable": true,
+                            "type": "string",
+                            "enum": [
+                              "POR_DEBAJO",
+                              "EN_LINEA",
+                              "POR_ENCIMA"
+                            ]
+                          },
+                          "cheaperOffers": {
+                            "nullable": true,
+                            "description": "Ofertas contadas por debajo de este precio",
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "storeProductId",
+                          "name",
+                          "sku",
+                          "day",
+                          "available",
+                          "priceUsd",
+                          "priceUnit",
+                          "diffPct",
+                          "position",
+                          "cheaperOffers"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "basis",
+                    "day",
+                    "minOffers",
+                    "inLinePct",
+                    "product",
+                    "market",
+                    "ownHidden",
+                    "own"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "study"
+        ],
+        "x-permission": "estudio.ver"
+      }
+    },
+    "/study/reports": {
+      "get": {
+        "operationId": "StudyController_listReports",
+        "parameters": [
+          {
+            "name": "market",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "description": "Clave del mercado, p. ej. energia",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50,
+              "pattern": "^\\P{Cc}*$"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 25,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "market": {
+                            "nullable": true,
+                            "description": "null: todos los mercados",
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "periodFrom": {
+                            "type": "string",
+                            "description": "YYYY-MM-DD, día de Cuba"
+                          },
+                          "periodTo": {
+                            "type": "string",
+                            "description": "YYYY-MM-DD, día de Cuba"
+                          },
+                          "createdBy": {
+                            "type": "string"
+                          },
+                          "author": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "market",
+                          "periodFrom",
+                          "periodTo",
+                          "createdBy",
+                          "author",
+                          "createdAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page",
+                    "pageSize"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "study"
+        ],
+        "x-permission": "estudio.ver"
+      }
+    },
+    "/study/reports/{id}": {
+      "get": {
+        "operationId": "StudyController_getReport",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "market": {
+                      "nullable": true,
+                      "description": "null: todos los mercados",
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "periodFrom": {
+                      "type": "string",
+                      "description": "YYYY-MM-DD, día de Cuba"
+                    },
+                    "periodTo": {
+                      "type": "string",
+                      "description": "YYYY-MM-DD, día de Cuba"
+                    },
+                    "createdBy": {
+                      "type": "string"
+                    },
+                    "author": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "string",
+                      "description": "Texto; no es HTML"
+                    },
+                    "figures": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "label": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "value": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "unit": {
+                            "default": null,
+                            "nullable": true,
+                            "type": "string",
+                            "maxLength": 30
+                          },
+                          "day": {
+                            "type": "string",
+                            "description": "YYYY-MM-DD, día de Cuba"
+                          },
+                          "offers": {
+                            "default": null,
+                            "nullable": true,
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "label",
+                          "value",
+                          "unit",
+                          "day",
+                          "offers"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "url": {
+                            "default": null,
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "date": {
+                            "type": "string",
+                            "description": "YYYY-MM-DD, día de Cuba"
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "url",
+                          "date"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "market",
+                    "periodFrom",
+                    "periodTo",
+                    "createdBy",
+                    "author",
+                    "createdAt",
+                    "body",
+                    "figures",
+                    "sources"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "study"
+        ],
+        "x-permission": "estudio.ver"
+      }
+    },
+    "/study/share": {
+      "get": {
+        "operationId": "StudyController_share",
+        "parameters": [
+          {
+            "name": "market",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "description": "Clave del mercado, p. ej. energia",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50,
+              "pattern": "^\\P{Cc}*$"
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "description": "Id de la categoría; incluye las que cuelgan de ella",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "basis": {
+                      "type": "string",
+                      "enum": [
+                        "OFERTADO"
+                      ],
+                      "description": "Precios anunciados: no son ventas"
+                    },
+                    "day": {
+                      "type": "string",
+                      "description": "YYYY-MM-DD, día de Cuba"
+                    },
+                    "minOffers": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Ofertas que hacen falta para dar una cifra"
+                    },
+                    "market": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "category": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "path"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "offers": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "sellers": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "excluded": {
+                      "type": "object",
+                      "properties": {
+                        "dubious": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "unavailable": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "withoutPrice": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "withoutUsd": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "requests": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Alguien pide comprar: no es una oferta"
+                        }
+                      },
+                      "required": [
+                        "dubious",
+                        "unavailable",
+                        "withoutPrice",
+                        "withoutUsd",
+                        "requests"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Lo que no entra en ninguna cifra"
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Competencias con ofertas"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "competitorId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "offers": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "products": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "pct": {
+                            "type": "number",
+                            "description": "Porcentaje con dos decimales"
+                          }
+                        },
+                        "required": [
+                          "competitorId",
+                          "name",
+                          "offers",
+                          "products",
+                          "pct"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "unidentified": {
+                      "type": "object",
+                      "properties": {
+                        "offers": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "sellers": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "pct": {
+                          "type": "number",
+                          "description": "Porcentaje con dos decimales"
+                        }
+                      },
+                      "required": [
+                        "offers",
+                        "sellers",
+                        "pct"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Vendedores sin competencia asignada"
+                    }
+                  },
+                  "required": [
+                    "basis",
+                    "day",
+                    "minOffers",
+                    "market",
+                    "category",
+                    "offers",
+                    "sellers",
+                    "excluded",
+                    "total",
+                    "items",
+                    "unidentified"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "study"
+        ],
+        "x-permission": "estudio.ver"
+      }
+    },
+    "/study/trends": {
+      "get": {
+        "operationId": "StudyController_trends",
+        "parameters": [
+          {
+            "name": "market",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "description": "Clave del mercado, p. ej. energia",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50,
+              "pattern": "^\\P{Cc}*$"
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "description": "Id de la categoría; incluye las que cuelgan de ella",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "description": "Id del producto maestro",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "basis": {
+                      "type": "string",
+                      "enum": [
+                        "OFERTADO"
+                      ],
+                      "description": "Precios anunciados: no son ventas"
+                    },
+                    "day": {
+                      "type": "string",
+                      "description": "YYYY-MM-DD, día de Cuba"
+                    },
+                    "minOffers": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Ofertas que hacen falta para dar una cifra"
+                    },
+                    "market": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "category": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "path"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "stablePct": {
+                      "type": "number",
+                      "description": "Un cambio menor que este, en %, es ESTABLE"
+                    },
+                    "excluded": {
+                      "type": "object",
+                      "properties": {
+                        "dubious": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "unavailable": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "withoutPrice": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "withoutUsd": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "requests": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Alguien pide comprar: no es una oferta"
+                        }
+                      },
+                      "required": [
+                        "dubious",
+                        "unavailable",
+                        "withoutPrice",
+                        "withoutUsd",
+                        "requests"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Lo que no entra en ninguna cifra"
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "product": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "brand": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "market": {
+                                "type": "object",
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "key",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "category": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "path": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "path"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "brand",
+                              "model",
+                              "market",
+                              "category"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "offers": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "sellers": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "OK",
+                              "DATOS_INSUFICIENTES"
+                            ],
+                            "description": "DATOS_INSUFICIENTES: menos de 3 ofertas; las cifras van a null"
+                          },
+                          "min": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "USD, Decimal(18,4) como texto"
+                          },
+                          "median": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "USD, Decimal(18,4) como texto"
+                          },
+                          "max": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "USD, Decimal(18,4) como texto"
+                          },
+                          "unit": {
+                            "type": "string",
+                            "description": "Medida, p. ej. USD/W"
+                          },
+                          "minUnit": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "USD por unidad de medida, 6 decimales, como texto"
+                          },
+                          "medianUnit": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "USD por unidad de medida, 6 decimales, como texto"
+                          },
+                          "maxUnit": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "USD por unidad de medida, 6 decimales, como texto"
+                          },
+                          "rates": {
+                            "nullable": true,
+                            "description": "Tasas con que se pasaron a USD las ofertas contadas que estaban en otra moneda; null = ninguna",
+                            "type": "object",
+                            "properties": {
+                              "offers": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "series": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "from": {
+                                "type": "string",
+                                "description": "YYYY-MM-DD, día de Cuba"
+                              },
+                              "to": {
+                                "type": "string",
+                                "description": "YYYY-MM-DD, día de Cuba"
+                              }
+                            },
+                            "required": [
+                              "offers",
+                              "series",
+                              "from",
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "from": {
+                            "nullable": true,
+                            "description": "La oferta contada que hace más que no se ve",
+                            "type": "string"
+                          },
+                          "to": {
+                            "nullable": true,
+                            "type": "string",
+                            "description": "YYYY-MM-DD, día de Cuba"
+                          },
+                          "change7": {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "OK",
+                                  "DATOS_INSUFICIENTES"
+                                ],
+                                "description": "DATOS_INSUFICIENTES: menos de 3 ofertas; las cifras van a null"
+                              },
+                              "day": {
+                                "nullable": true,
+                                "description": "Día con el que se compara; null si no hay",
+                                "type": "string"
+                              },
+                              "offers": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "median": {
+                                "nullable": true,
+                                "type": "string",
+                                "description": "USD, Decimal(18,4) como texto"
+                              },
+                              "pct": {
+                                "nullable": true,
+                                "type": "number",
+                                "description": "Porcentaje con dos decimales"
+                              },
+                              "direction": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "SUBE",
+                                  "BAJA",
+                                  "ESTABLE"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "day",
+                              "offers",
+                              "median",
+                              "pct",
+                              "direction"
+                            ],
+                            "additionalProperties": false,
+                            "description": "Cambio de la mediana respecto a ese día"
+                          },
+                          "change30": {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "OK",
+                                  "DATOS_INSUFICIENTES"
+                                ],
+                                "description": "DATOS_INSUFICIENTES: menos de 3 ofertas; las cifras van a null"
+                              },
+                              "day": {
+                                "nullable": true,
+                                "description": "Día con el que se compara; null si no hay",
+                                "type": "string"
+                              },
+                              "offers": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "median": {
+                                "nullable": true,
+                                "type": "string",
+                                "description": "USD, Decimal(18,4) como texto"
+                              },
+                              "pct": {
+                                "nullable": true,
+                                "type": "number",
+                                "description": "Porcentaje con dos decimales"
+                              },
+                              "direction": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "SUBE",
+                                  "BAJA",
+                                  "ESTABLE"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "day",
+                              "offers",
+                              "median",
+                              "pct",
+                              "direction"
+                            ],
+                            "additionalProperties": false,
+                            "description": "Cambio de la mediana respecto a ese día"
+                          },
+                          "series": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "day": {
+                                  "type": "string",
+                                  "description": "YYYY-MM-DD, día de Cuba"
+                                },
+                                "offers": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "OK",
+                                    "DATOS_INSUFICIENTES"
+                                  ],
+                                  "description": "DATOS_INSUFICIENTES: menos de 3 ofertas; las cifras van a null"
+                                },
+                                "median": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "description": "USD, Decimal(18,4) como texto"
+                                },
+                                "medianUnit": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "description": "USD por unidad de medida, 6 decimales, como texto"
+                                }
+                              },
+                              "required": [
+                                "day",
+                                "offers",
+                                "status",
+                                "median",
+                                "medianUnit"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "Últimos 30 días guardados y hoy"
+                          }
+                        },
+                        "required": [
+                          "product",
+                          "offers",
+                          "sellers",
+                          "status",
+                          "min",
+                          "median",
+                          "max",
+                          "unit",
+                          "minUnit",
+                          "medianUnit",
+                          "maxUnit",
+                          "rates",
+                          "from",
+                          "to",
+                          "change7",
+                          "change30",
+                          "series"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "basis",
+                    "day",
+                    "minOffers",
+                    "market",
+                    "category",
+                    "stablePct",
+                    "excluded",
+                    "total",
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "study"
+        ],
+        "x-permission": "estudio.ver"
       }
     },
     "/summary": {
