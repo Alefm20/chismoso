@@ -1,5 +1,5 @@
 import { lookup as dnsLookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
+import { BlockList, isIP } from 'node:net';
 import { createRequire } from 'node:module';
 import type { Robot } from 'robots-parser';
 import { Agent, fetch as undiciFetch, type Dispatcher } from 'undici';
@@ -49,38 +49,50 @@ export function isDeniedHost(hostname: string) {
   return READER_DENYLIST.suffixes.some((s) => host === s || host.endsWith(`.${s}`));
 }
 
-// SSRF: loopback, privadas, link-local (incl. metadata 169.254.169.254),
-// CGNAT, "esta red", multicast/reservadas y sus equivalentes IPv6.
+// Regla para los prompts con web: WebSearch y WebFetch no pasan por este lector.
+export function deniedSitesRule(): string {
+  const { suffixes, labels } = READER_DENYLIST;
+  return `Nunca abras ni uses LinkedIn ni los demás sitios cuyos términos prohíben la lectura automática, tampoco con WebFetch: ${suffixes.join(', ')}, ni ningún dominio de ${labels.join(', ')}. Si salen en una búsqueda, sáltalos.`;
+}
+
+// SSRF: loopback, privadas, link-local (incl. metadata 169.254.169.254), CGNAT,
+// "esta red", multicast/reservadas y sus equivalentes IPv6. BlockList compara por
+// bytes: da igual cómo esté escrita la dirección. Van en dos listas porque un IPv4
+// normal coincidiría con la regla de las mapeadas (::ffff:0:0/96).
+const LOCAL_V4 = new BlockList();
+for (const [net, prefix] of [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.0.0.0', 16],
+  ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
+  ['224.0.0.0', 3], // multicast y reservadas
+] as const)
+  LOCAL_V4.addSubnet(net, prefix, 'ipv4');
+
+const LOCAL_V6 = new BlockList();
+for (const [net, prefix] of [
+  ['::', 96], // ::, ::1 y compatibles con IPv4
+  ['::ffff:0:0', 96], // IPv4 mapeadas
+  ['64:ff9b::', 32], // NAT64 (incluye 64:ff9b::/96 y 64:ff9b:1::/48)
+  ['2001:db8::', 32], // documentación
+  ['2002::', 16], // 6to4
+  ['fc00::', 7],
+  ['fe80::', 10],
+  ['fec0::', 10],
+  ['ff00::', 8],
+] as const)
+  LOCAL_V6.addSubnet(net, prefix, 'ipv6');
+
 export function isPrivateAddress(address: string): boolean {
-  const ip = address.toLowerCase().replace(/^\[|\]$/g, '');
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(ip);
-  if (mapped) return isPrivateAddress(mapped[1]);
-  if (isIP(ip) === 4) {
-    const [a, b] = ip.split('.').map(Number);
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 192 && b === 0) ||
-      (a === 198 && (b === 18 || b === 19)) ||
-      a >= 224
-    );
-  }
-  if (isIP(ip) === 6) {
-    return (
-      ip === '::' ||
-      ip === '::1' ||
-      /^f[cd]/.test(ip) ||
-      /^fe[89ab]/.test(ip) ||
-      ip.startsWith('ff') ||
-      ip.startsWith('64:ff9b:') ||
-      ip.startsWith('2001:db8:')
-    );
-  }
+  const ip = address.replace(/^\[|\]$/g, '').replace(/%.*$/, ''); // sin corchetes ni zona
+  const family = isIP(ip);
+  if (family === 4) return LOCAL_V4.check(ip, 'ipv4');
+  if (family === 6) return LOCAL_V6.check(ip, 'ipv6');
   return true; // no es una IP válida: no se arriesga
 }
 

@@ -107,6 +107,50 @@ describe('lector seguro de páginas (RULE-008)', () => {
     expect(isPrivateAddress('93.184.216.34')).toBe(false);
   });
 
+  // Las mismas direcciones locales escritas o incrustadas de otras formas.
+  const LOCAL_V6 = [
+    '::ffff:7f00:1', '::ffff:a9fe:a9fe', '0:0:0:0:0:ffff:7f00:1', '::ffff:0a00:0001', '::FFFF:192.168.1.1', // mapeadas
+    '::7f00:1', '::127.0.0.1', '::1', '0:0:0:0:0:0:0:1', '::', // ::/96
+    '64:ff9b::7f00:1', '64:ff9b::10.0.0.1', '0064:ff9b::a9fe:a9fe', '64:ff9b:1::1', // NAT64
+    '2002:7f00:1::', '2002:a9fe:a9fe::1', // 6to4
+    'fec0::1', 'feff::1', 'fe80::1', 'fe80::1%lo0', 'fc00::1', 'fdff::1', 'ff02::1', '2001:db8::1', '2001:0db8::1',
+  ];
+
+  it.each(LOCAL_V6)('SSRF: %s es local, como IP literal y como resultado del DNS', async (ip) => {
+    expect(isPrivateAddress(ip)).toBe(true);
+    if (!ip.includes('%')) {
+      const literal = site();
+      await expect(reader(literal).readPage(`http://[${ip}]/`)).rejects.toThrow(/privad/);
+      expect(literal).not.toHaveBeenCalled();
+    }
+    const lookup = vi.fn(async () => [{ address: ip, family: 6 }]);
+    await expect(createSafeReader({ lookup, sleep: async () => {} }).readPage('http://intranet.acme.example/')).rejects.toThrow(/privad/);
+    expect(lookup).toHaveBeenCalled();
+  });
+
+  it('las direcciones públicas siguen permitidas', () => {
+    for (const ip of ['93.184.216.34', '8.8.8.8', '172.32.0.1', '100.128.0.1', '2606:4700:4700::1111', '2a00:1450:4003:80f::200e', '2001:4860:4860::8888']) {
+      expect(isPrivateAddress(ip), ip).toBe(false);
+    }
+  });
+
+  it('con el fetch real, [::ffff:127.0.0.1] no llega al servidor local', async () => {
+    let hits = 0;
+    const server = createServer((_req, res) => {
+      hits++;
+      res.setHeader('content-type', 'text/html');
+      res.end('secreto');
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const { port } = server.address() as AddressInfo;
+    try {
+      await expect(createSafeReader({ sleep: async () => {} }).readPage(`http://[::ffff:127.0.0.1]:${port}/`)).rejects.toThrow(/privad/);
+      expect(hits).toBe(0);
+    } finally {
+      server.close();
+    }
+  });
+
   it('valida la IP en cada conexión: DNS rebinding (pública y luego 127.0.0.1) se rechaza', async () => {
     const lookup = vi
       .fn()
