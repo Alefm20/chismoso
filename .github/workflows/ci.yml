@@ -12,6 +12,7 @@ permissions:
 jobs:
   api:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: app/api
@@ -51,6 +52,7 @@ jobs:
 
   web:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: app/web
@@ -73,6 +75,7 @@ jobs:
 
   claude:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: app/claude
@@ -85,10 +88,35 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: app/claude/package-lock.json
-      # --force: openapi-typescript aún no declara compatibilidad con TypeScript 7
-      - run: npm ci --force --ignore-scripts
+      # --legacy-peer-deps: openapi-typescript aún no declara compatibilidad con TypeScript 7
+      - run: npm ci --legacy-peer-deps --ignore-scripts
       - run: npm test
       - run: npm run build
       # El manifiesto confirmado debe ser el que genera el código
       - run: npm run manifest
       - run: git diff --exit-code -- tools.manifest.json
+
+  # Copia y restauración de verdad en Linux, con la imagen del servicio «copias».
+  copias:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: postgres:18.7-bookworm
+    services:
+      postgres:
+        image: postgres:18.7-bookworm
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U ci" --health-interval 5s --health-timeout 3s --health-retries 10
+    # Valores ficticios, solo para esta base desechable.
+    env:
+      PGHOST: postgres
+      PGUSER: ci
+      PGPASSWORD: ci
+      PG_BIN: /usr/lib/postgresql/18/bin
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: bash infra/backup/backup.test.sh
