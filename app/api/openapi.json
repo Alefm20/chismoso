@@ -729,7 +729,10 @@
                   "tool": {
                     "type": "string",
                     "enum": [
-                      "cancel_plan"
+                      "cancel_plan",
+                      "create_product",
+                      "update_product",
+                      "save_rate"
                     ]
                   },
                   "params": {

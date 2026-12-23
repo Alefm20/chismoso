@@ -19,6 +19,9 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 type RateRow = { id: string; from: string; to: string; rate: Prisma.Decimal; date: Date; series: { key: string } };
 const view = (r: RateRow) => ({ id: r.id, seriesKey: r.series.key, from: r.from, to: r.to, rate: new Prisma.Decimal(r.rate).toFixed(4), date: fromDay(r.date) });
+/** Tasa vigente ese día antes de guardar la nueva: la misma fecha si ya la tiene, o la última anterior. */
+export type PreviousRate = { id: string; rate: string; date: string };
+export type SavedRate = { rate: ReturnType<typeof view>; previous: PreviousRate | null; seriesName: string };
 const AUDIT_MAX_ROWS = 200;
 const isUniqueViolation = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
@@ -128,10 +131,40 @@ export class FxService {
     });
   }
 
+  /**
+   * Registra la tasa de un día o corrige la que ya tiene, con las mismas reglas que
+   * createRate y updateRate. Con `expected` (la anterior que vio quien confirma), si ya
+   * no es esa no guarda nada: la serie queda en espera desde antes de leerla.
+   */
+  async saveRate(tenantId: string, input: z.infer<typeof CreateRateSchema>, expected?: PreviousRate | null): Promise<SavedRate> {
+    return this.db.run(tenantId, async (tx) => {
+      await this.assertPrincipal(tx, tenantId);
+      const series = await this.seriesOr422(tx, input.seriesKey);
+      await this.lockSeries(tx, series.id);
+      const row = await tx.exchangeRate.findFirst({
+        where: { seriesId: series.id, from: input.from, to: input.to, date: { lte: toDay(input.date) }, archivedAt: null },
+        orderBy: { date: 'desc' },
+      });
+      const previous = row && { id: row.id, rate: row.rate.toFixed(4), date: fromDay(row.date) };
+      if (expected !== undefined && (previous?.id !== expected?.id || previous?.rate !== expected?.rate || previous?.date !== expected?.date)) {
+        const text = (r: PreviousRate | null) => (r ? `${r.rate} del ${r.date}` : 'ninguna');
+        throw conflict('FX_RATE_CHANGED', `La tasa anterior cambió desde que se propuso: era ${text(expected)} y ahora es ${text(previous)}. No se guardó nada: pídela otra vez`);
+      }
+      if (previous?.date === input.date && new Prisma.Decimal(previous.rate).equals(input.rate)) {
+        throw conflict('FX_RATE_SAME', `La tasa ${input.from}→${input.to} de ${series.key} para ${input.date} ya es ${previous.rate}`);
+      }
+      const rate = previous?.date === input.date ? await this.updateRate(tenantId, previous.id, input.rate) : await this.createRate(tenantId, input);
+      return { rate, previous, seriesName: series.name };
+    });
+  }
+
   async updateRate(tenantId: string, id: string, rate: string) {
     if (!UUID_RE.test(id)) throw notFound();
     return this.db.run(tenantId, async (tx) => {
       await this.assertPrincipal(tx, tenantId);
+      const found = await tx.exchangeRate.findUnique({ where: { id }, select: { seriesId: true } });
+      if (!found) throw notFound('Tasa no encontrada');
+      await this.lockSeries(tx, found.seriesId);
       const before = await tx.exchangeRate.findUnique({ where: { id }, include: { series: { select: { key: true, archivedAt: true } } } });
       if (!before || before.archivedAt) throw notFound('Tasa no encontrada');
       if (before.series.archivedAt) throw unprocessable('FX_NO_SERIES', `La serie ${before.series.key} está archivada`);

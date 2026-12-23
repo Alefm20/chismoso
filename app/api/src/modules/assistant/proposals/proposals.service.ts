@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional, type Type } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { NotificationsService } from '../../notifications/notifications.service.js';
 import { createHash } from 'node:crypto';
@@ -13,6 +13,7 @@ import type { TenantTx } from '../../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../../core/prisma/tenant-db.js';
 import { SystemSettingsService } from '../../../core/system-settings/system-settings.service.js';
 import { proposalAction, type ProposalContext } from './proposal-actions.js';
+import { proposalApi } from './proposal-api.js';
 import { AGENT_SESSION_PREFIX } from './agent-session.js';
 import type { CreateProposalInput } from './proposals.schemas.js';
 
@@ -87,7 +88,12 @@ export class ProposalsService {
   }
 
   private ctx(viewer: Viewer): ProposalContext {
-    return { db: this.db, who: viewer, plans: { cancel: (id: string) => this.cancelPlan(viewer, id) } };
+    const { db, audit } = this;
+    const service = <T>(type: Type<T>): T => {
+      if (!this.moduleRef) throw new Error(`${type.name} no está disponible en este proceso`);
+      return this.moduleRef.get(type, { strict: false });
+    };
+    return { db, who: viewer, api: proposalApi({ db, audit, service }, viewer), plans: { cancel: (id: string) => this.cancelPlan(viewer, id) } };
   }
 
   // El agente propone; nunca ejecuta. Solo la clave del plugin crea propuestas.

@@ -1,7 +1,9 @@
+import { BadRequestException } from '@nestjs/common';
 import type { z } from 'zod';
 import type { PermissionKey } from '../../../../core/auth/permission-registry.js';
 import type { Viewer } from '../../../../core/context/identity.js';
 import type { TenantDb } from '../../../../core/prisma/tenant-db.js';
+import type { ProposalApi } from '../proposal-api.js';
 
 // Acciones que el asistente PROPONE y solo la persona ejecuta. Cada una dice
 // qué parámetros acepta, cómo se describe a la persona (calculado desde los
@@ -20,10 +22,17 @@ export interface ProposalContext {
   who: Viewer;
   // cancel_plan: la cancelación normal del plan (instantánea, RISK-024), como PERSON.
   plans?: { cancel(id: string): Promise<unknown> };
+  /** Los servicios de las pantallas, con su auditoría. Falta donde no hay una petición (trabajadores). */
+  api?: ProposalApi;
   /** Conversación desde la que se propone. */
   sessionId?: string;
   /** La propuesta nació en una ejecución del agente autónomo: lo que lance cuenta como del agente (AGENT). */
   fromAgentRun?: boolean;
+}
+
+export function needApi(ctx: ProposalContext): ProposalApi {
+  if (!ctx.api) throw new BadRequestException('esta acción solo se propone y se confirma desde la aplicación');
+  return ctx.api;
 }
 
 export interface ProposalAction<P> {
