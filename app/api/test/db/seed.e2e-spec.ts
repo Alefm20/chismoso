@@ -37,6 +37,18 @@ describe('Seed idempotente (integración)', () => {
     return out;
   }
 
+  /** Como si la empresa principal aún no tuviera dueño. */
+  async function withoutOwner(fn: () => Promise<void>) {
+    const where = { tenant: { isPrincipal: true }, role: { tenantId: null, key: 'dueno' }, archivedAt: null };
+    const ids = (await prisma.membership.findMany({ where, select: { id: true } })).map((m) => m.id);
+    await prisma.membership.updateMany({ where: { id: { in: ids } }, data: { archivedAt: new Date() } });
+    try {
+      await fn();
+    } finally {
+      await prisma.membership.updateMany({ where: { id: { in: ids } }, data: { archivedAt: null } });
+    }
+  }
+
   beforeAll(async () => {
     migrateTestDb();
     prisma = await createOwnerPrisma();
@@ -53,7 +65,7 @@ describe('Seed idempotente (integración)', () => {
     expect(await counts()).toEqual(first);
   });
 
-  it('REQ-096: sin correo ni contraseña carga lo demás, no crea personas y lo dice', async () => {
+  it('REQ-096: sin correo ni contraseña carga lo demás, no crea personas y lo dice', () => withoutOwner(async () => {
     const people = async () => { const { user, membership } = await counts(); return { user, membership }; };
     const before = await people();
     const run = runSeed({ SEED_OWNER_EMAIL: '', SEED_OWNER_PASSWORD: '' });
@@ -61,32 +73,34 @@ describe('Seed idempotente (integración)', () => {
     expect(run.stdout).toMatch(/sin dueño.*SEED_OWNER_EMAIL/i);
     expect(await people()).toEqual(before);
     expect(await prisma.role.count({ where: { tenantId: null, key: 'dueno' } })).toBe(1);
-  });
+  }));
 
-  it.each([{ SEED_OWNER_EMAIL: '' }, { SEED_OWNER_PASSWORD: '' }])('REQ-096: con solo uno de los dos datos del dueño se para sin escribir: %o', async (over) => {
+  it.each([{ SEED_OWNER_EMAIL: '' }, { SEED_OWNER_PASSWORD: '' }])('REQ-096: con solo uno de los dos datos del dueño se para sin escribir: %o', (over) => withoutOwner(async () => {
     const before = await counts();
     const run = runSeed(over);
     expect(run.status).not.toBe(0);
     expect(run.stderr).toMatch(/SEED_OWNER_EMAIL y SEED_OWNER_PASSWORD van juntos/);
     expect(await counts()).toEqual(before);
-  });
+  }));
 
-  it.each(['corta-7', 'x'.repeat(201)])('REQ-096: la contraseña inicial va de 8 a 200 caracteres, como en la API', async (password) => {
+  it.each(['corta-7', 'x'.repeat(201)])('REQ-096: la contraseña inicial va de 8 a 200 caracteres, como en la API', (password) => withoutOwner(async () => {
     const before = await counts();
     const run = runSeed({ SEED_OWNER_PASSWORD: password });
     expect(run.status).not.toBe(0);
     expect(run.stderr).toMatch(/SEED_OWNER_PASSWORD.*8.*200/);
     expect(run.stdout + run.stderr).not.toContain(password);
     expect(await counts()).toEqual(before);
-  });
+  }));
 
-  it('REQ-097: con un dueño ya creado, otro correo para la semilla en vez de crear otro dueño', async () => {
-    const before = await counts();
-    const run = runSeed({ SEED_OWNER_EMAIL: 'otro-dueno@example.com' });
-    expect(run.status).not.toBe(0);
-    expect(run.stderr).toMatch(/ya tiene dueño/);
-    expect(await counts()).toEqual(before);
-  });
+  it.each([{ SEED_OWNER_EMAIL: 'otro-dueno@example.com' }, { SEED_OWNER_EMAIL: '' }, { SEED_OWNER_PASSWORD: '' }, { SEED_OWNER_PASSWORD: 'corta-7' }])(
+    'REQ-097: con un dueño ya creado, los datos viejos o a medias no crean otro ni paran el arranque: %o', async (over) => {
+      const before = await counts();
+      const run = runSeed(over);
+      expect(run).toMatchObject({ status: 0 });
+      expect(run.stderr).toMatch(/ya tiene dueño/);
+      expect(run.stdout).not.toMatch(/sin dueño/);
+      expect(await counts()).toEqual(before);
+    });
 
   it('REQ-097: la semilla reconoce la empresa principal aunque haya cambiado su slug', async () => {
     const principal = await prisma.tenant.findFirstOrThrow({ where: { isPrincipal: true } });

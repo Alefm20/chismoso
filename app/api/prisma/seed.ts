@@ -218,33 +218,29 @@ async function seedCategories(marketId: string, nodes: CatNode[], parent: { id: 
   }
 }
 
-/** Con un dueño ya creado, otro correo crearía un segundo dueño: se para antes de escribir. */
-async function assertSameOwner(email: string) {
-  const owners = await prisma.membership.findMany({
-    where: { tenant: { isPrincipal: true }, role: { tenantId: null, key: 'dueno' }, archivedAt: null },
-    select: { user: { select: { email: true } } },
-  });
-  if (owners.length > 0 && !owners.some((o) => o.user.email.toLowerCase() === email)) {
-    throw new Error('La empresa principal ya tiene dueño con otro correo: usa el suyo en SEED_OWNER_EMAIL o invita a la persona nueva desde la aplicación');
-  }
-}
-
-/** Correo y contraseña del dueño, o null si no se ha puesto ninguno de los dos. */
-async function readOwner() {
+/**
+ * Correo y contraseña del dueño que hay que crear, o null. La semilla corre en cada arranque: con
+ * dueño ya creado, lo que quede en SEED_OWNER_* se ignora. Ni crea otro ni para la aplicación.
+ */
+async function readOwner(hasOwner: boolean) {
   const email = process.env.SEED_OWNER_EMAIL?.toLowerCase();
   const password = process.env.SEED_OWNER_PASSWORD;
   if (!email && !password) return null;
+  if (hasOwner) {
+    console.warn('Aviso: la empresa ya tiene dueño y SEED_OWNER_EMAIL y SEED_OWNER_PASSWORD no se usan: puedes borrarlos');
+    return null;
+  }
   if (!email || !password) throw new Error('SEED_OWNER_EMAIL y SEED_OWNER_PASSWORD van juntos: pon los dos o ninguno');
   // Los mismos límites que pone la API al elegir contraseña.
   if (password.length < 8 || password.length > 200) {
     throw new Error('SEED_OWNER_PASSWORD debe tener entre 8 y 200 caracteres');
   }
-  await assertSameOwner(email);
   return { email, password };
 }
 
 async function main() {
-  const ownerData = await readOwner();
+  const hasOwner = (await prisma.membership.count({ where: { tenant: { isPrincipal: true }, role: { tenantId: null, key: 'dueno' }, archivedAt: null } })) > 0;
+  const ownerData = await readOwner(hasOwner);
 
   const changed = await changedByPeople();
   for (const m of MARKETS) {
@@ -295,7 +291,7 @@ async function main() {
   await seedCurrency(principal.id);
 
   if (!ownerData) {
-    console.log(`Semilla aplicada: empresa ${principal.slug}, sin dueño. Para crearlo, repítela con SEED_OWNER_EMAIL y SEED_OWNER_PASSWORD`);
+    console.log(`Semilla aplicada: empresa ${principal.slug}${hasOwner ? '' : ', sin dueño. Para crearlo, repítela con SEED_OWNER_EMAIL y SEED_OWNER_PASSWORD'}`);
     return;
   }
 

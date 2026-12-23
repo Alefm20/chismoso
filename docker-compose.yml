@@ -204,9 +204,11 @@ services:
     restart: "no"
     command: ["node", "dist/seed-market.js", "/excel", "--esperar-tienda"]
     environment:
-      <<: *api-env
-      # Aquí no trabaja Claude.
-      ANTHROPIC_API_KEY: ""
+      # Solo lo que usa: ni la clave de Claude ni las de sesión.
+      DATABASE_URL: postgresql://chismoso_api:${DB_API_PASSWORD}@postgres:5432/${POSTGRES_DB:-chismoso}?schema=public
+      CONTACTS_ENC_KEY: ${CONTACTS_ENC_KEY:-}
+      CONTACTS_HMAC_KEY: ${CONTACTS_HMAC_KEY:-}
+      TIODOMIN_BASE_URL: ${TIODOMIN_BASE_URL:-}
     volumes:
       - ${DATOS_INICIALES:-./datos-iniciales}:/excel:ro
     networks: [datos]

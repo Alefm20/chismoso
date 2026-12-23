@@ -81,7 +81,10 @@ POSTGRES_HOST_PORT=15432
 API_HOST_PORT=14000
 CADDY_HTTP_PORT=18080
 CADDY_HTTPS_PORT=18443
+DATOS_INICIALES=$TMP/datos
 FIN
+# Vacía: los Excel reales no entran en la prueba.
+mkdir -p "$TMP/datos"
 PROBAR_CLAVE=$(openssl rand -hex 12)
 
 # Con el entorno vacío: ni tu .env ni las variables de tu terminal entran en la prueba.

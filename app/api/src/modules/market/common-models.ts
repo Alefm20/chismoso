@@ -74,6 +74,28 @@ export function commonModels(offers: readonly ParsedMarketOffer[]): CommonModel[
 /** Códigos de fábrica de HP que acaban en el modelo: CF283A es 83A; Q2612A, 12A; W1105A, 105A. */
 const HP_CODE = /^(?:c[a-z]\d|q\d\d|w\d)(\d{2,3}[ax])$/;
 
+/** El artículo es otro, aunque nombre el modelo para el que sirve. */
+const ACCESSORY = /\b(?:para|chip|polvo|recarga|tambor|drum|cilindro|impresora|cable|conector|soporte|estructura|base|dongle|adaptador|repuesto|kit|control|funda|bandeja)\b/;
+const PAGES = /\d[\d\s.,]*(?:paginas|pag|copias|hojas)\b/g;
+const MEASURE = /\d+(?:[.,]\d+)?\s*(?:kwh|wh|kw|w|vac|vdc|v|ah|a|hz|mm2|mm|cm|m|kg)\b/g;
+
+/**
+ * Lo que queda del nombre al quitar la marca, su modelo y sus medidas. Si aún hay una cifra,
+ * nombra otro modelo o una cantidad: lo decide una persona. En tóner no se quitan medidas,
+ * porque «35A» es un modelo y no amperios.
+ */
+function namesSomethingElse(name: string, master: MasterForMatch): boolean {
+  let rest = name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  if (ACCESSORY.test(rest)) return true;
+  const labels = [master.model, ...master.aliases].map(compact).filter(Boolean).sort((a, b) => b.length - a.length);
+  if (compact(master.brand) === 'hp') rest = rest.replace(/[a-z0-9]+/g, (w) => (labels.includes(HP_CODE.exec(w)?.[1] ?? '-') ? ' ' : w));
+  // El modelo aunque lleve otros guiones o espacios, pero no como parte de otro código.
+  for (const label of labels) rest = rest.replace(new RegExp(`(?<![a-z0-9])${[...label].join('[^a-z0-9]*')}(?![a-z0-9])`, 'g'), ' ');
+  rest = rest.replace(PAGES, ' ');
+  if (master.market !== 'toners') rest = rest.replace(MEASURE, ' ');
+  return /\d/.test(rest);
+}
+
 /** El único modelo común que lleva un nombre, si nada (medida, condición, varias unidades) invita a dudar. */
 export function soleModel(name: string, masters: readonly MasterForMatch[]): MasterForMatch | null {
   const words = tokens(name).map((t) => t.text);
@@ -88,7 +110,7 @@ export function soleModel(name: string, masters: readonly MasterForMatch[]): Mas
     const labels = [m.model, ...m.aliases].map(compact).filter((l) => l.length >= 3 && /\d/.test(l));
     return written.has(brand) && labels.some((l) => written.has(l) || (brand === 'hp' && written.has(`hp:${l}`)));
   });
-  if (found.length !== 1) return null;
+  if (found.length !== 1 || namesSomethingElse(name, found[0])) return null;
   const [match] = createMasterMatcher(found)({ title: name, brand: null, sku: null, condition: null, market: null });
   return match?.method === 'EXACTO' && match.warnings.length === 0 ? found[0] : null;
 }

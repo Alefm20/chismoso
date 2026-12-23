@@ -54,6 +54,10 @@ describe('modelo de un producto nuestro', () => {
     expect(of('Tóner compatible con HP 85A (CE285A, CB435A y CE278A)')).toBeNull();
     expect(of('Tóner compatible Canon NPG-32 / GPR-22')).toBeNull();
   });
+  it('si nombra otro modelo que no está en el catálogo, es un accesorio o van varios, ninguno', () => {
+    for (const name of ['Tóner HP 26A 26X', 'Tóner compatible HP 85A Canon 725', 'Tóner HP 12A/49A', 'Chip para tóner HP 85A', 'Polvo de recarga HP 85A', 'Impresora HP LaserJet P1102 tóner 85A',
+      'Tambor compatible con HP 32A para tóner HP 26A', 'Tóner HP 85A x 2', 'Dongle wifi para Panel Sol SX-590, 590 W', 'Soporte Sol SX-590, 590 W']) expect(of(name), name).toBeNull();
+  });
   it('sin marca, con otra medida, sin decirla, usado o por lotes, ninguno', () => {
     for (const name of ['Tóner 85A', 'Tóner HP 185A', 'Panel Sol SX-590, 450 W', 'Panel Sol SX-590', 'Tóner HP 26A reciclado, usado', 'Caja de 10 tóner HP 26A', 'Lámpara']) expect(of(name)).toBeNull();
   });
