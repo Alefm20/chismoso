@@ -85,6 +85,17 @@ const TOOL_ROUTES: Record<string, string[]> = {
   get_trends: ['GET /study/trends'],
   compare_product_market: ['GET /study/most-offered', 'GET /study/position/{productId}'],
   save_market_report: ['POST /assistant/proposals'],
+  list_archived_offers: ['GET /offers'],
+  list_archived_products: ['GET /products'],
+  list_archived_channels: ['GET /channels'],
+  propose_archive_competitor: ['POST /assistant/proposals'],
+  propose_archive_product: ['POST /assistant/proposals'],
+  propose_archive_offer: ['POST /assistant/proposals'],
+  propose_archive_channel: ['POST /assistant/proposals'],
+  propose_offer_update: ['POST /assistant/proposals'],
+  propose_channel_update: ['POST /assistant/proposals'],
+  propose_match_rejection: ['POST /assistant/proposals'],
+  propose_knowledge_update: ['POST /assistant/proposals'],
 };
 // Las que crean una propuesta: la ruta es común y el permiso lo pone su acción.
 const TOOL_ACTIONS: Record<string, ProposalActionName> = {
@@ -102,6 +113,14 @@ const TOOL_ACTIONS: Record<string, ProposalActionName> = {
   propose_recipe_activation: 'activate_recipe',
   propose_web_channel: 'create_web_channel',
   save_market_report: 'save_market_report',
+  propose_archive_competitor: 'propose_archive_competitor',
+  propose_archive_product: 'propose_archive_product',
+  propose_archive_offer: 'propose_archive_offer',
+  propose_archive_channel: 'propose_archive_channel',
+  propose_offer_update: 'propose_offer_update',
+  propose_channel_update: 'propose_channel_update',
+  propose_match_rejection: 'propose_match_rejection',
+  propose_knowledge_update: 'propose_knowledge_update',
 };
 
 class FakeChild extends EventEmitter {

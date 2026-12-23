@@ -8,7 +8,7 @@ import { ProductsService } from '../../../catalog/products.service.js';
 import type { ProposalApi } from '../proposal-api.js';
 import { decimalText, plainDecimal, summaryOf } from '../proposal-text.js';
 import type { ProposalActions } from './proposal-action.js';
-import { type Done, quote, sameAsShown, visible, VISIBLE } from './same-as-shown.js';
+import { archiving, type Done, quote, sameAsShown, visible, VISIBLE } from './same-as-shown.js';
 
 type Product = Awaited<ReturnType<ProductsService['get']>>;
 type Model = Awaited<ReturnType<CatalogService['getMasterProduct']>>;
@@ -82,6 +82,36 @@ const updateProductNow = (api: ProposalApi, { productId, modelId, ...rest }: Upd
     return { result: { productId }, summary: summaryOf(`Cambiar el producto ${quote(before.name)}`, `SKU: ${before.sku}`, ...changes) };
   });
 
+const archiveProductSchema = z.object({ productId: z.uuid(), action: archiving }).strict();
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+const archiveProductNow = async (api: ProposalApi, { productId, action }: z.infer<typeof archiveProductSchema>): Promise<Done> => {
+  const archive = action === 'archivar';
+  return api.write(archive ? 'catalogo.sku.archivar' : 'catalogo.sku.editar', 'tenant_product', async (tx) => {
+    const [ctx, products] = [api.request(), api.service(ProductsService)];
+    await tx.$queryRaw`SELECT id FROM tenant_product WHERE id = ${productId}::uuid FOR UPDATE`;
+    const p = await products.get(ctx, productId);
+    if (archive === (p.archivedAt !== null)) throw conflict('PRODUCT_SAME', archive ? 'El producto ya está archivado' : 'El producto no está archivado: no hay nada que recuperar');
+    if (archive) await products.archive(ctx, productId);
+    else await products.update(ctx, productId, { archived: false });
+    const linked = await tx.storeProduct.count({ where: { tenantProductId: productId } });
+    const offers = p.master ? await tx.offer.count({ where: { archivedAt: null, matches: { some: { status: 'CONFIRMADO', masterProductId: p.master.id } } } }) : 0;
+    const about = [
+      `SKU: ${p.sku}`,
+      `Existencias: ${plainDecimal(p.stockOnHand)}`,
+      `Marca y modelo: ${modelName(p.master)}`,
+      p.master && `Tiene ${count(offers, 'oferta unida', 'ofertas unidas')} a su marca y modelo`,
+      linked > 0 && `Unido a ${count(linked, 'producto', 'productos')} de TioDomin`,
+    ];
+    return {
+      result: { productId },
+      summary: archive
+        ? summaryOf(`Archivar el producto ${quote(p.name)}`, ...about, 'Lo que está unido no se cambia', 'No se borra: se puede recuperar')
+        : summaryOf(`Recuperar el producto ${quote(p.name)}`, ...about, 'Vuelve a la lista de productos'),
+    };
+  });
+};
+
 // Acciones de productos que confirma la persona. Cambiar o archivar lo común (marcas y
 // modelos, categorías) no se propone: se hace en la pantalla con catalogo.maestro.
 export const CATALOG_ACTIONS = {
@@ -89,4 +119,5 @@ export const CATALOG_ACTIONS = {
   create_product: sameAsShown({ permission: 'catalogo.editar', schema: createProductSchema }, createProductNow),
   // Cambia SKU, nombre, existencias o marca y modelo de un producto (propose_product_update).
   update_product: sameAsShown({ permission: 'catalogo.editar', schema: updateProductSchema }, updateProductNow),
+  propose_archive_product: sameAsShown({ permission: 'catalogo.editar', schema: archiveProductSchema }, archiveProductNow),
 } satisfies ProposalActions;

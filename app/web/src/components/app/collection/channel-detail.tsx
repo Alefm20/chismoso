@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams, useSearchParams } from "next/navigation"
-import { ClockIcon, PauseIcon, PlayIcon, RefreshCwIcon } from "lucide-react"
+import { ArchiveIcon, ArchiveRestoreIcon, ClockIcon, PauseIcon, PlayIcon, RefreshCwIcon } from "lucide-react"
 import { toast } from "sonner"
 import { CUBA } from "@/components/app/market/market-utils"
 import { SelectField } from "@/components/ds/forms/fields"
@@ -24,7 +24,7 @@ import { useReloadWhile } from "@/hooks/use-reload-while"
 import { errorMessage, unwrapAction } from "@/lib/api/api-errors"
 import type { CollectionChannelDetail, Run, RunsQuery } from "@/lib/api/collection-types"
 import { formatZonedDateTime } from "@/lib/date"
-import { getCollectionChannel, listRuns, requestRun, updateCollectionChannel } from "@/server-actions/collection"
+import { archiveCollectionChannel, getCollectionChannel, listRuns, requestRun, updateCollectionChannel } from "@/server-actions/collection"
 import { nextRunText, RECIPE_TAB } from "./channels-screen"
 import { CHANNEL_TYPE, ChannelHealth, channelStatus, healthHint, HOUR_OPTIONS, hourText, isReadable, RUN_STATUS_OPTIONS, RunStatusBadge } from "./collection-labels"
 import { METHOD_LABEL } from "./recipe-reader"
@@ -41,8 +41,6 @@ const isStarted = (c: CollectionChannelDetail) => c.status === "ACTIVO" || c.sta
 
 function Actions({ channel: c, onChange }: Props) {
   const [busy, setBusy] = useState(false)
-  if (!isReadable(c)) return null
-
   async function act(work: () => Promise<unknown>, done: string) {
     setBusy(true)
     try {
@@ -55,6 +53,39 @@ function Actions({ channel: c, onChange }: Props) {
       setBusy(false)
     }
   }
+
+  if (c.archivedAt) {
+    return (
+      <Can permission="canales.gestionar">
+        <Button variant="outline" disabled={busy} onClick={() => void act(async () => unwrapAction(await updateCollectionChannel(c.id, { archived: false })), "Canal recuperado")}>
+          <ArchiveRestoreIcon aria-hidden />
+          {busy ? "Recuperando…" : "Recuperar"}
+        </Button>
+      </Can>
+    )
+  }
+  const archive = (
+    <Can permission="canales.gestionar">
+      <FormDialog
+        title={`¿Archivar ${c.name}?`}
+        description={`Dejará de salir en la lista${isReadable(c) ? " y de leerse; si se está leyendo ahora, la lectura se cancela" : ""}. Sus ofertas y sus precios se conservan. Para recuperarlo, búscalo entre los archivados.`}
+        submitLabel="Archivar"
+        successMessage="Canal archivado"
+        destructive
+        trigger={
+          <Button variant="outline">
+            <ArchiveIcon aria-hidden />
+            Archivar
+          </Button>
+        }
+        onSubmit={async () => {
+          unwrapAction(await archiveCollectionChannel(c.id))
+          await onChange()
+        }}
+      />
+    </Can>
+  )
+  if (!isReadable(c)) return archive
 
   const hasRecipe = c.recipeVersion !== null
   return (
@@ -112,6 +143,7 @@ function Actions({ channel: c, onChange }: Props) {
           </Button>
         )}
       </Can>
+      {archive}
       {isStarted(c) && hasRecipe && (
         <Can permission="ejecuciones.lanzar">
           <Button disabled={busy || isRunning(c)} onClick={() => void act(async () => unwrapAction(await requestRun(c.id)), "Lectura pedida: empezará en un minuto, más o menos")}>
@@ -132,7 +164,7 @@ function Summary({ channel: c }: { channel: CollectionChannelDetail }) {
       description={readable ? healthHint(c.health) : "Sus precios los anota una persona o se importan de un archivo: no hay una web que leer."}
       items={[
         ...(readable ? [{ label: "Salud", value: <ChannelHealth health={c.health} /> }] : []),
-        { label: "Estado", value: channelStatus(c) },
+        { label: "Estado", value: c.archivedAt ? "Archivado: no se lee" : channelStatus(c) },
         { label: "Tipo", value: CHANNEL_TYPE[c.type] },
         { label: "Web", value: c.baseUrl ? <SourceLink name={webAddress(c.baseUrl)?.host ?? c.baseUrl} href={c.baseUrl} /> : undefined },
         ...(readable
@@ -262,7 +294,7 @@ export function ChannelDetail() {
       tabs={[
         { id: "summary", label: "Resumen", content: <Summary channel={channel} /> },
         ...(readable && can("ejecuciones.ver") ? [{ id: "runs", label: "Lecturas", content: <Runs channel={channel} onChange={query.reload} /> }] : []),
-        ...(readable && can("estrategias.ver") ? [{ id: RECIPE_TAB, label: "Cómo se lee", content: <Recipe channel={channel} onChange={query.reload} /> }] : []),
+        ...(readable && !channel.archivedAt && can("estrategias.ver") ? [{ id: RECIPE_TAB, label: "Cómo se lee", content: <Recipe channel={channel} onChange={query.reload} /> }] : []),
       ]}
     />
   )

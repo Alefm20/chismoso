@@ -4,7 +4,7 @@ label: "Estudio de mercado"
 paths: ["/market"]
 web: false
 skills: ["estudio-de-mercado","comparar-producto"]
-tools: ["get_market_study","get_most_offered","get_trends","compare_product_market","save_market_report","search_competitors","knowledge_context","knowledge_neighbors","propose_knowledge","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
+tools: ["get_market_study","get_most_offered","get_trends","compare_product_market","save_market_report","search_competitors","knowledge_context","knowledge_neighbors","propose_knowledge","propose_knowledge_update","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
 hooks: []
 suggestions: ["¿Qué se ofrece más ahora?","¿Suben o bajan los paneles?","Prepárame un informe del mercado de energía"]
 ---

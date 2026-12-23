@@ -28,6 +28,11 @@ export const decimalText = (maxDecimals = 4) =>
 export const day = z.iso.date().describe('Día AAAA-MM-DD');
 export const currency = z.string().trim().regex(/^[A-Za-z]{3}$/, 'código de 3 letras').transform((s) => s.toUpperCase());
 
+/** «Eliminar» es archivar: nada se borra. */
+export const archiving = z.enum(['archivar', 'recuperar']);
+/** Qué decir de una tarjeta que archiva o recupera. */
+export const ARCHIVE_NOTE = 'No hace nada todavía: aparece una tarjeta que dice qué se verá afectado, y la confirma una persona. Si piden «eliminar» o «borrar», es esto: di que se archiva, que no se borra nada y que se puede recuperar. Uno cada vez; si hay varios con un nombre parecido, pregunta cuál.';
+
 /** `?a=1&b=2` sin los que faltan. */
 export function query(values: Record<string, string | number | undefined>): string {
   const params = new URLSearchParams();

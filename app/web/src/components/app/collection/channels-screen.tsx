@@ -24,6 +24,7 @@ const when = (iso: string | null) => (iso ? formatZonedDateTime(iso, CUBA) : "�
 export function nextRunText(c: CollectionChannel): string {
   // La hora ya pasó y todavía no se ha hecho: la API da «ahora».
   if (c.nextRunAt) return Date.parse(c.nextRunAt) <= Date.now() ? "En unos minutos" : when(c.nextRunAt)
+  if (c.archivedAt) return "Archivado"
   if (!isReadable(c)) return "Se anota a mano"
   if (c.status === "PAUSADO") return "En pausa"
   if (c.recipeVersion === null) return "Falta aprobar cómo se lee"
@@ -67,7 +68,7 @@ const STATE: Record<string, (c: CollectionChannel) => boolean> = {
 }
 
 /** Filtros que van en la dirección: `/collection?health=ROTO&state=active`. */
-const URL_FIELDS = { health: oneOf("OK", "DEGRADADO", "ROTO", "NONE"), state: oneOf("active", "paused", "pending"), kind: oneOf("manual", "all") }
+const URL_FIELDS = { health: oneOf("OK", "DEGRADADO", "ROTO", "NONE"), state: oneOf("active", "paused", "pending"), kind: oneOf("manual", "all"), archived: oneOf("true") }
 
 /** Son pocos y la API los da todos: se filtran y se paginan aquí. */
 export function filterChannels(channels: readonly CollectionChannel[], { q, health, state, kind }: Record<string, string>): CollectionChannel[] {
@@ -83,14 +84,14 @@ export function filterChannels(channels: readonly CollectionChannel[], { q, heal
 export function ChannelsScreen() {
   const router = useRouter()
   const seesRecipes = usePermissions().can("estrategias.ver")
-  const [url, setUrl] = useUrlState<{ health: string; state: string; kind: string }>(URL_FIELDS)
+  const [url, setUrl] = useUrlState<{ health: string; state: string; kind: string; archived: string }>(URL_FIELDS)
   const { query: list, onQueryChange } = useUrlList(url, setUrl)
-  const channels = useApiQuery(async () => unwrapAction(await listCollectionChannels()))
+  const channels = useApiQuery(async () => unwrapAction(await listCollectionChannels(url.archived === "true")), [url.archived])
   useReloadWhile(!channels.error && Boolean(channels.data?.some((c) => c.lastRun?.status === "EN_CURSO")), channels.reload, 15_000)
 
   const found = channels.data && filterChannels(channels.data, list.filters)
   const data = found && { items: found.slice((list.page - 1) * list.pageSize, list.page * list.pageSize), total: found.length }
-  const filtered = Boolean(list.filters.q.trim() || url.health || url.state || url.kind)
+  const filtered = Boolean(list.filters.q.trim() || url.health || url.state || url.kind || url.archived)
 
   return (
     <ListScreen<CollectionChannel>
@@ -120,6 +121,7 @@ export function ChannelsScreen() {
           { id: "health", label: "Salud", allLabel: "Todas", options: [{ value: "OK", label: "Se lee bien" }, { value: "DEGRADADO", label: "Se lee con fallos" }, { value: "ROTO", label: "No se puede leer" }, { value: "NONE", label: "Sin comprobar" }] },
           { id: "state", label: "Estado", options: [{ value: "active", label: "En marcha" }, { value: "paused", label: "En pausa" }, ...(seesRecipes ? [{ value: "pending", label: "Con muestra por aprobar" }] : [])] },
           { id: "kind", label: "Canales", allLabel: "Los que se leen solos", options: [{ value: "manual", label: "Anotados a mano" }, { value: "all", label: "Todos" }] },
+          { id: "archived", label: "Ver", allLabel: "En uso", options: [{ value: "true", label: "Archivados" }] },
         ],
       }}
       query={{ ...channels, data }}

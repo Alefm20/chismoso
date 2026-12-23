@@ -133,7 +133,7 @@ export class ProductsService {
           ? { category: { ...(q.market ? { market: { key: q.market } } : {}), ...(q.category ? await this.catalog.categorySubtree(tx, q.category) : {}) } }
           : {};
       const where: Prisma.TenantProductWhereInput = {
-        archivedAt: null,
+        archivedAt: q.archived ? { not: null } : null,
         ...(Object.keys(masterWhere).length ? { masterProduct: masterWhere } : {}),
         AND: likeWords(q.q).map((like) => {
           const contains = { contains: like.slice(1, -1), mode: 'insensitive' as const };

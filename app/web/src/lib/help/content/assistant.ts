@@ -17,6 +17,7 @@ export const assistantHelp: ScreenHelp = {
       title: "Lo que propone",
       actions: [
         { label: "Confirmar o rechazar", detail: "El asistente no cambia nada: lo propone en una tarjeta. Si puedes aprobar, la confirmas ahí mismo. Caduca a las 24 horas." },
+        { label: "Editar, archivar y recuperar", detail: "Pídeselo por su nombre: una competencia, un producto, una oferta, un canal o un dato de la memoria. La tarjeta dice qué se verá afectado. Nada se borra: lo archivado se puede recuperar." },
         { label: "Si no puedes aprobar", detail: "La tarjeta dice que espera a quien aprueba y, después, en qué quedó y quién lo decidió. Mientras espera, puedes retirarla." },
       ],
     },

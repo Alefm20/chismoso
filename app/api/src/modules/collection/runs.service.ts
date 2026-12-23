@@ -145,6 +145,13 @@ export class RunsService {
     });
   }
 
+  /** Cierra como cancelada la lectura abierta de un canal, si la hay, esté en cola o leyendo. */
+  async cancelOpen(tx: TenantTx, tenantId: string, channelId: string): Promise<void> {
+    const open = await tx.$queryRaw<{ id: string; user_id: string | null }[]>`
+      SELECT id, user_id FROM scrape_run WHERE channel_id = ${channelId}::uuid AND status = 'EN_CURSO' ORDER BY id FOR UPDATE`;
+    for (const run of open) await this.close(tx, { id: run.id, tenantId, userId: run.user_id, channelId }, { status: 'CANCELADA', errors: [runError('CANCELLED')] });
+  }
+
   private async find(tx: TenantTx, id: string): Promise<RunRow> {
     const run = await tx.scrapeRun.findFirst({ where: { id }, include: runInclude });
     if (!run) throw notFound('Ejecución no encontrada');
@@ -267,11 +274,7 @@ export class RunsService {
     await tx.sourceChannel.update({ where: { id: run.channelId }, data: { health } });
     // Si alguien lo pausó mientras tanto, se queda pausado.
     await tx.sourceChannel.updateMany({ where: { id: run.channelId, ...READABLE }, data: { status: health === 'ROTO' ? 'CON_ERROR' : 'ACTIVO' } });
-    if (before.competitor_id) {
-      const channels = await tx.sourceChannel.findMany({ where: { competitorId: before.competitor_id, archivedAt: null, health: { not: null } }, select: { health: true } });
-      const worst = (['ROTO', 'DEGRADADO', 'OK'] as const).find((h) => channels.some((c) => c.health === h));
-      if (worst) await tx.competitor.updateMany({ where: { id: before.competitor_id }, data: { health: worst } });
-    }
+    await this.refreshCompetitorHealth(tx, before.competitor_id);
     if (health !== 'ROTO' || before.health === 'ROTO') return;
     await this.audit.record(
       {
@@ -288,6 +291,14 @@ export class RunsService {
       body: `${why?.message ?? (found > 0 ? `Solo se leyeron ${found} productos, menos de la mitad de lo habitual` : 'No se leyó ningún producto')}. Las ofertas guardadas no se han dado por agotadas.`,
       groupKey: `channel-broken:${run.channelId}`,
     });
+  }
+
+  /** La de una competencia es la peor de sus canales en uso; sin ninguno leído, no tiene. */
+  async refreshCompetitorHealth(tx: TenantTx, competitorId: string | null): Promise<void> {
+    if (!competitorId) return;
+    const channels = await tx.sourceChannel.findMany({ where: { competitorId, archivedAt: null, health: { not: null } }, select: { health: true } });
+    const worst = (['ROTO', 'DEGRADADO', 'OK'] as const).find((h) => channels.some((c) => c.health === h));
+    await tx.competitor.updateMany({ where: { id: competitorId }, data: { health: worst ?? null } });
   }
 
   /** Un fallo nuestro no cambia la salud del canal, pero alguien tiene que saberlo. */

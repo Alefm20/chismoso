@@ -12,7 +12,7 @@ import type { ActionProposal, Prisma } from '../../../generated/prisma/client.js
 import type { TenantTx } from '../../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../../core/prisma/tenant-db.js';
 import { SystemSettingsService } from '../../../core/system-settings/system-settings.service.js';
-import { proposalAction, type ProposalContext } from './proposal-actions.js';
+import { proposalAction, type ProposalContext, summaryFor } from './proposal-actions.js';
 import { proposalApi } from './proposal-api.js';
 import { AGENT_SESSION_PREFIX } from './agent-session.js';
 import type { CreateProposalInput } from './proposals.schemas.js';
@@ -188,6 +188,7 @@ export class ProposalsService {
         const permission = proposalAction(row.tool)?.permission;
         return {
           ...proposalView(row),
+          summary: summaryFor(viewer, row),
           sessionId: mine ? row.sessionId : null,
           requestedBy: named(row.userId),
           decidedBy: named(row.decidedBy),

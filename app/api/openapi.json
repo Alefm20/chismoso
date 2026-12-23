@@ -733,12 +733,20 @@
                       "create_scheduled_agent",
                       "create_product",
                       "update_product",
+                      "propose_archive_product",
                       "start_collection",
+                      "propose_archive_channel",
+                      "propose_channel_update",
                       "save_rate",
+                      "propose_knowledge_update",
                       "create_competitor",
                       "update_competitor",
                       "create_offer",
                       "match_offer",
+                      "propose_archive_competitor",
+                      "propose_archive_offer",
+                      "propose_offer_update",
+                      "propose_match_rejection",
                       "activate_recipe",
                       "create_web_channel",
                       "start_store_sync",
@@ -2471,6 +2479,10 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "archivedAt": {
+                      "nullable": true,
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -2481,7 +2493,8 @@
                     "status",
                     "health",
                     "competitorId",
-                    "offerCount"
+                    "offerCount",
+                    "archivedAt"
                   ],
                   "additionalProperties": false
                 }
@@ -2502,6 +2515,12 @@
       "get": {
         "operationId": "CollectionChannelsController_list",
         "parameters": [
+          {
+            "name": "archived",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
           {
             "name": "X-Tenant-Id",
             "in": "header",
@@ -2556,6 +2575,10 @@
                         "type": "integer",
                         "minimum": -9007199254740991,
                         "maximum": 9007199254740991
+                      },
+                      "archivedAt": {
+                        "nullable": true,
+                        "type": "string"
                       },
                       "dailyHour": {
                         "nullable": true,
@@ -2648,6 +2671,7 @@
                       "health",
                       "competitorId",
                       "offerCount",
+                      "archivedAt",
                       "dailyHour",
                       "method",
                       "recipeVersion",
@@ -2786,6 +2810,10 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "archivedAt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "dailyHour": {
                       "nullable": true,
                       "description": "Hora de Cuba (0-23); null: no se lee sola",
@@ -2905,6 +2933,7 @@
                     "health",
                     "competitorId",
                     "offerCount",
+                    "archivedAt",
                     "dailyHour",
                     "method",
                     "recipeVersion",
@@ -2996,6 +3025,10 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "archivedAt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "dailyHour": {
                       "nullable": true,
                       "description": "Hora de Cuba (0-23); null: no se lee sola",
@@ -3115,6 +3148,7 @@
                     "health",
                     "competitorId",
                     "offerCount",
+                    "archivedAt",
                     "dailyHour",
                     "method",
                     "recipeVersion",
@@ -3180,6 +3214,12 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 23
+                  },
+                  "archived": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -3229,6 +3269,10 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "archivedAt": {
+                      "nullable": true,
+                      "type": "string"
                     },
                     "dailyHour": {
                       "nullable": true,
@@ -3349,6 +3393,7 @@
                     "health",
                     "competitorId",
                     "offerCount",
+                    "archivedAt",
                     "dailyHour",
                     "method",
                     "recipeVersion",
@@ -3357,6 +3402,61 @@
                     "lastRun",
                     "lastSuccessAt",
                     "recipe"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collection"
+        ],
+        "x-permission": "canales.gestionar"
+      },
+      "delete": {
+        "operationId": "CollectionChannelsController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
                   ],
                   "additionalProperties": false
                 }
@@ -8972,6 +9072,10 @@
                               "lastSeenAt": {
                                 "type": "string"
                               },
+                              "archivedAt": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "match": {
                                 "nullable": true,
                                 "type": "object",
@@ -9036,6 +9140,7 @@
                               "available",
                               "firstSeenAt",
                               "lastSeenAt",
+                              "archivedAt",
                               "match"
                             ],
                             "additionalProperties": false
@@ -9872,6 +9977,12 @@
             }
           },
           {
+            "name": "archived",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
             "name": "page",
             "required": false,
             "in": "query",
@@ -10046,6 +10157,10 @@
                           "lastSeenAt": {
                             "type": "string"
                           },
+                          "archivedAt": {
+                            "nullable": true,
+                            "type": "string"
+                          },
                           "match": {
                             "nullable": true,
                             "type": "object",
@@ -10110,6 +10225,7 @@
                           "available",
                           "firstSeenAt",
                           "lastSeenAt",
+                          "archivedAt",
                           "match"
                         ],
                         "additionalProperties": false
@@ -10446,6 +10562,10 @@
                     "lastSeenAt": {
                       "type": "string"
                     },
+                    "archivedAt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "match": {
                       "nullable": true,
                       "type": "object",
@@ -10600,6 +10720,7 @@
                     "available",
                     "firstSeenAt",
                     "lastSeenAt",
+                    "archivedAt",
                     "match",
                     "history",
                     "matches"
@@ -11520,6 +11641,10 @@
                     "lastSeenAt": {
                       "type": "string"
                     },
+                    "archivedAt": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "match": {
                       "nullable": true,
                       "type": "object",
@@ -11674,6 +11799,7 @@
                     "available",
                     "firstSeenAt",
                     "lastSeenAt",
+                    "archivedAt",
                     "match",
                     "history",
                     "matches"
@@ -11752,6 +11878,12 @@
                   },
                   "available": {
                     "type": "boolean"
+                  },
+                  "archived": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -11895,6 +12027,10 @@
                       "type": "string"
                     },
                     "lastSeenAt": {
+                      "type": "string"
+                    },
+                    "archivedAt": {
+                      "nullable": true,
                       "type": "string"
                     },
                     "match": {
@@ -12070,10 +12206,66 @@
                     "available",
                     "firstSeenAt",
                     "lastSeenAt",
+                    "archivedAt",
                     "match",
                     "history",
                     "matches",
                     "priceUpdate"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "market"
+        ],
+        "x-permission": "ofertas.editar"
+      },
+      "delete": {
+        "operationId": "OffersController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Empresa activa (uuid). Solo hace falta si la persona pertenece a varias",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
                   ],
                   "additionalProperties": false
                 }
@@ -12668,6 +12860,12 @@
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
+          },
+          {
+            "name": "archived",
+            "required": false,
+            "in": "query",
+            "schema": {}
           },
           {
             "name": "page",

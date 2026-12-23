@@ -4,7 +4,7 @@ label: "Conexión TioDomin"
 paths: ["/settings/tiodomin"]
 web: false
 skills: ["revisar-tiodomin"]
-tools: ["get_store_status","search_store_products","get_store_product_history","trigger_store_sync","knowledge_context","knowledge_neighbors","propose_knowledge","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
+tools: ["get_store_status","search_store_products","get_store_product_history","trigger_store_sync","knowledge_context","knowledge_neighbors","propose_knowledge","propose_knowledge_update","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
 hooks: []
 suggestions: ["¿Se leyó la tienda hoy?","¿Qué productos faltan por unir?","¿Qué productos están sin existencias?"]
 ---

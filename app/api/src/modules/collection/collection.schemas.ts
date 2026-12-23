@@ -6,6 +6,7 @@ import { PageDigestSchema } from './authoring/page-digest.js';
 const Health = z.enum(['OK', 'DEGRADADO', 'ROTO']);
 const RunStatus = z.enum(['EN_CURSO', 'COMPLETADA', 'FALLIDA', 'CANCELADA']);
 const Count = z.number().int();
+const boolQuery = z.enum(['true', 'false']).transform((v) => v === 'true');
 
 export const RunSchema = z.object({
   id: z.string(),
@@ -62,10 +63,14 @@ export const CollectionChannelDetailSchema = CollectionChannelSchema.extend({
     .nullable()
     .describe('Solo con estrategias.ver'),
 });
+/** Sin él, solo los que están en uso. */
+export const ChannelsQuerySchema = z.object({ archived: boolQuery.optional() });
 export const UpdateChannelSchema = z
   .object({
     status: z.enum(['ACTIVO', 'PAUSADO']).optional(),
     dailyHour: z.number().int().min(0).max(23).nullable().optional(),
+    /** Solo para recuperar un canal archivado; se archiva con DELETE. */
+    archived: z.literal(false).optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, 'Indica al menos un campo');

@@ -29,7 +29,8 @@ description: Ayuda a decidir qué ofertas de la competencia son el mismo product
 | Solo se parece el nombre o el precio | No lo propones |
 
 5. Enseña primero el grupo entero en una tabla. Después propón una a una, con `propose_match`, las claras que la persona quiera. Cada una es una tarjeta: la unión no existe hasta que alguien la confirma. Si `waitsFor` es «approver», di que le llega a quien puede aprobar.
-6. Si dudas de la ficha técnica de varios modelos, propón un plan con `propose_plan` y el plan.md de esta skill: busca en la web pública la medida de cada marca y modelo.
+6. Si una sugerencia **No es** y la persona quiere quitarla de la cola, `propose_match_rejection`, una a una y diciendo por qué. También es una tarjeta. No la uses con las dudosas.
+7. Si dudas de la ficha técnica de varios modelos, propón un plan con `propose_plan` y el plan.md de esta skill: busca en la web pública la medida de cada marca y modelo.
 
 ## Si algo falla
 - Cola vacía: dilo. Si la persona esperaba ofertas, puede que falte importar o leer un canal.

@@ -43,7 +43,7 @@ describe('Recogida diaria (e2e)', () => {
   const logged: string[] = [];
   const principals: string[] = [];
 
-  const call = (method: 'get' | 'post' | 'patch', path: string, cookie = cookieA) => webClient(app)[method](path).set('Cookie', cookie);
+  const call = (method: 'get' | 'post' | 'patch' | 'delete', path: string, cookie = cookieA) => webClient(app)[method](path).set('Cookie', cookie);
   const get = async (path: string, cookie = cookieA) => (await call('get', path, cookie).expect(200)).body as Json;
   const stop = (tenantId: string, killSwitch: boolean) =>
     owner.systemSettings.upsert({ where: { tenantId }, create: { tenantId, autonomyPolicies: {}, budgets: {}, killSwitch }, update: { killSwitch, killSwitchAt: killSwitch ? new Date() : null } });
@@ -512,6 +512,64 @@ describe('Recogida diaria (e2e)', () => {
     expect(await fresh(c.id)).toMatchObject({ status: 'PAUSADO', health: 'OK' });
   }, 60_000);
 
+  it('archivar un canal corta su lectura y no guarda nada más; no se vuelve a leer hasta recuperarlo', async () => {
+    const c = await channel(products('A'));
+    await readOn(1);
+    c.shop.products = products('A', 'B');
+    c.shop.hold = true;
+    worker.clock = () => noon(2);
+    // Sin mirar si debe parar: es la base la que impide escribir.
+    worker.watchMs = 1e8;
+    try {
+      await worker.tick();
+      await held(c.host);
+      await call('delete', `/channels/${c.id}`).expect(200);
+      site.held.get(c.host)![0].writeHead(200, { 'content-type': 'text/html' }).end('<title>x</title><div class="card" data-id="B"><a href="/p/B">B</a><b>100 USD</b></div>');
+      await worker.drain();
+    } finally {
+      worker.watchMs = 200;
+    }
+    const [, cut] = await runs(c.id);
+    expect(cut).toMatchObject({ status: 'CANCELADA', errors: [{ code: 'CANCELLED' }] });
+    expect(await task(cut.id)).toMatchObject({ status: 'CANCELLED' });
+    expect((await offers(c.id)).map((o) => o.externalId)).toEqual(['A']);
+    expect(await notices(c.id)).toEqual([]);
+
+    c.shop.hold = false;
+    await readOn(3);
+    expect(await runs(c.id)).toHaveLength(2);
+    await call('post', `/channels/${c.id}/runs`).expect(404);
+    await call('patch', `/channels/${c.id}`).send({ dailyHour: 5 }).expect(404);
+    expect(await get('/channels')).toEqual([]);
+
+    await call('patch', `/channels/${c.id}`).send({ archived: false }).expect(200);
+    await readOn(4);
+    expect(await runs(c.id)).toHaveLength(3);
+    expect((await offers(c.id)).map((o) => o.externalId)).toEqual(['A', 'B']);
+  }, 120_000);
+
+  it('una oferta archivada que sigue en la web ni vuelve, ni cambia, ni se duplica', async () => {
+    const c = await channel(products('A', 'B'));
+    await readOn(1);
+    const { id } = await offer(c.id, 'A');
+    await call('delete', `/offers/${id}`).expect(200);
+    c.shop.products[0].price = '150 USD';
+    await readOn(2);
+    expect(await offers(c.id)).toHaveLength(2);
+    const still = await offer(c.id, 'A');
+    expect(still).toMatchObject({ id, absentDays: 0, available: true });
+    expect(still.archivedAt).not.toBeNull();
+    expect(still.currentPrice?.toFixed(2)).toBe('100.00');
+    expect(await history(c.id)).toHaveLength(2);
+    expect((await runs(c.id))[1]).toMatchObject({ status: 'COMPLETADA', itemsExtracted: 2 });
+
+    // Recuperada, la siguiente lectura la pone al día.
+    await call('patch', `/offers/${id}`).send({ archived: false }).expect(200);
+    await readOn(3);
+    expect((await offer(c.id, 'A')).currentPrice?.toFixed(2)).toBe('150.00');
+    expect(await history(c.id)).toHaveLength(3);
+  }, 120_000);
+
   it('al cerrar el trabajador, la lectura vuelve a la cola', async () => {
     const c = await channel(products('A'));
     c.shop.hold = true;
@@ -532,13 +590,13 @@ describe('Recogida diaria (e2e)', () => {
   it('permisos de cada ruta y nada de otra empresa', async () => {
     const access = Object.fromEntries(routeAccess(app).filter((r) => /\/(channels|runs)(\/|$)/.test(r.route)).map((r) => [r.route, r.access]));
     expect(access).toEqual({
-      'GET /channels': 'canales.ver', 'POST /channels': 'ofertas.editar', 'POST /channels/web': 'canales.gestionar', 'GET /channels/{id}/strategies': 'estrategias.ver', 'POST /channels/{id}/strategies': 'canales.gestionar', 'GET /channels/{id}': 'canales.ver', 'PATCH /channels/{id}': 'canales.gestionar',
+      'GET /channels': 'canales.ver', 'POST /channels': 'ofertas.editar', 'POST /channels/web': 'canales.gestionar', 'GET /channels/{id}/strategies': 'estrategias.ver', 'POST /channels/{id}/strategies': 'canales.gestionar', 'GET /channels/{id}': 'canales.ver', 'PATCH /channels/{id}': 'canales.gestionar', 'DELETE /channels/{id}': 'canales.gestionar',
       'POST /channels/{id}/runs': 'ejecuciones.lanzar', 'GET /runs': 'ejecuciones.ver', 'GET /runs/{id}': 'ejecuciones.ver', 'POST /runs/{id}/cancel': 'ejecuciones.lanzar',
     });
     const c = await channel(products('A'));
     await readOn(1);
     const [run] = await runs(c.id);
-    const paths = [['get', `/channels/${c.id}`], ['patch', `/channels/${c.id}`], ['post', `/channels/${c.id}/runs`], ['get', `/runs/${run.id}`], ['post', `/runs/${run.id}/cancel`]] as const;
+    const paths = [['get', `/channels/${c.id}`], ['patch', `/channels/${c.id}`], ['delete', `/channels/${c.id}`], ['post', `/channels/${c.id}/runs`], ['get', `/runs/${run.id}`], ['post', `/runs/${run.id}/cancel`]] as const;
     for (const [method, path] of paths) {
       await call(method, path, cookieB).send(method === 'patch' ? { dailyHour: 5 } : undefined).expect(404);
       if (method !== 'get') await call(method, path, readerA).send({ dailyHour: 5 }).expect(403);

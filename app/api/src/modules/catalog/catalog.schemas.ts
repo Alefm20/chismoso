@@ -13,6 +13,7 @@ const Text = (min: number, max: number) => z.string().trim().min(min).max(max).r
 /** Texto de un filtro de la consulta. */
 const Filter = (max: number) => z.string().trim().max(max).regex(...NO_CONTROL).optional();
 
+const boolQuery = z.enum(['true', 'false']).transform((v) => v === 'true');
 const Page = { total: z.number().int(), page: z.number().int(), pageSize: z.number().int() };
 const PageQuery = {
   page: z.coerce.number().int().min(1).default(1),
@@ -126,6 +127,8 @@ export const ProductsQuerySchema = z.object({
   q: Filter(100),
   market: Filter(40),
   category: z.uuid().optional(),
+  /** Solo los archivados; sin él, solo los que están en uso. */
+  archived: boolQuery.optional(),
   ...PageQuery,
 });
 /** Un SKU sin caracteres invisibles (espacio de ancho cero…) ni espacios de más: con ellos parecería el mismo y sería otro. */

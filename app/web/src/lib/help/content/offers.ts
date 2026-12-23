@@ -18,6 +18,7 @@ export const offersHelp: ScreenHelp = {
       title: "Encontrar ofertas",
       actions: [
         { label: "Cambió de precio", detail: "Las que subieron o bajaron en los últimos 7 o 30 días. No salen las que solo se volvieron a ver con el mismo precio." },
+        { label: "Ver: Archivadas", detail: "Las que alguien quitó de la lista. Abre una para recuperarla." },
         { label: "Más filtros", detail: "Entre qué días se vieron por última vez." },
         { label: "Compartir una lista", detail: "Los filtros quedan en la dirección de la página: cópiala. Lo que escribes en el buscador y las fechas no van en ella." },
       ],
@@ -28,6 +29,7 @@ export const offersHelp: ScreenHelp = {
         { label: "Nueva oferta", detail: "Para lo que ves fuera de la web: una tienda, un grupo, una llamada. Di dónde lo viste y qué día." },
         { label: "Poner otro precio", detail: "Añade un precio al historial. Con una fecha anterior a la última vez que se vio, el precio vigente no cambia, y la pantalla te lo dice." },
         { label: "Editar", detail: "La confianza, la nota y si sigue disponible." },
+        { label: "Archivar", detail: "La quita de la lista y deja de contar al comparar, aunque se vuelva a leer o venga en un Excel. No se borra: conserva su historial y se recupera desde su ficha. Si solo se agotó, usa «Editar»." },
       ],
     },
     {

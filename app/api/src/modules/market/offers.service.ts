@@ -152,7 +152,7 @@ export class OffersService {
       const category: Prisma.CategoryWhereInput | null =
         q.market || q.category ? { ...(q.market ? { market: { key: q.market } } : {}), ...(q.category ? await this.catalog.categorySubtree(tx, q.category) : {}) } : null;
       const where: Prisma.OfferWhereInput = {
-        archivedAt: null,
+        archivedAt: q.archived ? { not: null } : null,
         ...(q.changedDays ? { id: { in: await changedOfferIds(tx, todayIn(DEFAULT_TZ, new Date(Date.now() - q.changedDays * 86_400_000))) } } : {}),
         ...(q.channel ? { channelId: q.channel } : {}),
         ...(q.competitor ? { competitorId: q.competitor } : {}),
@@ -172,20 +172,21 @@ export class OffersService {
     });
   }
 
-  private async find(tx: TenantTx, id: string) {
+  private async find(tx: TenantTx, id: string, archived = false) {
     assertUuid(id);
-    const o = await tx.offer.findFirst({ where: { id, archivedAt: null }, include: offerInclude });
+    const o = await tx.offer.findFirst({ where: { id, ...(archived ? {} : { archivedAt: null }) }, include: offerInclude });
     if (!o) throw notFound('Oferta no encontrada');
     return o;
   }
 
   private async detail(tx: TenantTx, id: string) {
-    const offer = offerView(await this.find(tx, id));
+    const offer = offerView(await this.find(tx, id, true));
     const history = await tx.offerPriceHistory.findMany({ where: { offerId: id }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] });
     const matches = await tx.offerProductMatch.findMany({ where: { offerId: id }, include: { masterProduct: { select: { brand: true, model: true } } }, orderBy: { confidence: 'desc' } });
     return { offer, view: { ...offer, history: history.map(historyView), matches: matches.map(matchView) } };
   }
 
+  /** Ficha, también archivada, con su historial. */
   async get(ctx: RequestCtx, id: string) {
     return this.db.run(tenantOf(ctx), async (tx) => (await this.detail(tx, id)).view);
   }
@@ -242,7 +243,7 @@ export class OffersService {
       // Antes de leer: la moneda por defecto y el «antes» de la auditoría son los que
       // haya al tocar el turno, no los que hubiera al llegar la petición.
       await tx.$queryRaw`SELECT id FROM offer WHERE id = ${id}::uuid FOR UPDATE`;
-      const before = await this.find(tx, id);
+      const before = await this.find(tx, id, input.archived === false);
       let priceUpdate: { late: boolean; currentChanged: boolean } | null = null;
       if (input.price !== undefined) {
         const currency = input.currency ?? before.currency?.trim();
@@ -256,11 +257,24 @@ export class OffersService {
           ...(input.confidence ? { confidence: input.confidence } : {}),
           ...(input.note !== undefined ? { note: input.note } : {}),
           ...(input.available !== undefined ? { available: input.available } : {}),
+          ...(input.archived === false ? { archivedAt: null } : {}),
         },
       });
       const after = await this.detail(tx, id);
       this.db.describe({ entityId: id, before: offerView(before), after: after.offer });
       return { ...after.view, priceUpdate };
+    });
+  }
+
+  /** Sale de listas, medianas y avisos. Conserva su historial de precios y se recupera con `archived: false`. */
+  async archive(ctx: RequestCtx, id: string) {
+    assertUuid(id);
+    return this.db.run(tenantOf(ctx), async (tx) => {
+      await tx.$queryRaw`SELECT id FROM offer WHERE id = ${id}::uuid FOR UPDATE`;
+      const before = await this.find(tx, id);
+      const after = await tx.offer.update({ where: { id: before.id }, data: { archivedAt: new Date() }, include: offerInclude });
+      this.db.describe({ entityId: id, before: offerView(before), after: offerView(after) });
+      return { ok: true as const };
     });
   }
 

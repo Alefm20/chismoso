@@ -1,7 +1,7 @@
 // Rutas de la recogida. GET /channels estaba en MarketController: aquí conserva todos
 // sus campos y añade los de la lectura diaria. POST /channels (canales anotados a mano)
 // sigue allí. Las escrituras son @WebOnly: el asistente propone y una persona confirma.
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBody, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type { z } from 'zod';
 import { Audit, SkipAuditTx } from '../../core/audit/audit.interceptor.js';
@@ -15,9 +15,10 @@ import { RecipeApprovalService } from './authoring/recipe-approval.service.js';
 import { RecipeTestsService } from './authoring/recipe-tests.service.js';
 import { ChannelsService } from './channels.service.js';
 import {
-  ApproveStrategySchema, CollectionChannelDetailSchema, CollectionChannelsSchema, CreateStrategySchema, CreateWebChannelSchema, ReadPageResultSchema, ReadPageSchema,
+  ApproveStrategySchema, ChannelsQuerySchema, CollectionChannelDetailSchema, CollectionChannelsSchema, CreateStrategySchema, CreateWebChannelSchema, ReadPageResultSchema, ReadPageSchema,
   RunSchema, RunsPageSchema, RunsQuerySchema, StrategiesSchema, StrategyDetailSchema, UpdateChannelSchema,
 } from './collection.schemas.js';
+import { OkSchema } from '../market/market.schemas.js';
 import { RunsService } from './runs.service.js';
 
 @ApiTags('collection')
@@ -59,9 +60,10 @@ export class CollectionChannelsController {
 
   @Get()
   @RequirePermission('canales.ver')
+  @ZodApiQuery(ChannelsQuerySchema)
   @ApiOkResponse({ schema: zodBodySchema(CollectionChannelsSchema) })
-  list(@Ctx() ctx: RequestCtx) {
-    return this.channels.list(ctx);
+  list(@Ctx() ctx: RequestCtx, @Query(new AppZodPipe(ChannelsQuerySchema)) q: z.infer<typeof ChannelsQuerySchema>) {
+    return this.channels.list(ctx, q);
   }
 
   @Get(':id')
@@ -79,6 +81,15 @@ export class CollectionChannelsController {
   @ApiOkResponse({ schema: zodBodySchema(CollectionChannelDetailSchema) })
   update(@Ctx() ctx: RequestCtx, @Param('id') id: string, @Body(new AppZodPipe(UpdateChannelSchema)) body: z.infer<typeof UpdateChannelSchema>) {
     return this.channels.update(ctx, id, body);
+  }
+
+  @Delete(':id')
+  @RequirePermission('canales.gestionar')
+  @WebOnly()
+  @Audit('canales.archivar', 'source_channel')
+  @ApiOkResponse({ schema: zodBodySchema(OkSchema) })
+  archive(@Ctx() ctx: RequestCtx, @Param('id') id: string) {
+    return this.channels.archive(ctx, id);
   }
 
   @Post(':id/runs')

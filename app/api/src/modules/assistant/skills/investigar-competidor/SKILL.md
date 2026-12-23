@@ -14,7 +14,7 @@ description: Averigua en fuentes públicas quién es una competencia (web, provi
 - Antes de preguntar nada más, mira lo que ya hay con `search_competitors` y `get_competitor`.
 
 ## Pasos
-1. Busca con `search_competitors` por nombre y por dominio. Si hay una parecida, enséñala y pregunta si es la misma: no propongas una repetida.
+1. Busca con `search_competitors` por nombre y por dominio. Mira también con `archived`: si está archivada, ofrece recuperarla con `propose_archive_competitor` en vez de añadirla otra vez. Si hay una parecida, enséñala y pregunta si es la misma: no propongas una repetida.
 2. Si ya está, lee su ficha con `get_competitor` y anota qué falta. Investiga solo eso.
 3. Investiga:
    - Con WebSearch y WebFetch en este chat y una sola competencia: hazlo aquí, con 10 consultas como mucho. Primero su web oficial; después, anuncios y directorios públicos.

@@ -6,7 +6,7 @@ import { replaceUrl, testUrl, useTestSearchParams } from "@/hooks/url.test-data"
 import { absencesText, groupErrors } from "./collection-labels"
 import { readRecipe } from "./recipe-reader"
 
-const actions = vi.hoisted(() => Object.fromEntries(["listCollectionChannels", "getCollectionChannel", "updateCollectionChannel", "listRuns", "requestRun", "cancelRun"].map((n) => [n, vi.fn()])))
+const actions = vi.hoisted(() => Object.fromEntries(["listCollectionChannels", "getCollectionChannel", "updateCollectionChannel", "archiveCollectionChannel", "listRuns", "requestRun", "cancelRun"].map((n) => [n, vi.fn()])))
 vi.mock("@/server-actions/collection", () => actions)
 const recipes = vi.hoisted(() => ({ getReading: vi.fn(async () => ({ data: null, error: "Sin datos", status: 500 })) }))
 vi.mock("@/server-actions/recipes", () => recipes)
@@ -38,7 +38,7 @@ const RECIPE = {
 const LAST = { id: "r1", status: "COMPLETADA", queued: false, startedAt: "2026-12-23T11:00:00.000Z", endedAt: "2026-12-23T11:05:00.000Z", itemsExtracted: 48, itemsWithoutPrice: 2 }
 const CHANNEL = {
   id: "c1", name: "Tienda Demo", type: "COMPETIDOR", baseUrl: "https://demo.example", status: "ACTIVO", health: "DEGRADADO", competitorId: "k1", offerCount: 48,
-  dailyHour: 6, method: "HTML", recipeVersion: 2, recipePending: false, nextRunAt: "2099-12-24T11:00:00.000Z", lastRun: LAST, lastSuccessAt: LAST.endedAt,
+  dailyHour: 6, method: "HTML", recipeVersion: 2, recipePending: false, nextRunAt: "2099-12-24T11:00:00.000Z", lastRun: LAST, lastSuccessAt: LAST.endedAt, archivedAt: null as string | null,
   recipe: { version: 2, json: RECIPE, approvedBy: "3f0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22", approvedAt: "2026-12-20T15:00:00.000Z" },
 }
 const MANUAL = { ...CHANNEL, id: "c2", name: "WhatsApp", type: "MANUAL", baseUrl: null, health: null, dailyHour: null, recipeVersion: null, nextRunAt: null, lastRun: null, competitorId: null, recipe: null }
@@ -139,6 +139,29 @@ describe("ficha de un canal", () => {
     expect(screen.queryByRole("button", { name: "Leer ahora" })).toBeNull()
     await press(await screen.findByRole("button", { name: "Reanudar" }))
     expect(actions.updateCollectionChannel).toHaveBeenLastCalledWith("c1", { status: "ACTIVO" })
+  })
+
+  it("archivar se confirma; uno archivado solo se puede recuperar", async () => {
+    actions.archiveCollectionChannel.mockResolvedValue(ok({ ok: true }))
+    show(<ChannelDetail />)
+    await press(await screen.findByRole("button", { name: "Archivar" }))
+    const dialog = await screen.findByRole("dialog", { name: /¿Archivar Tienda Demo\?/ })
+    expect(within(dialog).getByText(/la lectura se cancela/)).toBeTruthy()
+    expect(actions.archiveCollectionChannel).not.toHaveBeenCalled()
+    actions.getCollectionChannel.mockResolvedValue(ok({ ...CHANNEL, nextRunAt: null, archivedAt: "2026-12-23T10:00:00.000Z" }))
+    await press(within(dialog).getByRole("button", { name: "Archivar" }))
+    expect(actions.archiveCollectionChannel).toHaveBeenCalledWith("c1")
+    const recover = await screen.findByRole("button", { name: "Recuperar" })
+    for (const name of ["Archivar", "Pausar", "Leer ahora", "Cambiar la hora"]) expect(screen.queryByRole("button", { name })).toBeNull()
+    await press(recover)
+    expect(actions.updateCollectionChannel).toHaveBeenCalledWith("c1", { archived: false })
+  })
+
+  it("los archivados se piden con su filtro", async () => {
+    testUrl.search = "archived=true"
+    show(<ChannelsScreen />)
+    await screen.findByText("Tienda Demo")
+    expect(actions.listCollectionChannels).toHaveBeenLastCalledWith(true)
   })
 
   it("con canales.ver solo se mira", async () => {

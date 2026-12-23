@@ -4,7 +4,7 @@ label: "Resumen"
 paths: ["/"]
 web: false
 skills: []
-tools: ["system_health","get_summary","list_notifications","list_runs","knowledge_context","knowledge_neighbors","propose_knowledge","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
+tools: ["system_health","get_summary","list_notifications","list_runs","knowledge_context","knowledge_neighbors","propose_knowledge","propose_knowledge_update","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
 hooks: []
 suggestions: ["¿Qué tengo pendiente hoy?","¿Qué precios de la competencia cambiaron esta semana?","¿Hay canales con problemas?"]
 ---

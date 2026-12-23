@@ -18,7 +18,7 @@ export interface ProposalApi {
    */
   write<T>(action: string, entityType: string, fn: (tx: TenantTx) => Promise<T>): Promise<T>;
   /** Todas las escrituras de `fn` en una transacción: si falla, no queda ninguna. */
-  together<T>(fn: () => Promise<T>): Promise<T>;
+  together<T>(fn: (tx: TenantTx) => Promise<T>): Promise<T>;
   /** Ejecuta `fn` en una transacción que siempre se deshace: valida y calcula, y no guarda nada. */
   rehearse<T>(fn: () => Promise<T>): Promise<T>;
 }

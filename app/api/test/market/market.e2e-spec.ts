@@ -42,6 +42,7 @@ const ROUTES: Record<string, string> = {
   'GET /offers/{id}/seller': 'contactos.ver',
   'POST /offers': 'ofertas.editar',
   'PATCH /offers/{id}': 'ofertas.editar',
+  'DELETE /offers/{id}': 'ofertas.editar',
   'POST /offers/{id}/match': 'ofertas.editar',
   'POST /offers/import/preview': 'ofertas.editar',
   'POST /offers/import/commit': 'ofertas.editar',
@@ -183,7 +184,7 @@ describe('Mercado (integración)', () => {
       http().patch(`/competitors/${c.id}/contacts/${contact.id}`).send({ name: 'x' }), http().delete(`/competitors/${c.id}/contacts/${contact.id}`),
       // Con una competencia propia delante tampoco se llega al contacto ajeno.
       http().patch(`/competitors/${mine.id}/contacts/${contact.id}`).send({ name: 'x' }), http().delete(`/competitors/${mine.id}/contacts/${contact.id}`),
-      http().get(`/offers/${o.id}`), http().patch(`/offers/${o.id}`).send({ note: 'x' }), http().get(`/offers/${o.id}/seller`),
+      http().get(`/offers/${o.id}`), http().patch(`/offers/${o.id}`).send({ note: 'x' }), http().patch(`/offers/${o.id}`).send({ archived: false }), http().delete(`/offers/${o.id}`), http().get(`/offers/${o.id}/seller`),
       http().get(`/products/${randomUUID()}/market`), http().get('/offers/no-es-un-id'),
     ]) {
       const res = await as(r, comprasA);
