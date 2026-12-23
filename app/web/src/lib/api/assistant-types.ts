@@ -222,7 +222,7 @@ export type AssistantEvent =
 
 export const ASSISTANT_MESSAGE_MAX_CHARS = 4000;
 
-/** Lo que se lee mientras el asistente usa una tool. Una tool nueva necesita su línea aquí y en `TOOL_ABILITY`. */
+/** Lo que se lee mientras el asistente usa una tool. Una tool nueva necesita su línea aquí y su acción en `ASSISTANT_TOPICS`. */
 const TOOL_LABEL: Record<string, string> = {
   system_health: "Comprobando la API",
   knowledge_context: "Consultando la memoria",
@@ -296,84 +296,10 @@ const TOOL_LABEL: Record<string, string> = {
   WebFetch: "Leyendo una página web",
 };
 
-/** Lo que permite cada tool, para completar «Aquí puedo…». Varias pueden decir lo mismo. */
-const TOOL_ABILITY: Record<string, string> = {
-  knowledge_context: "consultar la memoria",
-  knowledge_neighbors: "consultar la memoria",
-  propose_knowledge: "proponer datos para la memoria",
-  propose_plan: "preparar planes de trabajo",
-  list_active_plans: "contarte cómo van los planes",
-  get_plan_status: "contarte cómo van los planes",
-  get_plan_step_log: "contarte cómo van los planes",
-  propose_cancel_plan: "proponer que se cancele un plan",
-  list_users: "ver quién tiene acceso",
-  search_audit: "buscar en la auditoría",
-  get_market_study: "explicar el estudio de mercado",
-  get_most_offered: "explicar el estudio de mercado",
-  get_trends: "explicar el estudio de mercado",
-  compare_product_market: "comparar un producto con el mercado",
-  save_market_report: "proponer que se guarde un informe",
-  search_products: "buscar productos",
-  get_product: "buscar productos",
-  list_product_categories: "buscar productos",
-  propose_product: "proponer cambios en los productos",
-  propose_product_update: "proponer cambios en los productos",
-  list_rate_series: "consultar las tasas",
-  get_rate: "consultar las tasas",
-  convert_amount: "convertir importes",
-  propose_rate: "proponer una tasa",
-  search_competitors: "consultar las competencias",
-  get_competitor: "consultar las competencias",
-  propose_competitor: "proponer cambios en las competencias",
-  update_competitor: "proponer cambios en las competencias",
-  search_offers: "consultar ofertas y precios",
-  get_offer: "consultar ofertas y precios",
-  get_price_history: "consultar ofertas y precios",
-  propose_offer: "proponer una oferta",
-  list_match_queue: "revisar la cola de emparejar",
-  suggest_matches: "revisar la cola de emparejar",
-  propose_match: "proponer uniones",
-  list_channels: "explicar cómo va la lectura de precios",
-  list_runs: "explicar cómo va la lectura de precios",
-  get_run: "explicar cómo va la lectura de precios",
-  get_recipe: "explicar cómo va la lectura de precios",
-  trigger_collection: "proponer que se lea un canal",
-  get_store_status: "consultar la tienda TioDomin",
-  search_store_products: "consultar la tienda TioDomin",
-  get_store_product_history: "consultar la tienda TioDomin",
-  trigger_store_sync: "proponer que se lea la tienda",
-  read_page: "preparar la lectura de una web",
-  save_recipe_draft: "preparar la lectura de una web",
-  test_recipe: "preparar la lectura de una web",
-  propose_recipe_activation: "proponer activar una receta",
-  propose_web_channel: "proponer seguir una web nueva",
-  get_summary: "resumir qué cambió y qué está pendiente",
-  list_notifications: "leer tus avisos",
-  list_scheduled_agents: "ver los agentes programados",
-  propose_scheduled_agent: "proponer un agente programado",
-  list_archived_products: "buscar productos",
-  list_archived_offers: "consultar ofertas y precios",
-  list_archived_channels: "explicar cómo va la lectura de precios",
-  propose_archive_competitor: "proponer cambios en las competencias",
-  propose_archive_product: "proponer cambios en los productos",
-  propose_archive_offer: "proponer corregir o archivar ofertas",
-  propose_archive_channel: "proponer pausar, cambiar o archivar un canal",
-  propose_offer_update: "proponer corregir o archivar ofertas",
-  propose_channel_update: "proponer pausar, cambiar o archivar un canal",
-  propose_match_rejection: "proponer que se rechace una sugerencia",
-  propose_knowledge_update: "proponer cambios en la memoria",
-};
-
 const isProposal = (tool: string) => tool.startsWith("propose_");
 
 /** Una tool que la web aún no conoce no enseña su nombre interno. */
 export const toolLabel = (tool: string) => TOOL_LABEL[tool] ?? (isProposal(tool) ? "Preparando una propuesta" : "Consultando datos");
-
-/** Lo que una persona puede pedir en una pantalla, sin repetir. `tools` ya viene filtrado por persona. */
-export function abilitiesOf(tools: readonly string[]): string[] {
-  const known = tools.filter((t) => t !== "system_health").map((t) => TOOL_ABILITY[t] ?? (isProposal(t) ? "proponer cambios" : "consultar los datos de esta pantalla"));
-  return [...new Set(known)];
-}
 
 // Parser incremental de text/event-stream: acumula hasta "\n\n".
 export function createSseParser() {
