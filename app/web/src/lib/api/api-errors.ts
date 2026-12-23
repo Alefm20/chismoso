@@ -50,6 +50,7 @@ export const CODE_TEXT: Record<string, string> = {
   MASTER_EXISTS: "Esa marca y modelo ya existe.",
   MASTER_INVALID: "Esa marca y modelo ya no está disponible. Elige otra.",
   ATTRIBUTES_INVALID: "Revisa los datos del modelo: hay alguno que no vale.",
+  CATEGORY_ARCHIVED: "Ya hubo una categoría con ese nombre y está archivada. Pide a quien administra el catálogo que la recupere, o usa otro nombre.",
   CATEGORY_EXISTS: "Ese nombre ya es de otra categoría en este mismo nivel, o lo fue antes de cambiarle el nombre. Elige otro.",
   CATEGORY_HAS_PRODUCTS: "Esta categoría, o una de las que tiene dentro, todavía tiene modelos. Pásalos a otra categoría o archívalos antes.",
   CATEGORY_INVALID: "Esa categoría ya no existe. Recarga la página y elige otra.",

@@ -116,6 +116,12 @@ describe('Catálogo (integración)', () => {
     for (const attempt of attempts) expect((await as(attempt, principalCompras, principal).expect(403)).body.error.code).toBe('FORBIDDEN');
     const after = await as(http().get(`/master-products/${master.id}`), principalCompras, principal).expect(200);
     expect(after.body).toMatchObject({ model: master.model });
+
+    // Crear con el nombre de una archivada la recupera: eso tampoco es cosa de Compras.
+    await as(http().delete(`/categories/${cat.body.id}`), principalOwner, principal).expect(200);
+    const again = { marketKey: 'energia', name: `${TAG} Solo crear` };
+    expect((await as(http().post('/categories'), principalCompras, principal).send(again).expect(409)).body.error.code).toBe('CATEGORY_ARCHIVED');
+    expect((await as(http().post('/categories'), principalOwner, principal).send(again).expect(201)).body.id).toBe(cat.body.id);
   });
 
   it('REQ-099: Compras da de alta la categoría, la marca y el producto con sus atributos; no cambia los mercados', async () => {
@@ -268,7 +274,7 @@ describe('Catálogo (integración)', () => {
 
   // ---------- Categorías ----------
   it('una categoría con productos no se archiva (409); una vacía se archiva, deja de verse y se recupera al crearla de nuevo', async () => {
-    const post = (body: Record<string, unknown>) => as(http().post('/categories'), principalCompras, principal).send({ marketKey: 'energia', ...body });
+    const post = (body: Record<string, unknown>) => as(http().post('/categories'), principalOwner, principal).send({ marketKey: 'energia', ...body });
     const parent = await post({ name: `${TAG} Padre` }).expect(201);
     const child = await post({ parentId: parent.body.id, name: 'Hija' }).expect(201);
     expect(child.body).toMatchObject({ path: `energia/${TAG}-padre/hija`, depth: 1, parentId: parent.body.id });
