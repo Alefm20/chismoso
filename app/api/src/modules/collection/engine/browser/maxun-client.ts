@@ -12,6 +12,11 @@ import { z } from 'zod';
 // - la URL final, si la informa, llega en data.data.url.
 // Si la forma no coincide se lanza un error claro, nunca se adivina.
 //
+// RED AISLADA: el navegador de Maxun resuelve nombres y carga recursos por su
+// cuenta; el control de direcciones internas del lector seguro no llega ahí.
+// Maxun debe correr en una red sin acceso a la base de datos, a la API ni a la
+// red interna (S9-B).
+//
 // Maxun lee una dirección con un robot de tipo «scrape»: se crea uno temporal
 // por página y se borra al terminar. No se usan su programación ni sus modos
 // para evitar bloqueos.
@@ -19,6 +24,7 @@ const ROBOTS = '/api/sdk/robots';
 const STATUS = '/api/sdk/status';
 const POLL_MS = 2_000;
 const RENDER_TIMEOUT_MS = 120_000;
+const CREATE_TIMEOUT_MS = 15_000;
 const SHORT_TIMEOUT_MS = 10_000;
 const MAX_RESPONSE_BYTES = 5_000_000;
 
@@ -29,7 +35,7 @@ const logger = new Logger('MaxunClient');
 
 export type BrowserStatus = 'CONECTADO' | 'SIN_CONFIGURAR' | 'CAIDO';
 
-/** Maxun no está configurado, no contesta o rechaza la clave: ninguna página se podrá leer. */
+/** El problema es de Maxun (sin configurar, caído, contesta mal), no de la tienda: se deja de leer. */
 export class BrowserUnavailableError extends Error {
   override readonly name = 'BrowserUnavailableError';
 }
@@ -52,6 +58,7 @@ export interface MaxunClient {
 export interface MaxunDeps {
   env?: Record<string, string | undefined>;
   timeoutMs?: number;
+  createTimeoutMs?: number;
   /** Espera entre consultas de una ejecución en marcha. */
   pollMs?: number;
 }
@@ -65,10 +72,14 @@ interface Config {
 const idSchema = z.string().regex(/^[\w-]{1,100}$/);
 
 const robotSchema = z.object({
-  existing: z.boolean().optional(),
+  existing: z.boolean().nullish(),
   data: z.object({
-    existing: z.boolean().optional(),
-    recording_meta: z.object({ id: idSchema }),
+    existing: z.boolean().nullish(),
+    recording_meta: z.object({
+      id: idSchema,
+      name: z.string().nullish(),
+      url: z.string().nullish(),
+    }),
   }),
 });
 
@@ -92,7 +103,7 @@ const contentSchema = z.object({
     z.string(),
     z.tuple([z.object({ content: z.string() })]).transform(([p]) => p.content),
   ]),
-  url: z.string().optional(),
+  url: z.string().nullish(),
 });
 
 // Los mensajes nunca incluyen los valores: pueden llevar secretos.
@@ -126,7 +137,7 @@ function interrupted(signal: AbortSignal): BrowserPageError {
   );
 }
 
-/** Texto de la respuesta. Los errores no copian lo que contesta Maxun. */
+/** Solo devuelve respuestas 2xx. Los errores no copian lo que contesta Maxun. */
 async function call(
   config: Config,
   method: 'GET' | 'POST' | 'DELETE',
@@ -134,7 +145,7 @@ async function call(
   signal: AbortSignal,
   payload?: unknown,
   headers: Record<string, string> = {},
-): Promise<string> {
+): Promise<{ status: number; text: string }> {
   let status: number;
   let text: string;
   try {
@@ -163,20 +174,19 @@ async function call(
   }
   if (status === 401 || status === 403)
     throw new BrowserUnavailableError(`Maxun rechaza la clave (${status})`);
-  // En las demás rutas, un 404 es que ese robot o esa ejecución ya no existe.
   if (status === 404 && (path === ROBOTS || path === STATUS))
     throw new BrowserUnavailableError(
       'Maxun no reconoce la petición (404): revisa MAXUN_API_URL y su versión',
     );
   if (status < 200 || status >= 300)
-    throw new BrowserPageError(`Maxun respondió ${status}`);
-  return text;
+    throw new BrowserUnavailableError(`Maxun respondió ${status}`);
+  return { status, text };
 }
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
   if (!result.success)
-    throw new BrowserPageError(
+    throw new BrowserUnavailableError(
       'la respuesta de Maxun no tiene la forma esperada',
     );
   return result.data;
@@ -207,6 +217,60 @@ async function cleanUp(
   }
 }
 
+const sameUrl = (a: string, b: string) =>
+  URL.parse(a)?.href === URL.parse(b)?.href;
+
+/**
+ * Crea el robot y devuelve su ruta. No se cancela a medias: sin el
+ * identificador no se podría borrar. Solo vale un robot recién creado (201) y
+ * con lo que se pidió: cualquier otro es de alguien y ni se ejecuta ni se borra.
+ */
+async function createRobot(
+  config: Config,
+  url: string,
+  timeoutMs: number,
+): Promise<string> {
+  const name = `chismoso-${randomUUID()}`;
+  const lost = (err: unknown) => {
+    const { message } = err as Error;
+    logger.warn(`puede quedar en Maxun el robot «${name}»: ${message}`);
+    return new BrowserUnavailableError(message);
+  };
+  const created = await call(
+    config,
+    'POST',
+    ROBOTS,
+    AbortSignal.timeout(timeoutMs),
+    {
+      meta: { name, type: 'scrape', url, formats: ['html'] },
+      workflow: [],
+    },
+  ).catch((err: unknown) => {
+    // Sin respuesta a tiempo pudo crearse; con un rechazo claro, no.
+    throw err instanceof BrowserPageError ? lost(err) : err;
+  });
+  let robot: z.infer<typeof robotSchema>;
+  try {
+    robot = parseText(robotSchema, created.text);
+  } catch (err) {
+    throw lost(err);
+  }
+  if (robot.existing || robot.data.existing)
+    throw new BrowserPageError(
+      'Maxun devolvió un robot que ya existía: no se usa',
+    );
+  const meta = robot.data.recording_meta;
+  if (
+    created.status !== 201 ||
+    (meta.name && meta.name !== name) ||
+    (meta.url && !sameUrl(meta.url, url))
+  )
+    throw new BrowserUnavailableError(
+      'Maxun devolvió un robot que no es el que se pidió crear: no se usa',
+    );
+  return `${ROBOTS}/${meta.id}`;
+}
+
 async function waitForRun(
   config: Config,
   robotPath: string,
@@ -220,7 +284,8 @@ async function waitForRun(
       await delay(pollMs, undefined, { signal }).catch(() => {
         throw interrupted(signal);
       });
-      const run = parseText(runSchema, await call(config, 'GET', path, signal));
+      const { text } = await call(config, 'GET', path, signal);
+      const run = parseText(runSchema, text);
       if (!isRunning(run.data)) return run.data;
     }
   } catch (err) {
@@ -237,18 +302,14 @@ export function createMaxunClient(deps: MaxunDeps = {}): MaxunClient {
       const timeout = AbortSignal.timeout(deps.timeoutMs ?? RENDER_TIMEOUT_MS);
       const signal = cancel ? AbortSignal.any([timeout, cancel]) : timeout;
 
-      const name = `chismoso-${randomUUID()}`;
-      const created = await call(config, 'POST', ROBOTS, signal, {
-        meta: { name, type: 'scrape', url, formats: ['html'] },
-        workflow: [],
-      });
-      const robot = parseText(robotSchema, created);
-      if (robot.existing || robot.data.existing)
-        throw new BrowserPageError(
-          'Maxun devolvió un robot que ya existía: no se usa',
-        );
-      const robotPath = `${ROBOTS}/${robot.data.recording_meta.id}`;
+      if (signal.aborted) throw interrupted(signal);
+      const robotPath = await createRobot(
+        config,
+        url,
+        deps.createTimeoutMs ?? CREATE_TIMEOUT_MS,
+      );
       try {
+        if (signal.aborted) throw interrupted(signal);
         const executed = await call(
           config,
           'POST',
@@ -257,7 +318,7 @@ export function createMaxunClient(deps: MaxunDeps = {}): MaxunClient {
           { wait: true },
           { 'x-run-source': 'cli' },
         );
-        let run: Run = parseText(runSchema, executed).data;
+        let run: Run = parseText(runSchema, executed.text).data;
         if (isRunning(run))
           run = await waitForRun(
             config,
@@ -282,6 +343,7 @@ export function createMaxunClient(deps: MaxunDeps = {}): MaxunClient {
 /** No lanza: un fallo de Maxun es un estado, no un error de la aplicación. */
 export async function browserStatus(
   deps: MaxunDeps = {},
+  cancel?: AbortSignal,
 ): Promise<BrowserStatus> {
   let config: Config;
   try {
@@ -290,7 +352,8 @@ export async function browserStatus(
     return 'SIN_CONFIGURAR';
   }
   try {
-    const signal = AbortSignal.timeout(deps.timeoutMs ?? SHORT_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(deps.timeoutMs ?? SHORT_TIMEOUT_MS);
+    const signal = cancel ? AbortSignal.any([timeout, cancel]) : timeout;
     await call(config, 'GET', STATUS, signal);
     return 'CONECTADO';
   } catch {

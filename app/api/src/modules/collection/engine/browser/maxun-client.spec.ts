@@ -188,14 +188,14 @@ describe('cliente de Maxun', () => {
       expect(server.routes()).toEqual([CREATE, EXECUTE, DELETE]);
     });
 
-    it('si la ejecución ya no existe (404), falla solo esa página', async () => {
+    it('si la ejecución ya no existe (404), error de servicio', async () => {
       const server = await maxun({
         [EXECUTE]: running,
         [ABORT]: json(200, {}),
       });
       const client = createMaxunClient({ env: server.env, pollMs: 1 });
       expect(await failure(client.renderPage(PAGE))).toBeInstanceOf(
-        BrowserPageError,
+        BrowserUnavailableError,
       );
     });
   });
@@ -337,10 +337,7 @@ describe('cliente de Maxun', () => {
 
   it.each([
     ['ejecución fallida', run({ html: '<p>a</p>' }, 'failed'), /no terminó/],
-    ['sin HTML', run({ markdown: 'a' }), /no tiene la forma/],
     ['HTML vacío', run({ html: '  ' }), /vacía/],
-    ['no es JSON', (_q, res) => void res.end('<html>'), /no tiene la forma/],
-    ['error 500', json(500, { error: 'x', message: 'detalle interno' }), /500/],
   ] as [string, Handler, RegExp][])(
     '%s: error de página',
     async (_n, handler, message) => {
@@ -355,13 +352,123 @@ describe('cliente de Maxun', () => {
     },
   );
 
+  it.each([
+    ['sin HTML', run({ markdown: 'a' }), /no tiene la forma/],
+    ['no es JSON', (_q, res) => void res.end('<html>'), /no tiene la forma/],
+    ['error 500', json(500, { error: 'x', message: 'detalle interno' }), /500/],
+    ['error 429', json(429, {}), /429/],
+  ] as [string, Handler, RegExp][])(
+    'I3 · ejecutar con %s: error de servicio y robot borrado',
+    async (_n, handler, message) => {
+      const server = await maxun({ [EXECUTE]: handler });
+      const err = await failure(
+        createMaxunClient({ env: server.env }).renderPage(PAGE),
+      );
+      expect(err).toBeInstanceOf(BrowserUnavailableError);
+      expect(err.message).toMatch(message);
+      expect(err.message).not.toContain('detalle interno');
+      expect(server.routes()).toEqual([CREATE, EXECUTE, DELETE]);
+    },
+  );
+
+  describe('I4 · robots huérfanos', () => {
+    it('cancelar durante la creación: espera el identificador y lo borra', async () => {
+      const cancel = new AbortController();
+      const server = await maxun({
+        [CREATE]: (req, res) => {
+          cancel.abort();
+          setTimeout(() => {
+            json(201, { data: { recording_meta: { id: 'r-1' } } })(req, res);
+          }, 60);
+        },
+      });
+      const err = await failure(
+        createMaxunClient({ env: server.env }).renderPage(PAGE, cancel.signal),
+      );
+      expect(err.message).toMatch(/cancelada/);
+      expect(server.routes()).toEqual([CREATE, DELETE]);
+    });
+
+    it('ya cancelada: no crea nada', async () => {
+      const server = await maxun();
+      const client = createMaxunClient({ env: server.env });
+      const err = await failure(client.renderPage(PAGE, AbortSignal.abort()));
+      expect(err.message).toMatch(/cancelada/);
+      expect(server.calls).toEqual([]);
+    });
+
+    it('la creación tiene su propio tope', async () => {
+      const server = await maxun({ [CREATE]: () => {} });
+      const client = createMaxunClient({
+        env: server.env,
+        createTimeoutMs: 80,
+      });
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue();
+      const err = await failure(client.renderPage(PAGE));
+      expect(String(warn.mock.calls[0])).toContain('chismoso-');
+      warn.mockRestore();
+      expect(err).toBeInstanceOf(BrowserUnavailableError);
+      expect(err.message).toMatch(/tardó demasiado/);
+    });
+
+    it('sin identificador donde se espera: para y avisa con el nombre del robot', async () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue();
+      const server = await maxun({
+        [CREATE]: json(201, { data: { id: 'r-1' } }),
+      });
+      const err = await failure(
+        createMaxunClient({ env: server.env }).renderPage(PAGE),
+      );
+      const { name } = JSON.parse(server.calls[0].body).meta;
+      const message = String(warn.mock.calls[0]);
+      warn.mockRestore();
+      expect(err).toBeInstanceOf(BrowserUnavailableError);
+      expect(message).toContain(name);
+      expect(server.routes()).toEqual([CREATE]);
+    });
+  });
+
+  describe('I6 · solo se usa y se borra el robot recién creado', () => {
+    const meta = (extra: object) => ({
+      data: { recording_meta: { id: 'r-1', ...extra } },
+    });
+    it.each([
+      ['200 sin existing', 200, meta({ url: 'https://otra.example/' })],
+      ['200 sin más datos', 200, meta({})],
+      ['201 con otra URL', 201, meta({ url: 'https://otra.example/' })],
+      ['201 con otro nombre', 201, meta({ name: 'robot de otra persona' })],
+    ])('%s: ni se ejecuta ni se borra', async (_n, status, body) => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue();
+      const server = await maxun({ [CREATE]: json(status, body) });
+      const err = await failure(
+        createMaxunClient({ env: server.env }).renderPage(PAGE),
+      );
+      warn.mockRestore();
+      expect(err).toBeInstanceOf(BrowserUnavailableError);
+      expect(server.routes()).toEqual([CREATE]);
+    });
+
+    it('201 con el nombre y la URL pedidos: se usa', async () => {
+      const server = await maxun({
+        [CREATE]: (req, res) => {
+          const { name, url } = JSON.parse(server.calls.at(-1)!.body).meta;
+          json(201, meta({ name, url }))(req, res);
+        },
+      });
+      const client = createMaxunClient({ env: server.env });
+      expect((await client.renderPage(PAGE)).html).toBe('<p>Dibujada</p>');
+    });
+  });
+
   it('un identificador de robot que altera la ruta no se usa', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue();
     const server = await maxun({
       [CREATE]: json(201, { data: { recording_meta: { id: '../../otro' } } }),
     });
     const err = await failure(
       createMaxunClient({ env: server.env }).renderPage(PAGE),
     );
+    warn.mockRestore();
     expect(err.message).toMatch(/no tiene la forma/);
     expect(server.routes()).toEqual([CREATE]);
   });
