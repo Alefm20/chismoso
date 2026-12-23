@@ -24,6 +24,7 @@
     "start:worker": "node dist/worker",
     "gen:openapi": "nest build && node dist/generate-openapi.js",
     "prisma:generate": "prisma generate",
+    "db:seed": "node --import ./prisma/ts-imports.mjs prisma/seed.ts",
     "postinstall": "prisma generate",
     "knowledge:backfill": "nest build && node dist/knowledge-backfill.js"
   },
