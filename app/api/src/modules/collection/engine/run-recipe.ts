@@ -302,14 +302,14 @@ class RecipeRun {
       for (const detail of listing.details)
         await this.openDetail(detail, categoryKey);
       idle = seen.size > before ? 0 : idle + 1;
+      // Solo repetidos: puede ser el final o que Maxun entregara la página
+      // anterior. Un 404 posterior no demuestra que esta se leyera bien.
+      if (browser && mayBeLast && listing.count > 0 && idle > 0)
+        this.reportUnconfirmedEnd(current);
 
       if (pagination.type === 'param') {
         // Se lee una más tras la primera sin novedades: final o avería.
-        if (idle >= 2) {
-          // Solo repetidos: puede ser el final o una página a medio dibujar.
-          if (browser && listing.count > 0) this.reportUnconfirmedEnd(current);
-          return;
-        }
+        if (idle >= 2) return;
         url = nextParamUrl(firstUrl, pagination, index + 1);
       } else {
         const { next, pageUrl } = listing;

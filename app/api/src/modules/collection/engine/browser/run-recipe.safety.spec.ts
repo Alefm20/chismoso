@@ -513,3 +513,59 @@ describe('N1 · productos a medio dibujar', () => {
     }
   });
 });
+
+describe('N2 · una página repetida no se da por leída', () => {
+  const run = async (
+    method: 'html' | 'browser',
+    pages: Record<string, string>,
+  ) => {
+    await maxunDrawing(pages);
+    const web = await shop(
+      Object.fromEntries(
+        Object.entries(pages).map(([path, page]) => [
+          `GET ${path}`,
+          html(method === 'html' ? page : SHELL),
+        ]),
+      ),
+    );
+    return runRecipe(
+      recipe(method, { pagination: { type: 'param', param: 'page' } }),
+      web.deps,
+    );
+  };
+  const thenGone = {
+    '/moviles': listing('A'),
+    '/moviles?page=2': listing('A'),
+  };
+  const thenMore = { ...thenGone, '/moviles?page=3': listing('C') };
+  const unconfirmed = (...numbers: number[]) =>
+    numbers.map((n) => ({
+      code: 'UNCONFIRMED_END',
+      url: `${SITE}/moviles?page=${n}`,
+    }));
+
+  it.each([
+    ['y después un 404', thenGone, ['A'], unconfirmed(2)],
+    ['y después productos nuevos', thenMore, ['A', 'C'], unconfirmed(2)],
+    [
+      'dos veces: un aviso por página',
+      { ...thenGone, '/moviles?page=3': listing('A') },
+      ['A'],
+      unconfirmed(2, 3),
+    ],
+  ])('repetida %s: incompleta', async (_name, pages, found, notes) => {
+    const { items, stats, errors } = await run('browser', pages);
+    expect(skus(items)).toEqual(found);
+    expect(stats).toMatchObject({ stopReason: 'COMPLETED', complete: false });
+    expect(errors.map(({ code, url }) => ({ code, url }))).toEqual(notes);
+  });
+
+  it.each([
+    ['un 404', thenGone],
+    ['productos nuevos', thenMore],
+  ])('el método html no cambia: repetida y %s', async (_name, pages) => {
+    const { stats, errors } = await run('html', pages);
+    expect(errors).toEqual([]);
+    expect(stats.complete).toBe(true);
+  });
+});
