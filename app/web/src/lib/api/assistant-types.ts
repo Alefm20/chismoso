@@ -1,4 +1,4 @@
-// Tipos y utilidades del asistente (DEC-042 S4). Contrato: findwork-api
+// Tipos y utilidades del asistente (DEC-042 S4). Contrato: app/api
 // src/assistant (eventos SSE normalizados de `claude -p`).
 
 import { AGENT_PLAN_STATUSES, type AgentPlanStatus } from "./agent-plan-types";

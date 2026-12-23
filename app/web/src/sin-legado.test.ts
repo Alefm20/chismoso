@@ -81,6 +81,18 @@ function offenders(pattern: RegExp): string[] {
     )
 }
 
+// Nombre anterior de la app. Lo que sigue llevándolo a propósito, y nada más:
+const OLD_NAME = /findwork/i
+const OLD_NAME_ALLOWED: [string, RegExp][] = [
+  ["claves de localStorage: cambiarlas perdería las preferencias guardadas", /["'`]findwork\.(?:assistant|table|legacy)\.[\w.$]+/g],
+  ["eventos internos que acompañan a esas claves", /["'`]findwork:(?:assistant-sidebar|table-preferences)["'`]/g],
+  ["prefijo de tools en registros antiguos", /mcp__findwork__/g],
+]
+// Nombran lo que comprueban que no sale.
+const OLD_NAME_TESTS = ["sin-legado.test.ts", "components/app/page-placeholder.test.tsx"]
+
+const withoutAllowed = (line: string) => OLD_NAME_ALLOWED.reduce((text, [, allowed]) => text.replace(allowed, ""), line)
+
 describe("sin legado de empleo, mapa ni correo", () => {
   it("no quedan las carpetas ni los archivos retirados", () => {
     expect(RETIRED_PATHS.filter((p) => existsSync(join(ROOT, p)))).toEqual([])
@@ -100,6 +112,27 @@ describe("sin legado de empleo, mapa ni correo", () => {
 
   it("no quedan textos ni identificadores de esas áreas", () => {
     expect(offenders(RETIRED_TEXT)).toEqual([])
+  })
+
+  it("no queda el nombre anterior de la app, salvo las excepciones escritas", () => {
+    const hits = files(SRC)
+      .filter((f) => !OLD_NAME_TESTS.includes(relative(SRC, f)))
+      .flatMap((f) =>
+        readFileSync(f, "utf8")
+          .split("\n")
+          .flatMap((line, i) => (OLD_NAME.test(withoutAllowed(line)) ? [`${relative(SRC, f)}:${i + 1}: ${line.trim().slice(0, 120)}`] : [])),
+      )
+    expect(hits).toEqual([])
+    expect(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).name).not.toMatch(OLD_NAME)
+    expect(existsSync(join(ROOT, "public/brand/fw-logo.png"))).toBe(false)
+  })
+
+  it("cada excepción del nombre anterior sigue haciendo falta", () => {
+    const text = files(SRC)
+      .filter((f) => relative(SRC, f) !== "sin-legado.test.ts")
+      .map((f) => readFileSync(f, "utf8"))
+      .join("\n")
+    for (const [why, allowed] of OLD_NAME_ALLOWED) expect(text.match(allowed), why).not.toBeNull()
   })
 
   it("no quedan dependencias del mapa", () => {

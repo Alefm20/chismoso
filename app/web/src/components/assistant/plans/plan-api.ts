@@ -15,7 +15,7 @@ export function planErrorMessage(status: number, action?: PlanAction): string {
   if (status === 410) return "El plan caducó. Pídele al asistente que lo proponga de nuevo.";
   if (status === 403) return "Petición no permitida.";
   if (status === 404) return "No se encontró el plan.";
-  if (status === 502 || status === 503) return "La API de FindWork no responde. Inténtalo de nuevo en un momento.";
+  if (status === 502 || status === 503) return "La API de Chismoso no responde. Inténtalo de nuevo en un momento.";
   return "No se pudo completar la acción. Inténtalo de nuevo.";
 }
 

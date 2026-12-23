@@ -28,7 +28,7 @@ import { attachmentInput } from './attachments/attachment-input.js';
 import { AttachmentsService } from './attachments/attachments.service.js';
 import { ProposalsService } from './proposals/proposals.service.js';
 import type { ScopeKey } from './scopes/scope-keys.js';
-import { scopeDef, scopeSkills, scopeViews, sessionScope } from './scopes/scope-registry.js';
+import { scopeDef, scopeSkills, scopeViews, sessionScope, type SessionScope } from './scopes/scope-registry.js';
 import { buildSuggestions, hasDynamicSuggestions, type AssistantSuggestion } from './scopes/suggestions.js';
 import { SummaryService } from '../summary/summary.service.js';
 import type { CreateAssistantSessionInput } from './assistant.schemas.js';
@@ -130,7 +130,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
       defaultModel: this.config.get<string>('ASSISTANT_DEFAULT_MODEL'),
       claudeBin: this.config.get<string>('CLAUDE_BIN') || 'claude',
       // Turnos y tiempo por ámbito: ver limitsForScope.
-      limitsFor: (scope: ScopeKey) =>
+      limitsFor: (scope: SessionScope) =>
         limitsForScope(scope, {
           ASSISTANT_MAX_TURNS: this.config.get<string>('ASSISTANT_MAX_TURNS'),
           ASSISTANT_TIMEOUT_MS: this.config.get<string>('ASSISTANT_TIMEOUT_MS'),

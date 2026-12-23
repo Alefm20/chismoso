@@ -49,6 +49,10 @@ describe('AgentPlansReadService', () => {
     expect(r.outOfScope[0].params).toHaveLength(500);
     expect(stepView({ ...plan.steps[0], error: 'e'.repeat(2000) }, true).error).toHaveLength(1000);
   });
+  it('el registro de acciones da el nombre limpio, también el guardado con el prefijo antiguo', () => {
+    const actions = ['mcp__findwork__knowledge_context', 'mcp__chismoso__system_health', 'WebSearch'].map((tool, i) => ({ id: `a${i}`, tool, startedAt: null }));
+    expect(stepView({ ...plan.steps[0], actions }, true).actions!.map((a: { tool: string }) => a.tool)).toEqual(['knowledge_context', 'system_health', 'WebSearch']);
+  });
   it('scopeFor avisa con Logger.warn si la sesión no existe o la BD falla', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     warn.mockClear();

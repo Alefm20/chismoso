@@ -2,8 +2,9 @@ import { readdirSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import { describe, expect, it } from "vitest"
 import { GENERAL_HELP, HELP_CONTENT } from "./help-content"
+import { resolveHelp } from "./resolve-help"
 
-// Cobertura de la ayuda: cada página del dashboard tiene su entrada, y
+// Cobertura de la ayuda: cada página del dashboard tiene la suya o la de su pantalla, y
 // ninguna entrada está vacía ni enlaza a una ruta que no existe.
 const DASHBOARD = join(__dirname, "../../app/(app)")
 
@@ -25,7 +26,7 @@ const routes = pageRoutes(DASHBOARD)
 describe("HELP_CONTENT", () => {
   it("hay ayuda para cada página del dashboard", () => {
     expect(routes.length).toBeGreaterThanOrEqual(5)
-    for (const route of routes) expect(HELP_CONTENT[route], `falta la ayuda de ${route}`).toBeDefined()
+    for (const route of routes) expect(resolveHelp(route, HELP_CONTENT, GENERAL_HELP), `falta la ayuda de ${route}`).not.toBe(GENERAL_HELP)
   })
 
   it("ninguna entrada está vacía", () => {

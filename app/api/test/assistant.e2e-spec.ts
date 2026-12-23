@@ -13,6 +13,8 @@ import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
 import { AssistantService } from '../src/modules/assistant/assistant.service.js';
 import { buildSkillPlugins } from '../src/modules/assistant/chat-loader.js';
+import { RETIRED_TOOLS } from '../src/modules/assistant/scopes/test-plan-table.js';
+import { SCOPE_KEYS } from '../src/modules/assistant/scopes/scope-keys.js';
 import { SummaryService } from '../src/modules/summary/summary.service.js';
 import { CLAUDE_SPAWNER, type ClaudeChild, type ClaudeSpawner } from '../src/modules/assistant/runtime/claude-spawner.js';
 import { purgeAudit } from './helpers/purge-audit.js';
@@ -54,7 +56,7 @@ const SCRIPTED = (c: FakeChild) => {
     message: {
       content: [
         { type: 'text', text: 'Te propongo un tema.' },
-        { type: 'tool_use', id: 'tu1', name: 'mcp__findwork__knowledge_context', input: { focus: 'neveras' } },
+        { type: 'tool_use', id: 'tu1', name: 'mcp__chismoso__knowledge_context', input: { focus: 'neveras' } },
       ],
     },
   });
@@ -241,11 +243,11 @@ describe('Assistant (e2e)', () => {
     expect(res.body.models.map((m: { id: string }) => m.id)).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5']);
     expect(res.body.defaultModel).toBe('claude-sonnet-5-5');
     const keys = res.body.scopes.map((s: { key: string }) => s.key);
-    expect(keys.sort()).toEqual(['agent', 'all', 'settings', 'summary']);
+    expect(keys).toEqual([...SCOPE_KEYS]);
     const summary = res.body.scopes.find((s: { key: string }) => s.key === 'summary');
     expect(summary.paths).toEqual(['/']);
     expect(summary.tools).toContain('knowledge_context');
-    expect(summary.tools).not.toContain('propose_plan');
+    expect(res.body.scopes.find((s: { key: string }) => s.key === 'rates').tools).not.toContain('system_health');
     await http().get('/assistant/scopes').set('x-client-key', process.env.PLUGIN_CLIENT_KEY as string).expect(403);
   });
 
@@ -348,9 +350,9 @@ describe('Assistant (e2e)', () => {
     const created = await http()
       .post('/assistant/sessions')
       .set('x-client-key', webKey())
-      .send({ scope: 'summary', model: 'claude-haiku-5-5' })
+      .send({ scope: 'rates', model: 'claude-haiku-5-5' })
       .expect(201);
-    expect(created.body.scope).toBe('summary');
+    expect(created.body.scope).toBe('rates');
     expect(created.body.model).toBe('claude-haiku-5-5');
     const before = calls.length;
     await http().post(`/assistant/sessions/${created.body.id}/messages`).set('x-client-key', webKey()).send({ content: 'hola' }).expect(200);
@@ -359,10 +361,10 @@ describe('Assistant (e2e)', () => {
     expect(at('--model')).toBe('claude-haiku-5-5');
     expect(at('--tools')).toBe('');
     expect(at('--allowedTools')).not.toMatch(/Skill|WebSearch/);
-    expect(at('--allowedTools')).toContain('mcp__findwork__knowledge_context');
-    expect(at('--allowedTools')).not.toContain('propose_plan');
-    expect(JSON.parse(at('--mcp-config')).mcpServers.findwork.env.CHISMOSO_TOOLS).toContain('knowledge_context');
-    expect(at('--append-system-prompt')).not.toContain('- propose_plan:');
+    expect(at('--allowedTools')).toContain('mcp__chismoso__knowledge_context');
+    expect(at('--allowedTools')).not.toContain('system_health');
+    expect(JSON.parse(at('--mcp-config')).mcpServers.chismoso.env.CHISMOSO_TOOLS).toContain('knowledge_context');
+    expect(at('--append-system-prompt')).not.toContain('- system_health:');
     // Cambiar de modelo desde un mensaje lo guarda en la sesión.
     await http()
       .post(`/assistant/sessions/${created.body.id}/messages`)
@@ -374,14 +376,16 @@ describe('Assistant (e2e)', () => {
     expect(saved?.model).toBe('claude-opus-5-5');
   });
 
-  it('una sesión guardada con un ámbito retirado no gana permisos: sin web ni planes', async () => {
+  it('una sesión guardada con un ámbito retirado solo lee: ni web, ni propuestas, ni skills', async () => {
     const old = await prisma.assistantSession.create({ data: { title: 'Antigua', scope: 'profile', context: {} } });
     await http().post(`/assistant/sessions/${old.id}/messages`).set('x-client-key', webKey()).send({ content: 'hola' }).expect(200);
     const at = (f: string) => calls[0].args[calls[0].args.indexOf(f) + 1];
     expect(at('--tools')).toBe('');
     expect(at('--allowedTools').split(',').sort()).toEqual(
-      ['knowledge_context', 'knowledge_neighbors', 'propose_knowledge', 'system_health'].map((x) => `mcp__findwork__${x}`),
+      [...RETIRED_TOOLS].sort().map((x) => `mcp__chismoso__${x}`),
     );
+    expect(JSON.parse(at('--mcp-config')).mcpServers.chismoso.env.CHISMOSO_TOOLS.split(',').sort()).toEqual([...RETIRED_TOOLS].sort());
+    expect(at('--append-system-prompt')).toMatch(/pantalla que ya no existe/);
   });
 
   it('rechaza ámbitos y modelos fuera del catálogo (400)', async () => {

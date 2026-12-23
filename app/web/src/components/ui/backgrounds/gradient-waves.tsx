@@ -360,7 +360,7 @@ export default function GradientWaves({
     dpr: Math.max(0.5, dpr)
   };
   const settingsRef = useRef(settings);
-  // FindWork: la copia de los ajustes se actualiza tras el render (no durante).
+  // Chismoso: la copia de los ajustes se actualiza tras el render (no durante).
   useLayoutEffect(() => {
     settingsRef.current = settings;
   });

@@ -43,7 +43,7 @@ function setup(handler: (i: Info) => Promise<Reply> | Reply, opts: { killSwitch?
     const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), kill: () => (killed.push(info), true) });
     void Promise.resolve(handler(info)).then((r) => {
       child.stdout.write(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: r.text }] } }) + '\n');
-      if (r.tools) child.stdout.write(JSON.stringify({ type: 'assistant', message: { content: r.tools.map((n, k) => ({ type: 'tool_use', id: `tu${k}`, name: `mcp__findwork__${n}`, input: { q: n } })) } }) + '\n');
+      if (r.tools) child.stdout.write(JSON.stringify({ type: 'assistant', message: { content: r.tools.map((n, k) => ({ type: 'tool_use', id: `tu${k}`, name: `mcp__chismoso__${n}`, input: { q: n } })) } }) + '\n');
       if (r.results) child.stdout.write(JSON.stringify({ type: 'user', message: { content: r.results.map((x) => ({ type: 'tool_result', tool_use_id: x.id, is_error: x.isError ?? false, content: x.text })) } }) + '\n');
       child.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', usage: r.usage ?? { input_tokens: 10, output_tokens: 5 } }) + '\n');
       setImmediate(() => child.emit('close', r.error ? 1 : 0));
@@ -128,9 +128,9 @@ describe('PlanOrchestrator', () => {
     expect(s1.system).toContain('knowledge_context');
     expect(s1.system).toContain('outOfScope');
     expect(s1.args[s1.args.indexOf('--max-turns') + 1]).toBe('10'); // min(20, maxTurnsPerStep 10)
-    expect(s1.args[s1.args.indexOf('--allowedTools') + 1]).toContain('mcp__findwork__knowledge_context');
+    expect(s1.args[s1.args.indexOf('--allowedTools') + 1]).toContain('mcp__chismoso__knowledge_context');
     const s2 = t.spawned.find((s) => s.order === 2)!;
-    expect(s2.args[s2.args.indexOf('--allowedTools') + 1]).not.toContain('mcp__findwork__');
+    expect(s2.args[s2.args.indexOf('--allowedTools') + 1]).not.toContain('mcp__chismoso__');
   });
 
   it('como máximo 2 pasos RUNNING en todo el sistema', async () => {
@@ -382,7 +382,7 @@ describe('PlanOrchestrator', () => {
     await t.run();
     const allowed = t.spawned.find((s) => s.order === 1)!.args;
     const v = allowed[allowed.indexOf('--allowedTools') + 1];
-    expect(v).toContain('mcp__findwork__knowledge_context');
+    expect(v).toContain('mcp__chismoso__knowledge_context');
     expect(v).not.toContain('knowledge_neighbors');
     expect(v).not.toContain('herramienta_vieja');
     expect(v).not.toContain('Skill');
@@ -564,7 +564,7 @@ describe('PlanOrchestrator', () => {
     await t.approvedPlan();
     await t.run();
     const s2 = t.spawned.find((s) => s.order === 2)!; // investigador-web: sin tools de Chismoso
-    expect(s2.args[s2.args.indexOf('--allowedTools') + 1]).not.toContain('mcp__findwork__');
+    expect(s2.args[s2.args.indexOf('--allowedTools') + 1]).not.toContain('mcp__chismoso__');
     const s1 = t.spawned.find((s) => s.order === 1)!;
     expect(s1.args[s1.args.indexOf('--allowedTools') + 1]).not.toContain('send_mail');
   });

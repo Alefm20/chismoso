@@ -129,8 +129,8 @@ describe('Knowledge API (e2e)', () => {
 
   it('GET /knowledge/export devuelve el graph.json', async () => {
     const res = await http().get('/knowledge/export').set('x-client-key', webKey()).expect(200);
-    expect(res.headers['content-disposition']).toContain('findwork-brain.json');
-    expect(res.body).toMatchObject({ format: 'findwork-brain/v1' });
+    expect(res.headers['content-disposition']).toContain('chismoso-brain.json');
+    expect(res.body).toMatchObject({ format: 'chismoso-brain/v1' });
     expect(res.body.nodes).toHaveLength(5);
     expect(res.body.edges).toHaveLength(5);
   });
