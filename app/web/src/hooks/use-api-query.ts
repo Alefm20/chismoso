@@ -3,6 +3,7 @@
 // llama a una server action y lanza ApiError si falla: `unwrapAction(await listUsers())`.
 import { useCallback, useEffect, useRef, useState } from "react"
 import { ApiError, errorMessage } from "@/lib/api/api-errors"
+import { onDataChange } from "@/lib/api/data-changing-tools"
 
 export type ApiQuery<T> = {
   data: T | undefined
@@ -45,6 +46,9 @@ export function useApiQuery<T>(fetcher: () => Promise<T>, deps: readonly unknown
     void reload()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
+
+  // El asistente cambió un dato: puede ser de los que se ven.
+  useEffect(() => onDataChange(() => void reload()), [reload])
 
   return { data, error: failure?.message ?? null, status: failure?.status ?? null, loading, reload }
 }

@@ -9,9 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
-  DATA_CHANGING_TOOLS,
   FALLBACK_SCOPE,
   readStoredSessionId,
   resolveScope,
@@ -29,12 +28,14 @@ import {
   getAssistantStatus,
   getAssistantSuggestions,
 } from "@/server-actions/assistant";
+import { DATA_CHANGING_TOOLS } from "@/lib/api/data-changing-tools";
 import { claimBrowser } from "@/lib/session/browser-person";
 import { ApiError } from "@/lib/api/api-errors";
 import type { AccessLost } from "../ui/access-note";
 import { streamMessage, uploadAttachments } from "./api";
 import { ComposerProvider } from "./composer-context";
 import { PlanActivityProvider } from "./plan-activity-provider";
+import { useRefreshScreen } from "./use-refresh-screen";
 import { readLayout, writeLayout, type AssistantLayout } from "./layout";
 import {
   applyEvent,
@@ -144,7 +145,7 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
   const abortRef = useRef<AbortController | null>(null);
   const restoredRef = useRef(false);
   const pathname = usePathname();
-  const router = useRouter();
+  const refreshScreen = useRefreshScreen();
 
   // Ámbito de la pantalla: qué tools y qué prompt usa un chat nuevo aquí.
   const pageKey = resolveScope(pathname, scopes);
@@ -310,11 +311,11 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
         setRunning(false);
         // Las pantallas muestran datos del servidor: se vuelven a pedir
         // para que el cambio del chat aparezca sin recargar.
-        if (changedData) router.refresh();
+        if (changedData) refreshScreen();
       }
       return true;
     },
-    [router, setLost],
+    [refreshScreen, setLost],
   );
 
   // Se crea la conversación con el primer mensaje (no al abrir), para no llenar el

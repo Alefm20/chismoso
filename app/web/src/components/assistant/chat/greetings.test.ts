@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HEADLINES, pickHeadline, salutationFor } from "./greetings";
+import { HEADLINES, headlinesFor, pickHeadline, salutationFor } from "./greetings";
 
 describe("saludos del chat", () => {
   it("saluda según la franja horaria", () => {
@@ -13,6 +13,12 @@ describe("saludos del chat", () => {
       "Buenas noches",
       "Buenas noches",
     ]);
+  });
+
+  it("cada pantalla tiene los suyos, también en sus fichas; el resto, los generales", () => {
+    expect(headlinesFor("/competitors/abc")).toBe(headlinesFor("/competitors"));
+    expect(headlinesFor("/settings/tiodomin")).not.toBe(headlinesFor("/settings"));
+    for (const path of [null, "/", "/assistant", "/settings", "/marketing"]) expect(headlinesFor(path), String(path)).toBe(HEADLINES);
   });
 
   it("elige un titular de la lista y nunca repite el anterior", () => {

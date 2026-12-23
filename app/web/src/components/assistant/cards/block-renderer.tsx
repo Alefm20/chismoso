@@ -1,7 +1,11 @@
 "use client";
 
 import { asPlanBlock, asProposal, type AssistantBlock } from "@/lib/api/assistant-types";
+import { CompetitorCard } from "./competitor-card";
+import { asCompetitor, asPriceChange, asProduct } from "./market-blocks";
 import { PlanCard } from "./plan-card";
+import { PriceChangeCard } from "./price-change-card";
+import { ProductCard } from "./product-card";
 import { ProposalCard } from "./proposal-card";
 
 // Registro de bloques del chat: `kind` → componente. Un tipo desconocido (o
@@ -25,6 +29,18 @@ export function BlockRenderer({
     case "plan": {
       const plan = asPlanBlock(block.data);
       return plan ? <PlanCard key={plan.planId} block={plan} onChange={onChange} /> : null;
+    }
+    case "competitor": {
+      const competitor = asCompetitor(block.data);
+      return competitor ? <CompetitorCard competitor={competitor} /> : null;
+    }
+    case "product": {
+      const product = asProduct(block.data);
+      return product ? <ProductCard product={product} /> : null;
+    }
+    case "price-change": {
+      const change = asPriceChange(block.data);
+      return change ? <PriceChangeCard change={change} /> : null;
     }
     default:
       return null;

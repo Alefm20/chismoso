@@ -222,11 +222,6 @@ export type AssistantEvent =
 
 export const ASSISTANT_MESSAGE_MAX_CHARS = 4000;
 
-// Tools que cambian datos que se ven en pantallas del dashboard: al terminar
-// el turno se refresca la pantalla para que el cambio aparezca sin recargar.
-// Hoy ninguna: las propose_* refrescan al confirmar su tarjeta.
-export const DATA_CHANGING_TOOLS = new Set<string>();
-
 /** Lo que se lee mientras el asistente usa una tool. Una tool nueva necesita su línea aquí y en `TOOL_ABILITY`. */
 const TOOL_LABEL: Record<string, string> = {
   system_health: "Comprobando la API",
@@ -241,6 +236,11 @@ const TOOL_LABEL: Record<string, string> = {
   propose_cancel_plan: "Preparando una propuesta",
   list_users: "Mirando quién tiene acceso",
   search_audit: "Buscando en la auditoría",
+  get_market_study: "Mirando el estudio de mercado",
+  get_most_offered: "Mirando lo más ofrecido",
+  get_trends: "Mirando cómo cambian los precios",
+  compare_product_market: "Comparando con el mercado",
+  save_market_report: "Preparando una propuesta",
   search_products: "Buscando productos",
   get_product: "Mirando el producto",
   list_product_categories: "Mirando las categorías",
@@ -267,6 +267,11 @@ const TOOL_ABILITY: Record<string, string> = {
   propose_cancel_plan: "proponer que se cancele un plan",
   list_users: "ver quién tiene acceso",
   search_audit: "buscar en la auditoría",
+  get_market_study: "explicar el estudio de mercado",
+  get_most_offered: "explicar el estudio de mercado",
+  get_trends: "explicar el estudio de mercado",
+  compare_product_market: "comparar un producto con el mercado",
+  save_market_report: "proponer que se guarde un informe",
   search_products: "buscar productos",
   get_product: "buscar productos",
   list_product_categories: "buscar productos",
