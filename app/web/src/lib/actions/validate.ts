@@ -15,7 +15,15 @@ export type ValidationResult<K extends string> =
   | { ok: false; errors: Partial<Record<K, string>> }
 
 /** Resultado de una server action de formulario. */
-export type FormState = { error: string | null; fieldErrors?: Record<string, string>; success?: string | null }
+export type FormState = {
+  error: string | null
+  fieldErrors?: Record<string, string>
+  success?: string | null
+  /** Ha ido bien: el navegador abre esta ruta desde cero (ver useFormRedirect). */
+  redirectTo?: string
+  /** El enlace de invitación o de contraseña ya no sirve. */
+  spent?: boolean
+}
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
