@@ -54,6 +54,16 @@ export interface NavItem {
   ready: boolean
 }
 
+/** Entrada de la pantalla abierta: la ruta más larga que la contiene (`/products/123` → `/products`). `/` solo coincide exacta. */
+export function activeHref(pathname: string | null): string | null {
+  let best: string | null = null
+  for (const { href } of NAV) {
+    const hit = pathname === href || (href !== "/" && pathname?.startsWith(`${href}/`))
+    if (hit && (!best || href.length > best.length)) best = href
+  }
+  return best
+}
+
 export const NAV: readonly NavItem[] = [
   { scope: "summary", group: "Inicio", label: "Resumen", href: "/", icon: LayoutGridIcon, permission: null, ready: true },
   { scope: "notifications", group: "Inicio", label: "Notificaciones", href: "/notifications", icon: BellIcon, permission: null, ready: true },
