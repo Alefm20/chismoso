@@ -7,7 +7,9 @@ import { KnowledgeLedger } from '../src/modules/knowledge/knowledge.ledger.js';
 import { KnowledgeProjector } from '../src/modules/knowledge/knowledge.projector.js';
 import { KnowledgeService } from '../src/modules/knowledge/knowledge.service.js';
 import { planData } from './helpers/plan-data.js';
-import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import type { PrismaClient } from '../src/generated/prisma/client.js';
+import { principalTenantId } from './helpers/owner-session.js';
+import { createOwnerPrisma, testDbUrl } from './db/helpers.js';
 import { purgeAudit } from './helpers/purge-audit.js';
 
 // Regresiones de la revisión del Cerebro: curar un nodo cura su relación con
@@ -15,14 +17,15 @@ import { purgeAudit } from './helpers/purge-audit.js';
 // el agente no pisa nodos que no propuso.
 describe('Knowledge review regressions (e2e)', () => {
   let app: INestApplication<App>;
-  let prisma: PrismaService;
+  let prisma: PrismaClient; // rol dueño: solo prepara y comprueba datos
+  let tenantId: string;
   let knowledge: KnowledgeService;
   let builder: ContextBuilder;
   let projector: KnowledgeProjector;
   let ledger: KnowledgeLedger;
-  const person = { kind: 'PERSON' as const, id: 'web' };
-  const agent = { kind: 'AGENT' as const, id: 'assistant' };
-  const system = { kind: 'SYSTEM' as const };
+  const person = { kind: 'PERSON' as const, id: 'web', tenantId: '', userId: null };
+  const agent = { kind: 'AGENT' as const, id: 'assistant', tenantId: '', userId: null };
+  const system = { kind: 'SYSTEM' as const, tenantId: '', userId: null };
 
   async function wipe() {
     await prisma.knowledgeEvent.deleteMany({});
@@ -33,11 +36,13 @@ describe('Knowledge review regressions (e2e)', () => {
   }
 
   beforeAll(async () => {
-    process.env.DATABASE_URL = process.env.DATABASE_URL_TEST;
+    process.env.DATABASE_URL = testDbUrl(); // chismoso_api: con RLS, como en producción
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
-    prisma = app.get(PrismaService);
+    prisma = await createOwnerPrisma();
+    tenantId = await principalTenantId(prisma);
+    for (const actor of [person, agent, system]) actor.tenantId = tenantId;
     knowledge = app.get(KnowledgeService);
     builder = app.get(ContextBuilder);
     projector = app.get(KnowledgeProjector);
@@ -48,16 +53,17 @@ describe('Knowledge review regressions (e2e)', () => {
   afterAll(async () => {
     await wipe();
     await app.close();
+    await prisma.$disconnect();
   });
 
   it('proponer → confirmar → aparece como confirmado en la memoria del agente', async () => {
     const [item] = await knowledge.propose({ items: [{ type: 'Exclusion', label: 'WordPress' }] }, agent);
-    expect((await builder.build()).text).toMatch(/Sin confirmar[^\n]*\n- Exclusion: WordPress/);
+    expect((await builder.build(tenantId)).text).toMatch(/Sin confirmar[^\n]*\n- Exclusion: WordPress/);
 
     await knowledge.curate(item.id, { decision: 'CONFIRM' }, person);
     const edge = await prisma.knowledgeEdge.findFirstOrThrow({ where: { toId: item.id } });
     expect(edge.status).toBe('CONFIRMED');
-    const { text } = await builder.build();
+    const { text } = await builder.build(tenantId);
     expect(text).toContain('Evitar: WordPress');
     expect(text).not.toMatch(/Sin confirmar/);
   });
@@ -70,10 +76,10 @@ describe('Knowledge review regressions (e2e)', () => {
 
   it('un nodo de plan corregido a mano no vuelve a la versión de la fuente al reproyectar', async () => {
     const plan = await prisma.agentPlan.create({ data: planData({ title: 'Estudiar neveras' }) });
-    await projector.projectPlan(plan.id);
+    await projector.projectPlan(tenantId, plan.id);
     const node = await prisma.knowledgeNode.findFirstOrThrow({ where: { type: 'Plan', key: plan.id } });
     await knowledge.curate(node.id, { decision: 'CORRECT', label: 'Neveras de 7 pies' }, person);
-    await projector.projectAll();
+    await projector.projectAll(tenantId);
     const after = await prisma.knowledgeNode.findUniqueOrThrow({ where: { id: node.id } });
     expect(after).toMatchObject({ label: 'Neveras de 7 pies', status: 'CONFIRMED', origin: 'USER' });
   });

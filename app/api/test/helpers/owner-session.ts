@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { createMember, seedTestDb, sessionCookie, templateRoleId } from '../auth/helpers.js';
+import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { cleanupUsers, createOwnerPrisma } from '../db/helpers.js';
 
 /**
@@ -12,12 +13,12 @@ export async function ownerSession() {
   seedTestDb();
   const owner = await createOwnerPrisma();
   try {
-    const tenant = await owner.tenant.findFirstOrThrow({ where: { isPrincipal: true, archivedAt: null }, orderBy: { createdAt: 'asc' } });
-    const user = await createMember(owner, tenant.id, await templateRoleId(owner, 'dueno'));
+    const tenantId = await principalTenantId(owner);
+    const user = await createMember(owner, tenantId, await templateRoleId(owner, 'dueno'));
     const cookie = await sessionCookie(user.id);
     return {
       user,
-      tenantId: tenant.id,
+      tenantId,
       cookie,
       /** Como `request(app.getHttpServer())`, con la sesión del dueño puesta. */
       http: (app: INestApplication<App>) => request.agent(app.getHttpServer()).set('Cookie', cookie),
@@ -26,4 +27,9 @@ export async function ownerSession() {
   } finally {
     await owner.$disconnect();
   }
+}
+
+/** La única empresa principal: a ella van los datos de prueba que no dicen empresa. */
+export async function principalTenantId(owner: PrismaClient): Promise<string> {
+  return (await owner.tenant.findFirstOrThrow({ where: { isPrincipal: true, archivedAt: null } })).id;
 }
