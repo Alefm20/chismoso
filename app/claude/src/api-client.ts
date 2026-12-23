@@ -14,17 +14,37 @@ export interface ApiClientOptions {
 // expandir y los saltos de línea, que fetch rechaza repitiendo el valor en su error.
 const BEARER = /^[A-Za-z0-9._~+/-]+=*$/;
 
+/** La API funciona, pero no admite a quien pregunta (401) o lo que pide (403). */
+export class AccessError extends Error {}
+
+const STOP = 'No la reintentes ni busques otra vía: díselo a la persona.';
+
+function accessError(status: 401 | 403, code: unknown, message: string): AccessError {
+  const said = `(API ${status}${message ? `: ${message}` : ''})`;
+  if (status === 401) {
+    // La clave del plugin es configuración del servidor, no la sesión de nadie.
+    if (/x-client-key/i.test(message)) return new AccessError(`la API no reconoce la clave del plugin ${said}. ${STOP} Hay que revisar PLUGIN_CLIENT_KEY en el servidor.`);
+    return new AccessError(`la sesión del asistente ha terminado ${said}. ${STOP} Puede enviar otro mensaje o volver a iniciar sesión.`);
+  }
+  // Los demás códigos (p. ej. TENANT_FORBIDDEN) no son cosa del rol: manda su mensaje.
+  if (code !== undefined && code !== 'FORBIDDEN') return new AccessError(`la API no permite esta acción ${said}. ${STOP}`);
+  return new AccessError(`tu rol no permite esta acción ${said}. ${STOP} Los permisos los cambia quien administra los roles.`);
+}
+
 // Incluye el mensaje de la API (p. ej. el motivo de un 409) para que el agente
 // pueda explicárselo a la persona.
 function apiError(status: number, text: string, method: string, path: string): Error {
-  let detail = '';
+  let message = '';
+  let code: unknown;
   try {
-    const body = JSON.parse(text) as { message?: unknown };
-    if (body?.message) detail = `: ${typeof body.message === 'string' ? body.message : JSON.stringify(body.message)}`;
+    const body = JSON.parse(text) as { message?: unknown; error?: { code?: unknown } } | null;
+    if (body?.message) message = typeof body.message === 'string' ? body.message : JSON.stringify(body.message);
+    code = body?.error?.code;
   } catch {
     // cuerpo vacío o no JSON
   }
-  return new Error(`API ${status} on ${method} ${path}${detail}`);
+  if (status === 401 || status === 403) return accessError(status, code, message);
+  return new Error(`API ${status} on ${method} ${path}${message ? `: ${message}` : ''}`);
 }
 
 export class ApiClient {
