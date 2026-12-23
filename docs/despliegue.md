@@ -250,7 +250,7 @@ Ninguno puede ganar privilegios nuevos (`no-new-privileges`).
 
 ## Maxun (opcional)
 
-Lee tiendas que solo muestran los precios con JavaScript. Está apagado. **PENDIENTE (S9-B)**: probarlo y explicar cómo se obtiene `MAXUN_API_KEY`.
+Lee tiendas que solo muestran los precios con JavaScript. Está apagado. La instalación, paso a paso, y lo que falta por comprobar están en `infra/maxun/README.md`. **PENDIENTE**: probarlo y saber cómo se obtiene `MAXUN_API_KEY`.
 
 Su navegador abre páginas de terceros. Sus contenedores no comparten red con la base, la API ni la web, pero sí salen a Internet y podrían intentar llegar al propio servidor o a su red privada. Antes de activarlo, ciérrales ese paso con estas reglas (sin probar todavía; se pierden al reiniciar si no las guardas con la herramienta de tu sistema). **Solo cubren IPv4**: Docker no da IPv6 a estas redes salvo que lo actives; si lo haces, repítelas con `ip6tables` y las redes privadas de IPv6 (`fc00::/7`, `fe80::/10`):
 

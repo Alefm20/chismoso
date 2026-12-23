@@ -174,7 +174,8 @@ describe('ClaudeStreamParser · bloques (propuestas)', () => {
   });
 
   it('toda tool que propone una acción enseña su tarjeta', () => {
-    const cards = TOOL_CATALOG.filter((t) => t.id.startsWith('propose_') && !['propose_plan', 'propose_knowledge'].includes(t.id));
+    const others = ['update_competitor', 'trigger_collection', 'trigger_store_sync', 'save_market_report'];
+    const cards = TOOL_CATALOG.filter((t) => (others.includes(t.id) || t.id.startsWith('propose_')) && !['propose_plan', 'propose_knowledge'].includes(t.id));
     expect(cards.length).toBeGreaterThan(1);
     for (const { id } of cards) expect([id, run(id, proposal).some((e) => e.type === 'block' && e.kind === 'proposal')]).toEqual([id, true]);
   });

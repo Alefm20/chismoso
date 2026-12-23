@@ -91,6 +91,8 @@ interface AssistantState {
   /** Envía un mensaje; si el chat está en blanco, crea antes la conversación. */
   /** `false` si no se pudo enviar (para no perder lo escrito). */
   send: (content: string, files?: File[]) => Promise<boolean>;
+  /** Abre una conversación nueva en otro ámbito y envía el encargo, sin abrir el panel. `false` si no se pudo enviar o ya hay algo en marcha. */
+  start: (scope: string, content: string) => Promise<boolean>;
   /** Borra una conversación del historial. Devuelve el error, si lo hay. */
   deleteSession: (id: string) => Promise<string | null>;
   stop: () => Promise<void>;
@@ -126,7 +128,13 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
   const [running, setRunning] = useState(false);
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [lost, setLost] = useState<AccessLost | null>(null);
+  const [lost, setLostState] = useState<AccessLost | null>(null);
+  // Para quien ya está esperando una respuesta y tiene que saber cómo acabó.
+  const lostRef = useRef<AccessLost | null>(null);
+  const setLost = useCallback((next: AccessLost | null) => {
+    lostRef.current = next;
+    setLostState(next);
+  }, []);
   const [scopes, setScopes] = useState<AssistantScopeInfo[]>([]);
   const [models, setModels] = useState<AssistantModelInfo[]>([]);
   const [defaultModel, setDefaultModel] = useState<string | null>(null);
@@ -264,6 +272,7 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       abortRef.current = controller;
       // ¿Alguna herramienta cambió datos que se ven en pantalla?
       let changedData = false;
+      let first = true;
       try {
         const result = await streamMessage(
           id,
@@ -276,7 +285,10 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
           controller.signal,
           (events) => {
             setItems((prev) => events.reduce(applyEvent, prev));
-            setLost(events.some((e) => e.type === "error" && e.code === "access_lost") ? "either" : null);
+            // La API aceptó el mensaje: el aviso anterior ya no vale. El que salga después, sí.
+            if (first) setLost(null);
+            first = false;
+            if (events.some((e) => e.type === "error" && e.code === "access_lost")) setLost(lostRef.current ?? "either");
             for (const e of events)
               if (e.type === "tool_result" && !e.isError && DATA_CHANGING_TOOLS.has(e.name)) changedData = true;
           },
@@ -302,19 +314,16 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       }
       return true;
     },
-    [router],
+    [router, setLost],
   );
 
-  const send = useCallback(
-    async (content: string, files: File[] = []) => {
-      if (running) return false;
-      if (sessionId) return runMessage(sessionId, content, model, files);
-      // Primer mensaje de un chat en blanco: se crea la conversación ahora
-      // (no al abrir), para no llenar el historial de conversaciones vacías.
-      // Queda fijada al ámbito de esta pantalla y al modelo elegido.
+  // Se crea la conversación con el primer mensaje (no al abrir), para no llenar el
+  // historial de conversaciones vacías. Queda fijada al ámbito y al modelo elegido.
+  const begin = useCallback(
+    async (scope: string, content: string, files: File[] = []) => {
       setError(null);
       setRunning(true);
-      const created = await createAssistantSession({ scope: pageKey, model });
+      const created = await createAssistantSession({ scope, model });
       if (created.error !== null) {
         setRunning(false);
         const reason = lostFor(created.status);
@@ -324,16 +333,37 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       }
       const id = created.data.id;
       setSessionId(id);
-      setSessionScope(created.data.scope ?? pageKey);
+      setSessionScope(created.data.scope ?? scope);
       setTitle(created.data.title);
       writeStoredSessionId(sessionStorageSafe(), id);
       const sent = await runMessage(id, content, model, files);
+      // Sin sesión, pedir el título llevaría a /login de golpe: ya está el aviso, y sale cuando quiera.
+      if (lostRef.current) return sent;
       // La API titula la conversación con el primer mensaje.
       const fresh = await getAssistantSession(id);
       if (fresh.error === null) setTitle(fresh.data.title);
       return sent;
     },
-    [sessionId, running, runMessage, pageKey, model],
+    [runMessage, model, setLost],
+  );
+
+  const send = useCallback(
+    async (content: string, files: File[] = []) => {
+      if (running) return false;
+      return sessionId ? runMessage(sessionId, content, model, files) : begin(pageKey, content, files);
+    },
+    [sessionId, running, runMessage, begin, pageKey, model],
+  );
+
+  const start = useCallback(
+    async (scope: string, content: string) => {
+      if (running) return false;
+      // Sin recuperar la última conversación: esta es otra.
+      restoreOnce(false);
+      resetToBlank();
+      return begin(scope, content);
+    },
+    [running, restoreOnce, resetToBlank, begin],
   );
 
   const stop = useCallback(async () => {
@@ -376,7 +406,7 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
     [sessionId, view, resetToBlank],
   );
 
-  const onAccess = useCallback((status: 401 | 403) => setLost(lostFor(status)), []);
+  const onAccess = useCallback((status: 401 | 403) => setLost(lostFor(status)), [setLost]);
 
   const value = useMemo<AssistantState>(
     () => ({
@@ -409,6 +439,7 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       showChat: () => setView("chat"),
       loadSession,
       send,
+      start,
       deleteSession,
       stop,
       markKnowledge: (itemId, index, status) =>
@@ -440,8 +471,10 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       activate,
       loadSession,
       send,
+      start,
       deleteSession,
       stop,
+      setLost,
     ],
   );
 

@@ -3,7 +3,7 @@ key: "products"
 label: "Productos"
 paths: ["/products"]
 web: false
-skills: []
+skills: ["comparar-producto"]
 tools: ["search_products","get_product","list_product_categories","propose_product","propose_product_update","search_store_products","knowledge_context","knowledge_neighbors","propose_knowledge","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
 hooks: []
 suggestions: ["¿Qué inversores tenemos?","Quiero añadir un producto","Cambia las existencias de un producto"]

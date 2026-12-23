@@ -70,14 +70,14 @@ export const NAV: readonly NavItem[] = [
   { scope: "notifications", group: "Inicio", label: "Notificaciones", href: "/notifications", icon: BellIcon, permission: "avisos.ver", ready: true },
 
   { scope: "study", group: "Mercado", label: "Estudio de mercado", href: "/market", icon: ChartLineIcon, permission: "estudio.ver", ready: false },
-  { scope: "competitors", group: "Mercado", label: "Competencias", href: "/competitors", icon: TelescopeIcon, permission: "competidores.ver", ready: false },
-  { scope: "offers", group: "Mercado", label: "Ofertas", href: "/offers", icon: ReceiptTextIcon, permission: "ofertas.ver", ready: false },
-  { scope: "matching", group: "Mercado", label: "Emparejar", href: "/matching", icon: GitCompareIcon, permission: "ofertas.editar", ready: false },
+  { scope: "competitors", group: "Mercado", label: "Competencias", href: "/competitors", icon: TelescopeIcon, permission: "competidores.ver", ready: true },
+  { scope: "offers", group: "Mercado", label: "Ofertas", href: "/offers", icon: ReceiptTextIcon, permission: "ofertas.ver", ready: true },
+  { scope: "matching", group: "Mercado", label: "Emparejar", href: "/matching", icon: GitCompareIcon, permission: "ofertas.editar", ready: true },
 
   { scope: "products", group: "Nuestra tienda", label: "Productos", href: "/products", icon: BoxesIcon, permission: "catalogo.ver", ready: true },
-  { scope: "store", group: "Nuestra tienda", label: "Conexión TioDomin", href: "/settings/tiodomin", icon: PlugZapIcon, permission: "tienda.ver", ready: false },
+  { scope: "store", group: "Nuestra tienda", label: "Conexión TioDomin", href: "/settings/tiodomin", icon: PlugZapIcon, permission: "tienda.ver", ready: true },
 
-  { scope: "collection", group: "Datos", label: "Recogida de precios", href: "/collection", icon: CloudDownloadIcon, permission: "canales.ver", ready: false },
+  { scope: "collection", group: "Datos", label: "Recogida de precios", href: "/collection", icon: CloudDownloadIcon, permission: "canales.ver", ready: true },
   { scope: "rates", group: "Datos", label: "Tasas", href: "/rates", icon: CircleDollarSignIcon, permission: "tasas.ver", ready: true },
 
   { scope: "all", group: "IA", label: "Asistente", href: "/assistant", icon: SparklesIcon, permission: "ia.usar", ready: true },

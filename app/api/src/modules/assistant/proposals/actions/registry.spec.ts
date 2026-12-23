@@ -12,7 +12,7 @@ const files = readdirSync(DIR).filter((f) => f.endsWith('.actions.ts'));
 describe('acciones de propuesta por dominio', () => {
   it('hay un archivo por dominio que propone', () => {
     expect(files.sort()).toEqual(
-      ['agents', 'catalog', 'collection', 'fx', 'general', 'market', 'recipes', 'store'].map((d) => `${d}.actions.ts`),
+      ['agents', 'catalog', 'collection', 'fx', 'general', 'market', 'recipes', 'store', 'study'].map((d) => `${d}.actions.ts`),
     );
   });
 

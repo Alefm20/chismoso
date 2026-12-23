@@ -3,7 +3,7 @@ key: "offers"
 label: "Ofertas"
 paths: ["/offers"]
 web: false
-skills: []
+skills: ["comparar-producto"]
 tools: ["convert_amount","search_offers","get_offer","get_price_history","propose_offer","knowledge_context","knowledge_neighbors","propose_knowledge","propose_plan","list_active_plans","get_plan_status","get_plan_step_log","propose_cancel_plan"]
 hooks: []
 suggestions: ["¿Qué ofertas hay de inversores?","¿Cómo ha cambiado el precio de una oferta?","Quiero anotar un precio que vi"]

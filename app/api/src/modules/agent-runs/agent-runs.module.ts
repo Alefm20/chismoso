@@ -31,6 +31,8 @@ export class AgentRunsModule {}
 // Worker: el ejecutor autónomo con Claude headless.
 @Module({
   imports: [SystemSettingsModule, AccessModule],
-  providers: [AgentRunsService, AgentRunnerWorker, AgentIdentity, ClaudeRunner, PlanEventsService, PlanProcesses, PlanSignals, PlanOrchestrator, PlanOrchestratorWorker, { provide: CLAUDE_SPAWNER, useValue: nodeClaudeSpawner }],
+  // AgentPlansService: la recogida propone reparaciones desde el trabajador.
+  exports: [AgentPlansService, PLAN_TEMPLATES_DIR],
+  providers: [AgentPlansService, { provide: PLAN_TEMPLATES_DIR, useValue: SKILLS_DIR }, AgentRunsService, AgentRunnerWorker, AgentIdentity, ClaudeRunner, PlanEventsService, PlanProcesses, PlanSignals, PlanOrchestrator, PlanOrchestratorWorker, { provide: CLAUDE_SPAWNER, useValue: nodeClaudeSpawner }],
 })
 export class AgentRunsWorkerModule {}

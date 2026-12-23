@@ -1,6 +1,5 @@
 // Va primero: registra las skills de ejemplo antes de cargar el asistente.
 import { TEST_SKILL, testSkillsSource } from '../src/modules/assistant/scopes/test-skills.js';
-import { CHAT_SKILLS } from '../src/modules/assistant/scopes/scope-skills.js';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { EventEmitter } from 'node:events';
@@ -295,10 +294,10 @@ describe('Assistant (e2e)', () => {
     }
   });
 
-  it('GET /assistant/scopes da en el asistente general las skills del repositorio', async () => {
+  // La de ejemplo está registrada y no está en ../claude.
+  it('si al plugin le falta una skill registrada, GET /assistant/scopes no ofrece ninguna', async () => {
     const res = await http().get('/assistant/scopes').set('x-client-key', webKey()).expect(200);
-    const all = res.body.scopes.find((s: { key: string }) => s.key === 'all');
-    expect(all.skills.map((s: { name: string }) => s.name)).toEqual(CHAT_SKILLS.filter((s) => s !== TEST_SKILL));
+    expect(res.body.scopes.flatMap((s: { skills: unknown[] }) => s.skills)).toEqual([]);
   });
 
   it('con una skill instalada: sale en scopes y «/skill» se convierte en instrucción (se guarda lo que escribió la persona)', async () => {
@@ -351,8 +350,7 @@ describe('Assistant (e2e)', () => {
       expect(at('--append-system-prompt')).not.toMatch(/herramienta Skill|chismoso-mercado/);
       expect(calls[0].args).not.toContain('--plugin-dir');
       const res = await http().get('/assistant/scopes').set('x-client-key', webKey()).expect(200);
-      const all = res.body.scopes.find((s: { key: string }) => s.key === 'all');
-    expect(all.skills.map((s: { name: string }) => s.name)).toEqual(CHAT_SKILLS.filter((s) => s !== TEST_SKILL));
+      expect(res.body.scopes.flatMap((s: { skills: unknown[] }) => s.skills)).toEqual([]);
     } finally {
       process.env.ASSISTANT_PLUGIN_DIR = previous;
     }
