@@ -106,7 +106,7 @@ vi.mock("@/server-actions/assistant", () => ({
     error: null,
   })),
   listAssistantSessions: vi.fn(async () => ({ data: [], error: null })),
-  getAssistantSession: vi.fn(async () => ({ data: null, error: "not found" })),
+  getAssistantSession: vi.fn(async () => ({ data: null, error: "not found", status: 404 })),
   createAssistantSession: vi.fn(async () => ({
     data: { id: "s1", title: "Nueva conversación", messages: [] },
     error: null,
@@ -297,8 +297,8 @@ describe("applyEvent", () => {
   });
 
   it("mensajes de error HTTP en español", () => {
-    expect(httpErrorMessage(409)).toMatch(/ya está trabajando/);
-    expect(httpErrorMessage(503)).toMatch(/deshabilitado/);
+    expect(httpErrorMessage(409)).toMatch(/ocupado con otra petición/);
+    expect(httpErrorMessage(503)).not.toMatch(/API|ASSISTANT/);
   });
 });
 
@@ -313,6 +313,8 @@ describe("AssistantWidget", () => {
       </PermissionsProvider>,
     );
   }
+
+  const box = () => screen.getByRole("textbox", { name: "Mensaje para el asistente" }) as HTMLTextAreaElement;
 
   // Abre el panel y envía un mensaje desde el chat en blanco.
   async function sendFirst(text = "Busco clientes") {
@@ -898,9 +900,78 @@ describe("AssistantWidget", () => {
     await sendFirst();
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toMatch(
-        /ya está trabajando/,
+        /ocupado con otra petición/,
       ),
     );
+    // No se envió: vuelve al cuadro y no queda como si estuviera mandado.
+    expect(box().value).toBe("Busco clientes");
+    expect(screen.queryByText("Busco clientes", { ignore: "textarea" })).toBeNull();
+  });
+
+  describe("sesión cerrada o permisos cambiados", () => {
+    const reply = (res: () => Response) => vi.stubGlobal("fetch", vi.fn(async () => res()));
+
+    it("401: ofrece volver a entrar en la misma pantalla, y no se pierde lo escrito", async () => {
+      nav.pathname = "/agent";
+      reply(() => Response.json({ message: "x" }, { status: 401 }));
+      const first = setup();
+      await sendFirst("pregunta larga");
+      expect((await screen.findByRole("alert")).textContent).toMatch(/sesión se ha cerrado.*se guarda/);
+      expect(screen.getByRole("link", { name: "Volver a entrar" }).getAttribute("href")).toBe("/login?caducada=1&callbackUrl=%2Fagent");
+      expect(box().value).toBe("pregunta larga");
+      // Tras entrar otra vez (carga completa).
+      first.unmount();
+      setup();
+      fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+      await waitFor(() => expect(box().value).toBe("pregunta larga"));
+    });
+
+    it("403: dice que cambiaron los permisos y deja actualizar la pantalla", async () => {
+      reply(() => Response.json({ error: { code: "FORBIDDEN" } }, { status: 403 }));
+      setup();
+      await sendFirst();
+      expect((await screen.findByRole("alert")).textContent).toMatch(/permisos han cambiado/);
+      fireEvent.click(screen.getByRole("button", { name: "Actualizar la pantalla" }));
+      expect(nav.refresh).toHaveBeenCalled();
+      expect(screen.queryByText(/permisos han cambiado/)).toBeNull();
+    });
+
+    it("access_lost a mitad de respuesta: se conserva lo que llegó y se explica una sola vez", async () => {
+      const events = [{ type: "text", delta: "Voy por" }, { type: "error", code: "access_lost", message: "La respuesta se detuvo porque tu sesión se cerró" }];
+      reply(() => new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("")));
+      setup();
+      await sendFirst();
+      expect(await screen.findByRole("link", { name: "Volver a entrar" })).toBeTruthy();
+      expect(await screen.findByText("Voy por")).toBeTruthy();
+      expect(screen.getAllByText(/La respuesta se detuvo/)).toHaveLength(1);
+    });
+
+    it("si después se puede enviar, el aviso se va", async () => {
+      reply(() => Response.json({}, { status: 401 }));
+      setup();
+      await sendFirst();
+      await screen.findByRole("link", { name: "Volver a entrar" });
+      reply(() => new Response('data: {"type":"done"}\n\n'));
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Enviar" })));
+      expect(screen.queryByRole("link", { name: "Volver a entrar" })).toBeNull();
+    });
+  });
+
+  it("un fallo al abrir la conversación recordada no la olvida", async () => {
+    vi.mocked(actions.getAssistantSession).mockResolvedValueOnce({ data: null, error: "Algo ha fallado", status: 0 } as never);
+    window.localStorage.setItem("chismoso.persona", "ana");
+    window.localStorage.setItem("findwork.assistant.sessionId", "s7");
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    expect((await screen.findByRole("alert")).textContent).toContain("No se pudo abrir la última conversación");
+    expect(window.localStorage.getItem("findwork.assistant.sessionId")).toBe("s7");
+  });
+
+  it("los fallos internos del modelo se cuentan sin tecnicismos, en directo y en el historial", () => {
+    const raw = { message: "Claude terminó inesperadamente (código 1).", code: "process_failed" };
+    const text = "El asistente no pudo terminar la respuesta. Prueba otra vez.";
+    expect(applyEvent([], { type: "error", ...raw })[0]).toMatchObject({ kind: "system", content: text });
+    expect(itemsFromMessages([{ id: "1", role: "SYSTEM", content: raw.message, toolName: null, data: { code: raw.code }, createdAt: "" }])[0]).toMatchObject({ content: text });
   });
 
   it("streamea la respuesta", async () => {

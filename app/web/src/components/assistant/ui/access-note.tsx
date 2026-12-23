@@ -14,8 +14,9 @@ const TEXT: Record<AccessLost, string> = {
   either: "La respuesta se detuvo porque tu sesión se cerró o cambiaron tus permisos. Vuelve a entrar para seguir.",
 };
 
-/** `draft`: hay algo escrito sin enviar; se dice que no se pierde. */
-export function AccessNote({ lost, draft = false }: { lost: AccessLost; draft?: boolean }) {
+/** `onRetry`: olvidar el aviso y volver a probar, además de pedir otra vez los permisos.
+ * `draft`: hay algo escrito sin enviar; se dice que no se pierde. */
+export function AccessNote({ lost, onRetry, draft = false }: { lost: AccessLost; onRetry: () => void; draft?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   return (
@@ -26,7 +27,10 @@ export function AccessNote({ lost, draft = false }: { lost: AccessLost; draft?: 
         {draft && lost !== "permission" && " Lo que tienes escrito se guarda."}
       </p>
       {lost === "permission" ? (
-        <Button type="button" size="sm" variant="outline" onClick={() => router.refresh()}>
+        <Button type="button" size="sm" variant="outline" onClick={() => {
+            onRetry();
+            router.refresh();
+          }}>
           Actualizar la pantalla
         </Button>
       ) : (

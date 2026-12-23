@@ -1,5 +1,5 @@
 // Llamadas del navegador a los proxies del chat (adjuntos y respuesta en SSE).
-import { errorBodyMessage } from "@/lib/api/api-errors";
+import { ApiError, errorBodyMessage } from "@/lib/api/api-errors";
 import { createSseParser, type AssistantEvent, type ProposalView } from "@/lib/api/assistant-types";
 
 // Sube los archivos a la conversación; devuelve sus ids en el mismo orden.
@@ -9,10 +9,8 @@ export async function uploadAttachments(sessionId: string, files: File[]) {
     const body = new FormData();
     body.set("file", file);
     const res = await fetch(`/api/assistant/sessions/${sessionId}/attachments`, { method: "POST", body });
-    const data = (await res.json().catch(() => null)) as { id?: string; message?: unknown } | null;
-    if (!res.ok || !data?.id) {
-      throw new Error(typeof data?.message === "string" ? data.message : `error ${res.status}`);
-    }
+    const data = (await res.json().catch(() => null)) as { id?: string } | null;
+    if (!res.ok || !data?.id) throw new ApiError(res.status, errorBodyMessage(data) ?? "prueba otra vez en un momento.");
     ids.push(data.id);
   }
   return ids;
@@ -34,8 +32,7 @@ export async function streamMessage(
     signal,
   });
   if (!res.ok || !res.body) {
-    const error = (await res.json().catch(() => null)) as { message?: unknown } | null;
-    return { ok: false, status: res.status, message: typeof error?.message === "string" ? error.message : undefined };
+    return { ok: false, status: res.status, message: errorBodyMessage(await res.json().catch(() => null)) ?? undefined };
   }
   const parse = createSseParser();
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();

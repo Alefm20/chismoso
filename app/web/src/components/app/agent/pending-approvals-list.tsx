@@ -78,7 +78,7 @@ export function PendingApprovalsList({ initial }: { initial: ProposalView[] }) {
         {count(pending.length)}
       </p>
       {lost ? (
-        <AccessNote lost={lost} />
+        <AccessNote lost={lost} onRetry={() => setLost(null)} />
       ) : seen.length === 0 ? (
         <EmptyState icon={<ShieldCheck />} title="No hay nada esperando" description="Cuando el asistente proponga un cambio, aparecerá aquí solo." />
       ) : (

@@ -30,6 +30,8 @@ import {
   getAssistantSuggestions,
 } from "@/server-actions/assistant";
 import { claimBrowser } from "@/lib/session/browser-person";
+import { ApiError } from "@/lib/api/api-errors";
+import type { AccessLost } from "../ui/access-note";
 import { streamMessage, uploadAttachments } from "./api";
 import { ComposerProvider } from "./composer-context";
 import { PlanActivityProvider } from "./plan-activity-provider";
@@ -55,6 +57,9 @@ interface AssistantState {
   running: boolean;
   enabled: boolean | null;
   error: string | null;
+  /** Se cerró la sesión o cambiaron los permisos: hay que volver a entrar o actualizar. */
+  lost: AccessLost | null;
+  forgetLost: () => void;
   /** Ámbitos y modelos que publica la API (vacíos hasta abrir el chat). */
   scopes: AssistantScopeInfo[];
   models: AssistantModelInfo[];
@@ -106,6 +111,8 @@ function sessionStorageSafe(): Storage | undefined {
   }
 }
 
+const lostFor = (status: number | undefined): AccessLost | null => (status === 401 ? "session" : status === 403 ? "permission" : null);
+
 /** `userId`: de quién es lo que se recuerda en este navegador. */
 export function AssistantProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
   const [open, setOpenState] = useState(false);
@@ -119,6 +126,7 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
   const [running, setRunning] = useState(false);
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lost, setLost] = useState<AccessLost | null>(null);
   const [scopes, setScopes] = useState<AssistantScopeInfo[]>([]);
   const [models, setModels] = useState<AssistantModelInfo[]>([]);
   const [defaultModel, setDefaultModel] = useState<string | null>(null);
@@ -169,7 +177,9 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       setError(null);
       const result = await getAssistantSession(id);
       if (result.error !== null) {
-        resetToBlank();
+        // Solo se olvida si ya no existe (o es de otra persona, que para la API es lo mismo).
+        if (result.status === 404) resetToBlank();
+        else setError(`No se pudo abrir la última conversación. ${result.error}`);
         return;
       }
       setSessionId(id);
@@ -242,11 +252,14 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
         attachmentIds = await uploadAttachments(id, files);
       } catch (err) {
         setRunning(false);
-        setError(`No se pudo adjuntar: ${(err as Error).message}`);
+        const reason = err instanceof ApiError ? lostFor(err.status) : null;
+        if (reason) setLost(reason);
+        else setError(`No se pudo adjuntar: ${(err as Error).message}`);
         return false;
       }
       const names = files.map((f) => f.name);
-      setItems((prev) => [...prev, { kind: "user", id: uid(), content, ...(names.length ? { attachments: names } : {}) }]);
+      const bubble = uid();
+      setItems((prev) => [...prev, { kind: "user", id: bubble, content, ...(names.length ? { attachments: names } : {}) }]);
       const controller = new AbortController();
       abortRef.current = controller;
       // ¿Alguna herramienta cambió datos que se ven en pantalla?
@@ -263,13 +276,19 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
           controller.signal,
           (events) => {
             setItems((prev) => events.reduce(applyEvent, prev));
+            setLost(events.some((e) => e.type === "error" && e.code === "access_lost") ? "either" : null);
             for (const e of events)
               if (e.type === "tool_result" && !e.isError && DATA_CHANGING_TOOLS.has(e.name)) changedData = true;
           },
         );
         if (!result.ok) {
           if (result.status === 503) setEnabled(false);
-          setError(httpErrorMessage(result.status, result.message));
+          const reason = lostFor(result.status);
+          if (reason) setLost(reason);
+          else setError(httpErrorMessage(result.status, result.message));
+          // La API no lo aceptó: vuelve al cuadro de escribir.
+          setItems((prev) => prev.filter((i) => i.id !== bubble));
+          return false;
         }
       } catch (err) {
         if ((err as Error).name !== "AbortError")
@@ -298,7 +317,9 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       const created = await createAssistantSession({ scope: pageKey, model });
       if (created.error !== null) {
         setRunning(false);
-        setError(`No se pudo crear la conversación: ${created.error}`);
+        const reason = lostFor(created.status);
+        if (reason) setLost(reason);
+        else setError(`No se pudo crear la conversación: ${created.error}`);
         return false;
       }
       const id = created.data.id;
@@ -355,6 +376,8 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
     [sessionId, view, resetToBlank],
   );
 
+  const onAccess = useCallback((status: 401 | 403) => setLost(lostFor(status)), []);
+
   const value = useMemo<AssistantState>(
     () => ({
       open,
@@ -365,6 +388,8 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       running,
       enabled,
       error,
+      lost,
+      forgetLost: () => setLost(null),
       scopes,
       models,
       defaultModel,
@@ -401,6 +426,7 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
       running,
       enabled,
       error,
+      lost,
       scopes,
       models,
       defaultModel,
@@ -422,7 +448,8 @@ export function AssistantProvider({ userId, children }: { userId: string; childr
   return (
     <AssistantContextValue.Provider value={value}>
       <ComposerProvider userId={userId}>
-        <PlanActivityProvider>{children}</PlanActivityProvider>
+        <PlanActivityProvider paused={lost !== null} onAccess={onAccess}>
+          {children}</PlanActivityProvider>
       </ComposerProvider>
     </AssistantContextValue.Provider>
   );
