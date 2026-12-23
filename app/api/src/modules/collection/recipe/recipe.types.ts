@@ -64,7 +64,8 @@ export interface PageVisit {
 }
 
 export type RunErrorCode =
-  | 'UNAVAILABLE' // método sin soporte todavía
+  | 'UNAVAILABLE' // Maxun sin configurar, caído o contestando mal
+  | 'UNCONFIRMED_END' // con navegador, no consta que el listado haya terminado
   | 'OFF_SITE'
   | 'ROBOTS'
   | 'BLOCKED'

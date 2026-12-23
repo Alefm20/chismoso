@@ -43,6 +43,7 @@ function setup(
     maxun: { renderPage },
     delayMs: 2000,
     isChallenge: (html) => html.includes('Just a moment'),
+    errorStatus: (html) => (html.includes('Too Many') ? 429 : undefined),
     sleep: async (ms) => void log.push(`espera ${ms}`),
   });
   return { browser, renderPage, log };
@@ -145,6 +146,33 @@ describe('lector con navegador', () => {
       expect(log.at(-1)).toBe(`maxun ${PAGE}`);
     });
 
+    it.each([404, 410, 500])(
+      'con un %i allí: error de esta página, nunca su estado',
+      async (status) => {
+        const finalUrl = `${SITE}/otra`;
+        const { browser } = setup({ [finalUrl]: [status, 'no'] }, { finalUrl });
+        await expect(browser.readPage(PAGE)).rejects.toThrow(
+          new RegExp(`no se puede leer.*${status}`),
+        );
+      },
+    );
+
+    it.each([
+      ['desafío', '<title>Just a moment</title>', 200],
+      ['error 429', 'Too Many Requests', 429],
+    ])(
+      'con un %s dibujado: se dice sin otra visita',
+      async (_n, html, status) => {
+        const { browser, log } = setup({}, { html, finalUrl: `${SITE}/otra` });
+        expect(await browser.readPage(PAGE)).toEqual({
+          url: PAGE,
+          status,
+          html,
+        });
+        expect(log.at(-1)).toBe(`maxun ${PAGE}`);
+      },
+    );
+
     it('bloqueada: devuelve el bloqueo, no lo que vio el navegador', async () => {
       const finalUrl = `${SITE}/alto`;
       const { browser } = setup({ [finalUrl]: [403, 'no'] }, { finalUrl });
@@ -168,6 +196,7 @@ describe('lector con navegador', () => {
       maxun: { renderPage },
       delayMs: 2000,
       isChallenge: () => false,
+      errorStatus: () => undefined,
       signal: abort.signal,
     });
     await expect(browser.readPage(PAGE)).rejects.toThrow();

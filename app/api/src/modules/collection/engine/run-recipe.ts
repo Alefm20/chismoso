@@ -16,6 +16,7 @@ import {
   sameSite,
 } from '../recipe/site-url.js';
 import { createBrowserReader } from './browser/browser-reader.js';
+import { drawnErrorStatus } from './browser/drawn-page.js';
 import {
   browserStatus,
   BrowserUnavailableError,
@@ -60,6 +61,8 @@ interface ListingSummary {
   /** Fichas por abrir. */
   details: string[];
   next: { url?: string; error?: string };
+  /** `GONE`: la tienda contestó que no existe. `FAILED`: ya está anotado. */
+  source: 'PAGE' | 'GONE' | 'FAILED';
 }
 
 interface Context {
@@ -92,12 +95,18 @@ class RecipeRun {
   private readonly notDetails = new Set<string>();
   /** Categorías que faltan por terminar. */
   private pending: (string | null)[] = [];
+  /** Se aborta al terminar: nada sigue leyendo después del resultado. */
+  private readonly finished = new AbortController();
+  private readonly signal: AbortSignal;
 
   constructor(
     private readonly recipe: Recipe,
     deps: RunDeps,
   ) {
     this.now = deps.now ?? Date.now;
+    this.signal = deps.signal
+      ? AbortSignal.any([deps.signal, this.finished.signal])
+      : this.finished.signal;
     const reader =
       recipe.method === 'browser' ? this.browserReader(deps) : deps.reader;
     this.visitor = new PageVisitor(recipe, { ...deps, reader }, this.now);
@@ -120,14 +129,16 @@ class RecipeRun {
       this.visitor.scope = undefined;
       if (err instanceof StopRun) stopReason = err.reason;
       else this.visitor.report('PARSE', 'fallo inesperado del motor', null);
+    } finally {
+      this.finished.abort();
     }
     const { visitor, collected } = this;
     const { items, skipped } = collected;
     this.checkTotals(stopReason, items.length);
     return {
       items,
-      pages: visitor.pages,
-      errors: visitor.errors,
+      pages: [...visitor.pages],
+      errors: [...visitor.errors],
       skipped,
       stats: {
         startedAt,
@@ -198,7 +209,10 @@ class RecipeRun {
 
   /** Se comprueba antes de visitar la tienda. */
   private async requireBrowser() {
-    const status = await browserStatus();
+    if (this.signal.aborted) throw new StopRun('ABORTED');
+    const status = await this.visitor.untilStopped(
+      browserStatus({}, this.signal),
+    );
     if (status === 'CONECTADO') return;
     this.visitor.report(
       'UNAVAILABLE',
@@ -210,19 +224,23 @@ class RecipeRun {
     throw new StopRun('UNAVAILABLE');
   }
 
-  /** Si Maxun cae a mitad se corta: no es un fallo de la tienda. */
+  /** Si Maxun falla se corta: no es un problema de la tienda. */
   private browserReader(deps: RunDeps): PageReader {
     const browser = createBrowserReader({
       ...deps,
       delayMs: this.recipe.limits.delayMs,
+      signal: this.signal,
       isChallenge: isChallengePage,
+      errorStatus: (html) => drawnErrorStatus(html, this.recipe),
     });
     return {
       readPage: async (url) => {
         try {
           return await browser.readPage(url);
         } catch (err) {
-          if (!(err instanceof BrowserUnavailableError)) throw err;
+          // Ya entregado, el resultado no cambia.
+          if (!(err instanceof BrowserUnavailableError) || this.signal.aborted)
+            throw err;
           this.visitor.report('UNAVAILABLE', err.message, url);
           throw new StopRun('UNAVAILABLE');
         }
@@ -250,7 +268,8 @@ class RecipeRun {
   }
 
   private async crawlListing(firstUrl: string, categoryKey: string | null) {
-    const { pagination } = this.recipe;
+    const { method, pagination } = this.recipe;
+    const browser = method === 'browser';
     const visited = new Set<string>();
     const seen = new Set<string>();
     let idle = 0; // páginas seguidas sin nada nuevo
@@ -270,7 +289,9 @@ class RecipeRun {
       if (!listing) return;
 
       if (listing.count === 0) {
-        if (mayBeLast) emptyUrl = current;
+        if (mayBeLast && browser && listing.source === 'PAGE')
+          this.reportUnconfirmedEnd(current);
+        else if (mayBeLast) emptyUrl = current;
         else this.reportEmptyListing(current);
       } else if (emptyUrl) {
         // Había productos después: aquella página vacía era una avería.
@@ -283,12 +304,20 @@ class RecipeRun {
 
       if (pagination.type === 'param') {
         // Se lee una más tras la primera sin novedades: final o avería.
-        if (idle >= 2) return;
+        if (idle >= 2) {
+          // Solo repetidos: puede ser el final o una página a medio dibujar.
+          if (browser && listing.count > 0) this.reportUnconfirmedEnd(current);
+          return;
+        }
         url = nextParamUrl(firstUrl, pagination, index + 1);
       } else {
         const { next, pageUrl } = listing;
         if (next.error) this.visitor.report('PARSE', next.error, pageUrl);
         url = next.url;
+        // La falta del enlace puede ser solo que aún no se había dibujado.
+        const linked = pagination.type === 'next-link';
+        if (browser && linked && !next.error && (!url || visited.has(url)))
+          this.reportUnconfirmedEnd(pageUrl);
       }
     }
   }
@@ -306,7 +335,11 @@ class RecipeRun {
   ): Promise<ListingSummary | undefined> {
     const page = await this.visitor.visit(url, categoryKey, endStatus);
     if (!page) {
-      if (endStatus) return { pageUrl: url, count: 0, details: [], next: {} };
+      const status = this.visitor.pages.at(-1)?.status;
+      const gone = !!status && !!endStatus?.includes(status);
+      const source = gone ? 'GONE' : 'FAILED';
+      if (endStatus)
+        return { pageUrl: url, count: 0, details: [], next: {}, source };
       this.visitor.fail();
       return undefined;
     }
@@ -332,6 +365,7 @@ class RecipeRun {
       count: listing.units.length,
       details,
       next: nextLink(listing.next, page.url),
+      source: 'PAGE',
     };
   }
 
@@ -343,6 +377,18 @@ class RecipeRun {
 
   private reportEmptyListing(url: string) {
     this.visitor.report('NO_ITEMS', 'el listado no contiene productos', url);
+  }
+
+  /**
+   * Con navegador no se distingue «no hay más» de «no llegó a dibujarse»: solo
+   * un 404 o 410 de la tienda confirma el final.
+   */
+  private reportUnconfirmedEnd(url: string) {
+    this.visitor.report(
+      'UNCONFIRMED_END',
+      'con navegador, esta página no confirma que el listado haya terminado',
+      url,
+    );
   }
 
   /** `undefined` si el contenido no tiene la forma que espera la receta. */
