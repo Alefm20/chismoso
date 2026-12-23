@@ -6,6 +6,7 @@
 // no conoce (precios, costos, notas) no se leen.
 import { ImportFileError, MAX_CELL_TEXT, readXlsx, type Scalar, type XlsxSheet } from '../../core/files/xlsx.js';
 import { Prisma } from '../../generated/prisma/client.js';
+import { cleanSku } from './catalog.schemas.js';
 
 export const MAX_IMPORT_ROWS = 5000;
 const HEADER_SCAN_ROWS = 30;
@@ -37,16 +38,17 @@ export type ParsedImportRow = {
 
 export type ParsedImport = { sheet: string; headerRow: number; columns: ImportColumns; rows: ParsedImportRow[] };
 
+const cleanText = (s: string) => s.normalize('NFC').replace(/\s+/g, ' ').trim();
 const isBadDate = (value: Scalar) => value instanceof Date && Number.isNaN(value.getTime());
 
 /** Texto de una celda. `tooLong`: pasa de `max` o llegó cortada; entonces solo se conserva el principio. */
-function text(value: Scalar, max: number): { text: string; tooLong: boolean } {
+function text(value: Scalar, max: number, clean = cleanText): { text: string; tooLong: boolean } {
   if (value === null) return { text: '', tooLong: false };
   if (value instanceof Date) return { text: isBadDate(value) ? 'fecha no válida' : value.toISOString().slice(0, 10), tooLong: false };
   const raw = String(value);
-  const clean = raw.normalize('NFC').replace(/\s+/g, ' ').trim();
-  if (raw.length <= MAX_CELL_TEXT && clean.length <= max) return { text: clean, tooLong: false };
-  return { text: `${clean.slice(0, max)}…`, tooLong: true };
+  const cleaned = clean(raw);
+  if (raw.length <= MAX_CELL_TEXT && cleaned.length <= max) return { text: cleaned, tooLong: false };
+  return { text: `${cleaned.slice(0, max)}…`, tooLong: true };
 }
 
 export function normalize(s: string): string {
@@ -177,7 +179,7 @@ export async function parseProductsXlsx(buffer: Buffer): Promise<ParsedImport> {
       const { text: nameText, tooLong: longName } = text(nameCell, MAX_NAME);
       const skuCell = sku ? (cells[sku.col] ?? null) : null;
       const typed = skuCell === null || typeof skuCell === 'string' ? null : typedSku(skuCell, formats.get(sku!.col));
-      const { text: skuText, tooLong: longSku } = text(typed?.sku ?? skuCell, MAX_SKU);
+      const { text: skuText, tooLong: longSku } = text(typed?.sku ?? skuCell, MAX_SKU, cleanSku);
       if (!nameText && !skuText) continue;
       const errors: string[] = [];
       if (!nameText) errors.push('Falta el nombre');

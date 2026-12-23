@@ -196,6 +196,11 @@ describe('SKU que no está escrito como texto', () => {
     expect((await skuOf(' t="b"><v>1</v>')).errors).toEqual([expect.stringMatching(/lógico.*como texto/)]);
   });
 
+  it('los caracteres invisibles no hacen otro SKU', async () => {
+    const parsed = await parseProductsXlsx(rawXlsx(rawRow(1, 'Nombre', 'SKU') + rawRow(2, 'Panel', 'ab') + rawRow(3, 'Panel', 'a\u200Bb\uFEFF') + rawRow(4, 'Panel', '\u200B')));
+    expect(parsed.rows.map((r) => [r.sku, r.errors])).toEqual([['ab', []], ['ab', ['SKU repetido en el archivo (fila 2)']], ['', ['Falta el SKU']]]);
+  });
+
   it('como texto se conserva tal cual', async () => {
     for (const sku of ['00123', '7501234567890123456']) expect(await skuOf(` t="str"><v>${sku}</v>`)).toMatchObject({ sku, errors: [] });
   });

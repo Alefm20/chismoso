@@ -277,6 +277,61 @@ describe('Catálogo (integración)', () => {
     expect(back.body.error.code).toBe('CATEGORY_INVALID');
   });
 
+  /** Otra transacción que cambia el catálogo común y no termina hasta `finish`. */
+  async function otherWriter(change: (query: (sql: string, values: unknown[]) => Promise<unknown>) => Promise<unknown>) {
+    const pg = await createPg('owner');
+    await pg.query('BEGIN');
+    await pg.query("SELECT set_config('app.tenant_id', $1, true)", [principal]);
+    await pg.query("SELECT pg_advisory_xact_lock(hashtextextended('catalogo:comun', 0))");
+    await change((sql, values) => pg.query(sql, values));
+    return async () => {
+      await pg.query('COMMIT');
+      await pg.end();
+    };
+  }
+  /** Lanza la petición, le da tiempo a llegar a la base y termina la otra escritura. */
+  async function crossed(call: request.Test, finish: () => Promise<void>) {
+    const [res] = await Promise.all([call.then((r) => r), new Promise((resolve) => setTimeout(resolve, 600)).then(finish)]);
+    return res;
+  }
+
+  it('dos cambios que se cruzan en un maestro: quien cambia los alias no deshace la marca del otro', async () => {
+    const master = await createMaster();
+    const brand = `${TAG}-Renombrada`;
+    const finish = await otherWriter((query) => query('UPDATE master_product SET brand = $1 WHERE id = $2', [brand, master.id]));
+    const res = await crossed(as(http().patch(`/master-products/${master.id}`), principalCompras, principal).send({ aliases: ['Nuevo'] }), finish);
+    expect(res.body).toMatchObject({ brand, model: master.model, aliases: ['Nuevo'] });
+    // El «antes» de la auditoría es el que había al escribir, no el de antes de esperar.
+    const event = await owner.auditEvent.findFirstOrThrow({ where: { action: 'catalogo.maestro.editar', entityId: master.id }, orderBy: { occurredAt: 'desc' } });
+    expect(event.before).toMatchObject({ brand });
+  });
+
+  it('una categoría no se archiva mientras otra persona le añade un maestro', async () => {
+    const cat = await as(http().post('/categories'), principalCompras, principal).send({ marketKey: 'energia', name: `${TAG} Carrera` }).expect(201);
+    const finish = await otherWriter((query) =>
+      query("INSERT INTO master_product (id, category_id, brand, model, attributes, updated_at) VALUES (gen_random_uuid(), $1, $2, 'Carrera', '{}', now())", [cat.body.id, `${TAG}-Solaris`]),
+    );
+    const res = await crossed(as(http().delete(`/categories/${cat.body.id}`), principalCompras, principal), finish);
+    expect({ status: res.status, code: res.body.error?.code }).toEqual({ status: 409, code: 'CATEGORY_HAS_PRODUCTS' });
+  });
+
+  it('dos hermanas no se llaman igual, ni al renombrar ni al crear, y el aviso dice la verdad', async () => {
+    const post = (name: string, extra = {}) => as(http().post('/categories'), principalCompras, principal).send({ marketKey: 'energia', name, ...extra });
+    const rename = (id: string, name: string) => as(http().patch(`/categories/${id}`), principalCompras, principal).send({ name });
+    const a = (await post(`${TAG} Uno`).expect(201)).body;
+    const b = (await post(`${TAG} Dos`).expect(201)).body;
+    expect((await rename(b.id, `${TAG} UNO`).expect(409)).body.error.code).toBe('CATEGORY_EXISTS');
+    await rename(a.id, `${TAG} uno`).expect(200);
+    await rename(a.id, `${TAG} Tres`).expect(200);
+    await post(`${TAG} tres`).expect(409);
+    // El nombre «Uno» ya está libre, pero su ruta la conserva la que ahora es «Tres».
+    const taken = await post(`${TAG} Uno`).expect(409);
+    expect(taken.body.error.message).toContain(`${TAG} Tres`);
+    await post(`${TAG} Uno`, { slug: `${TAG}-uno-2` }).expect(201);
+    // En otro nivel el nombre se puede repetir.
+    await post(`${TAG} Tres`, { parentId: b.id }).expect(201);
+  });
+
   // ---------- Productos ----------
   it('producto: enlazar con un maestro, SKU repetido (409), editar, archivar y recuperar', async () => {
     const master = await createMaster({ attributes: { potencia_w: 400 } });
@@ -308,6 +363,14 @@ describe('Catálogo (integración)', () => {
       ['dup', 'DUP', 'Dup', 'dUP'].map((s) => as(http().post('/products'), comprasA, clientA).send({ sku: `${TAG}-${s}`, name: 'Repetido' })),
     );
     expect(res.map((r) => r.status).sort((x, y) => x - y)).toEqual([201, 409, 409, 409]);
+  });
+
+  it('un espacio invisible no hace otro SKU', async () => {
+    const post = (sku: string) => as(http().post('/products'), comprasA, clientA).send({ sku, name: 'Invisible' });
+    const created = await post(`\u200B${TAG}-I\u200B1`).expect(201);
+    expect(created.body.sku).toBe(`${TAG}-I1`);
+    await post(`${TAG}-I1`).expect(409);
+    await post('\u200B').expect(422);
   });
 
   it('ProductsService.search encuentra por palabras sueltas de SKU, nombre, marca o modelo, y por mercado y categoría', async () => {
@@ -358,12 +421,12 @@ describe('Catálogo (integración)', () => {
   });
 
   it('confirmar dos veces a la vez la misma vista previa importa una sola vez', async () => {
-    const file = rawXlsx(rawRow(1, 'Nombre', 'SKU') + [2, 3, 4].map((r) => rawRow(r, `Doble ${r}`, `${TAG}-D${r}`)).join(''));
+    const file = rawXlsx(rawRow(1, 'Nombre', 'SKU') + [2, 3, 4].map((r) => rawRow(r, `Doble ${r}`, `${TAG}-DOBLE${r}`)).join(''));
     const preview = await upload(comprasA, clientA, file).expect(201);
     const res = await Promise.all([1, 2, 3].map(() => commit(comprasA, clientA, preview.body.previewId)));
     expect(res.filter((r) => r.status === 201)).toHaveLength(1);
     for (const r of res.filter((x) => x.status !== 201)) expect([404, 409]).toContain(r.status);
-    expect(await owner.tenantProduct.count({ where: { tenantId: clientA, sku: { startsWith: `${TAG}-D` } } })).toBe(3);
+    expect(await owner.tenantProduct.count({ where: { tenantId: clientA, sku: { startsWith: `${TAG}-DOBLE` } } })).toBe(3);
   });
 
   it('si al confirmar algún SKU ya existe, no se importa nada', async () => {
@@ -373,6 +436,8 @@ describe('Catálogo (integración)', () => {
     await owner.tenantProduct.create({ data: { tenantId: clientB, sku: preview.body.rows[2].sku.toLowerCase(), name: 'Creado en paralelo' } });
     const res = await commit(comprasB, clientB, preview.body.previewId).expect(409);
     expect(res.body.error.code).toBe('IMPORT_CONFLICT');
+    expect(res.body.error.message).toMatch(/SKU/);
+    expect(res.body.error.message).not.toMatch(/maestro/);
     const skus = preview.body.rows.map((r: { sku: string }) => r.sku);
     expect(await owner.tenantProduct.count({ where: { tenantId: clientB, sku: { in: skus, mode: 'insensitive' } } })).toBe(1);
   });

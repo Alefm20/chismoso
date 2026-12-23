@@ -266,7 +266,7 @@ export class ProductsService {
           ? (await tx.masterProduct.findMany({ where: { id: { in: suggested }, archivedAt: null }, select: { id: true } })).map((m) => m.id)
           : [],
       );
-      const stale = () => conflict('IMPORT_CONFLICT', 'Algún SKU ya existe o un maestro ya no está: no se importó nada. Vuelve a generar la vista previa.');
+      const stale = (reason = 'Algún SKU ya existe en tu catálogo') => conflict('IMPORT_CONFLICT', `${reason}: no se importó nada. Vuelve a subir el archivo.`);
       await lockCatalog(tx, `sku:${tenantId}`);
       if ((await this.skusInUse(tx, valid.map((r) => r.sku))).length > 0) throw stale();
       const data = valid.map((r) => ({
@@ -279,8 +279,9 @@ export class ProductsService {
       try {
         await tx.tenantProduct.createMany({ data });
       } catch (err) {
-        if (err instanceof Prisma.PrismaClientKnownRequestError && (err.code === 'P2002' || err.code === 'P2003')) {
-          throw stale();
+        if (err instanceof Prisma.PrismaClientKnownRequestError) {
+          if (err.code === 'P2002') throw stale();
+          if (err.code === 'P2003') throw stale('Un producto maestro sugerido ya no existe');
         }
         throw err;
       }

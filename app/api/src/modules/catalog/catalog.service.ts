@@ -106,12 +106,15 @@ export class CatalogService {
    * Escritura en el catálogo maestro: 403 PRINCIPAL_ONLY si la empresa activa
    * no es la principal; si lo es, `fn` corre con el rol chismoso_global_admin
    * y al terminar se vuelve al rol de la app (la auditoría se escribe con él).
+   * Los cambios del catálogo común van de uno en uno: lo que `fn` lee ya no cambia
+   * hasta que termina la transacción.
    */
   private asCatalogAdmin<T>(ctx: RequestCtx, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
     const tenantId = tenantOf(ctx);
     return this.db.run(tenantId, async (tx) => {
       const tenant = await tx.tenant.findFirst({ where: { id: tenantId }, select: { isPrincipal: true } });
       if (!tenant?.isPrincipal) throw forbidden('PRINCIPAL_ONLY', 'Solo la empresa principal edita el catálogo maestro');
+      await lockCatalog(tx, 'comun');
       return asGlobalAdmin(tx, fn);
     });
   }
@@ -180,6 +183,15 @@ export class CatalogService {
     return { id: c.id, parentId: c.parentId, name: c.name, path: c.path, archivedAt: c.archivedAt?.toISOString() ?? null };
   }
 
+  /** Dos categorías del mismo nivel no se llaman igual, aunque cambien las mayúsculas. */
+  private async assertSiblingNameFree(tx: TenantTx, marketId: string, parentId: string | null, name: string, exceptId?: string) {
+    const siblings = await tx.category.findMany({ where: { marketId, parentId, archivedAt: null }, select: { id: true, name: true } });
+    const key = (n: string) => n.normalize('NFC').toLowerCase();
+    if (siblings.some((c) => c.id !== exceptId && key(c.name) === key(name))) {
+      throw conflict('CATEGORY_EXISTS', 'Ya existe una categoría con ese nombre en ese nivel');
+    }
+  }
+
   async createCategory(ctx: RequestCtx, input: z.infer<typeof CreateCategorySchema>) {
     return this.asCatalogAdmin(ctx, async (tx) => {
       const market = await tx.market.findFirst({ where: { key: input.marketKey, archivedAt: null } });
@@ -189,9 +201,13 @@ export class CatalogService {
         parent = await tx.category.findFirst({ where: { id: input.parentId, marketId: market.id, archivedAt: null }, select: { id: true, path: true } });
         if (!parent) throw unprocessable('CATEGORY_PARENT_INVALID', 'La categoría padre no existe en ese mercado');
       }
+      await this.assertSiblingNameFree(tx, market.id, parent?.id ?? null, input.name);
       const path = `${parent ? parent.path : market.key}/${input.slug ?? slugify(input.name)}`;
       const existing = await tx.category.findUnique({ where: { path } });
-      if (existing && !existing.archivedAt) throw conflict('CATEGORY_EXISTS', 'Ya existe una categoría con ese nombre en ese nivel');
+      if (existing && !existing.archivedAt) {
+        // Al renombrar no cambia la ruta: el nombre está libre, pero la ruta que le toca no.
+        throw conflict('CATEGORY_EXISTS', `La ruta ${path} ya es de la categoría «${existing.name}»: usa otro nombre u otro identificador (slug)`);
+      }
       // Una categoría archivada con la misma ruta se recupera en lugar de duplicarse.
       const created = existing
         ? await tx.category.update({ where: { id: existing.id }, data: { name: input.name, archivedAt: null } })
@@ -206,6 +222,7 @@ export class CatalogService {
     return this.asCatalogAdmin(ctx, async (tx) => {
       const before = await tx.category.findFirst({ where: { id, archivedAt: null }, include: { market: { select: { key: true } } } });
       if (!before) throw notFound('Categoría no encontrada');
+      await this.assertSiblingNameFree(tx, before.marketId, before.parentId, input.name, id);
       const after = await tx.category.update({ where: { id }, data: { name: input.name } });
       const count = await tx.masterProduct.count({ where: { categoryId: id, archivedAt: null } });
       this.db.describe({ entityType: 'category', entityId: id, before: this.categoryView(before), after: this.categoryView(after) });
@@ -313,7 +330,6 @@ export class CatalogService {
 
   private async assertBrandModelFree(tx: TenantTx, brand: string, model: string, exceptId?: string) {
     // En SQL: el `equals` insensible de Prisma es un ILIKE y tomaría «_» y «%» por comodines.
-    await lockCatalog(tx, 'maestros');
     const [dup] = await tx.$queryRaw<{ id: string; brand: string; model: string; archived: boolean }[]>`
       SELECT id, brand, model, archived_at IS NOT NULL AS archived FROM master_product
        WHERE upper(brand) = upper(${brand}) AND upper(model) = upper(${model}) AND id IS DISTINCT FROM ${exceptId ?? null}::uuid LIMIT 1`;
@@ -344,11 +360,17 @@ export class CatalogService {
       const brand = input.brand ?? before.brand;
       const model = input.model ?? before.model;
       if (input.brand !== undefined || input.model !== undefined) await this.assertBrandModelFree(tx, brand, model, id);
-      const data: Prisma.MasterProductUncheckedUpdateInput = { brand, model };
+      // Solo lo que viene en la petición.
+      const data: Prisma.MasterProductUncheckedUpdateInput = {};
+      if (input.brand !== undefined) data.brand = input.brand;
+      if (input.model !== undefined) data.model = input.model;
       if (input.aliases !== undefined) data.aliases = [...new Set(input.aliases)];
       if (input.categoryId !== undefined || input.attributes !== undefined || (input.archived === false && before.archivedAt)) {
         const categoryId = input.categoryId ?? before.categoryId;
-        Object.assign(data, { categoryId, ...(await this.checkedAttributes(tx, categoryId, input.attributes ?? before.attributes)) });
+        const checked = await this.checkedAttributes(tx, categoryId, input.attributes ?? before.attributes);
+        data.comparableQty = checked.comparableQty;
+        if (input.categoryId !== undefined) data.categoryId = categoryId;
+        if (input.attributes !== undefined) data.attributes = checked.attributes;
       }
       if (input.archived !== undefined) data.archivedAt = input.archived ? (before.archivedAt ?? new Date()) : null;
       const after = await tx.masterProduct.update({ where: { id }, data, include: masterInclude });

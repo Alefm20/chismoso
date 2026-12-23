@@ -120,7 +120,9 @@ export const ProductsQuerySchema = z.object({
   category: z.uuid().optional(),
   ...PageQuery,
 });
-const Sku = Text(1, 64);
+/** Un SKU sin caracteres invisibles (espacio de ancho cero…) ni espacios de más: con ellos parecería el mismo y sería otro. */
+export const cleanSku = (sku: string) => sku.normalize('NFC').replace(/\p{Cf}/gu, '').replace(/\s+/g, ' ').trim();
+const Sku = z.string().trim().regex(...NO_CONTROL).overwrite(cleanSku).min(1).max(64);
 export const CreateProductSchema = z
   .object({
     sku: Sku,
