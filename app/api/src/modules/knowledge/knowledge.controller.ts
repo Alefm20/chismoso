@@ -22,6 +22,7 @@ import {
   type NeighborsQuery,
 } from './knowledge.schemas.js';
 import { KnowledgeService } from './knowledge.service.js';
+import { ProvisionalOwner } from '../../core/auth/decorators.js';
 
 // Curar y reconstruir es cosa de la persona desde el dashboard (RULE-016):
 // el plugin (el agente) solo lee y propone.
@@ -30,6 +31,7 @@ function assertWeb(client: ClientName | undefined) {
 }
 
 @ApiTags('knowledge')
+@ProvisionalOwner()
 @Controller('knowledge')
 export class KnowledgeController {
   constructor(

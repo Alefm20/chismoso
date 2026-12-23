@@ -25,7 +25,8 @@ export async function bootApi(): Promise<INestApplication<App>> {
   process.env.DATABASE_URL = testDbUrl();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>({ logger: false });
-  await app.init();
+  // Escuchando de verdad: supertest no abre el servidor en cada petición simultánea.
+  await app.listen(0, '127.0.0.1');
   return app;
 }
 

@@ -148,8 +148,17 @@ describe('Escalada de privilegios (integración)', () => {
     emails.push(a.email, b.email);
     const demote = async (actor: { id: string }, victim: { id: string }) =>
       http().patch(`/users/${victim.id}`).set('Cookie', await sessionCookie(actor.id)).set('X-Tenant-Id', t).send({ roleId: comprasRole });
-    const statuses = (await Promise.all([demote(a, b), demote(b, a)])).map((r) => r.status).sort();
-    expect(statuses[0]).toBe(200);
+    const statuses = (await Promise.all([demote(a, b), demote(b, a)])).map((r) => r.status);
+    expect(statuses.filter((s) => s === 200)).toHaveLength(1);
     expect(await owner.membership.count({ where: { tenantId: t, roleId: duenoRole, status: 'ACTIVO' } })).toBe(1);
+  });
+
+  it('un enlace de recuperación pedido antes de un ascenso no sirve después', async () => {
+    const m = await createMember(owner, tenantId, (await owner.role.findFirstOrThrow({ where: { tenantId, key: { startsWith: 'lector' } } })).id);
+    emails.push(m.email);
+    const { link } = (await as(gestor, http().post(`/users/${m.id}/password-reset`)).send().expect(201)).body as { link: string };
+    await as(dueno, http().patch(`/users/${m.id}`)).send({ roleId: duenoRole }).expect(200);
+    const token = new URL(link).searchParams.get('token');
+    await http().post('/auth/password-reset/confirm').send({ token, password: 'clave-robada-1' }).expect(422);
   });
 });

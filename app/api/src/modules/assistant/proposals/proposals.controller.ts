@@ -10,10 +10,12 @@ import {
   type ListProposalsQuery,
 } from './proposals.schemas.js';
 import { ProposalsService } from './proposals.service.js';
+import { ProvisionalOwner } from '../../../core/auth/decorators.js';
 
 // El agente (clave del plugin) propone; la persona (clave web) confirma o
 // rechaza. La ejecución real solo ocurre en `confirm`.
 @ApiTags('assistant')
+@ProvisionalOwner()
 @Controller('assistant/proposals')
 export class ProposalsController {
   constructor(private readonly proposals: ProposalsService) {}

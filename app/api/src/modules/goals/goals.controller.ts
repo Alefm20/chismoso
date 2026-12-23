@@ -5,8 +5,10 @@ import { zodBodySchema } from '../../core/common/zod-openapi.js';
 import { ZodValidationPipe } from '../../core/common/zod-validation.pipe.js';
 import { GoalsService } from './goals.service.js';
 import { createGoalSchema, type CreateGoalInput } from './goals.schemas.js';
+import { ProvisionalOwner } from '../../core/auth/decorators.js';
 
 @ApiTags('goals')
+@ProvisionalOwner()
 @Controller('goals')
 export class GoalsController {
   constructor(private readonly goals: GoalsService) {}

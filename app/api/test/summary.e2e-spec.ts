@@ -1,10 +1,10 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
 import { planData } from './helpers/plan-data.js';
+import { ownerSession } from './helpers/owner-session.js';
 import { purgeAudit } from './helpers/purge-audit.js';
 
 // Integración contra Postgres real (DEC-028).
@@ -12,8 +12,10 @@ import { purgeAudit } from './helpers/purge-audit.js';
 describe('Summary (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
+  let session: Awaited<ReturnType<typeof ownerSession>>;
   const get = (qs = '') =>
-    request(app.getHttpServer())
+    session
+      .http(app)
       .get(`/summary${qs}`)
       .set('x-client-key', process.env.WEB_CLIENT_KEY as string);
   const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
@@ -33,6 +35,7 @@ describe('Summary (e2e)', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
+    session = await ownerSession();
     prisma = app.get(PrismaService);
     await cleanup();
   });
@@ -40,6 +43,7 @@ describe('Summary (e2e)', () => {
   afterAll(async () => {
     await cleanup();
     await app.close();
+    await session.cleanup();
   });
 
   it('con la base vacía no hay nada pendiente', async () => {

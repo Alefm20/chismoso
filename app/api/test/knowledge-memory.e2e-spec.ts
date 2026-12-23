@@ -2,13 +2,13 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
-import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { CLAUDE_SPAWNER, type ClaudeChild, type ClaudeSpawner } from '../src/modules/assistant/runtime/claude-spawner.js';
 import { ContextBuilder } from '../src/modules/knowledge/context-builder.js';
 import { KnowledgeService } from '../src/modules/knowledge/knowledge.service.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import { ownerSession } from './helpers/owner-session.js';
 import { purgeAudit } from './helpers/purge-audit.js';
 
 // S5 · Memoria del chat (CA6): una conversación nueva, sin --resume, recibe
@@ -32,10 +32,11 @@ class FakeChild extends EventEmitter {
 describe('Knowledge memory in the assistant (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
+  let session: Awaited<ReturnType<typeof ownerSession>>;
   let knowledge: KnowledgeService;
   let builder: ContextBuilder;
   const webKey = () => process.env.WEB_CLIENT_KEY as string;
-  const http = () => request(app.getHttpServer());
+  const http = () => session.http(app);
   const calls: { args: string[]; input: string }[] = [];
   const system = { kind: 'SYSTEM' as const };
 
@@ -70,6 +71,7 @@ describe('Knowledge memory in the assistant (e2e)', () => {
       .compile();
     app = moduleRef.createNestApplication();
     await app.init();
+    session = await ownerSession();
     prisma = app.get(PrismaService);
     knowledge = app.get(KnowledgeService);
     builder = app.get(ContextBuilder);
@@ -90,6 +92,7 @@ describe('Knowledge memory in the assistant (e2e)', () => {
   afterAll(async () => {
     await cleanup();
     await app.close();
+    await session.cleanup();
   });
 
   it('una sesión nueva sin --resume recibe la memoria del cerebro', async () => {
