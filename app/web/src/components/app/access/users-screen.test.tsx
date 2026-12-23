@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const actions = vi.hoisted(() => ({ listUsers: vi.fn(), listRoles: vi.fn(), inviteUser: vi.fn(), updateUser: vi.fn(), createResetLink: vi.fn() }))
+const actions = vi.hoisted(() => ({ listUsers: vi.fn(), listRoles: vi.fn(), inviteUser: vi.fn(), updateUser: vi.fn(), createResetLink: vi.fn(), cancelInvitation: vi.fn() }))
 vi.mock("@/server-actions/access", () => actions)
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
 
@@ -73,6 +73,19 @@ describe("pantalla de usuarios", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Ya lo he guardado" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(document.body.innerHTML).not.toContain("token=abc")
+  })
+
+  it("una invitación pendiente se retira tras confirmarlo, solo si su rol no te supera", async () => {
+    const pending = (id: string, email: string, roleId: string) => ({ id, email, roleId, roleName: roleId, expiresAt: "2026-12-30T12:00:00Z" })
+    actions.listUsers.mockResolvedValue(ok({ members, invitations: [pending("i1", "nueva@example.com", "r2"), pending("i2", "otra-jefa@example.com", "r3")] }))
+    actions.cancelInvitation.mockResolvedValue(ok({ ok: true }))
+    await show()
+    fireEvent.click(await screen.findByRole("button", { name: "Retirar la invitación de nueva@example.com" }))
+    expect(within(row("otra-jefa@example.com")).queryByRole("button")).toBeNull()
+    const loads = actions.listUsers.mock.calls.length
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Retirar" }))
+    await waitFor(() => expect(actions.cancelInvitation).toHaveBeenCalledWith("i1"))
+    await waitFor(() => expect(actions.listUsers.mock.calls.length).toBeGreaterThan(loads))
   })
 
   it("un fallo al cargar se explica y se puede reintentar", async () => {
