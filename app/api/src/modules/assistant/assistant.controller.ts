@@ -14,36 +14,49 @@ import {
 } from './assistant.schemas.js';
 import { AttachmentsService, MAX_ATTACHMENT_BYTES } from './attachments/attachments.service.js';
 import { AssistantService, type AssistantStreamEvent } from './assistant.service.js';
+import { Audit, SkipAuditTx } from '../../core/audit/audit.interceptor.js';
+import { RequirePermission } from '../../core/auth/decorators.js';
+import { viewerOf } from '../../core/context/identity.js';
+import { TenantDb } from '../../core/prisma/tenant-db.js';
+import { Ctx, type RequestCtx } from '../../core/context/request-context.js';
 
 // Cada cuánto se manda un comentario SSE para mantener viva la conexión.
 const SSE_HEARTBEAT_MS = 30_000;
 
+// Las conversaciones y sus archivos son de cada persona: para las demás no existen (404).
+// Las escrituras auditan en su servicio (SkipAuditTx): una respuesta dura minutos y no
+// puede tener abierta la transacción de auditoría.
 @ApiTags('assistant')
 @Controller('assistant')
 export class AssistantController {
   constructor(
     private readonly assistant: AssistantService,
     private readonly attachments: AttachmentsService,
+    private readonly db: TenantDb,
   ) {}
 
   // Archivo que la persona adjunta antes de enviar el mensaje. Solo la web.
   @Post('sessions/:id/attachments')
+  @RequirePermission('ia.usar')
+  @SkipAuditTx()
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_ATTACHMENT_BYTES, files: 1 }, defParamCharset: 'utf8' }))
-  attach(@Param('id', ParseUUIDPipe) id: string, @UploadedFile() file: Express.Multer.File | undefined, @Req() req: Request) {
+  attach(@Ctx() ctx: RequestCtx, @Param('id', ParseUUIDPipe) id: string, @UploadedFile() file: Express.Multer.File | undefined, @Req() req: Request) {
     this.assistant.assertWeb(req.client);
-    if (!file) throw new BadRequestException('file is required');
-    return this.attachments.add(id, file.originalname, file.buffer, 'web');
+    if (!file) throw new BadRequestException('falta el archivo');
+    return this.attachments.add(viewerOf(ctx), id, file.originalname, file.buffer);
   }
 
   @Get('status')
-  status(@Req() req: Request) {
+  @RequirePermission('ia.usar')
+  status(@Ctx() ctx: RequestCtx, @Req() req: Request) {
     this.assistant.assertWeb(req.client);
-    return this.assistant.status();
+    return this.assistant.status(viewerOf(ctx));
   }
 
   // Ámbitos y modelos disponibles (la web resuelve página → ámbito con esto).
   @Get('scopes')
+  @RequirePermission('ia.usar')
   scopes(@Req() req: Request) {
     this.assistant.assertWeb(req.client);
     return this.assistant.scopes();
@@ -52,57 +65,72 @@ export class AssistantController {
   // Tarjetas del chat vacío: según la actividad en `all` y `summary`; en el
   // resto, las fijas de su system-prompt.md.
   @Get('suggestions')
+  @RequirePermission('ia.usar')
   @ZodApiQuery(assistantSuggestionsQuerySchema)
   suggestions(
+    @Ctx() ctx: RequestCtx,
     @Query(new ZodValidationPipe(assistantSuggestionsQuerySchema)) query: AssistantSuggestionsQuery,
     @Req() req: Request,
   ) {
     this.assistant.assertWeb(req.client);
-    return this.assistant.suggestions(query.scope);
+    return this.assistant.suggestions(viewerOf(ctx), query.scope);
   }
 
   @Post('sessions')
+  @RequirePermission('ia.usar')
+  @SkipAuditTx()
   @ApiBody({ schema: zodBodySchema(createAssistantSessionSchema) })
   create(
+    @Ctx() ctx: RequestCtx,
     @Body(new ZodValidationPipe(createAssistantSessionSchema)) body: CreateAssistantSessionInput,
     @Req() req: Request,
   ) {
     this.assistant.assertWeb(req.client);
-    return this.assistant.createSession(body, 'web');
+    return this.assistant.createSession(viewerOf(ctx), body);
   }
 
   @Get('sessions')
-  list(@Req() req: Request) {
+  @RequirePermission('ia.usar')
+  list(@Ctx() ctx: RequestCtx, @Req() req: Request) {
     this.assistant.assertWeb(req.client);
-    return this.assistant.listSessions();
+    return this.assistant.listSessions(viewerOf(ctx));
   }
 
   @Get('sessions/:id')
-  get(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+  @RequirePermission('ia.usar')
+  get(@Ctx() ctx: RequestCtx, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
     this.assistant.assertWeb(req.client);
-    return this.assistant.getSession(id);
+    return this.assistant.getSession(viewerOf(ctx), id);
   }
 
   @Delete('sessions/:id')
+  @RequirePermission('ia.usar')
+  @SkipAuditTx()
   @HttpCode(204)
-  async remove(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+  async remove(@Ctx() ctx: RequestCtx, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
     this.assistant.assertWeb(req.client);
-    await this.assistant.deleteSession(id, 'web');
+    await this.assistant.deleteSession(viewerOf(ctx), id);
   }
 
   @Delete('sessions/:id/run')
+  @RequirePermission('ia.usar')
+  @Audit('assistant.run.cancelled', 'AssistantSession')
   @HttpCode(204)
-  cancel(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+  cancel(@Ctx() ctx: RequestCtx, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
     this.assistant.assertWeb(req.client);
-    this.assistant.cancel(id);
+    this.assistant.cancel(viewerOf(ctx), id);
+    this.db.describe({ entityId: id });
   }
 
   // Respuesta SSE (text/event-stream). Los errores previos al arranque
   // (403/404/409/503) salen como JSON normal; después, como evento `error`.
   @Post('sessions/:id/messages')
+  @RequirePermission('ia.usar')
+  @SkipAuditTx()
   @ApiBody({ schema: zodBodySchema(sendAssistantMessageSchema) })
   @ApiProduces('text/event-stream')
   async send(
+    @Ctx() ctx: RequestCtx,
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(sendAssistantMessageSchema)) body: SendAssistantMessageInput,
     @Req() req: Request,
@@ -114,7 +142,7 @@ export class AssistantController {
       if (res.writableEnded) return;
       res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
     };
-    const run = await this.assistant.start(id, body.content, 'web', emit, body.model, body.attachmentIds);
+    const run = await this.assistant.start(viewerOf(ctx), id, body.content, emit, body.model, body.attachmentIds);
 
     res.status(200);
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');

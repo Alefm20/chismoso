@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { KnowledgeStatus } from '../../generated/prisma/enums.js';
-import { PrismaService } from '../../core/prisma/prisma.service.js';
+import type { TenantTx } from '../../core/prisma/prisma.service.js';
+import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { PERSON_KEY } from './knowledge.catalog.js';
 
 // Presupuesto del bloque de memoria (~2k tokens). Cada sección tiene su
@@ -36,12 +37,16 @@ export interface BuiltContext {
  */
 @Injectable()
 export class ContextBuilder {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly db: TenantDb) {}
 
-  async build(opts: { focus?: string; budget?: number } = {}): Promise<BuiltContext> {
+  async build(tenantId: string, opts: { focus?: string; budget?: number } = {}): Promise<BuiltContext> {
+    return this.db.run(tenantId, (tx) => this.compose(tx, tenantId, opts));
+  }
+
+  private async compose(tx: TenantTx, tenantId: string, opts: { focus?: string; budget?: number }): Promise<BuiltContext> {
     const budget = opts.budget ?? MEMORY_BUDGET_CHARS;
-    const me = await this.prisma.knowledgeNode.findUnique({
-      where: { type_key: { type: 'Person', key: PERSON_KEY } },
+    const me = await tx.knowledgeNode.findUnique({
+      where: { tenantId_type_key: { tenantId, type: 'Person', key: PERSON_KEY } },
       select: { id: true },
     });
     const nodeIds: string[] = [];
@@ -49,7 +54,7 @@ export class ContextBuilder {
 
     const fromMe = (types: string[], statuses: KnowledgeStatus[], take: number) =>
       me
-        ? this.prisma.knowledgeEdge.findMany({
+        ? tx.knowledgeEdge.findMany({
             where: { fromId: me.id, status: { in: statuses }, to: { type: { in: types }, status: { in: statuses } } },
             include: { to: { select: { id: true, type: true, label: true, status: true } } },
             orderBy: { updatedAt: 'desc' },
@@ -57,17 +62,16 @@ export class ContextBuilder {
           })
         : Promise.resolve([]);
 
-    const [profile, prefs, tentative, learnings] = await Promise.all([
-      fromMe(PROFILE_TYPES, USABLE, 60),
-      fromMe(PREFERENCE_TYPES, USABLE, 30),
-      fromMe([...PREFERENCE_TYPES, ...PROFILE_TYPES], TENTATIVE, 10),
-      this.prisma.knowledgeNode.findMany({
-        where: { type: 'Learning', status: 'CONFIRMED' },
-        orderBy: { updatedAt: 'desc' },
-        take: 10,
-        select: { id: true, label: true },
-      }),
-    ]);
+    // Una transacción es una sola conexión: de una en una.
+    const profile = await fromMe(PROFILE_TYPES, USABLE, 60);
+    const prefs = await fromMe(PREFERENCE_TYPES, USABLE, 30);
+    const tentative = await fromMe([...PREFERENCE_TYPES, ...PROFILE_TYPES], TENTATIVE, 10);
+    const learnings = await tx.knowledgeNode.findMany({
+      where: { type: 'Learning', status: 'CONFIRMED' },
+      orderBy: { updatedAt: 'desc' },
+      take: 10,
+      select: { id: true, label: true },
+    });
 
     const section = (title: string, lines: string[], cap: number) => {
       if (!lines.length) return;
@@ -121,7 +125,7 @@ export class ContextBuilder {
     );
 
     if (opts.focus) {
-      const focus = await this.prisma.knowledgeNode.findMany({
+      const focus = await tx.knowledgeNode.findMany({
         where: { label: { contains: opts.focus, mode: 'insensitive' }, status: { in: [...USABLE, ...TENTATIVE] } },
         take: 10,
         include: {

@@ -3,12 +3,12 @@ import { Injectable } from '@nestjs/common';
 // Procesos `claude -p` en curso de este proceso, por plan y paso, para poder abortarlos.
 @Injectable()
 export class PlanProcesses {
-  private readonly byStep = new Map<string, { planId: string; controller: AbortController }>();
+  private readonly byStep = new Map<string, { tenantId: string; planId: string; controller: AbortController }>();
 
-  private readonly coordinators = new Map<string, AbortController>();
+  private readonly coordinators = new Map<string, { tenantId: string; controller: AbortController }>();
 
-  register(planId: string, stepId: string, controller: AbortController) {
-    this.byStep.set(stepId, { planId, controller });
+  register(tenantId: string, planId: string, stepId: string, controller: AbortController) {
+    this.byStep.set(stepId, { tenantId, planId, controller });
   }
 
   release(stepId: string) {
@@ -21,17 +21,16 @@ export class PlanProcesses {
 
   abortPlan(planId: string) {
     for (const p of this.byStep.values()) if (p.planId === planId) p.controller.abort();
-    this.coordinators.get(planId)?.abort();
+    this.coordinators.get(planId)?.controller.abort();
   }
 
-  /** Parada de emergencia: aborta todo (pasos y coordinadores); el motivo permite reanudar. */
-  abortAll(reason = 'kill_switch') {
-    for (const p of this.byStep.values()) p.controller.abort(reason);
-    for (const c of this.coordinators.values()) c.abort(reason);
+  /** Parada de emergencia de una empresa: aborta sus pasos y coordinadores; el motivo permite reanudar. */
+  abortTenant(tenantId: string, reason = 'kill_switch') {
+    for (const p of [...this.byStep.values(), ...this.coordinators.values()]) if (p.tenantId === tenantId) p.controller.abort(reason);
   }
 
-  registerCoordinator(planId: string, controller: AbortController) {
-    this.coordinators.set(planId, controller);
+  registerCoordinator(tenantId: string, planId: string, controller: AbortController) {
+    this.coordinators.set(planId, { tenantId, controller });
   }
 
   releaseCoordinator(planId: string) {

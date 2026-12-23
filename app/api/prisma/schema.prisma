@@ -1,7 +1,13 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// Esquema de Chismoso. Convenciones:
+// - Toda tabla de negocio lleva tenantId y Row Level Security por app.tenant_id
+//   (migración *_rls_append_only); se consulta con TenantDb.run.
+// - Globales, sin empresa: Market, Category, MasterProduct, Permission,
+//   ExchangeRateSeries y ExchangeRate. Role con tenantId nulo = plantilla.
+// - Tablas en snake_case. En las que venían de antes, solo las columnas nuevas.
+// - Dinero Decimal(18,4) + moneda char(3); porcentajes Decimal(7,4).
+// - En las tablas que venían de antes, tenantId se rellena solo con la empresa
+//   de la transacción (app_default_tenant_id); sin ella, con la principal, y eso
+//   solo funciona con un rol que se salte RLS.
 
 generator client {
   provider = "prisma-client"
@@ -20,8 +26,15 @@ enum AuditActorType {
   SYSTEM
 }
 
-// ENT-018. Append-only por convención de la capa de servicio (AuditService):
-// no se expone ningún método de update/delete sobre este modelo.
+// Desde dónde se hizo la acción (REQ-098).
+enum AuditOrigin {
+  WEB
+  ASISTENTE
+  SISTEMA
+}
+
+// ENT-018. Solo-añadir también en la base: un trigger rechaza UPDATE, DELETE y
+// TRUNCATE (migración *_rls_append_only).
 model AuditEvent {
   id         String         @id @default(uuid())
   actorType  AuditActorType
@@ -33,8 +46,23 @@ model AuditEvent {
   after      Json?
   occurredAt DateTime       @default(now())
 
+  tenantId   String       @default(dbgenerated("app_default_tenant_id()")) @map("tenant_id") @db.Uuid
+  userId     String?      @map("user_id") @db.Uuid
+  // Desde dónde se hizo; null solo si quien escribe aún no lo declara.
+  origin     AuditOrigin?
+  // Conversación del asistente y propuesta de las que salió la acción (sin FK).
+  sessionId  String?      @map("session_id")
+  proposalId String?      @map("proposal_id")
+  ip         String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User?  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
   @@index([entityType, entityId])
   @@index([occurredAt])
+  @@index([tenantId, occurredAt])
+  @@index([tenantId, entityType, entityId])
+  @@map("audit_event")
 }
 
 // ---------- DOM-006 · Plataforma: tareas en segundo plano ----------
@@ -60,7 +88,7 @@ enum BackgroundTaskExecutor {
 model BackgroundTask {
   id             String                 @id @default(uuid())
   type           String
-  idempotencyKey String                 @unique
+  idempotencyKey String
   status         BackgroundTaskStatus   @default(QUEUED)
   attempts       Int                    @default(0)
   maxAttempts    Int                    @default(3)
@@ -74,8 +102,16 @@ model BackgroundTask {
 
   agentRun AgentRun?
 
+  tenantId String  @default(dbgenerated("app_default_tenant_id()")) @map("tenant_id") @db.Uuid
+  userId   String? @map("user_id") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User?  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, idempotencyKey])
   @@index([status])
   @@index([type])
+  @@map("background_task")
 }
 
 // Slice S4 (DEC-042, DEC-041): chat del asistente. Claude corre como
@@ -117,8 +153,18 @@ model ActionProposal {
   expiresAt DateTime
   decidedAt DateTime?
 
+  tenantId  String  @default(dbgenerated("app_default_tenant_id()")) @map("tenant_id") @db.Uuid
+  userId    String? @map("user_id") @db.Uuid
+  // Persona que la confirmó o la rechazó.
+  decidedBy String? @map("decided_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User?  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
   @@index([status, createdAt])
   @@index([sessionId])
+  @@index([tenantId, status, createdAt])
+  @@map("action_proposal")
 }
 
 enum AssistantMessageRole {
@@ -145,7 +191,16 @@ model AssistantSession {
   messages    AssistantMessage[]
   attachments AssistantAttachment[]
 
+  tenantId String  @default(dbgenerated("app_default_tenant_id()")) @map("tenant_id") @db.Uuid
+  // Dueño de la conversación.
+  userId   String? @map("user_id") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User?  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
   @@index([updatedAt])
+  @@index([tenantId, userId, updatedAt])
+  @@map("assistant_session")
 }
 
 // Archivo adjuntado por la persona en una conversación.
@@ -159,7 +214,13 @@ model AssistantAttachment {
   hash      String
   createdAt DateTime         @default(now())
 
+  tenantId String @default(dbgenerated("app_default_tenant_id()")) @map("tenant_id") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
   @@index([sessionId])
+  @@index([tenantId])
+  @@map("assistant_attachment")
 }
 
 model AssistantMessage {
@@ -172,7 +233,13 @@ model AssistantMessage {
   data      Json?
   createdAt DateTime             @default(now())
 
+  tenantId String @default(dbgenerated("app_default_tenant_id()")) @map("tenant_id") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
   @@index([sessionId, createdAt])
+  @@index([tenantId])
+  @@map("assistant_message")
 }
 
 // ── Cerebro de Chismoso (DEC-064): grafo de conocimiento persistente ──
@@ -224,11 +291,18 @@ model KnowledgeNode {
   outgoing      KnowledgeEdge[] @relation("edgeFrom")
   incoming      KnowledgeEdge[] @relation("edgeTo")
 
-  @@unique([type, key])
+  tenantId String  @default(dbgenerated("app_default_tenant_id()")) @map("tenant_id") @db.Uuid
+  userId   String? @map("user_id") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User?  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, type, key])
   @@index([status])
   @@index([layer])
   @@index([refEntityType, refEntityId])
   @@index([updatedAt])
+  @@map("knowledge_node")
 }
 
 model KnowledgeEdge {
@@ -244,8 +318,14 @@ model KnowledgeEdge {
   createdAt  DateTime        @default(now())
   updatedAt  DateTime        @updatedAt
 
+  tenantId String @default(dbgenerated("app_default_tenant_id()")) @map("tenant_id") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
   @@unique([fromId, relation, toId])
   @@index([toId])
+  @@index([tenantId])
+  @@map("knowledge_edge")
 }
 
 // Ledger de eventos que alimentan el grafo (DEC-067). Idempotente por
@@ -254,19 +334,30 @@ model KnowledgeEvent {
   id             String    @id @default(uuid())
   type           String
   payload        Json
-  idempotencyKey String    @unique
+  idempotencyKey String
   occurredAt     DateTime  @default(now())
   processedAt    DateTime?
   attempts       Int       @default(0)
   error          String?
 
+  tenantId String  @default(dbgenerated("app_default_tenant_id()")) @map("tenant_id") @db.Uuid
+  userId   String? @map("user_id") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User?  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, idempotencyKey])
   @@index([processedAt, occurredAt])
+  @@map("knowledge_event")
 }
 
 // ---------- DOM-009 · Autonomía del agente (DEC-086..089) ----------
 
 enum AgentGoalKind {
   CLIENT
+  VIGILAR_PRECIOS
+  INFORME_SEMANAL
+  REPARAR_CANALES
 }
 
 enum AgentGoalStatus {
@@ -293,7 +384,20 @@ model AgentGoal {
 
   runs AgentRun[]
 
+  tenantId     String  @default(dbgenerated("app_default_tenant_id()")) @map("tenant_id") @db.Uuid
+  userId       String? @map("user_id") @db.Uuid
+  schedule     Json?
+  params       Json?
+  budget       Json?
+  // Por qué está en pausa.
+  pausedReason String? @map("paused_reason")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User?  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
   @@index([status])
+  @@index([tenantId, status])
+  @@map("agent_goal")
 }
 
 enum AgentRunStatus {
@@ -325,8 +429,14 @@ model AgentRun {
 
   steps AgentRunStep[]
 
+  tenantId String @default(dbgenerated("app_default_tenant_id()")) @map("tenant_id") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
   @@unique([goalId, window])
   @@index([status, createdAt])
+  @@index([tenantId, createdAt])
+  @@map("agent_run")
 }
 
 enum AgentRunStepStatus {
@@ -353,7 +463,13 @@ model AgentRunStep {
 
   planStep AgentPlanStep?
 
+  tenantId String @default(dbgenerated("app_default_tenant_id()")) @map("tenant_id") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
   @@unique([runId, order])
+  @@index([tenantId])
+  @@map("agent_run_step")
 }
 
 // Planes de subagentes: la persona aprueba un plan y el worker lo ejecuta por olas.
@@ -421,8 +537,22 @@ model AgentPlan {
 
   steps AgentPlanStep[]
 
+  tenantId   String  @default(dbgenerated("app_default_tenant_id()")) @map("tenant_id") @db.Uuid
+  userId     String? @map("user_id") @db.Uuid
+  // Persona que lo aprobó: el plan actúa con su identidad.
+  approvedBy String? @map("approved_by") @db.Uuid
+  // Sobre qué trabaja (p. ej. un canal). Uno abierto por skill y entidad:
+  // índice único parcial en SQL.
+  entityType String? @map("entity_type")
+  entityId   String? @map("entity_id")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User?  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
   @@index([status, createdAt])
   @@index([sessionId])
+  @@index([tenantId, status, createdAt])
+  @@map("agent_plan")
 }
 
 // Paso del plan (una ola agrupa pasos que pueden ir en paralelo).
@@ -454,8 +584,14 @@ model AgentPlanStep {
   startedAt       DateTime?
   finishedAt      DateTime?
 
+  tenantId String @default(dbgenerated("app_default_tenant_id()")) @map("tenant_id") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
   @@unique([planId, order])
   @@index([status])
+  @@index([tenantId])
+  @@map("agent_plan_step")
 }
 
 // Una tool_use del subagente y su resultado. La escribe el orquestador (worker).
@@ -474,14 +610,21 @@ model AgentPlanStepAction {
   startedAt  DateTime      @default(now())
   finishedAt DateTime?
 
+  tenantId String @default(dbgenerated("app_default_tenant_id()")) @map("tenant_id") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
   @@unique([stepId, toolUseId])
   @@index([stepId, startedAt])
+  @@index([tenantId])
+  @@map("agent_plan_step_action")
 }
 
-// REQ-056/REQ-059. Fila única (id = "singleton"): políticas por tipo de
+// REQ-056/REQ-059. Una fila por empresa (la de Ingenius conserva el id
+// "singleton" que usa el código actual; las demás se buscan por tenantId): políticas por tipo de
 // acción, presupuestos diarios y parada de emergencia.
 model SystemSettings {
-  id               String    @id @default("singleton")
+  id               String    @id @default(uuid())
   autonomyPolicies Json
   budgets          Json
   // REQ-095: límites de envío (perDay, domainCooldownDays, unsubscribeLine, timezone); null = valores por defecto.
@@ -489,6 +632,13 @@ model SystemSettings {
   killSwitch       Boolean   @default(false)
   killSwitchAt     DateTime?
   updatedAt        DateTime  @updatedAt
+
+  tenantId  String  @unique @default(dbgenerated("app_default_tenant_id()")) @map("tenant_id") @db.Uuid
+  updatedBy String? @map("updated_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@map("system_settings")
 }
 
 enum NotificationKind {
@@ -498,6 +648,10 @@ enum NotificationKind {
   BUDGET_EXHAUSTED
   GOAL_COMPLETED
   KILL_SWITCH
+  CHANNEL_BROKEN
+  RECIPE_PENDING
+  PRICE_CHANGED
+  PASSWORD_RESET_REQUESTED
 }
 
 enum NotificationSeverity {
@@ -517,9 +671,1087 @@ model Notification {
   entityType String?
   entityId   String?
   // Evita duplicados (p. ej. un aviso de presupuesto por día).
-  dedupeKey  String?              @unique
+  dedupeKey  String?
   readAt     DateTime?
   createdAt  DateTime             @default(now())
 
+  tenantId String    @default(dbgenerated("app_default_tenant_id()")) @map("tenant_id") @db.Uuid
+  // Destinatario; null = toda la empresa.
+  userId   String?   @map("user_id") @db.Uuid
+  // Veces que se repitió el mismo aviso, y la última.
+  count    Int       @default(1)
+  lastAt   DateTime? @map("last_at")
+
+  tenant Tenant             @relation(fields: [tenantId], references: [id])
+  user   User?              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  reads  NotificationRead[]
+
+  @@unique([tenantId, dedupeKey])
   @@index([readAt, createdAt])
+  @@index([tenantId, userId, readAt])
+  @@map("notification")
+}
+
+// Quién leyó cada aviso: uno para toda la empresa lo lee cada persona.
+model NotificationRead {
+  notificationId String   @map("notification_id")
+  userId         String   @map("user_id") @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  readAt         DateTime @default(now()) @map("read_at")
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  tenant       Tenant       @relation(fields: [tenantId], references: [id])
+
+  @@id([notificationId, userId])
+  @@index([tenantId, userId])
+  @@map("notification_read")
+}
+
+// ---------- Plataforma: empresas, personas y permisos ----------
+
+enum TenantStatus {
+  ACTIVO
+  SUSPENDIDO
+}
+
+enum UserStatus {
+  ACTIVO
+  DESACTIVADO
+}
+
+enum MembershipStatus {
+  INVITADO
+  ACTIVO
+  DESACTIVADO
+}
+
+enum RiskLevel {
+  BAJO
+  MEDIO
+  ALTO
+}
+
+model Tenant {
+  id           String       @id @default(uuid()) @db.Uuid
+  name         String
+  slug         String       @unique
+  // Solo una principal: índice único parcial en SQL (WHERE is_principal).
+  isPrincipal  Boolean      @default(false) @map("is_principal")
+  status       TenantStatus @default(ACTIVO)
+  baseCurrency String       @default("USD") @map("base_currency") @db.Char(3)
+  timezone     String       @default("America/Havana")
+  country      String       @default("CU") @db.Char(2)
+  settings     Json         @default("{}")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+  archivedAt   DateTime?    @map("archived_at")
+
+  memberships           Membership[]
+  roles                 Role[]
+  invitations           Invitation[]
+  auditEvents           AuditEvent[]
+  tenantProducts        TenantProduct[]
+  rateUsages            TenantRateUsage[]
+  competitors           Competitor[]
+  competitorContacts    CompetitorContact[]
+  sourceChannels        SourceChannel[]
+  strategies            Strategy[]
+  scrapeRuns            ScrapeRun[]
+  rawItems              RawItem[]
+  offers                Offer[]
+  offerPriceHistory     OfferPriceHistory[]
+  cleaningRules         CleaningRule[]
+  classificationLabels  ClassificationLabel[]
+  offerProductMatches   OfferProductMatch[]
+  recipeTests           RecipeTest[]
+  storeConnections      StoreConnection[]
+  storeSyncRuns         StoreSyncRun[]
+  storeProducts         StoreProduct[]
+  storeProductSnapshots StoreProductSnapshot[]
+  marketDailyStats      MarketDailyStat[]
+  marketReports         MarketReport[]
+  backgroundTasks       BackgroundTask[]
+  actionProposals       ActionProposal[]
+  assistantSessions     AssistantSession[]
+  assistantAttachments  AssistantAttachment[]
+  assistantMessages     AssistantMessage[]
+  knowledgeNodes        KnowledgeNode[]
+  knowledgeEdges        KnowledgeEdge[]
+  knowledgeEvents       KnowledgeEvent[]
+  agentGoals            AgentGoal[]
+  agentRuns             AgentRun[]
+  agentRunSteps         AgentRunStep[]
+  agentPlans            AgentPlan[]
+  agentPlanSteps        AgentPlanStep[]
+  agentPlanStepActions  AgentPlanStepAction[]
+  systemSettings        SystemSettings?
+  notifications         Notification[]
+  notificationReads     NotificationRead[]
+
+  @@map("tenant")
+}
+
+model User {
+  id             String     @id @default(uuid()) @db.Uuid
+  email          String     @unique
+  name           String?
+  passwordHash   String?    @map("password_hash")
+  emailVerified  DateTime?  @map("email_verified")
+  image          String?
+  status         UserStatus @default(ACTIVO)
+  // versión de sesión; sube al cambiar la contraseña e invalida los JWT anteriores.
+  sessionVersion Int        @default(1) @map("session_version")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+  archivedAt     DateTime?  @map("archived_at")
+
+  memberships         Membership[]
+  accounts            Account[]
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
+  auditEvents         AuditEvent[]
+  backgroundTasks     BackgroundTask[]
+  actionProposals     ActionProposal[]
+  assistantSessions   AssistantSession[]
+  knowledgeNodes      KnowledgeNode[]
+  knowledgeEvents     KnowledgeEvent[]
+  agentGoals          AgentGoal[]
+  agentPlans          AgentPlan[]
+  notifications       Notification[]
+  notificationReads   NotificationRead[]
+  scrapeRuns          ScrapeRun[]
+  marketReports       MarketReport[]
+
+  @@map("user")
+}
+
+model Role {
+  id         String    @id @default(uuid()) @db.Uuid
+  // null = plantilla global (Dueño, Compras, Ventas, Solo lectura).
+  tenantId   String?   @map("tenant_id") @db.Uuid
+  key        String
+  name       String
+  isTemplate Boolean   @default(false) @map("is_template")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  archivedAt DateTime? @map("archived_at")
+
+  tenant      Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  permissions RolePermission[]
+  memberships Membership[]
+  invitations Invitation[]
+
+  // Único por tenant; para plantillas (tenantId nulo) hay un índice parcial en SQL.
+  @@unique([tenantId, key])
+  @@index([tenantId])
+  @@map("role")
+}
+
+model Permission {
+  id          String    @id @default(uuid()) @db.Uuid
+  key         String    @unique
+  description String
+  risk        RiskLevel @default(BAJO)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  archivedAt  DateTime? @map("archived_at")
+
+  roles RolePermission[]
+
+  @@map("permission")
+}
+
+model RolePermission {
+  roleId       String   @map("role_id") @db.Uuid
+  permissionId String   @map("permission_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permission")
+}
+
+model Membership {
+  id         String           @id @default(uuid()) @db.Uuid
+  tenantId   String           @map("tenant_id") @db.Uuid
+  userId     String           @map("user_id") @db.Uuid
+  roleId     String           @map("role_id") @db.Uuid
+  status     MembershipStatus @default(INVITADO)
+  createdAt  DateTime         @default(now()) @map("created_at")
+  updatedAt  DateTime         @updatedAt @map("updated_at")
+  archivedAt DateTime?        @map("archived_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+  role   Role   @relation(fields: [roleId], references: [id])
+
+  @@unique([userId, tenantId])
+  @@index([tenantId])
+  @@map("membership")
+}
+
+// Tablas estándar del adaptador de Auth.js (nombres de campo del adaptador).
+model Account {
+  id                String  @id @default(uuid()) @db.Uuid
+  userId            String  @map("user_id") @db.Uuid
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("account")
+}
+
+model Session {
+  id           String   @id @default(uuid()) @db.Uuid
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id") @db.Uuid
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("session")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@id([identifier, token])
+  @@map("verification_token")
+}
+
+// Invitación a un tenant. El token viaja solo en el enlace; aquí se
+// guarda su hash (sha256). Se acepta con auth_accept_invitation (SQL).
+model Invitation {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  email      String
+  roleId     String    @map("role_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  invitedBy  String?   @map("invited_by") @db.Uuid
+  expiresAt  DateTime  @map("expires_at")
+  acceptedAt DateTime? @map("accepted_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  role   Role   @relation(fields: [roleId], references: [id])
+
+  @@index([tenantId])
+  @@map("invitation")
+}
+
+// Token de recuperación de contraseña: un solo uso, caduca en 1 h, se
+// guarda su hash. Sin acceso directo de la app (funciones auth_*_password_reset).
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_token")
+}
+
+// ---------- Catálogo ----------
+
+model Market {
+  id              String    @id @default(uuid()) @db.Uuid
+  key             String    @unique
+  name            String
+  comparableUnit  String    @map("comparable_unit")
+  attributeSchema Json      @default("{}") @map("attribute_schema")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  archivedAt      DateTime? @map("archived_at")
+
+  categories Category[]
+  dailyStats MarketDailyStat[]
+  reports    MarketReport[]
+
+  @@map("market")
+}
+
+model Category {
+  id         String    @id @default(uuid()) @db.Uuid
+  marketId   String    @map("market_id") @db.Uuid
+  parentId   String?   @map("parent_id") @db.Uuid
+  name       String
+  // Ruta materializada: "energia/paneles". Única: clave natural del seed.
+  path       String    @unique
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  archivedAt DateTime? @map("archived_at")
+
+  market     Market            @relation(fields: [marketId], references: [id])
+  parent     Category?         @relation("CategoryTree", fields: [parentId], references: [id])
+  children   Category[]        @relation("CategoryTree")
+  products   MasterProduct[]
+  dailyStats MarketDailyStat[]
+  offers     Offer[]
+
+  @@index([marketId])
+  @@index([parentId])
+  @@map("category")
+}
+
+model MasterProduct {
+  id            String    @id @default(uuid()) @db.Uuid
+  categoryId    String    @map("category_id") @db.Uuid
+  brand         String
+  model         String
+  attributes    Json      @default("{}")
+  comparableQty Decimal?  @map("comparable_qty") @db.Decimal(18, 4)
+  aliases       String[]  @default([])
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  archivedAt    DateTime? @map("archived_at")
+
+  category       Category            @relation(fields: [categoryId], references: [id])
+  tenantProducts TenantProduct[]
+  offerMatches   OfferProductMatch[]
+  dailyStats     MarketDailyStat[]
+
+  @@unique([brand, model])
+  @@index([categoryId])
+  @@map("master_product")
+}
+
+model TenantProduct {
+  id               String    @id @default(uuid()) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  masterProductId  String?   @map("master_product_id") @db.Uuid
+  sku              String
+  name             String
+  // Sin tabla de proveedores en esta etapa: sin FK.
+  supplierId       String?   @map("supplier_id") @db.Uuid
+  stockOnHand      Decimal   @default(0) @map("stock_on_hand") @db.Decimal(18, 4)
+  stockInTransit   Decimal   @default(0) @map("stock_in_transit") @db.Decimal(18, 4)
+  avgLandedCostUsd Decimal?  @map("avg_landed_cost_usd") @db.Decimal(18, 4)
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  archivedAt       DateTime? @map("archived_at")
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id])
+  masterProduct MasterProduct? @relation(fields: [masterProductId], references: [id])
+  storeProducts StoreProduct[]
+
+  @@unique([tenantId, sku])
+  @@index([tenantId])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "tenant_product_name_trgm_idx")
+  @@index([sku(ops: raw("gin_trgm_ops"))], type: Gin, map: "tenant_product_sku_trgm_idx")
+  @@map("tenant_product")
+}
+
+// ---------- Tasas de cambio ----------
+
+enum RateUsage {
+  IMPORTACION
+  VENTAS
+  MERCADO
+}
+
+model ExchangeRateSeries {
+  id         String    @id @default(uuid()) @db.Uuid
+  key        String    @unique
+  name       String
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  archivedAt DateTime? @map("archived_at")
+
+  rates  ExchangeRate[]
+  usages TenantRateUsage[]
+
+  @@map("exchange_rate_series")
+}
+
+model ExchangeRate {
+  id         String    @id @default(uuid()) @db.Uuid
+  seriesId   String    @map("series_id") @db.Uuid
+  from       String    @db.Char(3)
+  to         String    @db.Char(3)
+  // Mayor que cero: CHECK en SQL.
+  rate       Decimal   @db.Decimal(18, 4)
+  date       DateTime  @db.Date
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  archivedAt DateTime? @map("archived_at")
+
+  series ExchangeRateSeries @relation(fields: [seriesId], references: [id])
+
+  @@unique([seriesId, from, to, date])
+  @@index([seriesId, date])
+  @@map("exchange_rate")
+}
+
+model TenantRateUsage {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  usage      RateUsage
+  seriesId   String    @map("series_id") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  archivedAt DateTime? @map("archived_at")
+
+  tenant Tenant             @relation(fields: [tenantId], references: [id])
+  series ExchangeRateSeries @relation(fields: [seriesId], references: [id])
+
+  @@unique([tenantId, usage])
+  @@index([tenantId])
+  @@map("tenant_rate_usage")
+}
+
+// ---------- Mercado y recogida ----------
+
+enum SourceChannelType {
+  COMPETIDOR
+  COMPRAVENTA
+  // alta manual e importación de Excel.
+  MANUAL
+  IMPORTACION
+}
+
+enum SourceChannelStatus {
+  BORRADOR
+  ANALIZANDO
+  PENDIENTE
+  ACTIVO
+  PAUSADO
+  CON_ERROR
+  ARCHIVADO
+}
+
+enum StrategyStatus {
+  BORRADOR
+  PROPUESTA
+  APROBADA
+  RETIRADA
+}
+
+enum CreatedByKind {
+  PERSONA
+  AGENTE
+}
+
+enum ScrapeRunStatus {
+  EN_CURSO
+  COMPLETADA
+  FALLIDA
+  CANCELADA
+}
+
+enum RawItemStatus {
+  PENDIENTE
+  PROCESADO
+  APARTADO
+  DUPLICADO
+}
+
+enum OfferKind {
+  OFERTA
+  SOLICITUD
+}
+
+enum OfferItemType {
+  PRODUCTO
+  SERVICIO
+}
+
+enum OfferConfidence {
+  CONFIRMADO
+  RUMOR
+  DUDOSO
+}
+
+enum MatchMethod {
+  EXACTO
+  ATRIBUTOS
+  IA
+  MANUAL
+}
+
+enum MatchStatus {
+  PENDIENTE
+  CONFIRMADO
+  RECHAZADO
+}
+
+// Salud de la recogida: ROTO = no trae productos; DEGRADADO = trae pocos precios.
+enum ChannelHealth {
+  OK
+  DEGRADADO
+  ROTO
+}
+
+// Cómo lee la receta el sitio: json-ld, html, json-api o browser (Maxun).
+enum CollectionMethod {
+  JSON_LD
+  HTML
+  JSON_API
+  BROWSER
+}
+
+model Competitor {
+  id         String         @id @default(uuid()) @db.Uuid
+  tenantId   String         @map("tenant_id") @db.Uuid
+  name       String
+  province   String?
+  channels   String[]       @default([])
+  payment    String?
+  delivery   String?
+  warranty   String?
+  brands     String[]       @default([])
+  website    String?
+  categories String[]       @default([])
+  // null = todavía no se ha leído.
+  health     ChannelHealth?
+  createdAt  DateTime       @default(now()) @map("created_at")
+  updatedAt  DateTime       @updatedAt @map("updated_at")
+  archivedAt DateTime?      @map("archived_at")
+
+  tenant         Tenant              @relation(fields: [tenantId], references: [id])
+  contacts       CompetitorContact[]
+  offers         Offer[]
+  sourceChannels SourceChannel[]
+  dailyStats     MarketDailyStat[]
+
+  // Destino del enlace de source_channel, que incluye la empresa.
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@map("competitor")
+}
+
+// Campos cifrados (DEC-017): se guardan como bytea.
+model CompetitorContact {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  competitorId String    @map("competitor_id") @db.Uuid
+  nameEnc      Bytes?    @map("name_enc")
+  phoneEnc     Bytes?    @map("phone_enc")
+  emailEnc     Bytes?    @map("email_enc")
+  // HMAC-SHA256 del teléfono en E.164 (CONTACTS_HMAC_KEY).
+  phoneHash    String?   @map("phone_hash")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  archivedAt   DateTime? @map("archived_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  competitor Competitor @relation(fields: [competitorId], references: [id])
+
+  @@index([tenantId])
+  @@index([competitorId])
+  @@index([tenantId, phoneHash])
+  @@map("competitor_contact")
+}
+
+model SourceChannel {
+  id             String              @id @default(uuid()) @db.Uuid
+  tenantId       String              @map("tenant_id") @db.Uuid
+  // Competencia a la que pertenece; null = compraventa o sin asignar.
+  competitorId   String?             @map("competitor_id") @db.Uuid
+  name           String
+  baseUrl        String              @map("base_url")
+  // Ámbito dentro del mismo sitio (sección, búsqueda…); "" = sitio entero.
+  scopeKey       String              @default("") @map("scope_key")
+  type           SourceChannelType
+  zone           String?
+  currency       String?             @db.Char(3)
+  frequency      String?
+  status         SourceChannelStatus @default(BORRADOR)
+  startUrls      String[]            @default([]) @map("start_urls")
+  credentialsEnc Bytes?              @map("credentials_enc")
+  limits         Json                @default("{}")
+  // Hora local (0-23) de la lectura diaria; null = no se programa.
+  dailyHour      Int?                @map("daily_hour")
+  timezone       String              @default("America/Havana")
+  // null = todavía no se ha leído.
+  health         ChannelHealth?
+  method         CollectionMethod?
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+  archivedAt     DateTime?           @map("archived_at")
+
+  tenant     Tenant      @relation(fields: [tenantId], references: [id])
+  // Con la empresa en la clave: la base rechaza la competencia de otra.
+  competitor Competitor? @relation(fields: [tenantId, competitorId], references: [tenantId, id], onDelete: Restrict)
+  strategies Strategy[]
+  runs       ScrapeRun[]
+  offers     Offer[]
+
+  @@unique([tenantId, baseUrl, scopeKey])
+  @@index([tenantId])
+  @@index([tenantId, competitorId])
+  @@map("source_channel")
+}
+
+model Strategy {
+  id            String         @id @default(uuid()) @db.Uuid
+  tenantId      String         @map("tenant_id") @db.Uuid
+  channelId     String         @map("channel_id") @db.Uuid
+  version       Int
+  json          Json
+  status        StrategyStatus @default(BORRADOR)
+  // Solo una activa por canal: índice único parcial en SQL (WHERE is_active).
+  isActive      Boolean        @default(false) @map("is_active")
+  createdBy     CreatedByKind  @map("created_by")
+  // Persona que la aprobó; sin aprobar no se activa (RULE-019).
+  // CHECK en SQL: activa exige APROBADA, approved_by y approved_at.
+  approvedBy    String?        @map("approved_by") @db.Uuid
+  approvedAt    DateTime?      @map("approved_at")
+  // Versión de la que parte y por qué se cambió.
+  parentVersion Int?           @map("parent_version")
+  reason        String?
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+  archivedAt    DateTime?      @map("archived_at")
+
+  tenant  Tenant        @relation(fields: [tenantId], references: [id])
+  channel SourceChannel @relation(fields: [channelId], references: [id])
+  runs    ScrapeRun[]
+  tests   RecipeTest[]
+
+  @@unique([channelId, version])
+  @@index([tenantId])
+  @@map("strategy")
+}
+
+// Prueba de una receta: muestra de productos y métricas que ve la persona.
+model RecipeTest {
+  id         String        @id @default(uuid()) @db.Uuid
+  tenantId   String        @map("tenant_id") @db.Uuid
+  strategyId String        @map("strategy_id") @db.Uuid
+  sample     Json
+  metrics    Json
+  // SHA-256 en hexadecimal de la receta probada.
+  recipeHash String?       @map("recipe_hash") @db.Char(64)
+  passed     Boolean?
+  createdBy  CreatedByKind @map("created_by")
+  createdAt  DateTime      @default(now()) @map("created_at")
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+  strategy Strategy @relation(fields: [strategyId], references: [id])
+
+  @@index([tenantId])
+  @@index([strategyId, createdAt])
+  @@map("recipe_test")
+}
+
+model ScrapeRun {
+  id                String          @id @default(uuid()) @db.Uuid
+  tenantId          String          @map("tenant_id") @db.Uuid
+  channelId         String          @map("channel_id") @db.Uuid
+  strategyId        String?         @map("strategy_id") @db.Uuid
+  // Persona que la pidió; null = programada.
+  userId            String?         @map("user_id") @db.Uuid
+  // Día de la lectura programada. Una por canal y día: índice único parcial en SQL.
+  scheduledFor      DateTime?       @map("scheduled_for") @db.Date
+  startedAt         DateTime        @default(now()) @map("started_at")
+  endedAt           DateTime?       @map("ended_at")
+  // Sin dos EN_CURSO por canal: índice único parcial en SQL.
+  status            ScrapeRunStatus @default(EN_CURSO)
+  pagesVisited      Int             @default(0) @map("pages_visited")
+  itemsExtracted    Int             @default(0) @map("items_extracted")
+  itemsWithoutPrice Int             @default(0) @map("items_without_price")
+  stats             Json            @default("{}")
+  errors            Json            @default("[]")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  tenant       Tenant              @relation(fields: [tenantId], references: [id])
+  channel      SourceChannel       @relation(fields: [channelId], references: [id])
+  strategy     Strategy?           @relation(fields: [strategyId], references: [id])
+  user         User?               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  rawItems     RawItem[]
+  priceHistory OfferPriceHistory[]
+
+  @@index([tenantId])
+  @@index([channelId, startedAt])
+  @@map("scrape_run")
+}
+
+model RawItem {
+  id         String        @id @default(uuid()) @db.Uuid
+  tenantId   String        @map("tenant_id") @db.Uuid
+  runId      String        @map("run_id") @db.Uuid
+  url        String
+  capturedAt DateTime      @default(now()) @map("captured_at")
+  payload    Json
+  status     RawItemStatus @default(PENDIENTE)
+  offerId    String?       @map("offer_id") @db.Uuid
+  createdAt  DateTime      @default(now()) @map("created_at")
+  updatedAt  DateTime      @updatedAt @map("updated_at")
+
+  tenant Tenant    @relation(fields: [tenantId], references: [id])
+  run    ScrapeRun @relation(fields: [runId], references: [id])
+  offer  Offer?    @relation(fields: [offerId], references: [id])
+
+  @@index([tenantId])
+  @@index([runId])
+  @@index([offerId])
+  @@map("raw_item")
+}
+
+model Offer {
+  id              String          @id @default(uuid()) @db.Uuid
+  tenantId        String          @map("tenant_id") @db.Uuid
+  channelId       String          @map("channel_id") @db.Uuid
+  competitorId    String?         @map("competitor_id") @db.Uuid
+  categoryId      String?         @map("category_id") @db.Uuid
+  externalId      String          @map("external_id")
+  kind            OfferKind       @default(OFERTA)
+  itemType        OfferItemType   @default(PRODUCTO) @map("item_type")
+  title           String
+  brand           String?
+  sku             String?
+  sellerName      String?         @map("seller_name")
+  sellerPhoneEnc  Bytes?          @map("seller_phone_enc")
+  phoneHash       String?         @map("phone_hash")
+  // nombre de un vendedor particular, cifrado; sellerName solo para tiendas.
+  sellerNameEnc   Bytes?          @map("seller_name_enc")
+  province        String?
+  currentPrice    Decimal?        @map("current_price") @db.Decimal(18, 4)
+  currency        String?         @db.Char(3)
+  // NULL con precio = no había tasa MERCADO para la fecha (precio marcado).
+  currentPriceUsd Decimal?        @map("current_price_usd") @db.Decimal(18, 4)
+  note            String?
+  condition       String?
+  url             String?
+  confidence      OfferConfidence @default(DUDOSO)
+  firstSeenAt     DateTime        @default(now()) @map("first_seen_at")
+  lastSeenAt      DateTime        @default(now()) @map("last_seen_at")
+  // Todas las URL con las que se ha visto: el mismo producto sale en varias.
+  seenUrls        String[]        @default([]) @map("seen_urls")
+  // Días seguidos en que una lectura completa no la trajo, y el último contado
+  // (dos lecturas el mismo día cuentan una). Al verla vuelve a 0 (RULE-021).
+  absentDays      Int             @default(0) @map("absent_days")
+  lastAbsentOn    DateTime?       @map("last_absent_on") @db.Date
+  available       Boolean         @default(true)
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+  archivedAt      DateTime?       @map("archived_at")
+
+  tenant       Tenant              @relation(fields: [tenantId], references: [id])
+  channel      SourceChannel       @relation(fields: [channelId], references: [id])
+  competitor   Competitor?         @relation(fields: [competitorId], references: [id])
+  category     Category?           @relation(fields: [categoryId], references: [id])
+  priceHistory OfferPriceHistory[]
+  matches      OfferProductMatch[]
+  rawItems     RawItem[]
+
+  @@unique([channelId, externalId])
+  @@index([tenantId])
+  @@index([tenantId, channelId, lastSeenAt])
+  @@index([tenantId, phoneHash])
+  @@index([tenantId, categoryId])
+  @@index([tenantId, competitorId])
+  @@map("offer")
+}
+
+// Append-only (trigger en SQL). Se crea solo si cambia importe o moneda (ALM-02).
+model OfferPriceHistory {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  offerId    String    @map("offer_id") @db.Uuid
+  amount     Decimal   @db.Decimal(18, 4)
+  currency   String    @db.Char(3)
+  amountUsd  Decimal?  @map("amount_usd") @db.Decimal(18, 4)
+  rate       Decimal?  @db.Decimal(28, 10)
+  // Fecha y serie de la tasa aplicada.
+  rateDate   DateTime? @map("rate_date") @db.Date
+  rateSeries String?   @map("rate_series")
+  date       DateTime  @default(now())
+  runId      String?   @map("run_id") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id])
+  offer  Offer      @relation(fields: [offerId], references: [id])
+  run    ScrapeRun? @relation(fields: [runId], references: [id])
+
+  @@index([tenantId])
+  @@index([offerId, date])
+  @@index([tenantId, date])
+  @@index([runId])
+  @@map("offer_price_history")
+}
+
+model CleaningRule {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  name       String
+  pattern    String
+  action     String
+  enabled    Boolean   @default(true)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  archivedAt DateTime? @map("archived_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+  @@map("cleaning_rule")
+}
+
+model ClassificationLabel {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  key        String
+  name       String
+  pattern    String?
+  action     String?
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  archivedAt DateTime? @map("archived_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, key])
+  @@index([tenantId])
+  @@map("classification_label")
+}
+
+model OfferProductMatch {
+  id              String      @id @default(uuid()) @db.Uuid
+  tenantId        String      @map("tenant_id") @db.Uuid
+  offerId         String      @map("offer_id") @db.Uuid
+  masterProductId String      @map("master_product_id") @db.Uuid
+  method          MatchMethod
+  confidence      Decimal     @db.Decimal(7, 4)
+  // Un solo CONFIRMADO por oferta: índice único parcial en SQL.
+  status          MatchStatus @default(PENDIENTE)
+  // Persona que lo confirmó o rechazó.
+  decidedBy       String?     @map("decided_by") @db.Uuid
+  decidedAt       DateTime?   @map("decided_at")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id])
+  offer         Offer         @relation(fields: [offerId], references: [id])
+  masterProduct MasterProduct @relation(fields: [masterProductId], references: [id])
+
+  @@unique([offerId, masterProductId])
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([masterProductId, status])
+  @@map("offer_product_match")
+}
+
+// ---------- Tienda propia (TioDomin, solo lectura) ----------
+
+enum StoreConnectionStatus {
+  SIN_CONFIGURAR
+  CONECTADA
+  CON_ERROR
+}
+
+enum StoreSyncStatus {
+  EN_CURSO
+  COMPLETADA
+  FALLIDA
+}
+
+// Hasta dónde llegó una lectura. Con PARCIAL no se deduce nada de una ausencia.
+enum StoreReadState {
+  COMPLETA
+  PARCIAL
+  SIN_CONFIGURAR
+}
+
+// Conexión con la tienda. Las credenciales viven en el entorno, nunca aquí.
+model StoreConnection {
+  id         String                @id @default(uuid()) @db.Uuid
+  tenantId   String                @map("tenant_id") @db.Uuid
+  baseUrl    String                @map("base_url")
+  status     StoreConnectionStatus @default(SIN_CONFIGURAR)
+  lastSyncAt DateTime?             @map("last_sync_at")
+  lastError  String?               @map("last_error")
+  createdAt  DateTime              @default(now()) @map("created_at")
+  updatedAt  DateTime              @updatedAt @map("updated_at")
+
+  tenant   Tenant         @relation(fields: [tenantId], references: [id])
+  syncRuns StoreSyncRun[]
+  products StoreProduct[]
+
+  @@unique([tenantId, baseUrl])
+  @@map("store_connection")
+}
+
+model StoreSyncRun {
+  id             String          @id @default(uuid()) @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
+  connectionId   String          @map("connection_id") @db.Uuid
+  startedAt      DateTime        @default(now()) @map("started_at")
+  endedAt        DateTime?       @map("ended_at")
+  // Sin dos EN_CURSO por conexión: índice único parcial en SQL.
+  status         StoreSyncStatus @default(EN_CURSO)
+  productsSeen   Int             @default(0) @map("products_seen")
+  // Van aparte: es normal leer el catálogo entero y las existencias a medias.
+  catalogState   StoreReadState? @map("catalog_state")
+  inventoryState StoreReadState? @map("inventory_state")
+  errors         Json            @default("[]")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  tenant     Tenant                 @relation(fields: [tenantId], references: [id])
+  connection StoreConnection        @relation(fields: [connectionId], references: [id])
+  snapshots  StoreProductSnapshot[]
+
+  @@index([tenantId])
+  @@index([connectionId, startedAt])
+  @@map("store_sync_run")
+}
+
+model StoreProduct {
+  id               String    @id @default(uuid()) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  connectionId     String    @map("connection_id") @db.Uuid
+  externalId       String    @map("external_id")
+  // Producto padre en la tienda, si es una variante.
+  parentExternalId String?   @map("parent_external_id")
+  slug             String?
+  sku              String?
+  name             String
+  brand            String?
+  category         String?
+  // Todas las que da la tienda; `category` es la principal.
+  categories       String[]  @default([])
+  // null = la tienda no permite saberlo.
+  hasVariants      Boolean?  @map("has_variants")
+  // La tienda lo tiene, pero no lo enseña. null = visible.
+  hiddenAt         DateTime? @map("hidden_at")
+  // Nuestro producto; null = sin unir.
+  tenantProductId  String?   @map("tenant_product_id") @db.Uuid
+  firstSeenAt      DateTime  @default(now()) @map("first_seen_at")
+  lastSeenAt       DateTime  @default(now()) @map("last_seen_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  tenant        Tenant                 @relation(fields: [tenantId], references: [id])
+  connection    StoreConnection        @relation(fields: [connectionId], references: [id])
+  tenantProduct TenantProduct?         @relation(fields: [tenantProductId], references: [id])
+  snapshots     StoreProductSnapshot[]
+
+  @@unique([connectionId, externalId])
+  @@index([tenantId, sku])
+  @@index([tenantProductId])
+  @@map("store_product")
+}
+
+// Foto diaria de un producto de la tienda.
+model StoreProductSnapshot {
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  storeProductId String    @map("store_product_id") @db.Uuid
+  syncRunId      String?   @map("sync_run_id") @db.Uuid
+  day            DateTime  @db.Date
+  price          Decimal?  @db.Decimal(18, 4)
+  salePrice      Decimal?  @map("sale_price") @db.Decimal(18, 4)
+  currency       String?   @db.Char(3)
+  priceUsd       Decimal?  @map("price_usd") @db.Decimal(18, 4)
+  salePriceUsd   Decimal?  @map("sale_price_usd") @db.Decimal(18, 4)
+  // Rango de precios de las variantes; null = precio único.
+  priceFrom      Decimal?  @map("price_from") @db.Decimal(18, 4)
+  priceTo        Decimal?  @map("price_to") @db.Decimal(18, 4)
+  priceFromUsd   Decimal?  @map("price_from_usd") @db.Decimal(18, 4)
+  priceToUsd     Decimal?  @map("price_to_usd") @db.Decimal(18, 4)
+  rate           Decimal?  @db.Decimal(28, 10)
+  // Fecha y serie de la tasa aplicada.
+  rateDate       DateTime? @map("rate_date") @db.Date
+  rateSeries     String?   @map("rate_series")
+  // Si se puede comprar: lo único que se sabe de las existencias sin cuenta.
+  available      Boolean?
+  // Avisos de la lectura: por qué falta un dato o cuál es dudoso.
+  warnings       String[]  @default([])
+  // null = la tienda no lo informa (hace falta cuenta).
+  stock          Decimal?  @db.Decimal(18, 4)
+  sold           Decimal?  @db.Decimal(18, 4)
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  storeProduct StoreProduct  @relation(fields: [storeProductId], references: [id])
+  syncRun      StoreSyncRun? @relation(fields: [syncRunId], references: [id])
+
+  @@unique([storeProductId, day])
+  @@index([tenantId, day])
+  @@map("store_product_snapshot")
+}
+
+// ---------- Estudio de mercado ----------
+
+// Resumen de un día. Categoría, producto y competidor vacíos = total del nivel
+// superior. Mide lo ofertado, no lo vendido (RULE-022).
+model MarketDailyStat {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  day             DateTime @db.Date
+  marketId        String   @map("market_id") @db.Uuid
+  categoryId      String?  @map("category_id") @db.Uuid
+  masterProductId String?  @map("master_product_id") @db.Uuid
+  competitorId    String?  @map("competitor_id") @db.Uuid
+  offers          Int
+  sellers         Int
+  minUsd          Decimal? @map("min_usd") @db.Decimal(18, 4)
+  medianUsd       Decimal? @map("median_usd") @db.Decimal(18, 4)
+  maxUsd          Decimal? @map("max_usd") @db.Decimal(18, 4)
+  // Por unidad comparable del mercado (USD/W, USD/m…).
+  minUnitUsd      Decimal? @map("min_unit_usd") @db.Decimal(18, 6)
+  medianUnitUsd   Decimal? @map("median_unit_usd") @db.Decimal(18, 6)
+  maxUnitUsd      Decimal? @map("max_unit_usd") @db.Decimal(18, 6)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id])
+  market        Market         @relation(fields: [marketId], references: [id])
+  category      Category?      @relation(fields: [categoryId], references: [id])
+  masterProduct MasterProduct? @relation(fields: [masterProductId], references: [id])
+  competitor    Competitor?    @relation(fields: [competitorId], references: [id])
+
+  // En SQL es NULLS NOT DISTINCT: tampoco se repite con columnas vacías.
+  @@unique([tenantId, day, marketId, categoryId, masterProductId, competitorId], map: "market_daily_stat_day_key")
+  @@index([tenantId, masterProductId, day])
+  @@map("market_daily_stat")
+}
+
+// Informe de mercado guardado. sources: [{title, url?, date}].
+model MarketReport {
+  id         String        @id @default(uuid()) @db.Uuid
+  tenantId   String        @map("tenant_id") @db.Uuid
+  // null = todos los mercados.
+  marketId   String?       @map("market_id") @db.Uuid
+  title      String
+  body       String
+  figures    Json          @default("{}")
+  sources    Json          @default("[]")
+  periodFrom DateTime      @map("period_from") @db.Date
+  periodTo   DateTime      @map("period_to") @db.Date
+  createdBy  CreatedByKind @map("created_by")
+  userId     String?       @map("user_id") @db.Uuid
+  createdAt  DateTime      @default(now()) @map("created_at")
+  updatedAt  DateTime      @updatedAt @map("updated_at")
+  archivedAt DateTime?     @map("archived_at")
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id])
+  market Market? @relation(fields: [marketId], references: [id])
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+  @@map("market_report")
 }

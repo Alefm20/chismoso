@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
-import { StrictMode } from "react"
+import { StrictMode, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -394,5 +394,39 @@ describe("S4b · alto y hidratación", () => {
     errors.mockRestore()
     host.remove()
     expect(mismatch).toBe(false)
+  })
+})
+
+describe("repintado de las filas", () => {
+  const table = (cols: DataTableColumn<Row>[]) => <DataTable<Row> tableId="test" columns={cols} data={rows} getRowId={(r) => r.id} />
+
+  it("si cambian las columnas, las celdas se repintan aunque los datos sean los mismos", () => {
+    const withSuffix = (suffix: string): DataTableColumn<Row>[] => [{ id: "name", header: "Nombre", cell: ({ row }) => `${row.original.name} ${suffix}` }]
+    const { rerender } = render(table(withSuffix("antes")))
+    rerender(table(withSuffix("después")))
+    expect(screen.getByText("Acme después")).toBeTruthy()
+    expect(screen.queryByText("Acme antes")).toBeNull()
+  })
+
+  it("si no cambian ni las columnas ni los datos, no se repinta ninguna celda", () => {
+    const cell = vi.fn(({ row }: { row: { original: Row } }) => row.original.name)
+    const cols: DataTableColumn<Row>[] = [{ id: "name", header: "Nombre", cell }]
+    const { rerender } = render(table(cols))
+    const painted = cell.mock.calls.length
+    rerender(table(cols))
+    rerender(table(cols))
+    expect(cell.mock.calls.length).toBe(painted)
+  })
+
+  it("lo que hay abierto dentro de una celda sigue abierto al cambiar las columnas", () => {
+    function Toggle() {
+      const [open, setOpen] = useState(false)
+      return <button onClick={() => setOpen(true)}>{open ? "abierto" : "cerrado"}</button>
+    }
+    const cols = (): DataTableColumn<Row>[] => [{ id: "name", header: "Nombre", cell: () => <Toggle /> }]
+    const { rerender } = render(table(cols()))
+    fireEvent.click(screen.getAllByRole("button", { name: "cerrado" })[0])
+    rerender(table(cols()))
+    expect(screen.getByRole("button", { name: "abierto" })).toBeTruthy()
   })
 })

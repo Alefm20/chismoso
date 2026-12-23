@@ -10,39 +10,52 @@ import {
   type ListProposalsQuery,
 } from './proposals.schemas.js';
 import { ProposalsService } from './proposals.service.js';
+import { SkipAuditTx } from '../../../core/audit/audit.interceptor.js';
+import { RequirePermission } from '../../../core/auth/decorators.js';
+import { viewerOf } from '../../../core/context/identity.js';
+import { Ctx, type RequestCtx } from '../../../core/context/request-context.js';
 
 // El agente (clave del plugin) propone; la persona (clave web) confirma o
-// rechaza. La ejecución real solo ocurre en `confirm`.
+// rechaza las suyas. La ejecución real solo ocurre en `confirm`, que puede tardar:
+// el servicio audita cada paso por su cuenta (SkipAuditTx).
 @ApiTags('assistant')
 @Controller('assistant/proposals')
 export class ProposalsController {
   constructor(private readonly proposals: ProposalsService) {}
 
   @Post()
+  @RequirePermission('ia.usar')
+  @SkipAuditTx()
   @ApiBody({ schema: zodBodySchema(createProposalSchema) })
-  create(@Body(new ZodValidationPipe(createProposalSchema)) body: CreateProposalInput, @Req() req: Request) {
-    return this.proposals.create(body, req.client ?? 'web');
+  create(@Ctx() ctx: RequestCtx, @Body(new ZodValidationPipe(createProposalSchema)) body: CreateProposalInput, @Req() req: Request) {
+    return this.proposals.create(viewerOf(ctx), body, req.client ?? 'web');
   }
 
   @Get()
-  list(@Query(new ZodValidationPipe(listProposalsQuerySchema)) query: ListProposalsQuery) {
-    return this.proposals.list(query.status);
+  @RequirePermission('ia.usar')
+  list(@Ctx() ctx: RequestCtx, @Query(new ZodValidationPipe(listProposalsQuerySchema)) query: ListProposalsQuery) {
+    return this.proposals.list(viewerOf(ctx), query.status);
   }
 
   @Get(':id')
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.proposals.get(id);
+  @RequirePermission('ia.usar')
+  get(@Ctx() ctx: RequestCtx, @Param('id', ParseUUIDPipe) id: string) {
+    return this.proposals.get(viewerOf(ctx), id);
   }
 
   @Post(':id/confirm')
+  @RequirePermission('ia.aprobar')
+  @SkipAuditTx()
   @HttpCode(200)
-  confirm(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
-    return this.proposals.confirm(id, req.client ?? 'web');
+  confirm(@Ctx() ctx: RequestCtx, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+    return this.proposals.confirm(viewerOf(ctx), id, req.client ?? 'web');
   }
 
   @Post(':id/reject')
+  @RequirePermission('ia.usar')
+  @SkipAuditTx()
   @HttpCode(200)
-  reject(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
-    return this.proposals.reject(id, req.client ?? 'web');
+  reject(@Ctx() ctx: RequestCtx, @Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+    return this.proposals.reject(viewerOf(ctx), id, req.client ?? 'web');
   }
 }

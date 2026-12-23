@@ -15,6 +15,9 @@ export default defineConfig({
       RESUME_STORAGE_DIR: join(tmpdir(), 'chismoso-e2e-adjuntos'),
       // Que las skills del chat no dependan del .env local.
       ASSISTANT_PLUGIN_DIR: '../claude',
+      // Solo para firmar y verificar las sesiones de los tests.
+      AUTH_SECRET: 'secreto-solo-para-los-e2e-0123456789abcdef',
+      WEB_ORIGIN: 'http://web.test',
     },
     // Todos los specs comparten la base de pruebas (Postgres real, DEC-028); en
     // paralelo, el cleanup sin filtro de un spec puede borrar filas que

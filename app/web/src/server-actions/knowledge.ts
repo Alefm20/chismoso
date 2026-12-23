@@ -1,7 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { ApiError } from "@/lib/api/client"
+import { apiFetch } from "@/lib/api/client"
 import {
   KNOWLEDGE_LAYERS,
   KNOWLEDGE_STATUSES,
@@ -14,45 +14,15 @@ import {
   type KnowledgeOverview,
   type KnowledgeProjectResult,
 } from "@/lib/api/knowledge-types"
+import { attempt } from "./result"
 import { INVALID_PARAMS, isOneOf, isOptionalString, isUuid } from "./validation"
 
 type Result<T> = { data: T; error: null } | { data: null; error: string }
 
-// KnowledgeController no documenta query ni respuestas en OpenAPI (como
-// tasks/audit, ver agent/page.tsx), así que se llama con fetch directo desde
-// el servidor; X-Client-Key nunca llega al navegador (DEC-010).
-async function knowledgeFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${process.env.API_URL}${path}`, {
-    ...init,
-    headers: {
-      "X-Client-Key": process.env.WEB_CLIENT_KEY ?? "",
-      ...(init?.body ? { "Content-Type": "application/json" } : {}),
-    },
-    cache: "no-store",
-  })
-  if (!res.ok) {
-    let message = res.statusText
-    try {
-      const body = (await res.json()) as { message?: unknown }
-      if (body?.message) message = String(body.message)
-    } catch {
-      // cuerpo no JSON: se queda statusText
-    }
-    throw new ApiError(res.status, message)
-  }
-  return res.json() as Promise<T>
-}
-
-async function attempt<T>(fn: () => Promise<T>): Promise<Result<T>> {
-  try {
-    return { data: await fn(), error: null }
-  } catch (err) {
-    return { data: null, error: err instanceof ApiError ? err.message : "Error inesperado" }
-  }
-}
+// KnowledgeController no documenta query ni respuestas en OpenAPI: se llama con apiFetch.
 
 export async function getKnowledgeOverview(): Promise<Result<KnowledgeOverview>> {
-  return attempt(() => knowledgeFetch<KnowledgeOverview>("/knowledge/overview"))
+  return attempt(() => apiFetch<KnowledgeOverview>("/knowledge/overview"))
 }
 
 export async function listKnowledgeNodes(
@@ -77,17 +47,17 @@ export async function listKnowledgeNodes(
   if (type) params.set("type", type)
   if (status) params.set("status", status)
   if (layer) params.set("layer", layer)
-  return attempt(() => knowledgeFetch<KnowledgeNodeList>(`/knowledge/nodes?${params}`))
+  return attempt(() => apiFetch<KnowledgeNodeList>(`/knowledge/nodes?${params}`))
 }
 
 export async function getKnowledgeNode(id: string): Promise<Result<KnowledgeNodeDetail>> {
   if (!isUuid(id)) return { data: null, error: INVALID_PARAMS }
-  return attempt(() => knowledgeFetch<KnowledgeNodeDetail>(`/knowledge/nodes/${id}`))
+  return attempt(() => apiFetch<KnowledgeNodeDetail>(`/knowledge/nodes/${id}`))
 }
 
 export async function rebuildKnowledge(): Promise<Result<KnowledgeProjectResult>> {
   const result = await attempt(() =>
-    knowledgeFetch<KnowledgeProjectResult>("/knowledge/project", { method: "POST" }),
+    apiFetch<KnowledgeProjectResult>("/knowledge/project", { method: "POST" }),
   )
   if (result.error === null) revalidatePath("/agent")
   return result
@@ -107,7 +77,7 @@ export async function getKnowledgeNeighbors(
     includeRejected: String(includeRejected),
   })
   return attempt(() =>
-    knowledgeFetch<KnowledgeNeighbors>(`/knowledge/nodes/${id}/neighbors?${params}`),
+    apiFetch<KnowledgeNeighbors>(`/knowledge/nodes/${id}/neighbors?${params}`),
   )
 }
 
@@ -132,7 +102,7 @@ export async function curateKnowledgeNode(
     body = { decision: curation.decision }
   }
   const result = await attempt(() =>
-    knowledgeFetch<KnowledgeNode>(`/knowledge/nodes/${id}`, {
+    apiFetch<KnowledgeNode>(`/knowledge/nodes/${id}`, {
       method: "PATCH",
       body: JSON.stringify(body),
     }),

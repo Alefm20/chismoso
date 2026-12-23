@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { randomUUID } from 'node:crypto';
 import { vi } from 'vitest';
+import { TENANT } from '../../../core/prisma/fake-tenant-db.js';
 
 export function planFakeDb() {
   const plans: Record<string, any>[] = [];
@@ -35,13 +36,17 @@ export function planFakeDb() {
     agentPlan: {
       create: vi.fn(async ({ data }: any) => {
         const { steps: nested, ...rest } = data;
-        const p = { id: randomUUID(), status: 'PROPOSED', claudeCalls: 0, tokensUsed: 0, summary: null, error: null, approvedAt: null, rejectedAt: null, startedAt: null, finishedAt: null, createdAt: new Date(), updatedAt: new Date(), ...rest };
+        const p = { id: randomUUID(), tenantId: TENANT, userId: null, approvedBy: null, status: 'PROPOSED', claudeCalls: 0, tokensUsed: 0, summary: null, error: null, approvedAt: null, rejectedAt: null, startedAt: null, finishedAt: null, createdAt: new Date(), updatedAt: new Date(), ...rest };
         plans.push(p);
-        for (const s of nested.create) steps.push({ id: id('step'), planId: p.id, status: 'PENDING', report: null, claudeCalls: 0, tokensUsed: 0, error: null, startedAt: null, finishedAt: null, ...s });
+        for (const s of nested.create) steps.push({ id: id('step'), tenantId: TENANT, planId: p.id, status: 'PENDING', report: null, claudeCalls: 0, tokensUsed: 0, error: null, startedAt: null, finishedAt: null, ...s });
         return withSteps(p);
       }),
       findUnique: vi.fn(async ({ where }: any) => {
         const p = plans.find((x) => x.id === where.id);
+        return p ? withSteps(p) : null;
+      }),
+      findFirst: vi.fn(async ({ where }: any) => {
+        const p = plans.find((x) => match(x, where));
         return p ? withSteps(p) : null;
       }),
       findMany: vi.fn(async ({ where }: any = {}) => plans.filter((p) => match(p, where)).map(withSteps)),
@@ -58,7 +63,7 @@ export function planFakeDb() {
     },
     agentPlanStep: {
       count: vi.fn(async ({ where }: any) => steps.filter((s) => match(s, where)).length),
-      findMany: vi.fn(async ({ where }: any) => steps.filter((s) => match(s, where)).map((s) => ({ ...s }))),
+      findMany: vi.fn(async ({ where }: any) => steps.filter((s) => match(s, where)).map((s) => ({ ...s, plan: { ...plans.find((p) => p.id === s.planId) } }))),
       updateMany: vi.fn(async ({ where, data }: any) => {
         const rows = steps.filter((s) => match(s, where));
         rows.forEach((r) => apply(r, data));
@@ -89,11 +94,11 @@ export function planFakeDb() {
       }),
     },
   };
-  prisma.$transaction = vi.fn(async (fn: any) => fn(prisma));
   prisma.$executeRaw = vi.fn(async () => 0);
   const audit = { record: vi.fn(async (e: any) => void audits.push(e)) };
   const notifications_ = {
-    notify: vi.fn(async (n: any) => {
+    notify: vi.fn(async (who: any, input: any) => {
+      const n = { ...input, userId: who.userId };
       if (n.dedupeKey && notifications.some((x) => x.dedupeKey === n.dedupeKey)) return null;
       notifications.push(n);
       return n;

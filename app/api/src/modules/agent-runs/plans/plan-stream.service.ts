@@ -1,9 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Observable } from 'rxjs';
-import { PrismaService } from '../../../core/prisma/prisma.service.js';
+import { visiblePlans, type Viewer } from '../../../core/context/identity.js';
+import { TenantDb } from '../../../core/prisma/tenant-db.js';
 import { PlanEventsService, type PlanEvent } from './plan-events.service.js';
 
-export interface PlanStreamEvent extends PlanEvent {
+type PlanChange = Omit<PlanEvent, 'tenantId' | 'userId'>;
+export interface PlanStreamEvent extends PlanChange {
   at: string;
 }
 
@@ -30,28 +32,29 @@ export class PlanStreamService {
   private readonly logger = new Logger(PlanStreamService.name);
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly db: TenantDb,
     private readonly events: PlanEventsService,
   ) {}
 
-  stream(planId?: string, pollMs = PLAN_POLL_MS): Observable<PlanStreamEvent> {
+  /** Solo los planes que `viewer` puede ver: por la memoria llegan los de todas las empresas. */
+  stream(viewer: Viewer, planId?: string, pollMs = PLAN_POLL_MS): Observable<PlanStreamEvent> {
+    const mine = visiblePlans(viewer);
     return new Observable<PlanStreamEvent>((sub) => {
       const snaps = new Map<string, Snap>();
-      const buffered: PlanEvent[] = [];
+      const buffered: PlanChange[] = [];
       let ready = false;
       let busy = false;
       let closed = false;
 
-      const stamp = (e: PlanEvent): PlanStreamEvent => ({ ...e, at: new Date().toISOString() });
-      const emit = (e: PlanEvent) => {
-        if (!closed) sub.next(stamp(e));
+      const emit = (e: PlanChange) => {
+        if (!closed) sub.next({ ...e, at: new Date().toISOString() });
       };
       const finish = () => {
         if (closed) return;
         closed = true;
         sub.complete();
       };
-      const apply = (e: PlanEvent) => {
+      const apply = (e: PlanChange) => {
         const snap = snaps.get(e.planId);
         if (!snap) return;
         if (e.type === 'plan.status') snap.status = e.status;
@@ -59,7 +62,8 @@ export class PlanStreamService {
         else if (e.type === 'step.action' && e.stepOrder !== undefined) snap.actions.set(e.stepOrder, e.action ?? null);
       };
 
-      const local = this.events.events$.subscribe((e) => {
+      const local = this.events.events$.subscribe(({ tenantId, userId, ...e }) => {
+        if (tenantId !== viewer.tenantId || ('userId' in mine && userId !== mine.userId)) return;
         if (planId && e.planId !== planId) return;
         emit(e);
         if (ready) apply(e);
@@ -88,16 +92,16 @@ export class PlanStreamService {
 
       const fetchRows = async (): Promise<Row[]> => {
         const include = { steps: { select: { order: true, status: true, currentAction: true } } };
-        if (planId) {
-          const row = await this.prisma.agentPlan.findUnique({ where: { id: planId }, include });
-          return row ? [row] : [];
-        }
-        const tracked = [...snaps.keys()];
-        const [live, followed] = await Promise.all([
-          this.prisma.agentPlan.findMany({ where: { status: { in: LIVE as never } }, include }),
-          tracked.length ? this.prisma.agentPlan.findMany({ where: { id: { in: tracked } }, include }) : Promise.resolve([]),
-        ]);
-        return [...new Map([...live, ...followed].map((r) => [r.id, r])).values()];
+        return this.db.run(viewer.tenantId, async (tx) => {
+          if (planId) {
+            const row = await tx.agentPlan.findFirst({ where: { id: planId, ...mine }, include });
+            return row ? [row] : [];
+          }
+          const tracked = [...snaps.keys()];
+          const live = await tx.agentPlan.findMany({ where: { status: { in: LIVE as never }, ...mine }, include });
+          const followed = tracked.length ? await tx.agentPlan.findMany({ where: { id: { in: tracked }, ...mine }, include }) : [];
+          return [...new Map([...live, ...followed].map((r) => [r.id, r])).values()];
+        });
       };
 
       const tick = async (silent: boolean) => {

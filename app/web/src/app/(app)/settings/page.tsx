@@ -1,5 +1,6 @@
 import { Suspense } from "react"
-import { api, unwrap } from "@/lib/api/client"
+import { apiFetch } from "@/lib/api/client"
+import { attempt } from "@/server-actions/result"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { RevealGroup } from "@/components/ui/reveal"
@@ -7,6 +8,7 @@ import type { SystemSettings } from "@/lib/api/autonomy-types"
 import { AutonomyPoliciesSection } from "@/components/app/settings/autonomy-policies-section"
 import { BudgetsSection } from "@/components/app/settings/budgets-section"
 import { KillSwitchSection } from "@/components/app/settings/kill-switch-section"
+import { PageGuard } from "@/components/app/access/page-guard"
 
 const TABS = ["autonomy", "budgets", "kill-switch"] as const
 type SearchParams = Promise<{ tab?: string }>
@@ -14,9 +16,7 @@ type SearchParams = Promise<{ tab?: string }>
 async function SettingsData({ searchParams }: { searchParams: SearchParams }) {
   const { tab } = await searchParams
   const activeTab = TABS.find((t) => t === tab) ?? "autonomy"
-  const system = await api.GET("/system-settings").then(
-    (r) => ({ data: unwrap<SystemSettings>(r), error: null }),
-  ).catch((err: unknown) => ({ data: null, error: err instanceof Error ? err.message : "Error inesperado" }))
+  const system = await attempt(() => apiFetch<SystemSettings>("/system-settings"))
   const settings = system.data
   const settingsError = (
     <p role="alert" className="text-sm text-destructive">
@@ -56,17 +56,19 @@ async function SettingsData({ searchParams }: { searchParams: SearchParams }) {
 
 export default function SettingsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <RevealGroup className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Configuración</h1>
-        <p className="text-sm text-muted-foreground">
-          Autonomía del agente, presupuestos diarios y parada de emergencia.
-        </p>
-      </div>
+    <PageGuard permission="ia.configurar">
+      <RevealGroup className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold">Configuración</h1>
+          <p className="text-sm text-muted-foreground">
+            Autonomía del agente, presupuestos diarios y parada de emergencia.
+          </p>
+        </div>
 
-      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-        <SettingsData searchParams={searchParams} />
-      </Suspense>
-    </RevealGroup>
+        <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+          <SettingsData searchParams={searchParams} />
+        </Suspense>
+      </RevealGroup>
+    </PageGuard>
   )
 }

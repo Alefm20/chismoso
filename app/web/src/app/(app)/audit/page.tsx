@@ -1,14 +1,10 @@
-import { PagePlaceholder } from "@/components/app/page-placeholder"
+import { PageGuard } from "@/components/app/access/page-guard"
+import { AuditScreen } from "@/components/app/access/audit-screen"
 
 export default function AuditPage() {
   return (
-    <PagePlaceholder
-      title="Auditoría"
-      description="El registro de quién hizo qué y cuándo: personas, agente y sistema."
-      features={[
-        "Buscar en el registro",
-        "Ver qué cambió en cada acción",
-      ]}
-    />
+    <PageGuard permission="auditoria.ver">
+      <AuditScreen />
+    </PageGuard>
   )
 }

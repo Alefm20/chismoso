@@ -1,28 +1,31 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
-import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import type { PrismaClient } from '../src/generated/prisma/client.js';
+import { createOwnerPrisma, testDbUrl } from './db/helpers.js';
 import { planData, stepData } from './helpers/plan-data.js';
+import { ownerSession } from './helpers/owner-session.js';
+import { purgeAudit } from './helpers/purge-audit.js';
 
 // El agente propone; solo la persona (clave web) ejecuta. DEC-075, REQ-003.
 // La única acción del catálogo es cancel_plan.
 describe('Propuestas de acción del asistente (e2e)', () => {
   let app: INestApplication<App>;
-  let prisma: PrismaService;
+  let prisma: PrismaClient; // rol dueño: solo prepara y comprueba datos
+  let session: Awaited<ReturnType<typeof ownerSession>>;
   const web = () => process.env.WEB_CLIENT_KEY as string;
   const plugin = () => process.env.PLUGIN_CLIENT_KEY as string;
-  const http = () => request(app.getHttpServer());
+  const http = () => session.http(app);
 
   async function cleanup() {
-    await prisma.auditEvent.deleteMany({ where: { entityType: { in: ['ActionProposal', 'AgentPlan'] } } });
+    await purgeAudit(prisma, { entityType: { in: ['ActionProposal', 'AgentPlan'] } });
     await prisma.actionProposal.deleteMany();
     await prisma.agentPlan.deleteMany();
   }
 
   const newPlan = async (title: string) =>
-    (await prisma.agentPlan.create({ data: { ...planData({ title, status: 'APPROVED' }), steps: { create: [stepData(1), stepData(2)] } } })).id;
+    (await prisma.agentPlan.create({ data: { ...planData({ title, status: 'APPROVED' }), userId: session.user.id, steps: { create: [stepData(1), stepData(2)] } } })).id;
   const statusOf = async (id: string) => (await prisma.agentPlan.findUniqueOrThrow({ where: { id } })).status;
   const proposalStatus = async (id: string) => (await prisma.actionProposal.findUniqueOrThrow({ where: { id } })).status;
 
@@ -32,17 +35,20 @@ describe('Propuestas de acción del asistente (e2e)', () => {
   const reject = (id: string, key = web()) => http().post(`/assistant/proposals/${id}/reject`).set('x-client-key', key);
 
   beforeAll(async () => {
-    process.env.DATABASE_URL = process.env.DATABASE_URL_TEST;
+    process.env.DATABASE_URL = testDbUrl(); // chismoso_api: con RLS, como en producción
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
-    prisma = app.get(PrismaService);
+    session = await ownerSession();
+    prisma = await createOwnerPrisma();
     await cleanup();
   });
 
   afterAll(async () => {
     await cleanup();
     await app.close();
+    await prisma.$disconnect();
+    await session.cleanup();
   });
 
   it('el agente crea una propuesta PENDING con un resumen calculado por la API; no expone hash ni parámetros', async () => {
@@ -76,7 +82,7 @@ describe('Propuestas de acción del asistente (e2e)', () => {
     await propose('cancel_plan', { planId: 'no-uuid' }).expect(400);
     await propose('cancel_plan', { planId: '00000000-0000-4000-8000-000000000000' }).expect(404);
     await http().post('/assistant/proposals').set('x-client-key', plugin()).send({ tool: 'cancel_plan', params: { planId }, extra: 1 }).expect(400);
-    const done = (await prisma.agentPlan.create({ data: planData({ status: 'DONE' }) })).id;
+    const done = (await prisma.agentPlan.create({ data: { ...planData({ status: 'DONE' }), userId: session.user.id } })).id;
     await propose('cancel_plan', { planId: done }).expect(400);
   });
 

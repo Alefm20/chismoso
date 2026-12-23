@@ -1,28 +1,111 @@
-// Textos en español de los motivos (`reason`) con los que la API rechaza una
-// acción. La API responde en inglés; la web muestra esto en su lugar.
+// Textos en español de los errores de la API, por su `reason` o por su `error.code`.
 
 export const REASON_TEXT: Record<string, string> = {
   kill_switch:
     "La parada de emergencia está activa: no se ejecuta nada hasta que la desactives en Configuración › Parada de emergencia.",
 }
 
+export const CODE_TEXT: Record<string, string> = {
+  UNAUTHENTICATED: "Tu sesión ha caducado. Vuelve a entrar.",
+  FORBIDDEN: "No tienes permiso para hacer esto. Pídeselo a quien administra los usuarios.",
+  NO_TENANT: "Tu cuenta no pertenece a ninguna empresa activa.",
+  TENANT_FORBIDDEN: "No perteneces a esa empresa.",
+  TENANT_REQUIRED: "Tu cuenta está en varias empresas y todavía no se puede elegir con cuál trabajar.",
+  RATE_LIMITED: "Demasiados intentos. Espera unos minutos y vuelve a probar.",
+  VALIDATION_ERROR: "Revisa los datos: hay alguno que no vale.",
+  INTERNAL_ERROR: "Algo ha fallado en el servidor. Prueba otra vez en un momento.",
+  ALREADY_MEMBER: "Esa persona ya tiene acceso.",
+  CANNOT_MODIFY_SELF: "Esto no se puede hacer sobre tu propia cuenta. Pídeselo a otra persona que gestione usuarios.",
+  CURRENT_PASSWORD_INVALID: "La contraseña actual no es correcta.",
+  LAST_OWNER: "Es la única persona con el rol Dueño: da antes ese rol a otra.",
+  MEMBER_ABOVE_ACTOR: "Esa persona tiene permisos que tú no tienes: no puedes cambiar su cuenta.",
+  MEMBER_NOT_ACTIVE: "La cuenta de esa persona no está activa.",
+  MEMBER_OF_OTHER_TENANT: "Esa persona también está en otra empresa: no puedes darle un enlace desde aquí.",
+  OWN_ROLE: "No puedes cambiar el rol que tienes tú.",
+  ROLE_ABOVE_ACTOR: "Ese rol tiene permisos que tú no tienes: no puedes darlo ni cambiarlo.",
+  ROLE_EXISTS: "Ya hay un rol con ese nombre. Elige otro.",
+  ROLE_IN_USE: "Hay personas con este rol: cámbialas antes a otro.",
+  ROLE_INVALID: "Ese rol ya no existe. Recarga la página y elige otro.",
+  ROLE_TEMPLATE_READONLY: "Los roles de fábrica no se pueden cambiar. Crea un rol propio.",
+  INVITATION_INVALID: "Esta invitación no existe. Comprueba que has copiado el enlace entero.",
+  INVITATION_USED: "Esta invitación ya se usó o se retiró. Pide otra.",
+  INVITATION_EXPIRED: "Esta invitación ha caducado. Pide otra.",
+  PASSWORD_REQUIRED: "Elige una contraseña para crear tu cuenta.",
+  USER_DISABLED: "Tu cuenta está desactivada. Habla con quien administra los usuarios.",
+  RESET_TOKEN_INVALID: "Este enlace no vale: ya se usó o ha caducado. Pide otro.",
+}
+
+/** Con estos, el enlace de invitación o de contraseña ya no sirve. Con cualquier otro fallo sigue valiendo y se puede repetir. */
+export const LINK_IS_SPENT: readonly string[] = ["INVITATION_INVALID", "INVITATION_USED", "INVITATION_EXPIRED", "USER_DISABLED", "RESET_TOKEN_INVALID"]
+
 export function reasonMessage(reason: unknown): string | null {
   return typeof reason === "string" && reason in REASON_TEXT ? REASON_TEXT[reason] : null
 }
 
-// Mensaje a mostrar para un cuerpo de error de la API: el texto del motivo si lo
-// conocemos; si no, el `message` de la API; si no, null.
+const asRecord = (value: unknown) => (typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null)
+const inner = (error: unknown) => asRecord(asRecord(error)?.error)
+
+// Mensaje a mostrar para un cuerpo de error de la API: el texto del motivo o del código
+// si lo conocemos; si no, el `message` de la API; si no, null.
 export function errorBodyMessage(error: unknown): string | null {
-  if (typeof error !== "object" || error === null) return null
-  const body = error as { reason?: unknown; message?: unknown }
-  const byReason = reasonMessage(body.reason)
-  if (byReason) return byReason
+  const body = asRecord(error)
+  if (!body) return null
+  const code = errorCode(error)
+  const known = reasonMessage(body.reason) ?? (code ? CODE_TEXT[code] : null)
+  if (known) return known
   if (Array.isArray(body.message)) return body.message.map(String).join(", ")
-  return typeof body.message === "string" ? body.message : null
+  if (typeof body.message === "string") return body.message
+  const message = inner(error)?.message
+  return typeof message === "string" ? message : null
 }
 
 export function errorReason(error: unknown): string | null {
-  if (typeof error !== "object" || error === null) return null
-  const reason = (error as { reason?: unknown }).reason
+  const reason = asRecord(error)?.reason
   return typeof reason === "string" ? reason : null
+}
+
+/** `error.code` de la API (p. ej. "ROLE_IN_USE"). */
+export function errorCode(error: unknown): string | null {
+  const code = inner(error)?.code
+  return typeof code === "string" ? code : null
+}
+
+/** Primer mensaje de cada campo que la API no aceptó. */
+export function errorFields(error: unknown): Record<string, string> {
+  const fields = asRecord(asRecord(inner(error)?.details)?.fieldErrors) ?? {}
+  return Object.fromEntries(Object.entries(fields).flatMap(([k, v]) => (Array.isArray(v) && v.length ? [[k, String(v[0])]] : [])))
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    // Motivo estable de la API (p. ej. "kill_switch"), si lo trae.
+    public reason: string | null = null,
+    public code: string | null = null,
+    public fieldErrors: Record<string, string> = {},
+  ) {
+    super(message)
+    this.name = "ApiError"
+  }
+}
+
+export function toApiError(status: number, body: unknown, fallback: string): ApiError {
+  return new ApiError(status, errorBodyMessage(body) ?? fallback, errorReason(body), errorCode(body), errorFields(body))
+}
+
+/** Texto para la persona. Lo que no viene de la API no se enseña: no lo entendería. */
+export function errorMessage(err: unknown): string {
+  return err instanceof ApiError ? err.message : "Algo ha fallado. Prueba otra vez."
+}
+
+/** Lo que devuelve una server action al navegador (los errores lanzados no cruzan en producción). */
+export type ActionResult<T> =
+  | { data: T; error: null }
+  | { data: null; error: string; status?: number; code?: string | null; fieldErrors?: Record<string, string> }
+
+/** En el navegador: el dato de una server action, o ApiError para useApiQuery y FormDialog. */
+export function unwrapAction<T>(result: ActionResult<T>): T {
+  if (result.error !== null) throw new ApiError(result.status ?? 0, result.error, null, result.code, result.fieldErrors)
+  return result.data
 }
