@@ -16,6 +16,8 @@ interface PillItem {
   label: string
   href: string
   icon: React.ReactElement
+  /** Pantalla en preparación: se avisa junto al nombre. */
+  soon?: boolean
 }
 
 /**
@@ -26,10 +28,13 @@ interface PillItem {
  * original sidebar did.
  */
 export function SidebarPillGroup({
+  label,
   items,
   layoutId,
   onHoverChange,
 }: {
+  /** Nombre del grupo. */
+  label: string
   items: PillItem[]
   layoutId: string
   onHoverChange?: (hovered: boolean) => void
@@ -44,6 +49,8 @@ export function SidebarPillGroup({
 
   return (
     <div
+      role="group"
+      aria-label={label}
       className="relative z-20 flex w-fit flex-col items-stretch gap-0.5 self-start rounded-2xl bg-neutral-200 p-1.5 dark:bg-neutral-900"
       onMouseEnter={() => setHoverState(true)}
       onMouseLeave={() => setHoverState(false)}
@@ -78,6 +85,7 @@ function PillLinkItem({
   return (
     <Link
       href={item.href}
+      aria-current={active ? "page" : undefined}
       onMouseEnter={() => iconRef.current?.startAnimation?.()}
       onMouseLeave={() => iconRef.current?.stopAnimation?.()}
       className={cn(
@@ -108,6 +116,7 @@ function PillLinkItem({
         className="relative z-10 overflow-hidden whitespace-pre"
       >
         {item.label}
+        {item.soon && <span className="ml-2 text-xs font-normal opacity-70">Pronto</span>}
       </motion.span>
     </Link>
   )
