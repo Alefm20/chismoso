@@ -129,6 +129,7 @@ afterEach(() => {
   nav.refresh.mockClear();
   cleanup();
   window.localStorage.clear();
+  window.sessionStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -303,7 +304,7 @@ describe("applyEvent", () => {
 describe("AssistantWidget", () => {
   function setup() {
     return render(
-      <AssistantProvider>
+      <AssistantProvider userId="ana">
         <AssistantHost />
       </AssistantProvider>,
     );
@@ -566,6 +567,7 @@ describe("AssistantWidget", () => {
       },
       error: null,
     });
+    window.localStorage.setItem("chismoso.persona", "ana");
     window.localStorage.setItem("findwork.assistant.sessionId", "s5");
     setup();
     fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
@@ -582,7 +584,8 @@ describe("AssistantWidget", () => {
         data: { id: "s6", title: "Charla guardada", status: "IDLE", createdAt: "", updatedAt: "", context: {}, claudeSessionId: null, scope, model: null, messages: [] },
         error: null,
       });
-      window.localStorage.setItem("findwork.assistant.sessionId", "s6");
+      window.localStorage.setItem("chismoso.persona", "ana");
+    window.localStorage.setItem("findwork.assistant.sessionId", "s6");
       setup();
       fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
       await screen.findByText("Charla guardada");
@@ -646,6 +649,38 @@ describe("AssistantWidget", () => {
     await waitFor(() =>
       expect(screen.queryByText("Clientes Valencia")).toBeNull(),
     );
+  });
+
+  it("lo que se estaba escribiendo vuelve tras entrar otra vez, y no lo ve otra persona", async () => {
+    const box = () => screen.getByRole("textbox", { name: "Mensaje para el asistente" }) as HTMLTextAreaElement;
+    const first = setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    fireEvent.change(box(), { target: { value: "a medias" } });
+    first.unmount();
+    const again = setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    await waitFor(() => expect(box().value).toBe("a medias"));
+    again.unmount();
+    render(
+      <AssistantProvider userId="luis">
+        <AssistantHost />
+      </AssistantProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    await act(async () => {});
+    expect(box().value).toBe("");
+  });
+
+  it("la conversación recordada de otra persona ni se pide", async () => {
+    window.localStorage.setItem("chismoso.persona", "luis");
+    window.localStorage.setItem("findwork.assistant.sessionId", "de-luis");
+    vi.mocked(actions.getAssistantSession).mockClear();
+    setup();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    });
+    expect(actions.getAssistantSession).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem("findwork.assistant.sessionId")).toBeNull();
   });
 
   it("lo escrito sin enviar se conserva al cerrar y volver a abrir", () => {
@@ -713,7 +748,7 @@ describe("AssistantWidget", () => {
       error: null,
     });
     render(
-      <AssistantProvider>
+      <AssistantProvider userId="ana">
         <FullPage />
         <AssistantHost />
       </AssistantProvider>,
@@ -757,7 +792,7 @@ describe("AssistantWidget", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response('event: done\ndata: {"type":"done"}\n\n')));
     vi.mocked(actions.createAssistantSession).mockClear();
     render(
-      <AssistantProvider>
+      <AssistantProvider userId="ana">
         <FullPage />
       </AssistantProvider>,
     );
@@ -778,7 +813,7 @@ describe("AssistantWidget", () => {
     withDynamic();
     vi.mocked(actions.createAssistantSession).mockResolvedValueOnce({ data: null, error: "API caída" });
     render(
-      <AssistantProvider>
+      <AssistantProvider userId="ana">
         <FullPage />
       </AssistantProvider>,
     );
@@ -822,7 +857,7 @@ describe("AssistantWidget", () => {
     nav.pathname = "/assistant";
     vi.stubGlobal("fetch", vi.fn(async () => new Response('event: done\ndata: {"type":"done"}\n\n')));
     const page = render(
-      <AssistantProvider>
+      <AssistantProvider userId="ana">
         <FullPage />
       </AssistantProvider>,
     );

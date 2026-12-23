@@ -29,6 +29,7 @@ import {
   getAssistantStatus,
   getAssistantSuggestions,
 } from "@/server-actions/assistant";
+import { claimBrowser } from "@/lib/session/browser-person";
 import { streamMessage, uploadAttachments } from "./api";
 import { ComposerProvider } from "./composer-context";
 import { PlanActivityProvider } from "./plan-activity-provider";
@@ -105,7 +106,8 @@ function sessionStorageSafe(): Storage | undefined {
   }
 }
 
-export function AssistantProvider({ children }: { children: React.ReactNode }) {
+/** `userId`: de quién es lo que se recuerda en este navegador. */
+export function AssistantProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
   const [open, setOpenState] = useState(false);
   const [layout, setLayout] = useState<AssistantLayout>("widget");
   // No se guarda nada hasta haber leído lo recordado.
@@ -187,6 +189,7 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
     (withSession: boolean) => {
       if (restoredRef.current) return;
       restoredRef.current = true;
+      claimBrowser(userId);
       void getAssistantStatus().then((r) =>
         setEnabled(r.error === null ? r.data.enabled : null),
       );
@@ -201,8 +204,11 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
         : null;
       if (stored) void loadSession(stored);
     },
-    [loadSession],
+    [loadSession, userId],
   );
+
+  // Al desmontarse (otra persona, permiso retirado) no sigue una respuesta de la anterior.
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const setOpen = useCallback(
     (next: boolean) => {
@@ -415,7 +421,7 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AssistantContextValue.Provider value={value}>
-      <ComposerProvider>
+      <ComposerProvider userId={userId}>
         <PlanActivityProvider>{children}</PlanActivityProvider>
       </ComposerProvider>
     </AssistantContextValue.Provider>
