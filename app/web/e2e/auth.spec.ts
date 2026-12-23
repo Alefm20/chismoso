@@ -24,7 +24,7 @@ test.describe("sin sesión", () => {
   test("ninguna pantalla se abre, la API de la web da 401 y el icono sigue abierto", async ({ page, request }) => {
     await page.goto("/settings/users?x=1")
     await expect(page).toHaveURL(/\/login\?callbackUrl=%2Fsettings%2Fusers%3Fx%3D1$/)
-    await expect(page.getByRole("heading", { level: 1, name: "Entrar en Chismoso" })).toBeVisible()
+    await expect(page.getByRole("heading", { level: 1, name: "Entrar en VigIA" })).toBeVisible()
     for (const path of ["/api/knowledge/export", "/api/agent-plans", "/api/agent-plans/activity"]) expect((await request.get(path)).status(), path).toBe(401)
     expect((await request.get("/icon.png")).status()).toBe(200)
   })

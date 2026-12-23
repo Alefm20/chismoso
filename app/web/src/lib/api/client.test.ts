@@ -2,12 +2,16 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { PATH_HEADER } from "@/lib/session/safe-path"
-import { ANA, LUIS, sessionCookie, TEST_SECRET } from "@/lib/session/session.test-data"
+import { ANA, cookiesOf, LUIS, sessionCookie, TEST_SECRET } from "@/lib/session/session.test-data"
 
 // Cada petición del servidor tiene sus propias cabeceras, como en Next.
 const request = vi.hoisted(() => ({ store: null as unknown as AsyncLocalStorage<Headers> }))
 request.store = new AsyncLocalStorage<Headers>()
-vi.mock("next/headers", () => ({ headers: async () => request.store.getStore() ?? new Headers() }))
+const renewed = vi.hoisted(() => ({ cookie: null as string | null }))
+vi.mock("next/headers", () => ({
+  headers: async () => request.store.getStore() ?? new Headers(),
+  cookies: async () => cookiesOf(renewed.cookie ? new Headers({ cookie: renewed.cookie }) : (request.store.getStore() ?? new Headers())),
+}))
 
 const { apiFetch, getApi, publicApi, unwrap } = await import("./client")
 
@@ -25,6 +29,7 @@ beforeEach(() => {
   vi.stubEnv("WEB_CLIENT_KEY", "clave-web")
 })
 afterEach(() => {
+  renewed.cookie = null
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
 })
@@ -47,6 +52,18 @@ describe("cliente de la API por petición", () => {
     }
     const results = await Promise.all([as(ana, read), as(luis, read), as(ana, read), as(luis, read)])
     expect(results).toEqual([[ana, ana], [luis, luis], [ana, ana], [luis, luis]])
+  })
+
+  it("si una acción acaba de renovar la sesión, usa la nueva y no la de las cabeceras", async () => {
+    const fetchMock = vi.fn(async (..._args: unknown[]) => Response.json({}))
+    vi.stubGlobal("fetch", fetchMock)
+    const [old, fresh] = [await sessionCookie(LUIS), await sessionCookie(ANA)]
+    renewed.cookie = fresh
+    await as(old, async () => {
+      await (await getApi()).GET("/me")
+      await apiFetch("/tasks")
+    })
+    expect(fetchMock.mock.calls.map((c) => sent(c).get("cookie"))).toEqual([fresh, fresh])
   })
 
   it("nunca guarda en caché y no reenvía las demás cookies", async () => {

@@ -32,7 +32,7 @@ describe('system_health', () => {
     const client = await connect(async () => new Response(null, { status: 503 }));
     const result = await client.callTool({ name: 'system_health', arguments: {} });
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toMatch(/^La API de Chismoso no responde: /);
+    expect(textOf(result)).toMatch(/^La API de VigIA no responde: /);
   });
 });
 

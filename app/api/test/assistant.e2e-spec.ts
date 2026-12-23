@@ -181,7 +181,7 @@ describe('Assistant (e2e)', () => {
       .send({ content: 'Compara precios de neveras' })
       .expect(200);
     const prompt = calls[0].args[calls[0].args.indexOf('--append-system-prompt') + 1];
-    expect(prompt).toContain('Eres el asistente de Chismoso');
+    expect(prompt).toContain('Eres el asistente de VigIA');
     expect(prompt).not.toMatch(/\{\{\w+\}\}/); // sin huecos de plantilla
     const one = await http().get(`/assistant/sessions/${id}`).set('x-client-key', webKey()).expect(200);
     expect(one.body.title).toBe('Compara precios de neveras');

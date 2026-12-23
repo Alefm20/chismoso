@@ -163,9 +163,14 @@ sql() { "${DC[@]}" exec -T postgres psql -U "$(valor POSTGRES_USER)" -d "$(valor
 if [ "$(sql "SELECT to_regclass('public.membership') IS NOT NULL")" = f ] || [ "$(sql 'SELECT count(*) FROM membership')" = 0 ]; then
   # No se guardan en .env: solo hacen falta esta vez.
   if [ -z "$(valor SEED_OWNER_EMAIL)" ]; then
-    until leer SEED_OWNER_EMAIL "Correo de la persona dueña: "; es_correo "$SEED_OWNER_EMAIL"; do echo "No parece un correo."; done
+    until leer SEED_OWNER_EMAIL "Correo de la persona dueña [admin@gmail.com]: "; SEED_OWNER_EMAIL=${SEED_OWNER_EMAIL:-admin@gmail.com}; es_correo "$SEED_OWNER_EMAIL"; do echo "No parece un correo."; done
     while :; do
-      leer SEED_OWNER_PASSWORD "Contraseña (de 8 a 200 caracteres): " -s
+      leer SEED_OWNER_PASSWORD "Contraseña, de 8 a 200 caracteres (vacía, 12345678): " -s
+      if [ -z "$SEED_OWNER_PASSWORD" ]; then
+        SEED_OWNER_PASSWORD=12345678
+        inicial=1
+        break
+      fi
       leer repetida "Repítela: " -s
       if [ "$SEED_OWNER_PASSWORD" != "$repetida" ]; then echo "No coinciden."
       elif [ "${#SEED_OWNER_PASSWORD}" -lt 8 ] || [ "${#SEED_OWNER_PASSWORD}" -gt 200 ]; then echo "Debe tener de 8 a 200 caracteres."
@@ -201,6 +206,7 @@ else
 fi
 
 paso "Listo"
+[ -z "${inicial:-}" ] || aviso "la contraseña inicial es 12345678 y la conoce cualquiera que vea el proyecto: entra y cámbiala ya, en «Tu cuenta»"
 if [ "$orden" = probar ]; then
   echo "Solo se ve desde el propio servidor. En tu equipo, abre un túnel y entra en $url"
   echo "(el navegador avisa del certificado, porque es propio):"

@@ -35,7 +35,7 @@ const ERROR_HINT: Record<string, string> = {
   NETWORK: "Puede ser algo pasajero: se vuelve a probar más tarde.",
   TIMEOUT: "Puede ser algo pasajero: se vuelve a probar más tarde.",
   SERVER_ERROR: "Es un problema de la tienda en ese momento: se vuelve a probar más tarde.",
-  INVALID_RESPONSE: "La tienda puede haber cambiado. Si se repite, avisa a quien administra Chismoso.",
+  INVALID_RESPONSE: "La tienda puede haber cambiado. Si se repite, avisa a quien administra VigIA.",
   EMPTY_CATALOG: "No se da por retirado ningún producto.",
 }
 /** Los fallos iguales, juntos y sin su código. */

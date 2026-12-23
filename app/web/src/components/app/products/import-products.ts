@@ -25,7 +25,7 @@ export async function uploadExcel<T>(url: "/api/products/import" | "/api/offers/
   try {
     res = await fetch(url, { method: "POST", body })
   } catch {
-    throw new ApiError(0, "No hay conexión con Chismoso. Prueba otra vez.")
+    throw new ApiError(0, "No hay conexión con VigIA. Prueba otra vez.")
   }
   const json: unknown = await res.json().catch(() => null)
   if (!res.ok) throw toApiError(res.status, json, "No se pudo leer el archivo. Prueba otra vez.")

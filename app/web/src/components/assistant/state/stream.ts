@@ -151,7 +151,7 @@ export function httpErrorMessage(status: number, fallback?: string) {
     return "El asistente está ocupado con otra petición, tuya o de otra persona. Espera un momento y vuelve a enviarlo.";
   if (status === 503)
     return "El asistente no está disponible ahora mismo. Inténtalo más tarde.";
-  if (status === 502) return "No se pudo conectar con Chismoso. Prueba otra vez en un momento.";
+  if (status === 502) return "No se pudo conectar con VigIA. Prueba otra vez en un momento.";
   return fallback || "Algo ha fallado. Prueba otra vez.";
 }
 

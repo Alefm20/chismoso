@@ -14,7 +14,7 @@ export async function SessionGate({ children }: { children: ReactNode }) {
     unstable_rethrow(err)
     return (
       <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center p-6">
-        <RefreshError title="No se pudo abrir Chismoso" description={errorMessage(err)} />
+        <RefreshError title="No se pudo abrir VigIA" description={errorMessage(err)} />
       </main>
     )
   }

@@ -1,6 +1,6 @@
 ---
 name: revisar-tiodomin
-description: Revisa los datos que Chismoso lee cada día de nuestra tienda TioDomin y dice qué necesita atención (lectura fallida, productos pendientes de decidir o sin unir, sin existencias o que dejaron de verse). Úsala para «¿cómo está la tienda?»; no para cambiar nada en TioDomin.
+description: Revisa los datos que VigIA lee cada día de nuestra tienda TioDomin y dice qué necesita atención (lectura fallida, productos pendientes de decidir o sin unir, sin existencias o que dejaron de verse). Úsala para «¿cómo está la tienda?»; no para cambiar nada en TioDomin.
 ---
 
 # Revisar TioDomin

@@ -170,7 +170,7 @@ test("si caduca la sesión y entra otra persona, no queda nada de la anterior, t
   // La otra pestaña se recarga sola y ya es de Luis.
   await expect(second.getByText("Secreto de quien pregunta")).toHaveCount(0)
   await third.goBack()
-  await expect(account(third, luis.name).or(third.getByRole("heading", { name: "Entrar en Chismoso" })).or(box(third)).first()).toBeVisible()
+  await expect(account(third, luis.name).or(third.getByRole("heading", { name: "Entrar en VigIA" })).or(box(third)).first()).toBeVisible()
   await expect(third.getByText("Secreto de quien pregunta")).toHaveCount(0)
   for (const tab of [vera.page, second, third]) {
     await tab.goto("/assistant")

@@ -64,7 +64,7 @@ export function AutonomyPoliciesSection({ policies }: { policies: AutonomyPolici
                 options={LEVELS}
                 value={isSend ? "EXTERNAL" : values[action]}
                 disabled={isSend || isPending}
-                hint={isSend ? "No se puede cambiar: nada sale de Chismoso sin que una persona lo apruebe." : undefined}
+                hint={isSend ? "No se puede cambiar: nada sale de VigIA sin que una persona lo apruebe." : undefined}
                 onValueChange={(level) => setValues((prev) => ({ ...prev, [action]: level as AutonomyLevel }))}
               />
             )

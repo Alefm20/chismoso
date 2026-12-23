@@ -4,7 +4,7 @@ import type { ToolDef } from './tool-def.js';
 // Las de memoria y planes están en todas las pantallas.
 export const GENERAL_TOOLS: readonly ToolDef[] = [
   { id: 'system_health', risk: 'read', summary: 'comprueba que la API responde', acceptance: false, permission: null },
-  { id: 'knowledge_context', risk: 'read', summary: 'consulta la memoria de Chismoso (qué sabe de la persona)', acceptance: false, permission: 'cerebro.ver' },
+  { id: 'knowledge_context', risk: 'read', summary: 'consulta la memoria de VigIA (qué sabe de la persona)', acceptance: false, permission: 'cerebro.ver' },
   { id: 'knowledge_neighbors', risk: 'read', summary: 'recorre las relaciones de un nodo de la memoria', acceptance: false, permission: 'cerebro.ver' },
   { id: 'propose_knowledge', risk: 'write', summary: 'propone un dato para la memoria (queda pendiente hasta que la persona lo confirme)', acceptance: false, permission: 'ia.usar' },
   { id: 'propose_knowledge_update', risk: 'write', summary: 'propone corregir o archivar un dato anotado en la memoria (una persona lo confirma en una tarjeta)', acceptance: false, permission: 'cerebro.ver' },

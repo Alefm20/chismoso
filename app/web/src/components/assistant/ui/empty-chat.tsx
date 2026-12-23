@@ -58,7 +58,7 @@ export function EmptyChatOptions({ topics, suggestions, onSuggestion, onAction, 
               type="button"
               size="sm"
               variant="outline"
-              // Elegido: borde y tinte de la marca; el texto blanco sobre naranja no llega a AA en claro.
+              // Elegido: borde y tinte de la marca, más suave que un botón de acción.
               className="aria-pressed:border-primary aria-pressed:bg-primary/10 dark:aria-pressed:border-primary dark:aria-pressed:bg-primary/20"
               aria-pressed={t === chosen}
               onClick={() => setPicked(t === chosen ? null : t.label)}

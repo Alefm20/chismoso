@@ -138,7 +138,7 @@ function Approve({ version: v, channel, onDone }: { version: RecipeVersion; chan
   return (
     <FormDialog
       title={`¿Aprobar la lectura de ${channel.name}?`}
-      description="A partir de ahora Chismoso leerá esta web cada día y guardará sus precios. Se puede pausar cuando quieras."
+      description="A partir de ahora VigIA leerá esta web cada día y guardará sus precios. Se puede pausar cuando quieras."
       submitLabel="Aprobar"
       successMessage="Lectura aprobada"
       trigger={
@@ -185,7 +185,7 @@ function Pending({ version: v, active, channel, onDone }: { version: RecipeVersi
       <HowItReads version={v} channel={channel} />
       {!v.testing && blockedSite && (
         <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
-          Esta web no permite la lectura automática o la bloquea. Chismoso lo respeta y no la lee: puedes anotar sus precios a mano en Ofertas.
+          Esta web no permite la lectura automática o la bloquea. VigIA lo respeta y no la lee: puedes anotar sus precios a mano en Ofertas.
         </p>
       )}
       {!v.testing && !blockedSite && blocks.length > 0 && (

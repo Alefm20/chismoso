@@ -73,7 +73,7 @@ export const layerLabel = (layer: string) => known(LAYER_LABELS, layer) ?? "Otro
 const ORIGIN_LABELS: Record<string, string> = {
   USER: "Una persona",
   DOCUMENT: "Un documento",
-  ACTIVITY: "La actividad en Chismoso",
+  ACTIVITY: "La actividad en VigIA",
   AGENT: "El asistente",
   SYSTEM: "El sistema",
 }
@@ -83,7 +83,7 @@ const ORIGIN_EXPLANATIONS: Record<string, string> = {
   DOCUMENT: "Salió de un documento.",
   ACTIVITY: "Se guardó con lo que pasa en la aplicación: conversaciones, planes y precios.",
   AGENT: "Lo propuso el asistente.",
-  SYSTEM: "Lo añadió Chismoso con otros datos que ya tenía.",
+  SYSTEM: "Lo añadió VigIA con otros datos que ya tenía.",
 }
 
 /** De dónde salió. Con el historial se sabe qué persona fue; sin él, «Una persona». */

@@ -77,12 +77,7 @@ done
 paso "Arranco: migraciones, cuenta, tasas y aplicación"
 docker compose up -d --wait --wait-timeout 120 postgres
 if [ "$(sql "SELECT to_regclass('public.membership') IS NOT NULL")" = f ] || [ "$(sql 'SELECT count(*) FROM membership')" = 0 ]; then
-  [ -n "${SEED_OWNER_EMAIL:-$(valor SEED_OWNER_EMAIL)}" ] || { read -r -p "Correo de la persona dueña: " SEED_OWNER_EMAIL; export SEED_OWNER_EMAIL; }
-  [ -n "${SEED_OWNER_PASSWORD:-$(valor SEED_OWNER_PASSWORD)}" ] || {
-    read -r -s -p "Contraseña (de 8 a 200 caracteres): " SEED_OWNER_PASSWORD
-    echo
-    export SEED_OWNER_PASSWORD
-  }
+  [ -n "${SEED_OWNER_EMAIL:-$(valor SEED_OWNER_EMAIL)}" ] || echo "Cuenta inicial: admin@gmail.com, contraseña 12345678"
 fi
 docker compose up -d --wait --wait-timeout 300 api worker web caddy
 # La contraseña no se queda en la configuración de un contenedor parado.

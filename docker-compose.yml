@@ -117,9 +117,9 @@ services:
     command: ["npm", "run", "--silent", "db:seed"]
     environment:
       DATABASE_URL: *url-dueno
-      # Solo hacen falta la primera vez.
-      SEED_OWNER_EMAIL: ${SEED_OWNER_EMAIL:-}
-      SEED_OWNER_PASSWORD: ${SEED_OWNER_PASSWORD:-}
+      # La cuenta inicial. Solo cuenta si todavía no hay dueño: después no cambia nada.
+      SEED_OWNER_EMAIL: ${SEED_OWNER_EMAIL:-admin@gmail.com}
+      SEED_OWNER_PASSWORD: ${SEED_OWNER_PASSWORD:-12345678}
     networks: [datos]
     cap_drop: [ALL]
     mem_limit: 768m

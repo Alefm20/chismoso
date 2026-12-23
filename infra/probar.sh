@@ -67,6 +67,7 @@ trap al_salir EXIT
 trap 'exit 130' INT TERM
 
 clave() { openssl rand -hex 32; }
+PROBAR_CLAVE=$(openssl rand -hex 12)
 cat >"$TMP/env" <<FIN
 DOMINIO=localhost
 ACME_EMAIL=$CORREO
@@ -82,10 +83,11 @@ API_HOST_PORT=14000
 CADDY_HTTP_PORT=18080
 CADDY_HTTPS_PORT=18443
 DATOS_INICIALES=$TMP/datos
+SEED_OWNER_EMAIL=$CORREO
+SEED_OWNER_PASSWORD=$PROBAR_CLAVE
 FIN
 # Vacía: los Excel reales no entran en la prueba.
 mkdir -p "$TMP/datos"
-PROBAR_CLAVE=$(openssl rand -hex 12)
 
 # Con el entorno vacío: ni tu .env ni las variables de tu terminal entran en la prueba.
 limpio() { env -i PATH="$PATH" HOME="$HOME" ${DOCKER_HOST:+DOCKER_HOST="$DOCKER_HOST"} BUILDX_BUILDER="$P" "$@"; }

@@ -3,7 +3,7 @@ import type { ScreenHelp } from "../help-types"
 // app/(app)/rates · rates/usage · components/app/rates
 export const ratesHelp: ScreenHelp = {
   title: "Tasas",
-  summary: "Cuántos CUP vale cada moneda cada día. Con ellas, Chismoso pasa los precios a USD para compararlos.",
+  summary: "Cuántos CUP vale cada moneda cada día. Con ellas, VigIA pasa los precios a USD para compararlos.",
   sections: [
     {
       title: "La tasa que se aplica",
@@ -18,7 +18,7 @@ export const ratesHelp: ScreenHelp = {
       title: "Cargar tasas",
       description: "Las tasas son comunes a todas las empresas: solo las carga la empresa principal, con permiso para registrar tasas. Las demás eligen cuál usan.",
       actions: [
-        { label: "Nueva tasa", detail: "Una por serie, moneda y día. Elige la serie, la moneda y la fecha, y escribe cuántos CUP vale 1 unidad: 1 USD = 420 CUP. El cambio al revés lo calcula Chismoso." },
+        { label: "Nueva tasa", detail: "Una por serie, moneda y día. Elige la serie, la moneda y la fecha, y escribe cuántos CUP vale 1 unidad: 1 USD = 420 CUP. El cambio al revés lo calcula VigIA." },
         { label: "Corregir", detail: "Cambia una tasa mal escrita. Queda anotado en Auditoría." },
         { label: "Importar", detail: "Sube un .csv o un .xlsx con las columnas fecha, desde, hasta y tasa. Verás qué pasará con cada fila antes de guardar. Las que ya existen no se cambian." },
       ],

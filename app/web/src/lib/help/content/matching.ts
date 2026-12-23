@@ -36,7 +36,7 @@ export const matchingHelp: ScreenHelp = {
   tips: [
     "Con el teclado: 1 a 9 lleva a una sugerencia, Intro la confirma, S salta y A vuelve. Los atajos se pueden quitar.",
     "Si te equivocas, pulsa «Abrir esa oferta» justo después de confirmar y cambia su marca y modelo.",
-    "Algo nuevo y algo usado, reparado o recargado no son equivalentes: Chismoso no deja unirlos.",
+    "Algo nuevo y algo usado, reparado o recargado no son equivalentes: VigIA no deja unirlos.",
   ],
   related: [
     { label: "Ofertas", href: "/offers" },

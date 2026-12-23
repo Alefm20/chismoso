@@ -132,7 +132,7 @@ export function RatesScreen() {
   return (
     <ListScreen<Rate>
       title="Tasas de cambio"
-      description="Cuántos CUP vale cada moneda, por día. El cambio al revés lo calcula Chismoso."
+      description="Cuántos CUP vale cada moneda, por día. El cambio al revés lo calcula VigIA."
       actions={
         <Can permission="tasas.editar">
           <RatesImportDialog series={options} defaultSeries={filters.series} onImported={refresh} />

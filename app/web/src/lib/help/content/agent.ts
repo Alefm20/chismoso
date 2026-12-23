@@ -7,7 +7,7 @@ export const agentHelp: ScreenHelp = {
   sections: [
     {
       title: "Memoria",
-      description: "Lo que Chismoso recuerda de la empresa y del mercado. No depende de las conversaciones.",
+      description: "Lo que VigIA recuerda de la empresa y del mercado. No depende de las conversaciones.",
       actions: [
         { label: "Totales", detail: "Cuentan solo lo que tú puedes ver: otra persona puede ver otros números." },
         { label: "Buscar en la memoria", detail: "Por texto, tipo, estado o apartado. Si hay mercados o competencias guardados, también por lo que se relaciona con ellos." },

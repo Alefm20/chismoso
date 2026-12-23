@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { CredentialsSignin } from "@auth/core/errors"
-import { sessionCookie, TEST_SECRET } from "@/lib/session/session.test-data"
+import { cookiesOf, sessionCookie, TEST_SECRET } from "@/lib/session/session.test-data"
 
 const calls = vi.hoisted(() => ({ order: [] as string[], cookie: "", signIn: vi.fn(), signOut: vi.fn() }))
-vi.mock("next/headers", () => ({ headers: async () => new Headers(calls.cookie ? { cookie: calls.cookie } : {}) }))
+vi.mock("next/headers", () => ({ headers: async () => new Headers(calls.cookie ? { cookie: calls.cookie } : {}), cookies: async () => cookiesOf(new Headers(calls.cookie ? { cookie: calls.cookie } : {})) }))
 vi.mock("@/lib/session/auth", () => ({ signIn: calls.signIn, signOut: calls.signOut }))
 const { acceptInvitationAction, confirmResetAction, loginAction, logoutAction, requestResetAction } = await import("./auth")
 

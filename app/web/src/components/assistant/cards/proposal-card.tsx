@@ -33,7 +33,7 @@ function stateText({ view, status, problem, requesterGone, decidedHere }: Return
   }
   if (!view) return "Comprobando quién puede confirmarla…";
   if (!view.canConfirm && !view.canReject) return view.mine ? "Caducó: pídeselo de nuevo al asistente." : "Caducó sin que nadie la decidiera.";
-  if (requesterGone) return "Quien la pidió ya no tiene acceso a Chismoso: solo se puede rechazar.";
+  if (requesterGone) return "Quien la pidió ya no tiene acceso a VigIA: solo se puede rechazar.";
   if (view.canConfirm) return "No se hace nada hasta que confirmes.";
   return view.mine
     ? "Espera a quien aprueba. Aquí verás si la confirma o la rechaza."

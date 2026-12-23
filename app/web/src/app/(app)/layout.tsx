@@ -8,7 +8,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <Suspense
       fallback={
         <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center p-6">
-          <LoadingState label="Abriendo Chismoso…" rows={4} />
+          <LoadingState label="Abriendo VigIA…" rows={4} />
         </div>
       }
     >

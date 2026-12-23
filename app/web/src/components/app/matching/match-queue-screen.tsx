@@ -293,7 +293,7 @@ export function MatchQueueScreen({ offerId }: { /** Solo esta oferta, para empar
       {offerId && <BackLink href="/matching" label="Cola de emparejar" />}
       <PageHeader
         title="Emparejar"
-        description="Une cada oferta con tu marca y modelo equivalente para poder comparar precios. Chismoso sugiere; decides tú."
+        description="Une cada oferta con tu marca y modelo equivalente para poder comparar precios. VigIA sugiere; decides tú."
         actions={
           <>
             <Button variant="outline" disabled={busy} onClick={() => void refresh()}>

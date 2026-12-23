@@ -15,7 +15,7 @@ title: Buscar el contexto público de varios mercados
 4. Buscar lo mismo del cuarto mercado (máximo 4 consultas web) | subagente: investigador-web | ola: 2
 
 ## Límites
-<!-- investigador-web no tiene tools de Chismoso: su tope va escrito en cada paso. Un paso por mercado: quita los que sobren. Las cifras guardadas se consultan en la conversación, con los permisos de quien pregunta. -->
+<!-- investigador-web no tiene tools de VigIA: su tope va escrito en cada paso. Un paso por mercado: quita los que sobren. Las cifras guardadas se consultan en la conversación, con los permisos de quien pregunta. -->
 
 ## Presupuesto
 - maxClaudeCalls: 9

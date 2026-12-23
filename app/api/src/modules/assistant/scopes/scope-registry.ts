@@ -50,7 +50,7 @@ const RETIRED: ScopeDef = {
   label: 'Pantalla retirada',
   paths: [],
   purpose:
-    'Esta conversación es de una pantalla que ya no existe en Chismoso. Dilo si te piden algo de ella. Aquí solo puedes consultar la memoria y los planes; para cualquier otra cosa, sugiere abrir una conversación nueva en la pantalla que corresponda.',
+    'Esta conversación es de una pantalla que ya no existe en VigIA. Dilo si te piden algo de ella. Aquí solo puedes consultar la memoria y los planes; para cualquier otra cosa, sugiere abrir una conversación nueva en la pantalla que corresponda.',
   web: false,
   skills: [],
   suggestions: [],

@@ -3,7 +3,7 @@ import type { ScreenHelp } from "../help-types"
 // app/(app)/settings/users · settings/roles · components/app/access/{users,roles}-screen.tsx
 export const usersHelp: ScreenHelp = {
   title: "Usuarios y roles",
-  summary: "Quién entra en Chismoso y qué puede ver o hacer cada persona.",
+  summary: "Quién entra en VigIA y qué puede ver o hacer cada persona.",
   sections: [
     {
       title: "Usuarios",

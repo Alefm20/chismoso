@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 // Los formularios con las acciones de verdad; solo se finge lo que hay detrás.
 const back = vi.hoisted(() => ({ signIn: vi.fn(), post: vi.fn() }))
-vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
+vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }))
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }))
 vi.mock("@/lib/session/auth", () => ({ signOut: vi.fn() }))
 vi.mock("@/lib/session/revoke", () => ({ revokeSession: vi.fn() }))

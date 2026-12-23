@@ -13,7 +13,7 @@ title: Buscar el contexto público de unas competencias
 2. Buscar lo mismo de la segunda mitad (máximo 8 consultas web) | subagente: investigador-web | ola: 1
 
 ## Límites
-<!-- investigador-web no tiene tools de Chismoso: su tope va escrito en cada paso. Las cifras guardadas se consultan en la conversación, con los permisos de quien pregunta. -->
+<!-- investigador-web no tiene tools de VigIA: su tope va escrito en cada paso. Las cifras guardadas se consultan en la conversación, con los permisos de quien pregunta. -->
 
 ## Presupuesto
 - maxClaudeCalls: 5

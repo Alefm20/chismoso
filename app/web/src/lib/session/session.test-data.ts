@@ -13,3 +13,11 @@ export async function sessionToken(claims: Record<string, unknown> = { userId: A
 export async function sessionCookie(userId = ANA) {
   return `authjs.session-token=${await sessionToken({ userId, v: 1, sv: 1 })}`
 }
+
+/** Lo que devuelve `cookies()` de Next para esas cabeceras. */
+export const cookiesOf = (headers: Headers) => ({
+  get(name: string) {
+    const part = (headers.get("cookie") ?? "").split("; ").find((c) => c.startsWith(`${name}=`))
+    return part === undefined ? undefined : { name, value: part.slice(name.length + 1) }
+  },
+})

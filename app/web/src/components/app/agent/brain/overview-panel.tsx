@@ -222,7 +222,7 @@ export function OverviewPanel({ overview, onOpenNode, onRebuilt }: OverviewPanel
     return (
       <EmptyState
         title="Todavía no hay nada que enseñarte"
-        description="La memoria se llena a medida que se usa Chismoso."
+        description="La memoria se llena a medida que se usa VigIA."
         action={rebuildButton}
       />
     )
@@ -349,7 +349,7 @@ export function OverviewPanel({ overview, onOpenNode, onRebuilt }: OverviewPanel
           </CardHeader>
           <CardContent className="space-y-3">
             <p className="text-xs text-muted-foreground">
-              Lo que pasa en Chismoso entra solo en la memoria.{seesAllEvents ? "" : " Solo cuenta las tuyas."}
+              Lo que pasa en VigIA entra solo en la memoria.{seesAllEvents ? "" : " Solo cuenta las tuyas."}
             </p>
             <dl className="grid grid-cols-3 gap-3 text-sm">
               <div>

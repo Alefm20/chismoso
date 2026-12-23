@@ -27,7 +27,7 @@ export async function importRates(input: ImportInput): Promise<ImportResult> {
   try {
     res = await fetch("/api/rates/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) })
   } catch {
-    throw new ApiError(0, "No hay conexión con Chismoso. Prueba otra vez.")
+    throw new ApiError(0, "No hay conexión con VigIA. Prueba otra vez.")
   }
   const body: unknown = await res.json().catch(() => null)
   if (!res.ok) throw toApiError(res.status, body, "No se pudo leer el archivo. Prueba otra vez.")

@@ -12,7 +12,7 @@ const robotsParser = createRequire(import.meta.url)('robots-parser') as (url: st
 // por sitio, User-Agent identificado (el de la app, sin datos personales), sin
 // zonas con login ni formularios, y nunca en dominios cuyos términos prohíben
 // la lectura automática.
-export const READER_USER_AGENT = 'Chismoso/0.1 (public page reader)';
+export const READER_USER_AGENT = 'VigIA/0.1 (public page reader)';
 const DEFAULT_MIN_INTERVAL_MS = 1500;
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_PAGE_BYTES = 5_000_000;

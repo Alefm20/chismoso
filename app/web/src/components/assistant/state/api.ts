@@ -48,7 +48,7 @@ export async function streamMessage(
 /** `status` 0: no hubo respuesta. */
 export type FetchResult<T> = { data: T; error: null } | { data: null; error: string; status: number };
 
-const NO_ANSWER = "No se pudo conectar con Chismoso. Prueba otra vez en un momento.";
+const NO_ANSWER = "No se pudo conectar con VigIA. Prueba otra vez en un momento.";
 
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<FetchResult<T>> {
   try {

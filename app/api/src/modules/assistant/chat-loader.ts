@@ -132,8 +132,8 @@ export function hasPlanTemplates(source = SKILLS_DIR): boolean {
 }
 
 const AREA_DESCRIPTIONS: Record<string, string> = {
-  mercado: 'Skills de mercado de Chismoso para el chat del dashboard.',
-  'segundo-plano': 'Skills de Chismoso que solo se ejecutan en segundo plano.',
+  mercado: 'Skills de mercado de VigIA para el chat del dashboard.',
+  'segundo-plano': 'Skills de VigIA que solo se ejecutan en segundo plano.',
 };
 
 /** Monta los plugins de skills en un directorio nuevo y devuelve su raíz. */

@@ -1,4 +1,6 @@
-# Chismoso
+# VigIA
+
+Inteligencia de mercado de Ingenius Tecnologías. «chismoso» es su nombre técnico. Marca: [docs/marca.md](docs/marca.md).
 
 Monorepo con la API, la web y el plugin de Claude. Cada aplicación tiene su propio `package.json`; no hay workspace en la raíz.
 

@@ -8,7 +8,7 @@ import { TEST_SECRET } from "@/lib/session/session.test-data"
 // Las server actions son endpoints públicos: cualquiera puede llamarlas. Aquí se busca todo
 // «use server» de src y se comprueba que cada acción, con parámetros válidos y sin sesión,
 // lleva a /login sin llamar a la API.
-vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
+vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 
 /** Las únicas que funcionan sin sesión: entrar, salir y recuperar el acceso. */

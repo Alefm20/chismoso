@@ -13,7 +13,7 @@ title: Investigar competencias en fuentes públicas
 2. Investigar la segunda mitad con el mismo detalle (máximo 8 consultas web) | subagente: investigador-web | ola: 1
 
 ## Límites
-<!-- investigador-web no tiene tools de Chismoso: su tope va escrito en cada paso. Con una sola competencia, deja solo el paso 1. Hasta 4 competencias por plan. -->
+<!-- investigador-web no tiene tools de VigIA: su tope va escrito en cada paso. Con una sola competencia, deja solo el paso 1. Hasta 4 competencias por plan. -->
 
 ## Presupuesto
 - maxClaudeCalls: 5

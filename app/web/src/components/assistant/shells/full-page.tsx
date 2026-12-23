@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandName } from "@/components/app/brand-name";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ArrowLeft, PanelLeft, SquarePen } from "lucide-react";
@@ -71,7 +72,7 @@ export function FullPage() {
 
   return (
     <div className="relative isolate flex h-full min-h-0 flex-1">
-      <h1 className="sr-only">Asistente de Chismoso</h1>
+      <h1 className="sr-only">Asistente de VigIA</h1>
       <aside
         aria-label="Conversaciones"
         className={cn(
@@ -117,7 +118,7 @@ export function FullPage() {
             <SquarePen />
           </Button>
           <div className="min-w-0 flex-1 px-1">
-            <p className="truncate text-sm font-medium">{a.title ?? (empty ? "" : "Asistente de Chismoso")}</p>
+            <p className="truncate text-sm font-medium">{a.title ?? (empty ? "" : "Asistente de VigIA")}</p>
           </div>
           {scope && <span className="hidden truncate text-xs text-muted-foreground sm:inline">Pantalla: {scope.label}</span>}
         </header>
@@ -133,7 +134,7 @@ function ChatSidebar({ onNew, running }: { onNew: () => void; running: boolean }
   return (
     <div className="flex h-full min-h-0 w-64 flex-col md:w-64">
       <div className="flex h-12 shrink-0 items-center gap-2 px-3">
-        <span className="text-sm font-semibold">Chismoso</span>
+        <BrandName className="text-base" />
       </div>
       <div className="px-2 pb-2">
         <Button type="button" variant="ghost" className="w-full justify-start gap-2" onClick={onNew} disabled={running}>

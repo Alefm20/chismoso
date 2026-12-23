@@ -66,7 +66,7 @@ export function ThemeModeSwitch() {
   }
 
   return (
-    <div className="relative z-20 flex w-fit shrink-0 flex-col items-stretch gap-0.5 self-start rounded-full bg-neutral-200 p-1.5 dark:bg-neutral-900">
+    <div className="relative z-20 flex w-fit shrink-0 flex-col items-stretch gap-0.5 self-start rounded-full bg-secondary p-1.5">
       <button
         type="button"
         aria-label="Tema claro"
@@ -76,7 +76,7 @@ export function ThemeModeSwitch() {
         {!isDark && (
           <motion.span
             layoutId="theme-mode-indicator"
-            className="absolute inset-0 rounded-full bg-neutral-900 dark:bg-white"
+            className="absolute inset-0 rounded-full bg-foreground dark:bg-primary"
             transition={{ type: "spring", stiffness: 400, damping: 32, mass: 0.8 }}
           />
         )}
@@ -84,8 +84,8 @@ export function ThemeModeSwitch() {
           className={cn(
             "relative z-10",
             !isDark
-              ? "text-primary"
-              : "text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
+              ? "text-brand dark:text-primary-foreground"
+              : "text-muted-foreground hover:text-foreground"
           )}
         >
           <SunIcon size={20} />
@@ -100,7 +100,7 @@ export function ThemeModeSwitch() {
         {isDark && (
           <motion.span
             layoutId="theme-mode-indicator"
-            className="absolute inset-0 rounded-full bg-neutral-900 dark:bg-white"
+            className="absolute inset-0 rounded-full bg-foreground dark:bg-primary"
             transition={{ type: "spring", stiffness: 400, damping: 32, mass: 0.8 }}
           />
         )}
@@ -108,8 +108,8 @@ export function ThemeModeSwitch() {
           className={cn(
             "relative z-10",
             isDark
-              ? "text-primary"
-              : "text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
+              ? "text-brand dark:text-primary-foreground"
+              : "text-muted-foreground hover:text-foreground"
           )}
         >
           <MoonIcon size={20} />

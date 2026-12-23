@@ -4,7 +4,7 @@ import { RefreshError } from "@/components/app/access/refresh-error"
 import { CODE_TEXT } from "@/lib/api/api-errors"
 import { publicApi } from "@/lib/api/client"
 
-export const metadata: Metadata = { title: "Aceptar la invitación · Chismoso", robots: "noindex" }
+export const metadata: Metadata = { title: "Aceptar la invitación · VigIA", robots: "noindex" }
 
 /** null: la API no responde, y el enlace puede seguir siendo bueno. */
 async function readInvitation(token: string): Promise<InvitationPreview | null> {

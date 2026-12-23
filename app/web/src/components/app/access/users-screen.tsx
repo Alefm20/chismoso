@@ -121,7 +121,7 @@ export function UsersScreen() {
                 </Button>
                 <FormDialog
                   title={`¿Desactivar a ${nameOf(m)}?`}
-                  description="Saldrá de Chismoso en todos sus equipos y dejará de tener acceso a los datos de la empresa hasta que reactives su cuenta. Su contraseña no cambia y lo que hizo se conserva."
+                  description="Saldrá de VigIA en todos sus equipos y dejará de tener acceso a los datos de la empresa hasta que reactives su cuenta. Su contraseña no cambia y lo que hizo se conserva."
                   submitLabel="Desactivar"
                   successMessage={null}
                   destructive
@@ -152,7 +152,7 @@ export function UsersScreen() {
   async function invite(form: FormData) {
     const email = text(form, "email").toLowerCase()
     const created = unwrapAction(await inviteUser({ email, roleId: text(form, "roleId") }))
-    setLink({ ...created, title: "Invitación creada", description: `Pásale este enlace a ${email}. Chismoso no manda mensajes: tienes que dárselo tú.` })
+    setLink({ ...created, title: "Invitación creada", description: `Pásale este enlace a ${email}. VigIA no manda mensajes: tienes que dárselo tú.` })
     await users.reload()
   }
 
@@ -160,7 +160,7 @@ export function UsersScreen() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Usuarios"
-        description="Las personas que entran en Chismoso y el rol de cada una."
+        description="Las personas que entran en VigIA y el rol de cada una."
         actions={
           manage && (
             <FormDialog

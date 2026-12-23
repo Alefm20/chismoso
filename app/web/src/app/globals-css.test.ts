@@ -18,7 +18,7 @@ describe("globals.css · @theme", () => {
     expect(circular).toEqual([]);
   });
 
-  it("la fuente sans es Geist (la variable que define next/font en el layout)", () => {
-    expect(vars.find((v) => v.name === "--font-sans")?.value).toBe("var(--font-geist-sans)");
+  it("la fuente sans es Space Grotesk (la variable que define next/font en el layout)", () => {
+    expect(vars.find((v) => v.name === "--font-sans")?.value).toBe("var(--font-space-grotesk)");
   });
 });

@@ -26,7 +26,7 @@ export function LoginForm() {
   const notice = NOTICES.find(([param, value]) => params.get(param) === value)?.[2]
   const busy = pending || leaving
   return (
-    <AuthCard title="Entrar en Chismoso" description="Escribe tu correo y tu contraseña.">
+    <AuthCard title="Entrar en VigIA" description="Escribe tu correo y tu contraseña.">
       <form action={action} className="flex flex-col gap-4" noValidate>
         <input type="hidden" name="callbackUrl" value={params.get("callbackUrl") ?? "/"} />
         <FormMessage error={state.error} success={notice} />

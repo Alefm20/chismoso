@@ -35,7 +35,7 @@ describe('SUBAGENT_TYPES', () => {
     });
   }
 
-  it('investigador-web no tiene tools de Chismoso', () => {
+  it('investigador-web no tiene tools de VigIA', () => {
     expect(subagentType('investigador-web')?.tools).toEqual([]);
   });
 

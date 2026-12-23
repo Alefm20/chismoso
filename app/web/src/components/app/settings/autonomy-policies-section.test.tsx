@@ -26,7 +26,7 @@ describe("AutonomyPoliciesSection", () => {
     const send = screen.getByRole("combobox", { name: "Enviar" }) as HTMLButtonElement
     expect(send.disabled).toBe(true)
     expect(send.textContent).toContain("Siempre lo aprueba una persona")
-    expect(screen.getByText(/nada sale de Chismoso/)).toBeTruthy()
+    expect(screen.getByText(/nada sale de VigIA/)).toBeTruthy()
     expect(document.body.textContent).not.toContain("RULE-")
   })
 

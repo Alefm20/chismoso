@@ -37,7 +37,7 @@ const KIND_FOCUS: Record<AgentGoalKind, (goal: AgentGoal) => string> = {
 
 export function buildSystemPrompt(goal: AgentGoal): string {
   return [
-    'Eres el agente autónomo de Chismoso y trabajas en segundo plano, sin conversación con la persona.',
+    'Eres el agente autónomo de VigIA y trabajas en segundo plano, sin conversación con la persona.',
     `Tu objetivo: ${KIND_FOCUS[goal.kind](goal)}`,
     'Reglas:',
     '- Nunca envías nada al exterior ni contactas a nadie.',

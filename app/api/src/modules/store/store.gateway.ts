@@ -1,5 +1,5 @@
 /**
- * Lo que Chismoso necesita leer de la tienda, sea cual sea su versión.
+ * Lo que VigIA necesita leer de la tienda, sea cual sea su versión.
  * Solo lectura y sin datos de clientes (RULE-026).
  */
 export interface StoreGateway {

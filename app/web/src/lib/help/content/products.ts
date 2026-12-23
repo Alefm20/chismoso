@@ -12,7 +12,7 @@ export const productsHelp: ScreenHelp = {
         { label: "Abrir la ficha", detail: "Pulsa una fila para ver el producto, editarlo o archivarlo. En «Mercado» se compara con lo que piden los demás y en «En TioDomin» está su evolución en la tienda, si tu rol lo permite." },
         { label: "De TioDomin", detail: "Los artículos de tu tienda se registran solos con cada lectura. Su nombre sigue al de la tienda hasta que lo cambies tú. Si dejan de verse allí no se archivan: se marcan." },
         { label: "Existencias de los de TioDomin", detail: "Son las de la última lectura: una cantidad, «Hay», «No hay» o «Sin confirmar». Lo que escribas a mano se guarda aparte y sale en la ficha." },
-        { label: "Archivar", detail: "Lo quita de la lista sin borrarlo, y la lectura de TioDomin no lo vuelve a crear. Para recuperarlo, crea un producto con el mismo SKU: Chismoso te ofrecerá abrir el archivado, y en su ficha está el botón." },
+        { label: "Archivar", detail: "Lo quita de la lista sin borrarlo, y la lectura de TioDomin no lo vuelve a crear. Para recuperarlo, crea un producto con el mismo SKU: VigIA te ofrecerá abrir el archivado, y en su ficha está el botón." },
         { label: "Filtrar por tipo o categoría", detail: "Salen de la marca y modelo: los productos que no la tienen no aparecen al filtrar." },
       ],
     },

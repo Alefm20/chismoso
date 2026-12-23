@@ -124,7 +124,7 @@ export class KnowledgeController {
     return this.knowledge.curate(id, input, { kind: 'PERSON', tenantId: tenantOf(ctx), userId: ctx.userId }, visibleNodes(viewerOf(ctx)));
   }
 
-  /** Reconstruye el cerebro desde lo que Chismoso ya sabe (idempotente). */
+  /** Reconstruye el cerebro desde lo que VigIA ya sabe (idempotente). */
   @Post('project')
   @WebOnly()
   @RequirePermission('cerebro.editar')

@@ -108,7 +108,7 @@ Al terminar, guarda `BACKUP_KEY` y `CONTACTS_ENC_KEY` **fuera del servidor**. Lo
 
    | Qué | Dónde |
    |---|---|
-   | Persona dueña, que después invita a las demás | `SEED_OWNER_EMAIL` y `SEED_OWNER_PASSWORD`, propios del servidor. Sin ellos nadie puede entrar |
+   | Persona dueña, que después invita a las demás | `SEED_OWNER_EMAIL` y `SEED_OWNER_PASSWORD`. Vacíos, `admin@gmail.com` y `12345678`: cámbiala nada más entrar |
    | Competencia | Los Excel, en la carpeta `datos-iniciales`. No vienen con el código: llévalos con `scp` y ejecuta `chmod 644 datos-iniciales/*.xlsx`. Exige `CONTACTS_ENC_KEY` y `CONTACTS_HMAC_KEY`: los teléfonos se guardan cifrados |
    | Nuestros productos | `TIODOMIN_BASE_URL` y `TIODOMIN_BASE_CURRENCY` |
 
@@ -156,7 +156,7 @@ Al terminar, guarda `BACKUP_KEY` y `CONTACTS_ENC_KEY` **fuera del servidor**. Lo
    docker compose logs -f semilla semilla-mercado
    ```
 
-   Cuando hayas entrado con la cuenta dueña, borra de `.env` los valores de `SEED_OWNER_EMAIL` y `SEED_OWNER_PASSWORD` y ejecuta `docker compose up -d`. La cuenta sigue igual.
+   Entra con la cuenta dueña y, si usaste la contraseña inicial, **cámbiala antes de nada** en «Tu cuenta → Cambiar mi contraseña»: cualquiera que lea esta guía la conoce. Repetir el arranque no la vuelve a poner.
 
 9. Abre `https://chismoso.example.com` y entra. En Configuración, invita a las demás personas.
 

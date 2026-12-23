@@ -7,8 +7,8 @@ import GradientWaves from "@/components/ui/backgrounds/gradient-waves";
 
 type Palette = { horizon: string; wave: string; crest: string };
 
-// Respaldo (servidor o sin canvas): el naranja de la marca y sus tonos.
-const FALLBACK: Palette = { horizon: "rgb(232, 110, 46)", wave: "rgb(242, 164, 92)", crest: "rgb(250, 214, 172)" };
+// Respaldo (servidor o sin canvas): el turquesa de la marca y sus tonos.
+const FALLBACK: Palette = { horizon: "rgb(2, 241, 228)", wave: "rgb(0, 168, 156)", crest: "rgb(159, 237, 231)" };
 
 /**
  * Un token de la app (p. ej. `--primary`, en oklch) en `rgb(...)`: se pinta un
@@ -36,10 +36,10 @@ function readPalette(dark: boolean): Palette {
   }
   if (!probe) return FALLBACK;
   const primary = tokenRgb("--primary", probe) ?? FALLBACK.horizon;
-  const amber = tokenRgb("--chart-3", probe) ?? FALLBACK.wave;
-  const peach = tokenRgb("--chart-5", probe) ?? FALLBACK.crest;
-  // Oscuro: horizonte naranja, olas ámbar, crestas melocotón. Claro: más suave.
-  return dark ? { horizon: primary, wave: amber, crest: peach } : { horizon: peach, wave: primary, crest: "rgb(255, 247, 237)" };
+  const middle = tokenRgb("--chart-3", probe) ?? FALLBACK.wave;
+  const soft = tokenRgb("--chart-5", probe) ?? FALLBACK.crest;
+  // Claro: más suave.
+  return dark ? { horizon: primary, wave: middle, crest: soft } : { horizon: soft, wave: middle, crest: "rgb(240, 253, 252)" };
 }
 
 // Olas en reposo y cuánto cambian al salir.

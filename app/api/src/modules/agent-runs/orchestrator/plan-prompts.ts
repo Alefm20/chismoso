@@ -21,7 +21,7 @@ export interface StepPromptInput {
 export function stepSystemPrompt(i: StepPromptInput) {
   const limits = Object.entries(i.limits).map(([tool, n]) => `- ${tool}: máximo ${n} llamadas`);
   return [
-    `Eres un subagente de Chismoso (${i.type.id}). ${i.type.role}`,
+    `Eres un subagente de VigIA (${i.type.id}). ${i.type.role}`,
     `Plan: ${i.planTitle}. Alcance: ${i.scope}.`,
     `PASO ${i.order}: ${i.title}`,
     `Instrucciones del paso:\n${i.instructions}`,
@@ -38,7 +38,7 @@ export function stepUserPrompt(order: number, title: string, previous: { order: 
 }
 
 export const COORDINATOR_SYSTEM =
-  'Eres el COORDINADOR de un plan de subagentes de Chismoso. No tienes tools. Recibes los informes de una ola terminada y decides cómo seguir. ' +
+  'Eres el COORDINADOR de un plan de subagentes de VigIA. No tienes tools. Recibes los informes de una ola terminada y decides cómo seguir. ' +
   'Devuelve solo un bloque ```json con {"decision":"CONTINUE|RETRY_STEP|STOP","stepOrder":<número, solo con RETRY_STEP>,"reason":"…","summary":"resumen final para la persona, opcional"}. ' +
   'RETRY_STEP relanza un paso (máximo una vez por paso). STOP detiene el plan y salta los pasos restantes.';
 

@@ -11,7 +11,7 @@ export const GET = withSession(async (_req, _ctx, session) => {
       cache: "no-store",
     })
   } catch {
-    return new Response("La API de Chismoso no responde", { status: 502 })
+    return new Response("La API de VigIA no responde", { status: 502 })
   }
   if (!res.ok) return new Response("No se pudo descargar la memoria", { status: res.status })
 

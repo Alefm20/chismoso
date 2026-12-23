@@ -38,7 +38,7 @@ describe('motor con el lector seguro real', () => {
     expect(items[0]).toMatchObject({ price: '99', currency: 'USD' });
     expect(errors).toEqual([]);
     expect(stats).toMatchObject({ stopReason: 'COMPLETED', complete: true });
-    expect([...web.agents]).toEqual([expect.stringMatching(/^Chismoso/)]);
+    expect([...web.agents]).toEqual([expect.stringMatching(/^VigIA/)]);
   });
 
   it('api JSON', async () => {
