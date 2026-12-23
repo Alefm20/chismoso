@@ -34,19 +34,19 @@ describe('Knowledge API (e2e)', () => {
     knowledge = app.get(KnowledgeService);
     await cleanup();
 
-    const node = (type: 'Person' | 'Technology' | 'Company' | 'Preference', key: string, label: string, status: 'CONFIRMED' | 'INFERRED' | 'REJECTED') =>
+    const node = (type: 'Person' | 'Technology' | 'Skill' | 'Preference', key: string, label: string, status: 'CONFIRMED' | 'INFERRED' | 'REJECTED') =>
       knowledge.upsertNode({ type, key, label, status, origin: 'SYSTEM' }, system);
     ids.me = (await node('Person', 'me', 'Yo', 'CONFIRMED')).id;
     ids.ts = (await node('Technology', 'typescript', 'TypeScript', 'CONFIRMED')).id;
     ids.remote = (await node('Preference', 'pref:modality', 'Modalidad: REMOTE', 'INFERRED')).id;
-    ids.acme = (await node('Company', 'company:acme', 'Acme', 'CONFIRMED')).id;
-    ids.spam = (await node('Company', 'company:spam', 'Spam SL', 'REJECTED')).id;
-    const edge = (fromId: string, toId: string, relation: 'USES_TECHNOLOGY' | 'PREFERS' | 'TARGETS') =>
+    ids.acme = (await node('Skill', 'nota:acme', 'Acme', 'CONFIRMED')).id;
+    ids.spam = (await node('Skill', 'nota:spam', 'Spam', 'REJECTED')).id;
+    const edge = (fromId: string, toId: string, relation: 'USES_TECHNOLOGY' | 'PREFERS' | 'RELATES_TO') =>
       knowledge.upsertEdge({ fromId, toId, relation, status: 'CONFIRMED', origin: 'SYSTEM' }, system);
     await edge(ids.me, ids.ts, 'USES_TECHNOLOGY');
     await edge(ids.me, ids.remote, 'PREFERS');
-    await edge(ids.me, ids.acme, 'TARGETS');
-    await edge(ids.me, ids.spam, 'TARGETS');
+    await edge(ids.me, ids.acme, 'RELATES_TO');
+    await edge(ids.me, ids.spam, 'RELATES_TO');
     await edge(ids.acme, ids.ts, 'USES_TECHNOLOGY');
   });
 
@@ -59,14 +59,14 @@ describe('Knowledge API (e2e)', () => {
     const res = await http().get('/knowledge/overview').set('x-client-key', webKey()).expect(200);
     expect(res.body.totals).toEqual({ nodes: 5, edges: 5 });
     expect(res.body.byStatus).toMatchObject({ CONFIRMED: 3, INFERRED: 1, REJECTED: 1 });
-    expect(res.body.byType[0]).toMatchObject({ type: 'Company', total: 2 });
+    expect(res.body.byType[0]).toMatchObject({ type: 'Skill', total: 2 });
     expect(res.body.timeline).toHaveLength(30);
     expect(res.body.timeline.at(-1).SEMANTIC).toBe(5);
     expect(res.body.ledger).toHaveProperty('pending');
   });
 
   it('GET /knowledge/nodes filtra y busca', async () => {
-    const res = await http().get('/knowledge/nodes?q=acm&type=Company').set('x-client-key', webKey()).expect(200);
+    const res = await http().get('/knowledge/nodes?q=acm&type=Skill').set('x-client-key', webKey()).expect(200);
     expect(res.body.total).toBe(1);
     expect(res.body.items[0]).toMatchObject({ label: 'Acme', _count: { incoming: 1, outgoing: 1 } });
     await http().get('/knowledge/nodes?status=NOPE').set('x-client-key', webKey()).expect(400);
@@ -84,15 +84,15 @@ describe('Knowledge API (e2e)', () => {
       .get(`/knowledge/nodes/${ids.remote}/neighbors?depth=2&includeRejected=true`)
       .set('x-client-key', webKey())
       .expect(200);
-    expect(deep.body.nodes.map((n: { label: string }) => n.label)).toContain('Spam SL');
+    expect(deep.body.nodes.map((n: { label: string }) => n.label)).toContain('Spam');
     expect(deep.body.nodes.find((n: { label: string }) => n.label === 'Acme').depth).toBe(2);
   });
 
   it('el layout separa los nodos aunque el anillo sea grande (sin solaparse)', async () => {
-    const hub = await knowledge.upsertNode({ type: 'Search', key: 'hub', label: 'Hub', status: 'CONFIRMED', origin: 'SYSTEM' }, system);
+    const hub = await knowledge.upsertNode({ type: 'Plan', key: 'hub', label: 'Hub', status: 'CONFIRMED', origin: 'SYSTEM' }, system);
     for (let i = 0; i < 60; i++) {
-      const n = await knowledge.upsertNode({ type: 'Company', key: `company:hub-${i}`, label: `C${i}`, status: 'CONFIRMED', origin: 'SYSTEM' }, system);
-      await knowledge.upsertEdge({ fromId: hub.id, toId: n.id, relation: 'FOUND', status: 'CONFIRMED', origin: 'SYSTEM' }, system);
+      const n = await knowledge.upsertNode({ type: 'Skill', key: `nota:hub-${i}`, label: `C${i}`, status: 'CONFIRMED', origin: 'SYSTEM' }, system);
+      await knowledge.upsertEdge({ fromId: hub.id, toId: n.id, relation: 'PRODUCED', status: 'CONFIRMED', origin: 'SYSTEM' }, system);
     }
     const res = await http().get(`/knowledge/nodes/${hub.id}/neighbors?depth=1&limit=150`).set('x-client-key', webKey()).expect(200);
     const ring = res.body.nodes.filter((n: { depth: number }) => n.depth === 1) as { x: number; y: number }[];
@@ -101,7 +101,7 @@ describe('Knowledge API (e2e)', () => {
     for (let i = 0; i < ring.length; i++)
       for (let j = i + 1; j < ring.length; j++) min = Math.min(min, Math.hypot(ring[i].x - ring[j].x, ring[i].y - ring[j].y));
     expect(min).toBeGreaterThanOrEqual(80);
-    await prisma.knowledgeNode.deleteMany({ where: { OR: [{ key: 'hub' }, { key: { startsWith: 'company:hub-' } }] } });
+    await prisma.knowledgeNode.deleteMany({ where: { OR: [{ key: 'hub' }, { key: { startsWith: 'nota:hub-' } }] } });
   });
 
   it('PATCH /knowledge/nodes/:id cura y deja historial en la ficha; el plugin no puede', async () => {
@@ -153,7 +153,7 @@ describe('Knowledge API (e2e)', () => {
     await http()
       .post('/knowledge/proposals')
       .set('x-client-key', pluginKey())
-      .send({ items: [{ type: 'Company', label: 'Acme' }] })
+      .send({ items: [{ type: 'Plan', label: 'Acme' }] })
       .expect(400);
   });
 

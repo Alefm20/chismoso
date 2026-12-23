@@ -2,10 +2,11 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CHAT_SKILLS, SKILL_AREAS, hasSkills, skillId, type SkillName } from './scope-skills.js';
+import { TEST_BACKGROUND_SKILL } from './test-skills.js';
+import { CHAT_SKILLS, SKILL_AREAS, hasSkills, skillId, skillPluginDirs, type SkillName } from './scope-skills.js';
 
 function pluginRoot(skills: readonly SkillName[]) {
-  const root = mkdtempSync(join(tmpdir(), 'fw-skills-'));
+  const root = mkdtempSync(join(tmpdir(), 'skills-'));
   for (const name of skills) {
     const plugin = join(root, 'plugins', SKILL_AREAS[name]);
     mkdirSync(join(plugin, '.claude-plugin'), { recursive: true });
@@ -22,20 +23,26 @@ describe('hasSkills (I-C)', () => {
   it('por defecto exige solo las skills del chat, no las de segundo plano', () => {
     const root = pluginRoot(CHAT_SKILLS);
     expect(hasSkills(root)).toBe(true);
-    expect(hasSkills(root, ['investigar-empresa'])).toBe(false);
+    expect(hasSkills(root, [TEST_BACKGROUND_SKILL])).toBe(false);
   });
 
   it('comprueba la lista que se le pide', () => {
-    const root = pluginRoot(['investigar-empresa']);
-    expect(hasSkills(root, ['investigar-empresa'])).toBe(true);
+    const root = pluginRoot([TEST_BACKGROUND_SKILL]);
+    expect(hasSkills(root, [TEST_BACKGROUND_SKILL])).toBe(true);
     expect(hasSkills(root)).toBe(false);
   });
 });
 
-describe('investigar-empresa en su propio plugin', () => {
-  it('vive en segundo-plano y no en empresas ni en el chat', () => {
-    expect(SKILL_AREAS['investigar-empresa']).toBe('segundo-plano');
-    expect(skillId('investigar-empresa')).toBe('findwork-segundo-plano:investigar-empresa');
-    expect(CHAT_SKILLS).not.toContain('investigar-empresa');
+describe('skill de segundo plano', () => {
+  it('vive en su propio plugin y no en el chat', () => {
+    expect(skillId(TEST_BACKGROUND_SKILL)).toBe('chismoso-segundo-plano:ejemplo-fondo');
+    expect(CHAT_SKILLS).not.toContain(TEST_BACKGROUND_SKILL);
+  });
+});
+
+describe('nombres que no están en el catálogo', () => {
+  it.each(['no-existe', 'constructor', '__proto__'])('%s no está instalada ni carga plugins', (name) => {
+    expect(hasSkills('/p', [name])).toBe(false);
+    expect(skillPluginDirs('/p', [name])).toEqual([]);
   });
 });

@@ -4,43 +4,32 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
+import { planData } from './helpers/plan-data.js';
 
-// Integración contra Postgres real (DEC-028): base findwork_test.
-// GET /summary: indicadores con periodo anterior, pendientes, actividad y
-// estado del sistema para el Resumen del dashboard.
+// Integración contra Postgres real (DEC-028).
+// GET /summary: pendientes, actividad reciente y estado de planes y tareas.
 describe('Summary (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
-  const webKey = () => process.env.WEB_CLIENT_KEY as string;
   const get = (qs = '') =>
     request(app.getHttpServer())
       .get(`/summary${qs}`)
-      .set('x-client-key', webKey());
+      .set('x-client-key', process.env.WEB_CLIENT_KEY as string);
   const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
 
   async function cleanup() {
     // La auditoría es append-only y otros e2e dejan eventos: aquí se parte de cero.
     await prisma.auditEvent.deleteMany();
-    await prisma.followUpAction.deleteMany();
-    await prisma.application.deleteMany();
-    await prisma.communicationEvent.deleteMany();
-    await prisma.outreachApproval.deleteMany();
-    await prisma.mailMessage.deleteMany();
-    await prisma.mailContact.deleteMany();
-    await prisma.outreachDraft.deleteMany();
-    await prisma.contactChannel.deleteMany();
-    await prisma.opportunityAssessment.deleteMany();
-    await prisma.jobOpportunity.deleteMany();
-    await prisma.companyTarget.deleteMany();
-    await prisma.company.deleteMany();
-    await prisma.jobSource.deleteMany();
+    await prisma.actionProposal.deleteMany();
+    await prisma.agentPlan.deleteMany();
+    await prisma.agentRun.deleteMany();
+    await prisma.backgroundTask.deleteMany();
+    await prisma.notification.deleteMany();
   }
 
   beforeAll(async () => {
     process.env.DATABASE_URL = process.env.DATABASE_URL_TEST;
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
     prisma = app.get(PrismaService);
@@ -52,170 +41,69 @@ describe('Summary (e2e)', () => {
     await app.close();
   });
 
-  it('returns zeros and an empty setup on a blank database', async () => {
+  it('con la base vacía no hay nada pendiente', async () => {
     const res = await get().expect(200);
-    expect(res.body.period).toBe(7);
-    expect(res.body.kpis.emailsSent).toEqual({ value: 0, previous: 0 });
-    expect(res.body.kpis.activeApplications).toEqual({
-      value: 0,
-      previous: null,
-    });
-    expect(res.body.attention).toEqual([]);
-    expect(res.body.activity).toEqual([]);
-    expect(res.body.setup).toMatchObject({
-      hasOpportunities: false,
-      hasCompanies: false,
-      hasApplications: false,
-    });
+    expect(Object.keys(res.body).sort()).toEqual(['activity', 'attention', 'generatedAt', 'health', 'period']);
+    expect(res.body).toMatchObject({ period: 7, attention: [], activity: [], health: { tasksRunning: 0, tasksFailed: 0, plansRunning: 0 } });
   });
 
-  describe('with data', () => {
+  describe('con datos', () => {
+    let planId: string;
     beforeAll(async () => {
-      const company = await prisma.company.create({
-        data: { name: 'Umbrella Summary', domain: 'umbrella-summary.example' },
-      });
-      const channel = await prisma.contactChannel.create({
-        data: {
-          companyId: company.id,
-          type: 'EMAIL',
-          value: 'jobs@umbrella-summary.example',
-        },
-      });
-      const source = await prisma.jobSource.create({
-        data: {
-          name: 'Fuente Summary',
-          path: 'PORTAL',
-          access: 'API',
-          lastError: 'boom',
-        },
-      });
-      const base = {
-        companyId: company.id,
-        sourceId: source.id,
-        description: 'x',
-      };
-      const opportunity = await prisma.jobOpportunity.create({
-        data: {
-          ...base,
-          title: 'Backend Dev',
-          originalUrl: 'https://umbrella-summary.example/1',
-          detectedAt: new Date(),
-        },
-      });
-      await prisma.jobOpportunity.create({
-        data: {
-          ...base,
-          title: 'Antigua',
-          originalUrl: 'https://umbrella-summary.example/2',
-          detectedAt: daysAgo(10),
-        },
-      });
-      const draft = await prisma.outreachDraft.create({
-        data: {
-          targetType: 'JOB_OPPORTUNITY',
-          jobOpportunityId: opportunity.id,
-          recipientChannelId: channel.id,
-          subject: 'Hola',
-          body: 'Cuerpo',
-          contentHash: 'hash-summary',
-          status: 'PENDING_APPROVAL',
-        },
-      });
-      await prisma.communicationEvent.createMany({
+      planId = (await prisma.agentPlan.create({ data: planData({ title: 'Estudiar neveras' }) })).id;
+      await prisma.agentPlan.create({ data: planData({ expiresAt: daysAgo(1) }) }); // caducado: no cuenta
+      await prisma.agentPlan.create({ data: planData({ status: 'NEEDS_ATTENTION' }) });
+      await prisma.agentPlan.create({ data: planData({ status: 'RUNNING' }) });
+      const proposal = { tool: 'cancel_plan', params: {}, summary: 'Cancelar', risk: 'write', hash: 'h' };
+      await prisma.actionProposal.createMany({
         data: [
-          { draftId: draft.id, type: 'SENT', occurredAt: new Date() },
-          { draftId: draft.id, type: 'SENT', occurredAt: daysAgo(10) },
-          { draftId: draft.id, type: 'REPLY_RECEIVED', occurredAt: new Date() },
+          { ...proposal, expiresAt: new Date(Date.now() + 3_600_000) },
+          { ...proposal, expiresAt: daysAgo(1) }, // caducada: no cuenta
         ],
       });
-      const application = await prisma.application.create({
-        data: {
-          targetType: 'JOB_OPPORTUNITY',
-          jobOpportunityId: opportunity.id,
-          stage: 'IN_PROCESS',
-        },
+      await prisma.backgroundTask.createMany({
+        data: [
+          { type: 'agent_run', idempotencyKey: 'sum-1', executor: 'CLAUDE_CODE', status: 'FAILED' },
+          { type: 'agent_run', idempotencyKey: 'sum-2', executor: 'CLAUDE_CODE', status: 'RUNNING' },
+        ],
       });
-      await prisma.followUpAction.create({
-        data: { applicationId: application.id, dueDate: daysAgo(1) },
-      });
-      await prisma.mailContact.create({
-        data: { email: 'jobs@umbrella-summary.example', unreadCount: 3 },
-      });
+      await prisma.notification.create({ data: { kind: 'RUN_FAILED', title: 'Aviso', body: 'x' } });
+      const event = { actorType: 'PERSON' as const, actorId: 'web', entityType: 'AgentPlan', entityId: planId };
       await prisma.auditEvent.createMany({
         data: [
-          {
-            actorType: 'PERSON',
-            actorId: 'web',
-            action: 'application.stage_changed',
-            entityType: 'Application',
-            entityId: application.id,
-            after: { stage: 'INTERVIEW' },
-          },
-          {
-            actorType: 'SYSTEM',
-            action: 'knowledge.node.created',
-            entityType: 'KnowledgeNode',
-            entityId: 'n1',
-          },
+          { ...event, action: 'agent_plan.approved', after: { status: 'APPROVED', secreto: 'x' } },
+          { ...event, action: 'agent_plan.proposed', occurredAt: daysAgo(10) },
+          { ...event, action: 'knowledge.node.created', entityType: 'KnowledgeNode', entityId: 'n1' },
         ],
       });
     });
 
-    it('compares the period with the previous one', async () => {
-      const { kpis } = (await get().expect(200)).body;
-      expect(kpis.emailsSent).toEqual({ value: 1, previous: 1 });
-      expect(kpis.repliesReceived).toEqual({ value: 1, previous: 0 });
-      expect(kpis.newOpportunities).toEqual({ value: 1, previous: 1 });
-      expect(kpis.activeApplications.value).toBe(1);
-
-      const wide = (await get('?period=30').expect(200)).body;
-      expect(wide.period).toBe(30);
-      expect(wide.kpis.emailsSent.value).toBe(2);
-    });
-
-    it('lists only what needs attention, with counts', async () => {
+    it('lista solo lo que necesita atención, con su número', async () => {
       const { attention } = (await get().expect(200)).body;
-      const byKey = Object.fromEntries(
-        attention.map((a: { key: string; count: number }) => [a.key, a.count]),
-      );
-      expect(byKey).toMatchObject({
-        pending_drafts: 1,
-        unread_replies: 3,
-        due_follow_ups: 1,
-        failing_sources: 1,
-      });
-      expect(byKey.mail_disconnected).toBeUndefined();
+      expect(attention).toEqual([
+        { key: 'pending_plans', count: 1, severity: 'warning' },
+        { key: 'plans_attention', count: 1, severity: 'warning' },
+        { key: 'pending_proposals', count: 1, severity: 'warning' },
+        { key: 'failed_tasks', count: 1, severity: 'error' },
+        { key: 'unread_notifications', count: 1, severity: 'info' },
+      ]);
     });
 
-    it('returns recent activity with readable subjects and hides internal actions', async () => {
+    it('la actividad del periodo lleva nombre legible y oculta lo interno', async () => {
       const { activity } = (await get().expect(200)).body;
       expect(activity).toHaveLength(1);
-      expect(activity[0]).toMatchObject({
-        action: 'application.stage_changed',
-        actorType: 'PERSON',
-        entityType: 'Application',
-        subject: 'Backend Dev · Umbrella Summary',
-        detail: 'INTERVIEW',
-      });
-      expect(activity[0].after).toBeUndefined();
+      expect(activity[0]).toMatchObject({ action: 'agent_plan.approved', actorType: 'PERSON', entityType: 'AgentPlan', subject: 'Estudiar neveras', detail: 'APPROVED' });
+      expect(JSON.stringify(activity)).not.toContain('secreto');
+      const wide = (await get('?period=30').expect(200)).body;
+      expect(wide.activity.map((a: { action: string }) => a.action)).toEqual(['agent_plan.approved', 'agent_plan.proposed']);
     });
 
-    it('reports system health and setup progress', async () => {
-      const { health, setup } = (await get().expect(200)).body;
-      expect(health).toMatchObject({
-        sourcesEnabled: 1,
-        sourcesFailing: 1,
-        mailAccount: null,
-      });
-      expect(setup).toMatchObject({
-        hasOpportunities: true,
-        hasApplications: true,
-        hasMailAccount: false,
-      });
+    it('informa de tareas y planes en marcha', async () => {
+      expect((await get().expect(200)).body.health).toEqual({ tasksRunning: 1, tasksFailed: 1, plansRunning: 1 });
     });
   });
 
-  it('rejects an unsupported period', async () => {
+  it('rechaza un periodo no admitido', async () => {
     await get('?period=5').expect(400);
   });
 });

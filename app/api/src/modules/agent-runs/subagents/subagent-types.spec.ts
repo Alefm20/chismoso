@@ -4,12 +4,8 @@ import { assertNoExternal, toolDef } from '../../assistant/tools/tool-catalog.js
 import { SUBAGENT_TYPES, subagentTooling, subagentType } from './subagent-types.js';
 
 describe('SUBAGENT_TYPES', () => {
-  it('tiene ids únicos y los cinco tipos iniciales', () => {
-    const ids = SUBAGENT_TYPES.map((t) => t.id);
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toEqual(
-      expect.arrayContaining(['buscador-empleo', 'buscador-empleadores', 'clasificador-clientes', 'investigador-web', 'evaluador-empresa']),
-    );
+  it('hoy solo hay investigador-web; los del dominio nuevo llegan con sus skills', () => {
+    expect(SUBAGENT_TYPES.map((t) => t.id)).toEqual(['investigador-web']);
   });
 
   for (const t of SUBAGENT_TYPES) {
@@ -19,7 +15,7 @@ describe('SUBAGENT_TYPES', () => {
           const def = toolDef(id);
           expect(def, id).toBeDefined();
           expect(def?.risk, id).not.toBe('external');
-          expect(id).not.toMatch(/^propose_.*send$|^prepare_outreach|^preview_application/);
+          expect(id).not.toMatch(/send|mail|approve|confirm/);
         }
       });
       it('tiene skills válidas, maxTurns > 0 y textos', () => {
@@ -38,7 +34,7 @@ describe('SUBAGENT_TYPES', () => {
     });
   }
 
-  it('investigador-web no tiene tools de FindWork', () => {
+  it('investigador-web no tiene tools de Chismoso', () => {
     expect(subagentType('investigador-web')?.tools).toEqual([]);
   });
 

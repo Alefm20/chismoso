@@ -3,7 +3,6 @@ import { join, resolve } from 'node:path';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AssistantService } from './assistant.service.js';
-import { BACKGROUND_SKILLS, hasSkills } from './scopes/scope-skills.js';
 
 // S5 review: rutas relativas del .env se resuelven contra la raíz de la API.
 describe('AssistantService settings', () => {
@@ -18,23 +17,17 @@ describe('AssistantService settings', () => {
     expect(s.pluginDir).toBe(resolve(process.cwd(), '../claude'));
   });
 
-  it('sin variables usa el MCP por defecto y las skills de la API', () => {
+  it('sin variables usa el MCP por defecto y las skills de la API (hoy ninguna)', () => {
     const s = make({}).settings;
     expect(s.mcpServerPath).toBe(resolve(process.cwd(), '../claude/dist/main.js'));
-    // Plugin montado desde src/assistant/skills, con todas las del chat.
-    expect(s.pluginDir!.startsWith(join(tmpdir(), 'findwork-skill-plugins-'))).toBe(true);
-    expect(hasSkills(s.pluginDir!)).toBe(true);
-    expect(hasSkills(s.pluginDir!, BACKGROUND_SKILLS)).toBe(true);
+    expect(s.pluginDir!.startsWith(join(tmpdir(), 'chismoso-skill-plugins-'))).toBe(true);
   });
 
-  it.each(['', '../no-existe', '.'])('sin skills utilizables (%j) no hay pluginDir ni skills en los ámbitos', (dir) => {
+  it.each(['', '../claude'])('sin skills registradas ningún ámbito ofrece ni avisa (%j)', (dir) => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const service = make({ ASSISTANT_PLUGIN_DIR: dir });
-    expect(service.settings.pluginDir).toBeUndefined();
-    const { scopes } = (service as unknown as AssistantService).scopes();
-    expect(scopes.flatMap((x) => x.skills)).toEqual([]);
-    // Vacío es desactivarlas a propósito; una ruta que no sirve se avisa (una vez).
-    expect(warn).toHaveBeenCalledTimes(dir ? 1 : 0);
+    expect((service as unknown as AssistantService).scopes().scopes.flatMap((x) => x.skills)).toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });
 

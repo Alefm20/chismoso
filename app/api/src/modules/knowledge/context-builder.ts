@@ -8,7 +8,7 @@ import { PERSON_KEY } from './knowledge.catalog.js';
 export const MEMORY_BUDGET_CHARS = 8000;
 const LABEL_MAX = 160;
 
-const PROFILE_TYPES = ['Technology', 'Skill', 'Experience', 'Education', 'Language', 'Project', 'Achievement'];
+const PROFILE_TYPES = ['Technology', 'Skill', 'Language'];
 const PREFERENCE_TYPES = ['Preference', 'Exclusion', 'Goal'];
 const USABLE: KnowledgeStatus[] = ['CONFIRMED'];
 const TENTATIVE: KnowledgeStatus[] = ['INFERRED', 'PENDING'];
@@ -16,7 +16,7 @@ const TENTATIVE: KnowledgeStatus[] = ['INFERRED', 'PENDING'];
 // Cualquier variante de la etiqueta del bloque (</memoria >, < /memoria>…).
 export const MEMORY_TAG = /<\s*\/?\s*memoria\s*>/gi;
 
-// Las etiquetas vienen de datos (nombres de empresa, texto del CV, webs):
+// Las etiquetas vienen de datos (mensajes, planes, webs):
 // una línea, sin marcas que puedan cerrar el bloque <memoria>.
 export function clean(text: string, max = LABEL_MAX): string {
   const one = text.replace(/[\r\n\t]+/g, ' ').replace(MEMORY_TAG, '').replace(/\s+/g, ' ').trim();
@@ -57,29 +57,10 @@ export class ContextBuilder {
           })
         : Promise.resolve([]);
 
-    const [profile, prefs, tentative, searches, applications, learnings] = await Promise.all([
+    const [profile, prefs, tentative, learnings] = await Promise.all([
       fromMe(PROFILE_TYPES, USABLE, 60),
       fromMe(PREFERENCE_TYPES, USABLE, 30),
       fromMe([...PREFERENCE_TYPES, ...PROFILE_TYPES], TENTATIVE, 10),
-      this.prisma.knowledgeNode.findMany({
-        where: { type: 'Search', status: 'CONFIRMED' },
-        orderBy: { updatedAt: 'desc' },
-        take: 5,
-        include: {
-          outgoing: {
-            where: { relation: 'RAN' },
-            include: { to: { select: { label: true, updatedAt: true } } },
-            orderBy: { updatedAt: 'desc' },
-            take: 3,
-          },
-        },
-      }),
-      this.prisma.knowledgeNode.findMany({
-        where: { type: 'Application', status: 'CONFIRMED' },
-        orderBy: { updatedAt: 'desc' },
-        take: 10,
-        select: { id: true, label: true, value: true },
-      }),
       this.prisma.knowledgeNode.findMany({
         where: { type: 'Learning', status: 'CONFIRMED' },
         orderBy: { updatedAt: 'desc' },
@@ -126,26 +107,6 @@ export class ContextBuilder {
       tentative.map((e) => {
         nodeIds.push(e.to.id);
         return `- ${e.to.type}: ${clean(e.to.label)}`;
-      }),
-      budget * 0.1,
-    );
-
-    section(
-      'Búsquedas recientes',
-      searches.map((s) => {
-        nodeIds.push(s.id);
-        const runs = s.outgoing.map((r) => clean(r.to.label, 60)).join('; ');
-        return `- ${clean(s.label)}${runs ? ` → ${runs}` : ''}`;
-      }),
-      budget * 0.15,
-    );
-
-    section(
-      'Candidaturas',
-      applications.map((a) => {
-        nodeIds.push(a.id);
-        const stage = (a.value as { stage?: string } | null)?.stage;
-        return `- ${clean(a.label)}${stage ? ` (${stage})` : ''}`;
       }),
       budget * 0.1,
     );

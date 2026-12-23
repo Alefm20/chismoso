@@ -6,18 +6,6 @@ import { proposalAction, type ProposalContext } from '../../assistant/proposals/
 import { proposalHash, PROPOSAL_TTL_MS } from '../../assistant/proposals/proposals.service.js';
 
 export const MAX_PROPOSALS_PER_PLAN = 10;
-// Acciones cuyo `prepare` solo necesita Prisma (las mismas que el agente autónomo puede sugerir).
-const PLAN_PROPOSAL_TOOLS = ['create_company_target', 'enrich_company', 'trigger_search', 'run_osm_search'];
-
-// Servicios que el worker no tiene: si una acción los pidiera, falla en vez de actuar a medias.
-function unavailable<T extends object>(name: string): T {
-  return new Proxy({} as T, {
-    get() {
-      throw new Error(`${name} no está disponible en el worker de planes`);
-    },
-  });
-}
-
 // Lo que un subagente declara fuera de alcance no se ejecuta: pasa a ActionProposal
 // PENDING (misma mecánica que agent-proposals: 24 h, hash, deduplicada). Sin acciones
 // destructivas y con un tope por plan; lo descartado se registra en el log.
@@ -30,20 +18,14 @@ export async function createOutOfScopeProposals(
   const { prisma, audit } = deps;
   const log = deps.log ?? (() => undefined);
   const sessionId = `${AGENT_SESSION_PREFIX}plan:${planId}`;
-  const ctx: ProposalContext = {
-    prisma,
-    profile: unavailable('profile'),
-    resumes: unavailable('resumes'),
-    attachments: unavailable('attachments'),
-    sessionId,
-    fromAgentRun: true,
-  };
+  const ctx: ProposalContext = { prisma, sessionId, fromAgentRun: true };
   const created: string[] = [];
   let total = await prisma.actionProposal.count({ where: { sessionId } });
   for (const item of items) {
     const drop = (why: string) => log(`plan ${planId} paso ${stepOrder}: propuesta ${item.tool} descartada (${why})`);
-    const action = PLAN_PROPOSAL_TOOLS.includes(item.tool) ? proposalAction(item.tool) : undefined;
-    if (!action) {
+    // Las mismas que el agente autónomo puede sugerir.
+    const action = proposalAction(item.tool);
+    if (!action?.suggestedByAgent) {
       drop('acción no permitida a un subagente');
       continue;
     }

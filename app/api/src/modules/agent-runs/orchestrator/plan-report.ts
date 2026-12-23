@@ -4,20 +4,17 @@ import { z } from 'zod';
 export const STEP_REPORT_STATUSES = ['DONE', 'DONE_WITH_CONCERNS', 'NEEDS_CONTEXT', 'BLOCKED'] as const;
 
 // Claves de refs que entiende la proyección a la memoria (knowledge.projector PLAN_REF_TYPES).
-export const REF_TYPES = ['CompanyTarget', 'Company', 'JobOpportunity', 'Application', 'SearchDefinition'] as const;
+export const REF_TYPES = ['KnowledgeNode'] as const;
 const REF_ALIASES: Record<string, (typeof REF_TYPES)[number]> = {
-  company: 'Company', companies: 'Company',
-  companytarget: 'CompanyTarget', companytargets: 'CompanyTarget', target: 'CompanyTarget', targets: 'CompanyTarget',
-  opportunity: 'JobOpportunity', opportunities: 'JobOpportunity', job: 'JobOpportunity', jobs: 'JobOpportunity', jobopportunity: 'JobOpportunity', jobopportunities: 'JobOpportunity',
-  application: 'Application', applications: 'Application',
-  search: 'SearchDefinition', searches: 'SearchDefinition', searchdefinition: 'SearchDefinition', searchdefinitions: 'SearchDefinition',
+  knowledgenode: 'KnowledgeNode', knowledgenodes: 'KnowledgeNode', node: 'KnowledgeNode', nodes: 'KnowledgeNode', knowledge: 'KnowledgeNode',
 };
 
 // Variantes habituales → clave canónica (sin distinguir mayúsculas); el resto se descarta.
 export function normalizeRefs(refs: Record<string, unknown>): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const [key, value] of Object.entries(refs)) {
-    const type = REF_ALIASES[key.toLowerCase()];
+    const alias = key.toLowerCase();
+    const type = Object.hasOwn(REF_ALIASES, alias) ? REF_ALIASES[alias] : undefined;
     if (!type || !Array.isArray(value)) continue;
     const ids = value.filter((v): v is string => typeof v === 'string');
     out[type] = [...new Set([...(out[type] ?? []), ...ids])];

@@ -17,7 +17,7 @@ const PROPOSAL_RELATION: Record<ProposeKnowledgeInput['items'][number]['type'], 
 };
 
 // Quién escribe en el cerebro. RULE-016: AGENT nunca confirma; SYSTEM refleja
-// el estado de la fuente que proyecta (p. ej. un hecho ya confirmado).
+// el estado de la fuente que proyecta (p. ej. un plan terminado).
 export type KnowledgeActor = { kind: 'PERSON' | 'AGENT' | 'SYSTEM'; id?: string };
 
 export interface UpsertNodeInput {
@@ -147,8 +147,8 @@ export class KnowledgeService {
 
   /**
    * Devuelve el nodo si ya existe sin tocarlo; si no, lo crea. Para nodos
-   * referenciados de paso (la tecnología de una búsqueda no debe pisar el
-   * estado de la tecnología confirmada del perfil).
+   * referenciados de paso (proponer algo no debe pisar el nodo raíz de la
+   * persona).
    */
   async ensureNode(input: UpsertNodeInput, actor: KnowledgeActor) {
     const existing = await this.prisma.knowledgeNode.findUnique({
@@ -208,21 +208,7 @@ export class KnowledgeService {
             ? { status: 'REJECTED' }
             : { status: 'OBSOLETE', validTo: new Date() };
 
-    // Un nodo que viene de un hecho del CV: la fuente de verdad es el hecho,
-    // así que la decisión se aplica también allí (mismo ciclo que el Perfil).
-    const factId = node.refEntityType === 'ProfessionalFact' ? node.refEntityId : null;
     const updated = await this.prisma.$transaction(async (tx) => {
-      if (factId && input.decision !== 'OBSOLETE') {
-        await tx.professionalFact.updateMany({
-          where: { id: factId },
-          data:
-            input.decision === 'CONFIRM'
-              ? { status: 'CONFIRMED' }
-              : input.decision === 'REJECT'
-                ? { status: 'REJECTED' }
-                : { status: 'CORRECTED', origin: 'CORRECTED_USER', ...(input.label ? { content: input.label } : {}) },
-        });
-      }
       // La relación de la persona con este nodo sigue la misma decisión: lo
       // confirmado entra en la memoria y lo rechazado sale.
       const edgeStatus = input.decision === 'CORRECT' || input.decision === 'CONFIRM' ? 'CONFIRMED' : input.decision === 'REJECT' ? 'REJECTED' : 'OBSOLETE';

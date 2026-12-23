@@ -39,7 +39,7 @@ export function parsePlanTemplate(md: string): PlanTemplateResult {
   const meta = (key: string) => new RegExp(`^${key}:[ \\t]*(.+)$`, 'm').exec(fm[1])?.[1].trim();
   const skill = meta('skill');
   const title = meta('title');
-  if (!skill || !(ALL_SKILLS as string[]).includes(skill)) errors.push(`skill inválida o ausente: ${skill ?? '(vacía)'}`);
+  if (!skill || !ALL_SKILLS.includes(skill)) errors.push(`skill inválida o ausente: ${skill ?? '(vacía)'}`);
   if (!title) errors.push('falta title en el frontmatter');
 
   // Secciones `## X` (fuera de comentarios HTML), por nombre.
@@ -111,7 +111,7 @@ export function parsePlanTemplate(md: string): PlanTemplateResult {
   return {
     ok: true,
     template: {
-      skill: skill as SkillName,
+      skill: skill as string,
       title: title as string,
       questions: bullets(sec('Preguntas')),
       steps,

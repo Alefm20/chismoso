@@ -1,0 +1,457 @@
+-- Retira el dominio de empleo, correo y empresas. Primero se cierra lo que
+-- quedaría a medias (sin borrar historial) y después se quitan las tablas.
+-- Se conservan conversaciones, planes, auditoría, avisos y memoria.
+
+-- Objetivos: los de empleo se detienen; los de clientes quedan en pausa (sus
+-- búsquedas desaparecen) hasta que la persona los reanude.
+UPDATE "AgentGoal" SET "status" = 'STOPPED', "stoppedAt" = now(), "updatedAt" = now()
+WHERE "kind" IN ('JOBS', 'EMPLOYER') AND "status" IN ('ACTIVE', 'PAUSED');
+UPDATE "AgentGoal" SET "status" = 'PAUSED', "updatedAt" = now()
+WHERE "kind" = 'CLIENT' AND "status" = 'ACTIVE';
+
+-- Ejecuciones, planes y tareas abiertas: sus pasos, subagentes y skills ya no existen.
+UPDATE "AgentRun" SET "status" = 'CANCELLED', "finishedAt" = now(), "error" = 'cancelada al retirar el dominio de empleo'
+WHERE "status" IN ('QUEUED', 'RUNNING');
+UPDATE "AgentPlanStep" SET "status" = 'CANCELLED', "finishedAt" = now(), "currentAction" = NULL, "currentActionAt" = NULL
+WHERE "status" IN ('PENDING', 'QUEUED', 'RUNNING')
+  AND "planId" IN (SELECT "id" FROM "AgentPlan" WHERE "status" IN ('PROPOSED', 'APPROVED', 'RUNNING'));
+UPDATE "AgentPlan" SET "status" = 'CANCELLED', "finishedAt" = now(), "updatedAt" = now(), "error" = 'cancelado al retirar el dominio de empleo'
+WHERE "status" IN ('PROPOSED', 'APPROVED', 'RUNNING');
+UPDATE "BackgroundTask" SET "status" = 'CANCELLED', "finishedAt" = now(), "updatedAt" = now(), "error" = 'cancelada al retirar el dominio de empleo'
+WHERE "status" IN ('QUEUED', 'RUNNING');
+
+-- Propuestas pendientes de acciones que ya no existen.
+UPDATE "ActionProposal" SET "status" = 'EXPIRED', "decidedAt" = now()
+WHERE "status" = 'PENDING' AND "tool" <> 'cancel_plan';
+
+-- Memoria: lo que la persona curó en un tipo que sigue vivo se conserva sin
+-- referencia; lo proyectado desde tablas retiradas queda obsoleto (no se borra).
+UPDATE "KnowledgeNode" SET "refEntityType" = NULL, "refEntityId" = NULL
+WHERE "curatedAt" IS NOT NULL AND "refEntityType" <> 'AgentPlan'
+  AND "type" IN ('Technology', 'Skill', 'Language', 'Preference', 'Exclusion', 'Goal', 'Learning');
+UPDATE "KnowledgeNode" SET "status" = 'OBSOLETE', "validTo" = now(), "updatedAt" = now()
+WHERE "status" NOT IN ('OBSOLETE', 'REJECTED')
+  AND ("type" NOT IN ('Person', 'Technology', 'Skill', 'Language', 'Preference', 'Exclusion', 'Goal', 'Learning', 'Plan', 'PlanOutcome')
+    OR ("refEntityType" IS NOT NULL AND "refEntityType" <> 'AgentPlan'));
+UPDATE "KnowledgeEvent" SET "processedAt" = now(), "error" = 'descartado: dominio de empleo retirado'
+WHERE "processedAt" IS NULL AND "type" NOT IN ('PLAN_CHANGED', 'KNOWLEDGE_PROPOSED');
+
+-- Avisos de tipos que desaparecen del enum.
+DELETE FROM "Notification" WHERE "kind" IN ('SEND_QUEUE', 'INTERVIEW');
+-- El resto se conserva; si enlaza a una pantalla retirada, queda sin enlace.
+UPDATE "Notification" SET "link" = NULL
+WHERE "link" IS NOT NULL AND "link" !~ '^/((agent|assistant|settings|notifications)([/?#].*)?)?$';
+
+-- AlterEnum
+CREATE TYPE "AgentGoalKind_new" AS ENUM ('CLIENT');
+ALTER TABLE "AgentGoal" ALTER COLUMN "kind" TYPE "AgentGoalKind_new" USING ('CLIENT'::"AgentGoalKind_new");
+ALTER TYPE "AgentGoalKind" RENAME TO "AgentGoalKind_old";
+ALTER TYPE "AgentGoalKind_new" RENAME TO "AgentGoalKind";
+DROP TYPE "AgentGoalKind_old";
+
+-- AlterEnum
+CREATE TYPE "NotificationKind_new" AS ENUM ('APPROVAL_PENDING', 'PROPOSAL_PENDING', 'RUN_FAILED', 'BUDGET_EXHAUSTED', 'GOAL_COMPLETED', 'KILL_SWITCH');
+ALTER TABLE "Notification" ALTER COLUMN "kind" TYPE "NotificationKind_new" USING ("kind"::text::"NotificationKind_new");
+ALTER TYPE "NotificationKind" RENAME TO "NotificationKind_old";
+ALTER TYPE "NotificationKind_new" RENAME TO "NotificationKind";
+DROP TYPE "NotificationKind_old";
+
+-- DropForeignKey
+ALTER TABLE "PersonalProfile" DROP CONSTRAINT "PersonalProfile_profileId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ResumeMaster" DROP CONSTRAINT "ResumeMaster_profileId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ResumeBrief" DROP CONSTRAINT "ResumeBrief_profileId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ResumeDocument" DROP CONSTRAINT "ResumeDocument_profileId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ResumeDocument" DROP CONSTRAINT "ResumeDocument_opportunityId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ProfessionalFact" DROP CONSTRAINT "ProfessionalFact_profileId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ProfessionalFact" DROP CONSTRAINT "ProfessionalFact_documentId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "JobPreference" DROP CONSTRAINT "JobPreference_profileId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "CandidateSkill" DROP CONSTRAINT "CandidateSkill_profileId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "CandidateSkill" DROP CONSTRAINT "CandidateSkill_technologyId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "SearchDefinitionSource" DROP CONSTRAINT "SearchDefinitionSource_searchDefinitionId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "SearchDefinitionSource" DROP CONSTRAINT "SearchDefinitionSource_sourceId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "DiscoveryRun" DROP CONSTRAINT "DiscoveryRun_searchDefinitionId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "DiscoveryRun" DROP CONSTRAINT "DiscoveryRun_sourceId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "DiscoveryRun" DROP CONSTRAINT "DiscoveryRun_taskId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "CompanyEnrichment" DROP CONSTRAINT "CompanyEnrichment_companyId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "CompanyEnrichment" DROP CONSTRAINT "CompanyEnrichment_taskId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "OpportunityResearch" DROP CONSTRAINT "OpportunityResearch_opportunityId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "OpportunityResearch" DROP CONSTRAINT "OpportunityResearch_taskId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "JobOpportunity" DROP CONSTRAINT "JobOpportunity_companyId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "JobOpportunity" DROP CONSTRAINT "JobOpportunity_sourceId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "JobOpportunity" DROP CONSTRAINT "JobOpportunity_duplicateOfId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "CompanyTarget" DROP CONSTRAINT "CompanyTarget_companyId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "CompanyTarget" DROP CONSTRAINT "CompanyTarget_searchDefinitionId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ContactChannel" DROP CONSTRAINT "ContactChannel_companyId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "CompanyHiringSignal" DROP CONSTRAINT "CompanyHiringSignal_companyId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "OpportunityAssessment" DROP CONSTRAINT "OpportunityAssessment_jobOpportunityId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "OpportunityAssessment" DROP CONSTRAINT "OpportunityAssessment_companyTargetId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "OpportunityAssessment" DROP CONSTRAINT "OpportunityAssessment_scoringConfigId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "OutreachDraft" DROP CONSTRAINT "OutreachDraft_jobOpportunityId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "OutreachDraft" DROP CONSTRAINT "OutreachDraft_companyTargetId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "OutreachDraft" DROP CONSTRAINT "OutreachDraft_recipientChannelId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "OutreachDraft" DROP CONSTRAINT "OutreachDraft_previousVersionId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "OutreachApproval" DROP CONSTRAINT "OutreachApproval_draftId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "QueuedSend" DROP CONSTRAINT "QueuedSend_draftId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "CommunicationEvent" DROP CONSTRAINT "CommunicationEvent_draftId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "CommunicationEvent" DROP CONSTRAINT "CommunicationEvent_approvalId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "Application" DROP CONSTRAINT "Application_jobOpportunityId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "Application" DROP CONSTRAINT "Application_companyTargetId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "ApplicationArtifact" DROP CONSTRAINT "ApplicationArtifact_applicationId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "SubmissionAttempt" DROP CONSTRAINT "SubmissionAttempt_applicationId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "FollowUpAction" DROP CONSTRAINT "FollowUpAction_applicationId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "MailContact" DROP CONSTRAINT "MailContact_contactChannelId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "MailContact" DROP CONSTRAINT "MailContact_companyId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "MailMessage" DROP CONSTRAINT "MailMessage_contactId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "MailMessage" DROP CONSTRAINT "MailMessage_draftId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "Interview" DROP CONSTRAINT "Interview_applicationId_fkey";
+
+-- DropForeignKey
+ALTER TABLE "InterviewProposal" DROP CONSTRAINT "InterviewProposal_interviewId_fkey";
+
+-- AlterTable
+ALTER TABLE "AgentGoal" DROP COLUMN "searchDefinitionIds";
+
+-- DropTable
+DROP TABLE "CandidateProfile";
+
+-- DropTable
+DROP TABLE "PersonalProfile";
+
+-- DropTable
+DROP TABLE "ResumeMaster";
+
+-- DropTable
+DROP TABLE "ResumeBrief";
+
+-- DropTable
+DROP TABLE "ResumeDocument";
+
+-- DropTable
+DROP TABLE "ProfessionalFact";
+
+-- DropTable
+DROP TABLE "JobPreference";
+
+-- DropTable
+DROP TABLE "Technology";
+
+-- DropTable
+DROP TABLE "CandidateSkill";
+
+-- DropTable
+DROP TABLE "JobSource";
+
+-- DropTable
+DROP TABLE "SearchDefinition";
+
+-- DropTable
+DROP TABLE "SearchDefinitionSource";
+
+-- DropTable
+DROP TABLE "DiscoveryRun";
+
+-- DropTable
+DROP TABLE "Company";
+
+-- DropTable
+DROP TABLE "CompanyEnrichment";
+
+-- DropTable
+DROP TABLE "OpportunityResearch";
+
+-- DropTable
+DROP TABLE "JobOpportunity";
+
+-- DropTable
+DROP TABLE "CompanyTarget";
+
+-- DropTable
+DROP TABLE "ContactChannel";
+
+-- DropTable
+DROP TABLE "Evidence";
+
+-- DropTable
+DROP TABLE "CompanyHiringSignal";
+
+-- DropTable
+DROP TABLE "ScoringConfig";
+
+-- DropTable
+DROP TABLE "OpportunityAssessment";
+
+-- DropTable
+DROP TABLE "OutreachDraft";
+
+-- DropTable
+DROP TABLE "OutreachApproval";
+
+-- DropTable
+DROP TABLE "QueuedSend";
+
+-- DropTable
+DROP TABLE "CommunicationEvent";
+
+-- DropTable
+DROP TABLE "Application";
+
+-- DropTable
+DROP TABLE "ApplicationArtifact";
+
+-- DropTable
+DROP TABLE "SubmissionAttempt";
+
+-- DropTable
+DROP TABLE "FollowUpAction";
+
+-- DropTable
+DROP TABLE "MailAccount";
+
+-- DropTable
+DROP TABLE "MailContact";
+
+-- DropTable
+DROP TABLE "MailMessage";
+
+-- DropTable
+DROP TABLE "DoNotContact";
+
+-- DropTable
+DROP TABLE "Interview";
+
+-- DropTable
+DROP TABLE "InterviewProposal";
+
+-- DropEnum
+DROP TYPE "ResumeSource";
+
+-- DropEnum
+DROP TYPE "ProfessionalFactKind";
+
+-- DropEnum
+DROP TYPE "ProfessionalFactOrigin";
+
+-- DropEnum
+DROP TYPE "ProfessionalFactStatus";
+
+-- DropEnum
+DROP TYPE "TechCategory";
+
+-- DropEnum
+DROP TYPE "SourcePath";
+
+-- DropEnum
+DROP TYPE "SourceAccess";
+
+-- DropEnum
+DROP TYPE "TriggerKind";
+
+-- DropEnum
+DROP TYPE "SourceExecutor";
+
+-- DropEnum
+DROP TYPE "SourcePurpose";
+
+-- DropEnum
+DROP TYPE "SearchFrequency";
+
+-- DropEnum
+DROP TYPE "DiscoveryRunStatus";
+
+-- DropEnum
+DROP TYPE "EnrichmentMode";
+
+-- DropEnum
+DROP TYPE "OpportunityCertainty";
+
+-- DropEnum
+DROP TYPE "OpportunityLifecycle";
+
+-- DropEnum
+DROP TYPE "CompanyTargetPath";
+
+-- DropEnum
+DROP TYPE "CompanyType";
+
+-- DropEnum
+DROP TYPE "CompanyRelationship";
+
+-- DropEnum
+DROP TYPE "CompanyTargetStatus";
+
+-- DropEnum
+DROP TYPE "CompanyDiscoveredBy";
+
+-- DropEnum
+DROP TYPE "CompanyTargetCertainty";
+
+-- DropEnum
+DROP TYPE "ProspectConfidence";
+
+-- DropEnum
+DROP TYPE "ProspectNeedKind";
+
+-- DropEnum
+DROP TYPE "ContactChannelType";
+
+-- DropEnum
+DROP TYPE "EvidenceType";
+
+-- DropEnum
+DROP TYPE "HiringSignalType";
+
+-- DropEnum
+DROP TYPE "HiringSignalConfidence";
+
+-- DropEnum
+DROP TYPE "AssessmentTargetType";
+
+-- DropEnum
+DROP TYPE "OutreachTargetType";
+
+-- DropEnum
+DROP TYPE "DraftStatus";
+
+-- DropEnum
+DROP TYPE "ApprovalChannel";
+
+-- DropEnum
+DROP TYPE "QueuedSendStatus";
+
+-- DropEnum
+DROP TYPE "CommunicationEventType";
+
+-- DropEnum
+DROP TYPE "ApplicationTargetType";
+
+-- DropEnum
+DROP TYPE "ApplicationStage";
+
+-- DropEnum
+DROP TYPE "ApplicationArtifactKind";
+
+-- DropEnum
+DROP TYPE "SubmissionChannel";
+
+-- DropEnum
+DROP TYPE "SubmissionStatus";
+
+-- DropEnum
+DROP TYPE "FollowUpStatus";
+
+-- DropEnum
+DROP TYPE "MailAccountStatus";
+
+-- DropEnum
+DROP TYPE "MailDirection";
+
+-- DropEnum
+DROP TYPE "MailSentVia";
+
+-- DropEnum
+DROP TYPE "DoNotContactKind";
+
+-- DropEnum
+DROP TYPE "DoNotContactReason";
+
+-- DropEnum
+DROP TYPE "InterviewType";
+
+-- DropEnum
+DROP TYPE "InterviewStatus";
+
+-- DropEnum
+DROP TYPE "InterviewProposalStatus";
+

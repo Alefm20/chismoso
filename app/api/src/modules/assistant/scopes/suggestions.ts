@@ -11,8 +11,6 @@ export interface AssistantSuggestion {
 /** Lo que miran las reglas: un subconjunto de GET /summary. */
 export interface SuggestionSignals {
   attention: readonly AttentionItem[];
-  kpis: { newOpportunities: { value: number } };
-  setup: { hasResume: boolean; hasSources: boolean };
 }
 
 export const MAX_SUGGESTIONS = 3;
@@ -34,51 +32,37 @@ const RULES: readonly Rule[] = [
   {
     scopes: ['all', 'summary'],
     pick: (s) => {
-      const n = count(s, 'pending_drafts');
+      const n = count(s, 'pending_plans');
       if (!n) return null;
       return {
-        label: `${n} ${plural(n, 'borrador espera', 'borradores esperan')} tu aprobación`,
-        prompt: `Tengo ${n} ${plural(n, 'borrador esperando', 'borradores esperando')} aprobación: ${plural(n, 'revisémoslo', 'revisémoslos')}.`,
+        label: `${n} ${plural(n, 'plan espera', 'planes esperan')} tu aprobación`,
+        prompt: `Tengo ${n} ${plural(n, 'plan esperando', 'planes esperando')} aprobación: ${plural(n, 'revisémoslo', 'revisémoslos')}.`,
       };
     },
   },
   {
     scopes: ['all', 'summary'],
-    pick: (s) => (count(s, 'due_follow_ups') ? same('¿Qué seguimientos me vencen hoy?') : null),
+    pick: (s) => (count(s, 'plans_attention') ? same('¿Qué planes necesitan mi atención?') : null),
   },
   {
     scopes: ['all', 'summary'],
-    pick: (s) => {
-      const n = count(s, 'unread_replies');
-      if (!n) return null;
-      return {
-        label: `${n} ${plural(n, 'respuesta sin leer', 'respuestas sin leer')}`,
-        prompt: `Tengo ${n} ${plural(n, 'respuesta sin leer', 'respuestas sin leer')}: ${plural(n, 'resúmemela', 'resúmemelas')}.`,
-      };
-    },
+    pick: (s) => (count(s, 'pending_proposals') ? same('¿Qué acciones esperan mi confirmación?') : null),
   },
   {
     scopes: ['all', 'summary'],
-    pick: (s) =>
-      count(s, 'failed_tasks') || count(s, 'failing_sources') ? same('¿Por qué fallaron mis tareas o fuentes?') : null,
+    pick: (s) => (count(s, 'failed_tasks') ? same('¿Por qué fallaron mis tareas?') : null),
   },
   {
     scopes: ['all'],
-    pick: (s) => (count(s, 'mail_disconnected') ? same('Ayúdame a reconectar mi cuenta de correo') : null),
-  },
-  {
-    scopes: ['all', 'summary'],
     pick: (s) => {
-      const n = s.kpis.newOpportunities.value;
+      const n = count(s, 'unread_notifications');
       if (!n) return null;
       return {
-        label: `${n} ${plural(n, 'oferta nueva', 'ofertas nuevas')} esta semana`,
-        prompt: `Tengo ${n} ${plural(n, 'oferta nueva', 'ofertas nuevas')} esta semana: ¿cuáles encajan conmigo?`,
+        label: `${n} ${plural(n, 'aviso sin leer', 'avisos sin leer')}`,
+        prompt: `Tengo ${n} ${plural(n, 'aviso sin leer', 'avisos sin leer')}: ${plural(n, 'resúmemelo', 'resúmemelos')}.`,
       };
     },
   },
-  { scopes: ['all'], pick: (s) => (s.setup.hasResume ? null : same('Ayúdame a subir y revisar mi CV')) },
-  { scopes: ['all'], pick: (s) => (s.setup.hasSources ? null : same('Ayúdame a configurar fuentes de ofertas')) },
 ];
 
 export function hasDynamicSuggestions(scope: ScopeKey): boolean {

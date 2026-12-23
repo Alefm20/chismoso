@@ -7,7 +7,7 @@ import { buildClaudeArgs, buildClaudeEnv, type ToolingOverride } from '../assist
 import { CLAUDE_SPAWNER, type ClaudeSpawner } from '../assistant/runtime/claude-spawner.js';
 import { ClaudeStreamParser, type AssistantUsage } from '../assistant/runtime/claude-stream.parser.js';
 import { resolveModel } from '../assistant/models/model-catalog.js';
-import { BACKGROUND_SKILLS, CHAT_SKILLS, hasSkills, type SkillName } from '../assistant/scopes/scope-skills.js';
+import { hasSkills, type SkillName } from '../assistant/scopes/scope-skills.js';
 import { resolveSkillPluginRoot } from '../assistant/chat-loader.js';
 
 export interface ClaudeRunResult {
@@ -68,10 +68,10 @@ export class ClaudeRunner {
       return Number.isFinite(n) && n > 0 ? n : def;
     };
     const pluginDirRaw = this.pluginRoot();
-    // Con skills de segundo plano se exigen esas; si no, las del chat (agent-runs).
-    const needed = input.tooling.skills.some((s) => BACKGROUND_SKILLS.includes(s)) ? input.tooling.skills : CHAT_SKILLS;
-    const pluginDir = pluginDirRaw && hasSkills(pluginDirRaw, needed) ? pluginDirRaw : undefined;
-    const cwd = join(tmpdir(), 'findwork-agent');
+    // Sin sus skills instaladas (o sin ninguna) se ejecuta sin plugin.
+    const { skills } = input.tooling;
+    const pluginDir = pluginDirRaw && skills.length && hasSkills(pluginDirRaw, skills) ? pluginDirRaw : undefined;
+    const cwd = join(tmpdir(), 'chismoso-agent');
     mkdirSync(cwd, { recursive: true });
     const args = buildClaudeArgs({
       prompt: input.prompt,

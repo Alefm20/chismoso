@@ -11,7 +11,7 @@ const OUT_OF_SCOPE_MAX = 10;
 const PARAMS_MAX = 500;
 const ERROR_MAX = 1000;
 // Mismo criterio que la proyección de la memoria (src/knowledge): lista blanca de tipos, tope de ids por tipo.
-const REF_TYPES = ['CompanyTarget', 'Company', 'JobOpportunity', 'Application', 'SearchDefinition'] as const;
+const REF_TYPES = ['KnowledgeNode'] as const;
 const MAX_REFS = 50;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */

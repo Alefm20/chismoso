@@ -6,20 +6,7 @@ import { KnowledgeProjector } from './knowledge.projector.js';
 // Contratos del ledger (DEC-067). El tipo dice qué cambió; el payload, qué
 // entidad. El extractor es determinista: proyecta desde la fuente, nunca
 // desde el texto del evento.
-export const KNOWLEDGE_EVENT_TYPES = [
-  'PROFILE_FACT_CHANGED',
-  'PROFILE_DOCUMENT_CHANGED',
-  'PROFILE_SKILLS_CHANGED',
-  'PREFERENCES_CHANGED',
-  'SEARCH_CHANGED',
-  'SEARCH_RUN_FINISHED',
-  'COMPANY_TARGET_CHANGED',
-  'COMPANY_CHANGED',
-  'OPPORTUNITY_CHANGED',
-  'APPLICATION_CHANGED',
-  'PLAN_CHANGED',
-  'KNOWLEDGE_PROPOSED',
-] as const;
+export const KNOWLEDGE_EVENT_TYPES = ['PLAN_CHANGED', 'KNOWLEDGE_PROPOSED'] as const;
 export type KnowledgeEventType = (typeof KNOWLEDGE_EVENT_TYPES)[number];
 
 export interface KnowledgeEventPayload {
@@ -29,19 +16,9 @@ export interface KnowledgeEventPayload {
   auditEventId?: string;
 }
 
-// Qué auditorías alimentan el cerebro. El resto (correo, borradores,
-// sesiones del asistente, el propio KnowledgeNode) no es conocimiento.
+// Qué auditorías alimentan el cerebro. El resto (sesiones
+// del asistente, el propio KnowledgeNode) no es conocimiento.
 const AUDIT_MAP: Record<string, KnowledgeEventType> = {
-  ProfessionalFact: 'PROFILE_FACT_CHANGED',
-  ResumeDocument: 'PROFILE_DOCUMENT_CHANGED',
-  CandidateSkill: 'PROFILE_SKILLS_CHANGED',
-  Technology: 'PROFILE_SKILLS_CHANGED',
-  JobPreference: 'PREFERENCES_CHANGED',
-  SearchDefinition: 'SEARCH_CHANGED',
-  CompanyTarget: 'COMPANY_TARGET_CHANGED',
-  Company: 'COMPANY_CHANGED',
-  JobOpportunity: 'OPPORTUNITY_CHANGED',
-  Application: 'APPLICATION_CHANGED',
   AgentPlan: 'PLAN_CHANGED',
 };
 
@@ -97,53 +74,8 @@ export class KnowledgeLedger {
     return inserted;
   }
 
-  /** Las ejecuciones de búsqueda no se auditan: se leen al terminar. */
-  async ingestRuns(): Promise<number> {
-    const since = await this.cursor('run:');
-    const runs = await this.prisma.discoveryRun.findMany({
-      where: { finishedAt: { gte: since }, status: { not: 'RUNNING' } },
-      orderBy: { finishedAt: 'asc' },
-      take: BATCH,
-      select: { id: true, status: true, finishedAt: true },
-    });
-    let inserted = 0;
-    for (const r of runs) {
-      inserted += await this.record(
-        'SEARCH_RUN_FINISHED',
-        { entityType: 'DiscoveryRun', entityId: r.id, action: r.status },
-        `run:${r.id}:${r.status}`,
-        r.finishedAt ?? new Date(),
-      );
-    }
-    return inserted;
-  }
-
   private async dispatch(type: string, p: KnowledgeEventPayload) {
     switch (type as KnowledgeEventType) {
-      case 'PROFILE_FACT_CHANGED':
-        return this.projector.projectFact(p.entityId);
-      case 'PROFILE_DOCUMENT_CHANGED': {
-        // Subir o sustituir un CV crea hechos en lote: se reproyectan todos.
-        const facts = await this.prisma.professionalFact.findMany({ select: { id: true } });
-        for (const f of facts) await this.projector.projectFact(f.id);
-        return facts.length;
-      }
-      case 'PROFILE_SKILLS_CHANGED':
-        return this.projector.projectSkills();
-      case 'PREFERENCES_CHANGED':
-        return this.projector.projectPreferences();
-      case 'SEARCH_CHANGED':
-        return this.projector.projectSearch(p.entityId);
-      case 'SEARCH_RUN_FINISHED':
-        return this.projector.projectRun(p.entityId);
-      case 'COMPANY_TARGET_CHANGED':
-        return this.projector.projectCompanyTarget(p.entityId);
-      case 'COMPANY_CHANGED':
-        return this.projector.refreshCompany(p.entityId);
-      case 'OPPORTUNITY_CHANGED':
-        return this.projector.projectOpportunity(p.entityId);
-      case 'APPLICATION_CHANGED':
-        return this.projector.projectApplication(p.entityId);
       case 'PLAN_CHANGED':
         return this.projector.projectPlan(p.entityId);
       case 'KNOWLEDGE_PROPOSED':
@@ -184,9 +116,8 @@ export class KnowledgeLedger {
   }
 
   async tick() {
-    const audit = await this.ingestAudit();
-    const runs = await this.ingestRuns();
+    const ingested = await this.ingestAudit();
     const result = await this.processPending();
-    return { ingested: audit + runs, ...result };
+    return { ingested, ...result };
   }
 }

@@ -3,22 +3,13 @@ import { MAX_SUGGESTIONS, buildSuggestions, type SuggestionSignals } from './sug
 
 const FIXED = ['Fija A', 'Fija B', 'Fija C'];
 
-function signals(over: {
-  attention?: Partial<Record<string, number>>;
-  newOpportunities?: number;
-  hasResume?: boolean;
-  hasSources?: boolean;
-} = {}): SuggestionSignals {
-  const attention: AttentionItem[] = Object.entries(over.attention ?? {}).map(([key, count]) => ({
+function signals(pending: Partial<Record<string, number>> = {}): SuggestionSignals {
+  const attention: AttentionItem[] = Object.entries(pending).map(([key, count]) => ({
     key,
     count: count ?? 0,
     severity: 'warning',
   }));
-  return {
-    attention,
-    kpis: { newOpportunities: { value: over.newOpportunities ?? 0 } },
-    setup: { hasResume: over.hasResume ?? true, hasSources: over.hasSources ?? true },
-  };
+  return { attention };
 }
 
 describe('buildSuggestions', () => {
@@ -31,60 +22,50 @@ describe('buildSuggestions', () => {
   });
 
   it('un ámbito sin reglas ignora las señales', () => {
-    const s = signals({ attention: { pending_drafts: 4 }, hasResume: false });
-    expect(buildSuggestions('profile', s, FIXED).map((x) => x.prompt)).toEqual(FIXED);
+    expect(buildSuggestions('settings', signals({ pending_plans: 4 }), FIXED).map((x) => x.prompt)).toEqual(FIXED);
   });
 
   it('pone primero lo más urgente y rellena con las fijas', () => {
-    const out = buildSuggestions('all', signals({ attention: { pending_drafts: 2 } }), FIXED);
+    const out = buildSuggestions('all', signals({ pending_plans: 2 }), FIXED);
     expect(out).toHaveLength(MAX_SUGGESTIONS);
     expect(out[0]).toEqual({
-      label: '2 borradores esperan tu aprobación',
-      prompt: 'Tengo 2 borradores esperando aprobación: revisémoslos.',
+      label: '2 planes esperan tu aprobación',
+      prompt: 'Tengo 2 planes esperando aprobación: revisémoslos.',
     });
     expect(out.slice(1).map((s) => s.prompt)).toEqual(['Fija A', 'Fija B']);
   });
 
   it('respeta el orden de prioridad y el máximo', () => {
-    const s = signals({
-      attention: { unread_replies: 1, failed_tasks: 1, due_follow_ups: 3, pending_drafts: 1 },
-      newOpportunities: 5,
-      hasResume: false,
-    });
+    const s = signals({ unread_notifications: 1, failed_tasks: 1, pending_proposals: 3, plans_attention: 1, pending_plans: 1 });
     expect(buildSuggestions('all', s, FIXED).map((x) => x.label)).toEqual([
-      '1 borrador espera tu aprobación',
-      '¿Qué seguimientos me vencen hoy?',
-      '1 respuesta sin leer',
+      '1 plan espera tu aprobación',
+      '¿Qué planes necesitan mi atención?',
+      '¿Qué acciones esperan mi confirmación?',
     ]);
   });
 
   it('cada regla dispara con su señal', () => {
-    const first = (s: SuggestionSignals, scope: 'all' | 'summary' = 'all') => buildSuggestions(scope, s, [])[0]?.prompt;
-    expect(first(signals({ attention: { failing_sources: 1 } }))).toBe('¿Por qué fallaron mis tareas o fuentes?');
-    expect(first(signals({ attention: { mail_disconnected: 1 } }))).toBe('Ayúdame a reconectar mi cuenta de correo');
-    expect(first(signals({ newOpportunities: 1 }))).toBe('Tengo 1 oferta nueva esta semana: ¿cuáles encajan conmigo?');
-    expect(first(signals({ hasResume: false }))).toBe('Ayúdame a subir y revisar mi CV');
-    expect(first(signals({ hasSources: false }))).toBe('Ayúdame a configurar fuentes de ofertas');
+    const first = (key: string) => buildSuggestions('all', signals({ [key]: 1 }), [])[0]?.prompt;
+    expect(first('plans_attention')).toBe('¿Qué planes necesitan mi atención?');
+    expect(first('pending_proposals')).toBe('¿Qué acciones esperan mi confirmación?');
+    expect(first('failed_tasks')).toBe('¿Por qué fallaron mis tareas?');
+    expect(first('unread_notifications')).toBe('Tengo 1 aviso sin leer: resúmemelo.');
   });
 
   it('concuerda en singular', () => {
-    const prompts = buildSuggestions('all', signals({ attention: { pending_drafts: 1, unread_replies: 1 } }), []).map((s) => s.prompt);
-    expect(prompts).toEqual([
-      'Tengo 1 borrador esperando aprobación: revisémoslo.',
-      'Tengo 1 respuesta sin leer: resúmemela.',
-    ]);
+    const prompts = buildSuggestions('all', signals({ pending_plans: 1, unread_notifications: 1 }), []).map((s) => s.prompt);
+    expect(prompts).toEqual(['Tengo 1 plan esperando aprobación: revisémoslo.', 'Tengo 1 aviso sin leer: resúmemelo.']);
   });
 
-  it('Resumen no propone correo ni configuración', () => {
-    const s = signals({ attention: { mail_disconnected: 1 }, hasResume: false, hasSources: false });
-    expect(buildSuggestions('summary', s, FIXED).map((x) => x.prompt)).toEqual(FIXED);
+  it('Resumen no propone los avisos (ya los enseña la pantalla)', () => {
+    expect(buildSuggestions('summary', signals({ unread_notifications: 2 }), FIXED).map((x) => x.prompt)).toEqual(FIXED);
   });
 
   it('no repite una fija que ya propone una regla', () => {
-    const out = buildSuggestions('summary', signals({ attention: { due_follow_ups: 1 } }), [
-      '¿Qué seguimientos me vencen hoy?',
+    const out = buildSuggestions('summary', signals({ failed_tasks: 1 }), [
+      '¿Por qué fallaron mis tareas?',
       'Fija B',
     ]);
-    expect(out.map((s) => s.prompt)).toEqual(['¿Qué seguimientos me vencen hoy?', 'Fija B']);
+    expect(out.map((s) => s.prompt)).toEqual(['¿Por qué fallaron mis tareas?', 'Fija B']);
   });
 });
