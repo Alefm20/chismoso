@@ -6,7 +6,6 @@ import { TEST_SECRET } from "@/lib/session/session.test-data"
 
 // Recorre src/app/api: un route handler nuevo entra aquí solo. Si responde algo que
 // no sea 401 sin sesión, o llama a la API, falla.
-vi.mock("next/server", async (orig) => ({ ...(await orig<typeof import("next/server")>()), connection: vi.fn(async () => {}) }))
 
 function routeFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

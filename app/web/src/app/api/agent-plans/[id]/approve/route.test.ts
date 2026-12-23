@@ -1,14 +1,21 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { sessionCookie, TEST_SECRET } from "@/lib/session/session.test-data"
 import { POST as approve } from "./route"
 import { POST as reject } from "../reject/route"
 import { POST as cancel } from "../cancel/route"
 import { GET as getPlan } from "../route"
 
+const cookie = await sessionCookie()
+beforeEach(() => {
+  vi.stubEnv("AUTH_SECRET", TEST_SECRET)
+})
+
 const ctx = { params: Promise.resolve({ id: "3f0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22" }) }
 const post = (headers: Record<string, string>, body = JSON.stringify({ hash: "h1" })) =>
   new Request("http://localhost:3000/api/agent-plans/3f0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22/approve", {
     method: "POST",
-    headers: { host: "localhost:3000", ...headers },
+    headers: { host: "localhost:3000", cookie, ...headers },
     body,
   })
 const ok = { origin: "http://localhost:3000", "content-type": "application/json" }
@@ -69,7 +76,7 @@ describe("proxy de aprobación de planes", () => {
   it("GET del plan lo pide a la API sin caché", async () => {
     const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => Response.json({ id: "3f0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22" }))
     vi.stubGlobal("fetch", fetchMock)
-    const res = await getPlan(new Request("http://localhost:3000/api/agent-plans/3f0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22"), ctx)
+    const res = await getPlan(new Request("http://localhost:3000/api/agent-plans/3f0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22", { headers: { cookie } }), ctx)
     expect(res.status).toBe(200)
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toMatch(/\/agent-plans\/3f0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22$/)
@@ -82,7 +89,7 @@ describe("proxy de aprobación de planes", () => {
     for (const id of ["..", "%2E%2E", "no-es-uuid", "p1"]) {
       const c = { params: Promise.resolve({ id }) }
       for (const h of [approve, reject, cancel]) expect((await h(post(ok), c)).status).toBe(400)
-      expect((await getPlan(new Request("http://localhost:3000/x"), c)).status).toBe(400)
+      expect((await getPlan(new Request("http://localhost:3000/x", { headers: { cookie } }), c)).status).toBe(400)
     }
     expect(fetchMock).not.toHaveBeenCalled()
     expect((await approve(post(ok), ctx)).status).toBe(200)

@@ -1,3 +1,6 @@
+import { apiBaseUrl, clientKeyHeader } from "@/lib/api/base"
+import { withSession } from "@/lib/session/with-session"
+
 // Proxy SSE server-side (DEC-010): la API solo escucha en 127.0.0.1 y exige
 // X-Client-Key, que nunca llega al navegador. Si el navegador corta la
 // conexión, req.signal aborta el fetch y la API mata el subproceso de Claude.
@@ -16,7 +19,7 @@ function sameOriginJson(req: Request): boolean {
   }
 }
 
-export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
+export const POST = withSession<{ params: Promise<{ id: string }> }>(async (req, ctx, session) => {
   if (!sameOriginJson(req)) {
     return Response.json({ message: "Petición no permitida" }, { status: 403 })
   }
@@ -25,11 +28,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   let res: Response
   try {
     res = await fetch(
-      `${process.env.API_URL ?? "http://127.0.0.1:4000"}/assistant/sessions/${encodeURIComponent(id)}/messages`,
+      `${apiBaseUrl()}/assistant/sessions/${encodeURIComponent(id)}/messages`,
       {
         method: "POST",
         headers: {
-          "X-Client-Key": process.env.WEB_CLIENT_KEY ?? "",
+          ...clientKeyHeader(), Cookie: session.cookie,
           "Content-Type": "application/json",
         },
         body,
@@ -57,4 +60,4 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       "X-Accel-Buffering": "no",
     },
   })
-}
+})
