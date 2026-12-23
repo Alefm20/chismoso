@@ -2,27 +2,20 @@
 
 import { useState } from "react"
 import { motion } from "motion/react"
-import {
-  BellIcon,
-  BotIcon,
-  LayoutGridIcon,
-  SettingsIcon,
-  SparklesIcon,
-} from "lucide-animated"
 
+import { NAV, NAV_GROUPS } from "@/components/app/nav/nav.config"
 import { SidebarPillGroup } from "@/components/app/sidebar-pill-group"
 import { ThemeModeSwitch } from "@/components/app/theme-mode-switch"
 
-const resumenItem = [
-  { label: "Resumen", icon: <LayoutGridIcon size={22} />, href: "/" },
-]
-
-const controlItems = [
-  { label: "Asistente", icon: <SparklesIcon size={22} />, href: "/assistant" },
-  { label: "Centro del agente", icon: <BotIcon size={22} />, href: "/agent" },
-  { label: "Notificaciones", icon: <BellIcon size={22} />, href: "/notifications" },
-  { label: "Configuración", icon: <SettingsIcon size={22} />, href: "/settings" },
-]
+const groups = NAV_GROUPS.map((label) => ({
+  label,
+  items: NAV.filter((n) => n.group === label).map(({ label, href, icon: Icon, ready }) => ({
+    label,
+    href,
+    icon: <Icon size={22} />,
+    soon: !ready,
+  })),
+}))
 
 function AppSidebar() {
   const [expanded, setExpanded] = useState(false)
@@ -31,19 +24,18 @@ function AppSidebar() {
     <motion.aside
       animate={{ width: expanded ? 288 : 84 }}
       transition={{ type: "spring", stiffness: 400, damping: 32, mass: 0.8 }}
-      className="sticky top-14 flex h-[calc(100vh-3.5rem)] shrink-0 flex-col items-start justify-between overflow-x-hidden overflow-y-auto px-4 py-6"
+      className="sticky top-14 flex h-[calc(100vh-3.5rem)] shrink-0 flex-col items-start justify-between gap-6 overflow-x-hidden overflow-y-auto px-4 py-6"
     >
-      <div className="flex flex-col items-start gap-6">
-        <SidebarPillGroup
-          layoutId="sidebar-resumen-active"
-          items={resumenItem}
-          onHoverChange={setExpanded}
-        />
-        <SidebarPillGroup
-          layoutId="sidebar-control-active"
-          items={controlItems}
-          onHoverChange={setExpanded}
-        />
+      <div className="flex flex-col items-start gap-3">
+        {groups.map((group) => (
+          <SidebarPillGroup
+            key={group.label}
+            label={group.label}
+            layoutId={`sidebar-${group.label}-active`}
+            items={group.items}
+            onHoverChange={setExpanded}
+          />
+        ))}
       </div>
       <ThemeModeSwitch />
     </motion.aside>

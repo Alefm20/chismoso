@@ -2,11 +2,13 @@ import { TEST_SKILL, testSkillsSource } from './test-skills.js';
 import { SCOPES, scopeDef, scopeViews } from './scope-registry.js';
 import * as registry from './scope-registry.js';
 import { SCOPE_KEYS } from './scope-keys.js';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { buildSkillPlugins } from '../chat-loader.js';
 import { skillView } from './scope-skills.js';
+import { createAssistantSessionSchema } from '../assistant.schemas.js';
+import { RETIRED_TOOLS } from './test-plan-table.js';
 
 describe('scope registry', () => {
   it('define exactamente los ámbitos declarados', () => {
@@ -17,7 +19,7 @@ describe('scope registry', () => {
   it('cada ruta del dashboard pertenece a un solo ámbito', () => {
     const all = SCOPES.flatMap((s) => s.paths);
     expect(new Set(all).size).toBe(all.length);
-    for (const p of all) expect(p).toMatch(/^\/[a-z-]*$/);
+    for (const p of all) expect(p).toMatch(/^\/([a-z-]+(\/[a-z-]+)*)?$/);
     expect(scopeDef('summary').paths).toEqual(['/']);
     expect(scopeDef('all').paths).toEqual(['/assistant']);
   });
@@ -28,10 +30,10 @@ describe('scope registry', () => {
 
   it('la vista pública incluye los ids de tools de cada ámbito', () => {
     const views = scopeViews();
-    const settings = views.find((v) => v.key === 'settings');
-    expect(settings?.tools).toContain('knowledge_context');
-    expect(settings?.tools).not.toContain('propose_plan');
-    expect(views.find((v) => v.key === 'all')?.tools.length).toBeGreaterThan(settings!.tools.length);
+    const rates = views.find((v) => v.key === 'rates');
+    expect(rates?.tools).toContain('knowledge_context');
+    expect(rates?.tools).not.toContain('system_health');
+    expect(views.find((v) => v.key === 'all')?.tools.length).toBeGreaterThan(rates!.tools.length);
   });
 
   it('reparte las skills por ámbito; `all` tiene todas las del chat', () => {
@@ -58,15 +60,32 @@ describe('scope registry', () => {
 });
 
 describe('ámbito de una sesión guardada', () => {
-  it('uno retirado cae en el de menos permisos y sin web, nunca en `all`', () => {
-    for (const old of ['profile', 'companies', '', 'constructor']) {
+  it('uno retirado o desconocido solo recibe la lista de lectura: sin web, sin propose_* y sin skills', () => {
+    for (const old of ['profile', 'companies', 'retirada', '', 'constructor', 'ALL']) {
       const key = registry.sessionScope(old);
-      expect(key, old).toBe('summary');
+      expect(key, old).toBe(registry.RETIRED_SCOPE);
+      const tools = registry.toolsForScope(key);
+      expect(tools.map((t) => t.id).sort()).toEqual([...RETIRED_TOOLS].sort());
+      expect(tools.every((t) => t.risk === 'read')).toBe(true);
+      expect(registry.scopeDef(key).web).toBe(false);
+      expect(registry.scopeSkills(key, true)).toEqual([]);
     }
-    const { web, skills } = registry.scopeDef('summary');
-    expect([web, skills]).toEqual([false, []]);
+    // Es menos de lo que tiene cualquier pantalla.
     const fewest = Math.min(...registry.SCOPES.map((s) => registry.toolsForScope(s.key).length));
-    expect(registry.toolsForScope('summary')).toHaveLength(fewest);
+    expect(RETIRED_TOOLS.length).toBeLessThan(fewest);
+  });
+
+  it('no es un ámbito visible: ni en SCOPE_KEYS, ni en la lista pública, ni se puede pedir', () => {
+    expect(SCOPE_KEYS).toHaveLength(15);
+    expect(SCOPE_KEYS).not.toContain(registry.RETIRED_SCOPE);
+    expect(scopeViews().map((v) => v.key)).toEqual([...SCOPE_KEYS]);
+    expect(createAssistantSessionSchema.safeParse({ scope: registry.RETIRED_SCOPE }).success).toBe(false);
+  });
+
+  // La migración que retira los ámbitos antiguos los deja en este valor.
+  it('la migración usa el mismo nombre', () => {
+    const sql = readFileSync(resolve(process.cwd(), 'prisma/migrations/20261223090000_retirar_dominio_empleo/migration.sql'), 'utf8');
+    expect(/UPDATE "AssistantSession" SET "scope" = '([^']+)'/.exec(sql)?.[1]).toBe(registry.RETIRED_SCOPE);
   });
 
   it('los vigentes se respetan, también `all`', () => {

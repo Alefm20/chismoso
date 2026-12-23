@@ -1,7 +1,6 @@
 import { deniedSitesRule } from '../../collection/reader/safe-reader.js';
 import { hasPlanTemplates, loadBaseTemplate } from '../chat-loader.js';
-import { scopeDef, scopeSkills, toolsForScope } from '../scopes/scope-registry.js';
-import type { ScopeKey } from '../scopes/scope-keys.js';
+import { scopeDef, scopeSkills, toolsForScope, type SessionScope } from '../scopes/scope-registry.js';
 import { skillId } from '../scopes/scope-skills.js';
 
 // Reglas comunes a todos los chats (chat/_base.md).
@@ -42,7 +41,7 @@ export function withMemory(memory: string, content: string): string {
  * memoria ni nada que cambie) para aprovechar la caché de prompt.
  */
 export function buildSystemPrompt(
-  scopeKey: ScopeKey,
+  scopeKey: SessionScope,
   skillsAvailable = false,
   plansAvailable = hasPlanTemplates(),
 ): string {
@@ -60,6 +59,8 @@ export function buildSystemPrompt(
     lines.push(
       `Leer datos es libre. Cualquier acción que crea o modifica datos (${needAccept.join(', ')}) exige aceptación explícita previa: primero propón qué vas a hacer y con qué parámetros, y ejecútalo solo cuando la persona lo acepte.`,
     );
+  } else if (!tools.some((t) => t.risk !== 'read')) {
+    lines.push('Aquí solo consultas: no propones ni modificas nada.');
   } else {
     lines.push('Aquí consultas y, con las tools `propose_*`, propones: no modificas datos directamente.');
   }

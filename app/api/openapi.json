@@ -793,8 +793,19 @@
                     "enum": [
                       "all",
                       "summary",
+                      "notifications",
+                      "study",
+                      "competitors",
+                      "offers",
+                      "matching",
+                      "products",
+                      "collection",
+                      "rates",
                       "agent",
-                      "settings"
+                      "settings",
+                      "store",
+                      "users",
+                      "audit"
                     ]
                   },
                   "model": {
@@ -1063,8 +1074,19 @@
               "enum": [
                 "all",
                 "summary",
+                "notifications",
+                "study",
+                "competitors",
+                "offers",
+                "matching",
+                "products",
+                "collection",
+                "rates",
                 "agent",
-                "settings"
+                "settings",
+                "store",
+                "users",
+                "audit"
               ]
             }
           }

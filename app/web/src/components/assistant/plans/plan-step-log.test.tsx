@@ -33,7 +33,7 @@ describe("PlanStepLog", () => {
       <PlanStepLog
         step={step({
           actions: [
-            { id: "a", tool: "mcp__findwork__search_items", input: '{"q":"react"}', result: "3 resultados", ok: true, startedAt: "2026-12-15T10:00:01.000Z", finishedAt: "2026-12-15T10:00:03.000Z" },
+            { id: "a", tool: "mcp__chismoso__search_items", input: '{"q":"react"}', result: "3 resultados", ok: true, startedAt: "2026-12-15T10:00:01.000Z", finishedAt: "2026-12-15T10:00:03.000Z" },
             { id: "b", tool: "get_item", input: null, result: "no existe", ok: false, startedAt: "2026-12-15T10:00:04.000Z", finishedAt: "2026-12-15T10:00:05.000Z" },
             { id: "c", tool: "WebFetch", input: null, result: null, ok: null, startedAt: "2026-12-15T10:00:06.000Z", finishedAt: null },
           ],
@@ -52,6 +52,8 @@ describe("PlanStepLog", () => {
   });
 
   it("quita el prefijo MCP del nombre", () => {
+    expect(toolName("mcp__chismoso__list_items")).toBe("list items");
+    // Registros guardados antes de cambiar el nombre del plugin.
     expect(toolName("mcp__findwork__list_items")).toBe("list items");
   });
 });

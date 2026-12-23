@@ -1,68 +1,24 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { z } from 'zod';
-import type { PrismaService } from '../../../core/prisma/prisma.service.js';
+import { AGENTS_ACTIONS } from './actions/agents.actions.js';
+import { CATALOG_ACTIONS } from './actions/catalog.actions.js';
+import { COLLECTION_ACTIONS } from './actions/collection.actions.js';
+import { FX_ACTIONS } from './actions/fx.actions.js';
+import { GENERAL_ACTIONS } from './actions/general.actions.js';
+import { MARKET_ACTIONS } from './actions/market.actions.js';
+import { RECIPES_ACTIONS } from './actions/recipes.actions.js';
+import type { ProposalAction } from './actions/proposal-action.js';
 
-// Acciones que el asistente PROPONE y solo la persona ejecuta. Cada una dice
-// qué parámetros acepta, cómo se describe a la persona (calculado desde los
-// datos reales, nunca desde lo que escriba el modelo) y cómo se ejecuta: con
-// la clave web, como PERSONA (REQ-003, RULE-004, DEC-075).
+export type { ProposalAction, ProposalContext, ProposalRisk } from './actions/proposal-action.js';
 
-export type ProposalRisk = 'write' | 'destructive';
-
-export interface ProposalContext {
-  prisma: PrismaService;
-  // cancel_plan: la cancelación normal del plan (instantánea, RISK-024), como PERSON.
-  plans?: { cancel(id: string): Promise<unknown> };
-  /** Conversación desde la que se propone. */
-  sessionId?: string;
-  /** La propuesta nació en una ejecución del agente autónomo: lo que lance cuenta como del agente (AGENT). */
-  fromAgentRun?: boolean;
-}
-
-export interface ProposalAction<P> {
-  /** Con efectos de worker/externos: la parada de emergencia bloquea su confirmación (AC14). */
-  effects?: boolean;
-  /** También la puede sugerir un agente sin conversación (ejecución autónoma o subagente de un plan). */
-  suggestedByAgent?: boolean;
-  schema: z.ZodType<P>;
-  /** Valida contra los datos reales y describe la acción a la persona. */
-  prepare(params: P, ctx: ProposalContext): Promise<{ summary: string; risk: ProposalRisk; prepared?: Record<string, unknown> }>;
-  /** `prepared`: lo que `prepare` dejó guardado en la propuesta. */
-  execute(params: P, ctx: ProposalContext, prepared: Record<string, unknown>): Promise<unknown>;
-}
-
-const clip = (s: string, max = 200) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
-
-const cancelPlanSchema = z.object({ planId: z.string().uuid() });
-type CancelPlanParams = z.infer<typeof cancelPlanSchema>;
-const LIVE_PLAN = ['PROPOSED', 'APPROVED', 'RUNNING'];
-
-// El asistente propone cancelar un plan; solo la persona lo confirma en la tarjeta.
-const cancelPlan: ProposalAction<CancelPlanParams> = {
-  schema: cancelPlanSchema,
-  async prepare(params, ctx) {
-    const plan = await ctx.prisma.agentPlan.findUnique({ where: { id: params.planId }, include: { steps: { select: { status: true } } } });
-    if (!plan) throw new NotFoundException('plan no encontrado');
-    if (!LIVE_PLAN.includes(plan.status)) throw new BadRequestException(`el plan está ${plan.status}: ya no se puede cancelar`);
-    const running = plan.steps.filter((s) => s.status === 'RUNNING').length;
-    const pending = plan.steps.filter((s) => ['PENDING', 'QUEUED'].includes(s.status)).length;
-    return {
-      summary: `Cancelar el plan «${clip(plan.title, 120)}»: ${running} ${running === 1 ? 'paso en marcha se detiene' : 'pasos en marcha se detienen'} al instante y ${pending} pendientes no se harán (no se deshace lo ya hecho)`,
-      // 'write': la tarjeta de la web reserva «destructive» para borrados irreversibles.
-      risk: 'write',
-    };
-  },
-  async execute(params, ctx) {
-    if (!ctx.plans) throw new BadRequestException('cancelar planes no está disponible');
-    await ctx.plans.cancel(params.planId);
-    return { cancelled: true };
-  },
-};
-
+// Registro común: cada dominio declara sus acciones en actions/<dominio>.actions.ts.
 export const PROPOSAL_ACTIONS = {
-  // Planes con subagentes: cancelar uno en curso (solo lo propone el chat/plugin).
-  cancel_plan: cancelPlan,
-} as const;
+  ...GENERAL_ACTIONS,
+  ...AGENTS_ACTIONS,
+  ...CATALOG_ACTIONS,
+  ...COLLECTION_ACTIONS,
+  ...FX_ACTIONS,
+  ...MARKET_ACTIONS,
+  ...RECIPES_ACTIONS,
+};
 
 export type ProposalActionName = keyof typeof PROPOSAL_ACTIONS;
 

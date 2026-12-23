@@ -5,18 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { ApiClient } from './api-client.js';
 import { createServer, parseAllowedTools } from './server.js';
 
-const TOOLS = [
-  'get_plan_status',
-  'get_plan_step_log',
-  'knowledge_context',
-  'knowledge_neighbors',
-  'list_active_plans',
-  'propose_cancel_plan',
-  'propose_knowledge',
-  'propose_plan',
-  'system_health',
-];
-
 async function listTools(allowedTools?: Set<string> | null) {
   const api = new ApiClient({ baseUrl: 'http://api.test', clientKey: 'k', fetchFn: async () => Response.json({}) });
   const [clientT, serverT] = InMemoryTransport.createLinkedPair();
@@ -39,18 +27,14 @@ describe('parseAllowedTools (CHISMOSO_TOOLS)', () => {
 });
 
 describe('registro de tools por ámbito', () => {
-  it('sin filtro registra exactamente las 9 tools', async () => {
-    expect(await names(null)).toEqual(TOOLS);
-  });
-
   it('con filtro solo existen las pedidas, vengan del módulo que vengan', async () => {
     const got = await names(new Set(['system_health', 'propose_plan', 'knowledge_context']));
     expect(got).toEqual(['knowledge_context', 'propose_plan', 'system_health']);
   });
 
-  it('ninguna tool menciona empleo, CV, correo ni FindWork', async () => {
+  it('ninguna tool menciona empleo, CV, correo ni FindWork, ni vuelve una retirada', async () => {
     for (const tool of await listTools(null)) {
-      expect(JSON.stringify(tool), tool.name).not.toMatch(/findwork|empleo|empleador|\bcv\b|curr[ií]cul|correo|candidatura|oferta|prospect/i);
+      expect(JSON.stringify(tool), tool.name).not.toMatch(/findwork|empleo|empleador|\bcv\b|curr[ií]cul|correo|candidatura|prospect|research_offer|get_offer_research|list_saved_offers|add_manual_offer/i);
     }
   });
 
@@ -61,9 +45,9 @@ describe('registro de tools por ámbito', () => {
 });
 
 describe('tools.manifest.json', () => {
-  it('está al día: si falla, ejecuta `npm run manifest`', async () => {
+  // La lista de tools vive en el catálogo de la API, que se compara con este manifiesto.
+  it('es lo que registra el servidor sin filtro: si falla, ejecuta `npm run manifest`', async () => {
     const manifest = JSON.parse(readFileSync(new URL('../tools.manifest.json', import.meta.url), 'utf8')) as { tools: string[] };
-    expect(manifest.tools).toEqual(TOOLS);
     expect(manifest.tools).toEqual(await names(null));
   });
 });

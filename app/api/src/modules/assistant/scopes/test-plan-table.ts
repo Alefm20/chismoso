@@ -1,0 +1,64 @@
+// Solo para tests: tabla «Pantallas y sus asistentes» del plan maestro (REQ-110).
+// Una fila por ámbito: carpeta en chat/, rutas y tools propias (existan ya o no).
+export interface PlanRow {
+  dir: string;
+  paths: string[];
+  /** "*" = todas. */
+  own: string[] | '*';
+}
+
+export const PLAN_TABLE: Record<string, PlanRow> = {
+  all: { dir: 'assistant', paths: ['/assistant'], own: '*' },
+  summary: { dir: 'summary', paths: ['/'], own: ['system_health', 'get_summary', 'list_notifications', 'list_runs'] },
+  notifications: { dir: 'notifications', paths: ['/notifications'], own: ['list_notifications', 'get_run', 'get_competitor'] },
+  study: {
+    dir: 'study',
+    paths: ['/market'],
+    own: ['get_market_study', 'get_most_offered', 'get_trends', 'compare_product_market', 'save_market_report', 'search_competitors'],
+  },
+  competitors: {
+    dir: 'competitors',
+    paths: ['/competitors'],
+    own: [
+      'search_competitors', 'get_competitor', 'propose_competitor', 'update_competitor', 'search_offers', 'get_price_history',
+      'list_channels', 'read_page', 'save_recipe_draft', 'test_recipe', 'propose_recipe_activation',
+    ],
+  },
+  offers: { dir: 'offers', paths: ['/offers'], own: ['search_offers', 'get_offer', 'get_price_history', 'propose_offer', 'convert_amount'] },
+  matching: { dir: 'matching', paths: ['/matching'], own: ['list_match_queue', 'suggest_matches', 'propose_match', 'search_products', 'get_offer'] },
+  products: {
+    dir: 'products',
+    paths: ['/products'],
+    own: [
+      'search_products', 'get_product', 'list_product_categories', 'propose_product', 'propose_product_update',
+      'compare_product_market', 'search_store_products',
+    ],
+  },
+  collection: {
+    dir: 'collection',
+    paths: ['/collection'],
+    own: [
+      'list_channels', 'list_runs', 'get_run', 'get_recipe', 'trigger_collection', 'read_page', 'save_recipe_draft',
+      'test_recipe', 'propose_recipe_activation',
+    ],
+  },
+  rates: { dir: 'rates', paths: ['/rates'], own: ['list_rate_series', 'get_rate', 'convert_amount', 'propose_rate'] },
+  agent: { dir: 'agent', paths: ['/agent'], own: ['list_scheduled_agents', 'propose_scheduled_agent', 'list_runs', 'get_run'] },
+  settings: { dir: 'settings', paths: ['/settings'], own: ['system_health'] },
+  store: {
+    dir: 'store',
+    paths: ['/settings/tiodomin'],
+    own: ['get_store_status', 'search_store_products', 'get_store_product_history', 'trigger_store_sync'],
+  },
+  users: { dir: 'users', paths: ['/settings/users', '/settings/roles'], own: ['list_users'] },
+  audit: { dir: 'audit', paths: ['/audit'], own: ['search_audit'] },
+};
+
+/** Tools generales: las tienen todas las pantallas. */
+export const PLAN_COMMON_TOOLS = [
+  'knowledge_context', 'knowledge_neighbors', 'propose_knowledge', 'propose_plan',
+  'list_active_plans', 'get_plan_status', 'get_plan_step_log', 'propose_cancel_plan',
+];
+
+/** Lo único que ve una conversación cuya pantalla ya no existe. */
+export const RETIRED_TOOLS = ['knowledge_context', 'knowledge_neighbors', 'list_active_plans', 'get_plan_status'];
