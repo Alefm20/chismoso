@@ -196,6 +196,8 @@ describe('Emparejar (integración)', () => {
 
   it('miles de ofertas y productos: buscar y paginar en poco tiempo, sin repetir ni saltar', async () => {
     const N = 5000;
+    // Con las estadísticas de antes de la carga, como justo después de importar: es cuando Postgres elige mal.
+    await owner.$executeRawUnsafe('ANALYZE offer, offer_product_match, master_product');
     const marks = Array.from({ length: N }, (_, i) => `${BRAND}${i % 40}`);
     await owner.masterProduct.createMany({ data: marks.map((brand, i) => ({ brand, model: `MX-${i}`, categoryId: paneles, attributes: { potencia_w: 300 + (i % 60) * 10 } })) });
     const channel = await owner.sourceChannel.create({ data: { tenantId: B, name: 'Volumen', baseUrl: `importacion:${TAG}`, type: 'IMPORTACION' } });
@@ -215,7 +217,7 @@ describe('Emparejar (integración)', () => {
     expect(first.r.total).toBe(N);
     const ids = [...first.r.items, ...(await queue('pageSize=100&page=2', comprasB, B)).items, ...last.r.items].map((i: Body) => i.offer.id);
     expect(new Set(ids).size).toBe(300);
-    expect(Math.max(first.ms, last.ms)).toBeLessThan(5000);
+    expect(Math.max(first.ms, last.ms)).toBeLessThan(1000);
     expect((await queue(`q=${encodeURIComponent('mx-4321 panel')}`, comprasB, B)).total).toBe(1);
     expect((await queue('q=%25', comprasB, B)).total).toBe(0);
     expect((await queue('market=toners', comprasB, B)).total).toBe(0);
