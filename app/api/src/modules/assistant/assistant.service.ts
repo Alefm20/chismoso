@@ -148,7 +148,7 @@ export class AssistantService implements OnModuleInit, OnModuleDestroy {
       // subproceso corre en un cwd temporal.
       mcpServerPath: resolve(
         process.cwd(),
-        this.config.get<string>('ASSISTANT_MCP_SERVER') || '../findwork-claude/dist/main.js',
+        this.config.get<string>('ASSISTANT_MCP_SERVER') || '../claude/dist/main.js',
       ),
       pluginDir: this.pluginDir(),
       apiUrl: `http://${this.config.get<string>('HOST') ?? '127.0.0.1'}:${this.config.get<string>('PORT') ?? '4000'}`,

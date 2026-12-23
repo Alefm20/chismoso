@@ -13,14 +13,14 @@ describe('AssistantService settings', () => {
     };
 
   it('resuelve mcpServerPath y pluginDir relativos contra process.cwd()', () => {
-    const s = make({ ASSISTANT_MCP_SERVER: '../x/main.js', ASSISTANT_PLUGIN_DIR: '../findwork-claude' }).settings;
+    const s = make({ ASSISTANT_MCP_SERVER: '../x/main.js', ASSISTANT_PLUGIN_DIR: '../claude' }).settings;
     expect(s.mcpServerPath).toBe(resolve(process.cwd(), '../x/main.js'));
-    expect(s.pluginDir).toBe(resolve(process.cwd(), '../findwork-claude'));
+    expect(s.pluginDir).toBe(resolve(process.cwd(), '../claude'));
   });
 
   it('sin variables usa el MCP por defecto y las skills de la API', () => {
     const s = make({}).settings;
-    expect(s.mcpServerPath).toBe(resolve(process.cwd(), '../findwork-claude/dist/main.js'));
+    expect(s.mcpServerPath).toBe(resolve(process.cwd(), '../claude/dist/main.js'));
     // Plugin montado desde src/assistant/skills, con todas las del chat.
     expect(s.pluginDir!.startsWith(join(tmpdir(), 'findwork-skill-plugins-'))).toBe(true);
     expect(hasSkills(s.pluginDir!)).toBe(true);

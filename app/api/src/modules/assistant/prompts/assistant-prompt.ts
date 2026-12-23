@@ -13,7 +13,7 @@ const OBJECTIVE_LABEL: Record<AssistantContext['objective'], string> = {
   JOBS: 'ofertas de empleo',
 };
 
-// S5: skill del plugin findwork-claude que guía cada objetivo.
+// S5: skill del plugin app/claude que guía cada objetivo.
 const OBJECTIVE_SKILL: Record<AssistantContext['objective'], SkillName> = {
   EMPLOYER: 'buscar-empleadores',
   CLIENT: 'prospectar-clientes',

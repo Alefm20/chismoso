@@ -12,7 +12,7 @@ import { BACKGROUND_SKILLS, CHAT_SKILLS } from './scopes/scope-skills.js';
 // del asistente. Lo que ve Claude (prompt, argv, skills) y lo que ve el
 // dashboard (GET /assistant/scopes) no puede cambiar al mover las piezas.
 
-const PLUGIN_ROOT = resolve(process.cwd(), '../findwork-claude');
+const PLUGIN_ROOT = resolve(process.cwd(), '../claude');
 
 const CONTEXTS: Record<string, AssistantContext | null> = {
   none: null,

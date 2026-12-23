@@ -1,0 +1,5 @@
+{
+  "name": "findwork",
+  "version": "0.1.0",
+  "description": "Herramientas de FindWork para Claude Code: opera solo a través de findwork-api; no puede aprobar ni enviar."
+}

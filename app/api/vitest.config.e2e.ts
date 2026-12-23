@@ -21,7 +21,7 @@ export default defineConfig({
       MAIL_TOKEN_ENC_KEY: '',
       RESUME_STORAGE_DIR: join(tmpdir(), 'findwork-e2e-resumes'),
       // Que las skills del chat no dependan del .env local.
-      ASSISTANT_PLUGIN_DIR: '../findwork-claude',
+      ASSISTANT_PLUGIN_DIR: '../claude',
     },
     // Todos los specs comparten findwork_test (Postgres real, DEC-028); en
     // paralelo, el cleanup sin filtro de un spec puede borrar filas que
