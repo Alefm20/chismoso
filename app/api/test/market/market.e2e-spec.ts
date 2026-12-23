@@ -42,6 +42,9 @@ const ROUTES: Record<string, string> = {
   'GET /offers/{id}/seller': 'contactos.ver',
   'POST /offers': 'ofertas.editar',
   'PATCH /offers/{id}': 'ofertas.editar',
+  'POST /offers/{id}/match': 'ofertas.editar',
+  'POST /offers/import/preview': 'ofertas.editar',
+  'POST /offers/import/commit': 'ofertas.editar',
   'GET /products/{masterId}/market': 'ofertas.ver',
 };
 
