@@ -60,6 +60,12 @@ export function ChatPanel({
       picking.current = false;
     }
   };
+  // Una acción solo se escribe; con la zona desplazada, se vuelve arriba para ver el cuadro.
+  const zone = useRef<HTMLDivElement>(null);
+  const write = (prompt: string) => {
+    fill(prompt);
+    if (zone.current) zone.current.scrollTop = 0;
+  };
   // Sin la lista de pantallas no se sabe si la de la conversación existe.
   const showMismatch = a.scopeMismatch && a.scopes.length > 0;
   const composerTransition = reduced ? { duration: 0 } : { type: "spring" as const, stiffness: 260, damping: 32 };
@@ -85,7 +91,7 @@ export function ChatPanel({
     return (
       <>
         {a.enabled === false && <DisabledBanner />}
-        <motion.div layoutScroll className={cn("flex min-h-0 flex-1 flex-col", empty ? "overflow-y-auto" : "overflow-hidden")}>
+        <motion.div ref={zone} layoutScroll className={cn("flex min-h-0 flex-1 flex-col", empty ? "overflow-y-auto" : "overflow-hidden")}>
           <AnimatePresence mode="wait" initial={false}>
             {empty ? (
               <motion.div
@@ -147,7 +153,7 @@ export function ChatPanel({
                   topics={topicsFor(a.pageScope?.tools ?? [])}
                   suggestions={suggestions}
                   onSuggestion={(s) => void pick(s)}
-                  onAction={fill}
+                  onAction={write}
                   compact={compact}
                 />
               </motion.div>
