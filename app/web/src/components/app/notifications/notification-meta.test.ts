@@ -23,7 +23,9 @@ describe("notificationWhen", () => {
     expect(notificationWhen({ count: 1, lastAt: null, createdAt }, now)).toBe("hace 3 días")
   })
   it("un tipo desconocido no sale en bruto", () => {
-    expect(kindLabel("PRICE_CHANGED")).toBe("Cambio de precio")
-    expect(kindLabel("ALGO_NUEVO")).toBe("Aviso")
+    expect(kindLabel({ kind: "PRICE_CHANGED", entityType: "tenant_product" })).toBe("Cambio de precio")
+    expect(kindLabel({ kind: "ALGO_NUEVO", entityType: null })).toBe("Aviso")
+    expect(kindLabel({ kind: "RUN_FAILED", entityType: "exchange_rate_series" })).toBe("Tasa antigua")
+    expect(kindLabel({ kind: "RUN_FAILED", entityType: "source_channel" })).toBe("Ejecución fallida")
   })
 })
