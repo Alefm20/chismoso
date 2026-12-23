@@ -31,7 +31,7 @@ function setup() {
     activity: vi.fn(async () => ({ steps: [], plans: [] })),
   };
   const stream = { stream: vi.fn() };
-  const c = new AgentPlansController(plans as never, read as never, stream as never);
+  const c = new AgentPlansController(plans as never, read as never, stream as never, { watch: () => () => undefined } as never);
   return { c, plans, read, stream };
 }
 
