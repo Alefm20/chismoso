@@ -23,7 +23,7 @@ export function RequestResetForm() {
       ) : (
         <form action={action} className="flex flex-col gap-4" noValidate>
           <FormMessage error={state.error} />
-          <TextField id="email" name="email" label="Correo" type="email" autoComplete="username" error={state.fieldErrors?.email} />
+          <TextField id="email" name="email" label="Correo" type="email" autoComplete="username" defaultValue={state.values?.email} error={state.fieldErrors?.email} />
           <Button type="submit" disabled={pending}>
             {pending ? "Enviando…" : "Pedir un enlace"}
           </Button>

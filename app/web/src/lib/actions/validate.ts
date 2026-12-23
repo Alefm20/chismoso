@@ -19,6 +19,8 @@ export type FormState = {
   error: string | null
   fieldErrors?: Record<string, string>
   success?: string | null
+  /** Lo que se había escrito, para no perderlo: React vacía el formulario al terminar la acción. Nunca contraseñas ni tokens. */
+  values?: { email?: string; name?: string }
   /** Ha ido bien: el navegador abre esta ruta desde cero (ver useFormRedirect). */
   redirectTo?: string
   /** El enlace de invitación o de contraseña ya no sirve. */

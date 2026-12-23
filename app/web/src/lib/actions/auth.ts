@@ -22,11 +22,17 @@ const SIGN_IN_ERROR = {
   fallo: RETRY,
 }
 
+/** Lo escrito en esos campos, para devolverlo con el fallo. Solo estos dos: nunca una contraseña ni un token. */
+function typed(form: FormData, ...names: ("email" | "name")[]): FormState["values"] {
+  return Object.fromEntries(names.map((n) => [n, String(form.get(n) ?? "").slice(0, 320)]))
+}
+
 export async function loginAction(_prev: FormState, form: FormData): Promise<FormState> {
   const v = validateForm(form, { email: { required: true, email: true }, password: { required: true, maxLength: 200 } })
-  if (!v.ok) return { error: null, fieldErrors: v.errors }
+  const values = typed(form, "email")
+  if (!v.ok) return { error: null, fieldErrors: v.errors, values }
   const failure = await trySignIn(v.values.email, v.values.password)
-  return failure ? { error: SIGN_IN_ERROR[failure] } : { error: null, redirectTo: safeInternalPath(form.get("callbackUrl")) }
+  return failure ? { error: SIGN_IN_ERROR[failure], values } : { error: null, redirectTo: safeInternalPath(form.get("callbackUrl")) }
 }
 
 /** Cierra la sesión en la API, borra la cookie y devuelve la ruta que debe abrir el navegador. */
@@ -38,12 +44,13 @@ export async function logoutAction(): Promise<string> {
 
 export async function requestResetAction(_prev: FormState, form: FormData): Promise<FormState> {
   const v = validateForm(form, { email: { required: true, email: true } })
-  if (!v.ok) return { error: null, fieldErrors: v.errors }
+  const values = typed(form, "email")
+  if (!v.ok) return { error: null, fieldErrors: v.errors, values }
   try {
     const { error } = await publicApi().POST("/auth/password-reset", { body: { email: v.values.email } })
-    if (error) return { error: RETRY }
+    if (error) return { error: RETRY, values }
   } catch {
-    return { error: RETRY }
+    return { error: RETRY, values }
   }
   return {
     error: null,
@@ -79,13 +86,14 @@ export async function acceptInvitationAction(_prev: FormState, form: FormData): 
     form,
     needsAccount ? { ...optional, name: { required: true, maxLength: 120 }, password: NEW_PASSWORD, confirm: { required: true, sameAs: "password" } } : optional,
   )
-  if (!v.ok) return { error: null, fieldErrors: v.errors }
+  const values = typed(form, "name")
+  if (!v.ok) return { error: null, fieldErrors: v.errors, values }
   const { token, email, name, password } = v.values
   try {
     const { error } = await publicApi().POST("/auth/invitations/accept", { body: { token, ...(needsAccount ? { name, password } : {}) } })
-    if (error) return linkFailure(error)
+    if (error) return { ...linkFailure(error), values }
   } catch {
-    return { error: RETRY_LINK }
+    return { error: RETRY_LINK, values }
   }
   // La cuenta ya está: si solo falla entrar, que entre por la puerta normal.
   const entered = needsAccount && email !== "" && (await trySignIn(email, password)) === null

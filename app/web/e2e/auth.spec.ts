@@ -35,6 +35,9 @@ test.describe("sin sesión", () => {
       await login(page, { email, password: "no-es-la-clave" })
       texts.push((await page.getByRole("alert").filter({ hasText: "contraseña" }).textContent()) ?? "")
       await expect(page).toHaveURL(/\/login/)
+      // El correo sigue escrito; la contraseña, no.
+      await expect(page.getByLabel("Correo")).toHaveValue(email)
+      await expect(page.getByLabel("Contraseña")).toHaveValue("")
     }
     expect(texts[0]).toBe("El correo o la contraseña no son correctos.")
     expect(texts[1]).toBe(texts[0])

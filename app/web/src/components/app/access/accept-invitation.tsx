@@ -48,7 +48,7 @@ export function AcceptInvitation({ token, preview }: { token: string; preview: I
             <TextField id="email" name="email" label="Correo" type="email" autoComplete="username" value={invitation.email} readOnly />
             {needsAccount && (
               <>
-                <TextField id="name" name="name" label="Tu nombre" autoComplete="name" error={state.fieldErrors?.name} />
+                <TextField id="name" name="name" label="Tu nombre" autoComplete="name" defaultValue={state.values?.name} error={state.fieldErrors?.name} />
                 <TextField id="password" name="password" label="Contraseña" type="password" autoComplete="new-password" hint="Al menos 8 caracteres" error={state.fieldErrors?.password} />
                 <TextField id="confirm" name="confirm" label="Repite la contraseña" type="password" autoComplete="new-password" error={state.fieldErrors?.confirm} />
               </>

@@ -13,7 +13,7 @@ const ENTERED = Date.parse("2026-12-01T10:00:00Z")
 type Handler = (req: NextRequest) => Promise<Response>
 let route: { GET: Handler; POST: Handler }
 let cookie: string
-const fetchMock = vi.fn(async (..._args: unknown[]) => Response.json({ ok: true }))
+const fetchMock = vi.fn(async (): Promise<Response> => Response.json({ ok: true }))
 
 beforeEach(async () => {
   vi.stubEnv("AUTH_SECRET", TEST_SECRET)
@@ -100,7 +100,7 @@ describe("la sesión dura 7 días desde que se entra", () => {
     const { csrfToken, cookies } = await csrf()
     const res = await ask("POST", "/auth/callback/credentials", { csrfToken, email: "ana@example.com", password: "12345678" }, cookies)
     const value = decodeURIComponent(res.headers.getSetCookie().find((c) => c.startsWith(`${NAME}=`))!.slice(NAME.length + 1).split(";")[0])
-    const { iat: _iat, exp: _exp, jti: _jti, ...claims } = (await decode({ token: value, secret: TEST_SECRET, salt: NAME })) as Record<string, unknown>
-    expect(claims).toEqual({ userId: ANA, v: 1, sv: 4 })
+    const claims = (await decode({ token: value, secret: TEST_SECRET, salt: NAME })) as Record<string, unknown>
+    expect(claims).toEqual({ userId: ANA, v: 1, sv: 4, iat: expect.any(Number), exp: expect.any(Number), jti: expect.any(String) })
   })
 })

@@ -39,7 +39,7 @@ describe("entrar", () => {
 
   it("contraseña mala y correo que no existe dan el mismo mensaje; un fallo nuestro, otro", async () => {
     calls.signIn.mockRejectedValue(new CredentialsSignin())
-    expect(await loginAction(EMPTY, form(good))).toEqual({ error: "El correo o la contraseña no son correctos." })
+    expect(await loginAction(EMPTY, form(good))).toEqual({ error: "El correo o la contraseña no son correctos.", values: { email: good.email } })
     calls.signIn.mockRejectedValue(new Error("API caída"))
     expect((await loginAction(EMPTY, form(good))).error).toMatch(/No hemos podido/)
   })
@@ -100,4 +100,17 @@ describe("recuperar e invitación", () => {
     calls.signIn.mockRejectedValue(new Error("caída"))
     expect(await acceptInvitationAction(EMPTY, data)).toEqual({ error: null, redirectTo: "/login?invitacion=1" })
   })
+})
+
+it("ningún fallo devuelve al navegador una contraseña ni un token", async () => {
+  const typed = { email: "ana@example.com", name: "Ana", token: "t".repeat(20), password: "secreta-larga-1", confirm: "secreta-larga-1", needsAccount: "1" }
+  calls.signIn.mockRejectedValue(new CredentialsSignin())
+  vi.stubGlobal("fetch", reply(500, "INTERNAL_ERROR"))
+  for (const action of [loginAction, requestResetAction, confirmResetAction, acceptInvitationAction]) {
+    for (const fields of [typed, { ...typed, email: "mal", name: "", confirm: "secreta-larga-2" }]) {
+      const text = JSON.stringify(await action(EMPTY, form(fields)))
+      expect(text, action.name).not.toContain("secreta")
+      expect(text, action.name).not.toContain(typed.token)
+    }
+  }
 })

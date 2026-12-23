@@ -30,7 +30,7 @@ export function LoginForm() {
       <form action={action} className="flex flex-col gap-4" noValidate>
         <input type="hidden" name="callbackUrl" value={params.get("callbackUrl") ?? "/"} />
         <FormMessage error={state.error} success={notice} />
-        <TextField id="email" name="email" label="Correo" type="email" autoComplete="username" error={state.fieldErrors?.email} />
+        <TextField id="email" name="email" label="Correo" type="email" autoComplete="username" defaultValue={state.values?.email} error={state.fieldErrors?.email} />
         <TextField id="password" name="password" label="Contraseña" type="password" autoComplete="current-password" error={state.fieldErrors?.password} />
         <Button type="submit" disabled={busy}>
           {busy ? "Entrando…" : "Entrar"}
