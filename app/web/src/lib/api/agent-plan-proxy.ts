@@ -9,7 +9,7 @@ import { apiBaseUrl, clientKeyHeader } from "./base"
 
 type Ctx = { params: Promise<{ id: string }> }
 
-function sameOriginJson(req: Request): boolean {
+export function sameOriginJson(req: Request): boolean {
   const origin = req.headers.get("origin")
   const host = req.headers.get("host")
   const type = req.headers.get("content-type") ?? ""
@@ -30,10 +30,10 @@ const apiUrl = (id: string, suffix = "") =>
 
 const apiHeaders = (session: Session, extra?: Record<string, string>) => ({ ...clientKeyHeader(), Cookie: session.cookie, ...extra })
 
-const unreachable = () => Response.json({ message: "La API de Chismoso no responde" }, { status: 502 })
+export const unreachable = () => Response.json({ message: "La API de Chismoso no responde" }, { status: 502 })
 
 // Devuelve el cuerpo y el estado de la API tal cual (los 409/410 los muestra la tarjeta).
-async function passthrough(res: Response): Promise<Response> {
+export async function passthrough(res: Response): Promise<Response> {
   const text = await res.text().catch(() => "")
   return new Response(text || JSON.stringify({ message: res.statusText }), {
     status: res.status,
