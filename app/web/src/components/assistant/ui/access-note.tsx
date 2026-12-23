@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { LockIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { loginHref } from "@/lib/session/login-href";
 
 /** Por qué el asistente dejó de contestar: la sesión se cerró, cambiaron los permisos, o una de las dos. */
@@ -31,9 +31,15 @@ export function AccessNote({ lost, draft = false }: { lost: AccessLost; draft?: 
         </Button>
       ) : (
         // Con la pestaña (?tab=) en la que esté al pulsar. Carga completa: que no quede en memoria nada, por si entra otra persona.
-        <Button size="sm" nativeButton={false} render={<a href={loginHref(pathname)} onClick={(e) => (e.currentTarget.href = loginHref(window.location.pathname + window.location.search))} />}>
+        <a
+          className={buttonVariants({ size: "sm" })}
+          href={loginHref(pathname)}
+          onClick={(e) => {
+            e.currentTarget.href = loginHref(window.location.pathname + window.location.search);
+          }}
+        >
           Volver a entrar
-        </Button>
+        </a>
       )}
     </div>
   );

@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { PermissionsProvider } from "@/components/ds/permissions/permissions";
 import { AssistantProvider } from "../state/assistant-provider";
 import {
   applyEvent,
@@ -302,11 +303,14 @@ describe("applyEvent", () => {
 });
 
 describe("AssistantWidget", () => {
-  function setup() {
+  // Por defecto, una persona que puede decidirlo todo.
+  function setup(permissions = ["ia.usar", "ia.aprobar", "cerebro.ver", "cerebro.editar"]) {
     return render(
-      <AssistantProvider userId="ana">
-        <AssistantHost />
-      </AssistantProvider>,
+      <PermissionsProvider permissions={permissions}>
+        <AssistantProvider userId="ana">
+          <AssistantHost />
+        </AssistantProvider>
+      </PermissionsProvider>,
     );
   }
 
@@ -501,7 +505,9 @@ describe("AssistantWidget", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(
-        async () =>
+        async (url: string) =>
+          // La tarjeta pregunta si esta persona la puede confirmar.
+          url.includes("/proposals/") ? Response.json({ ...data, mine: true, canConfirm: true, canReject: true, createdAt: "2026-12-23T14:00:00Z", decidedAt: null, requestedBy: null, decidedBy: null }) :
           new Response(
             [{ type: "block", kind: "proposal", data }, { type: "done" }]
               .map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`)
@@ -512,7 +518,7 @@ describe("AssistantWidget", () => {
     setup();
     await sendFirst("confirma NestJS");
     expect(await screen.findByText(data.summary)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Confirmar/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /Confirmar/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Rechazar/ })).toBeTruthy();
   });
 
@@ -915,6 +921,17 @@ describe("AssistantWidget", () => {
     expect(await screen.findByText("Mira esto")).toBeTruthy();
   });
 
+  it("quien no cuida la memoria ve lo propuesto, sin botones que darían error", async () => {
+    const card = { id: "k1", type: "Goal", label: "Vender más baterías", status: "PENDING", known: false };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(`data: ${JSON.stringify({ type: "knowledge", items: [card] })}\n\n`)));
+    setup(["ia.usar"]);
+    await sendFirst();
+    expect(await screen.findByText(card.label)).toBeTruthy();
+    expect(screen.getByText(/Espera a quien cuida la memoria/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Guardar|Descartar/ })).toBeNull();
+    expect(screen.queryByText("Ver en el Cerebro")).toBeNull();
+  });
+
   it("muestra la propuesta de memoria y la guarda al confirmar (S7)", async () => {
     const id = "7d0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22";
     const sse =
@@ -942,7 +959,7 @@ describe("AssistantWidget", () => {
     expect(knowledgeActions.curateKnowledgeNode).toHaveBeenCalledWith(id, {
       decision: "CONFIRM",
     });
-    expect(await screen.findByText("En tu memoria")).toBeTruthy();
+    expect(await screen.findByText("En la memoria")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Descartar/ })).toBeNull();
     expect(scroll).not.toHaveBeenCalled();
   });
