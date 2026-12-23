@@ -121,7 +121,7 @@ export function UsersScreen() {
                 </Button>
                 <FormDialog
                   title={`¿Desactivar a ${nameOf(m)}?`}
-                  description="Saldrá de Chismoso en todos sus equipos y no podrá volver a entrar hasta que reactives su cuenta. Lo que hizo se conserva."
+                  description="Saldrá de Chismoso en todos sus equipos y dejará de tener acceso a los datos de la empresa hasta que reactives su cuenta. Su contraseña no cambia y lo que hizo se conserva."
                   submitLabel="Desactivar"
                   successMessage={null}
                   destructive

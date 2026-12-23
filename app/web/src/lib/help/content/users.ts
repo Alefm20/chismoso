@@ -12,7 +12,7 @@ export const usersHelp: ScreenHelp = {
         { label: "Retirar", detail: "Anula una invitación que aún no se ha aceptado." },
         { label: "Cambiar el rol", detail: "Elígelo en su fila. Se aplica en cuanto abra otra pantalla." },
         { label: "Contraseña", detail: "Crea un enlace de un solo uso, de una hora, para que elija otra. Quien la olvida lo pide en la entrada y queda en Auditoría." },
-        { label: "Desactivar", detail: "Sale de todos sus equipos y no puede entrar hasta que la reactives. No se borra nada." },
+        { label: "Desactivar", detail: "Sale de todos sus equipos y deja de tener acceso a los datos de la empresa hasta que la reactives. No se borra nada." },
       ],
     },
     {

@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { usersHelp } from "@/lib/help/content/users"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const actions = vi.hoisted(() => ({ listUsers: vi.fn(), listRoles: vi.fn(), inviteUser: vi.fn(), updateUser: vi.fn(), createResetLink: vi.fn(), cancelInvitation: vi.fn() }))
@@ -89,6 +90,16 @@ describe("pantalla de usuarios", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Desactivar a Luis" }))
     await act(async () => fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Desactivar" })))
     expect(within(screen.getByRole("dialog")).getByRole("alert").textContent).toContain("única persona")
+  })
+
+  it("desactivar dice lo que ocurre: deja de ver los datos de la empresa, no que no pueda entrar", async () => {
+    await show()
+    fireEvent.click(await screen.findByRole("button", { name: "Desactivar a Luis" }))
+    const help = usersHelp.sections.flatMap((s) => s.actions).find((a) => a.label === "Desactivar")!.detail
+    for (const text of [screen.getByRole("dialog").textContent!, help]) {
+      expect(text).toContain("acceso a los datos de la empresa")
+      expect(text).not.toMatch(/no podrá volver a entrar|no puede entrar/)
+    }
   })
 
   it("una invitación pendiente se retira tras confirmarlo, solo si su rol no te supera", async () => {
