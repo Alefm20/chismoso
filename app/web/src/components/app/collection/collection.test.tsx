@@ -184,3 +184,14 @@ describe("textos", () => {
     expect(readRecipe(json)).toBeNull()
   })
 })
+
+describe("agregar una web desde Recogida", () => {
+  it("el botón sale solo con los permisos del alta", async () => {
+    show(<ChannelsScreen />, [...ALL, "competidores.editar"])
+    expect(await screen.findByRole("button", { name: "Agregar competencia con su web" })).toBeTruthy()
+    cleanup()
+    show(<ChannelsScreen />, ["canales.ver"])
+    await screen.findByText("Tienda Demo")
+    expect(screen.queryByRole("button", { name: "Agregar competencia con su web" })).toBeNull()
+  })
+})
