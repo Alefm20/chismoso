@@ -19,7 +19,7 @@ import type { Member, Role } from "@/lib/api/access-types"
 import { errorMessage, unwrapAction } from "@/lib/api/api-errors"
 import { formatDate } from "@/lib/date"
 import { useSession } from "@/lib/session/session-provider"
-import { createResetLink, inviteUser, listRoles, listUsers, updateUser } from "@/server-actions/access"
+import { cancelInvitation, createResetLink, inviteUser, listRoles, listUsers, updateUser } from "@/server-actions/access"
 import { LinkDialog, type LinkToShow } from "./link-dialog"
 import { RoleSelect } from "./role-select"
 
@@ -40,7 +40,8 @@ export function UsersScreen() {
 
   // Solo se dan, y solo se tocan cuentas con, roles que no superan los permisos propios.
   const assignable = useMemo(() => roles.filter((r) => r.permissions.every((p) => can(p as Permission))), [roles, can])
-  const editable = (m: Member) => manage && m.userId !== me.user.id && assignable.some((r) => r.id === m.roleId)
+  const canGive = (roleId: string) => assignable.some((r) => r.id === roleId)
+  const editable = (m: Member) => manage && m.userId !== me.user.id && canGive(m.roleId)
 
   async function change(member: Member, body: Parameters<typeof updateUser>[1], done: string) {
     setBusy(member.userId)
@@ -211,13 +212,13 @@ export function UsersScreen() {
             {users.data.invitations.length === 0 ? (
               <p className="text-sm text-muted-foreground">No hay ninguna.</p>
             ) : (
-              // Aquí irá «Retirar» en cada fila cuando exista DELETE /users/invitations/:id.
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Correo</TableHead>
                     <TableHead>Rol</TableHead>
                     <TableHead>Caduca</TableHead>
+                    {manage && <TableHead>Acciones</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -226,6 +227,28 @@ export function UsersScreen() {
                       <TableCell>{i.email}</TableCell>
                       <TableCell>{i.roleName}</TableCell>
                       <TableCell>{formatDate(i.expiresAt, "America/Havana")}</TableCell>
+                      {manage && (
+                        <TableCell>
+                          {canGive(i.roleId) && (
+                            <FormDialog
+                              title={`¿Retirar la invitación de ${i.email}?`}
+                              description="Su enlace dejará de valer. Puedes invitarle otra vez cuando quieras."
+                              submitLabel="Retirar"
+                              successMessage="Invitación retirada"
+                              destructive
+                              trigger={
+                                <Button variant="outline" size="sm" aria-label={`Retirar la invitación de ${i.email}`}>
+                                  Retirar
+                                </Button>
+                              }
+                              onSubmit={async () => {
+                                unwrapAction(await cancelInvitation(i.id))
+                                await users.reload()
+                              }}
+                            />
+                          )}
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>

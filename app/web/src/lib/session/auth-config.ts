@@ -32,7 +32,7 @@ export const authConfig = {
       async authorize(credentials, request) {
         const { email, password } = credentials ?? {}
         if (typeof email !== "string" || typeof password !== "string" || !email || !password) return null
-        const ip = clientIp(request)
+        const ip = clientIp(request.headers)
         const res = await fetch(`${apiBaseUrl()}/auth/login`, {
           method: "POST",
           headers: { "Content-Type": "application/json", ...clientKeyHeader() },
@@ -49,7 +49,9 @@ export const authConfig = {
     }),
   ],
   callbacks: {
-    // Solo lo que espera la API: ni correo ni nombre.
+    // Solo lo que espera la API: ni correo ni nombre. `user` solo llega al entrar. Todo lo
+    // demás (también trigger «update», que manda el navegador con los datos que quiera) deja
+    // el token como estaba: si copiara su `sv`, una sesión anulada volvería a valer.
     jwt({ token, user }) {
       if (!user) return token
       return { userId: user.id, v: SESSION_TOKEN_VERSION, sv: (user as unknown as LoginUser).sessionVersion }

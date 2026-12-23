@@ -31,10 +31,13 @@ export function FormDialog({
   successMessage = "Guardado",
   destructive,
   wide,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   title: string
   description?: ReactNode
-  trigger: ReactElement
+  /** Botón que lo abre. Sin él (p. ej. desde un menú), usa `open` y `onOpenChange`. */
+  trigger?: ReactElement
   /** Campos; reciben los errores por nombre de campo. */
   children?: (errors: FieldErrors) => ReactNode
   validate?: (form: FormData) => FieldErrors
@@ -46,8 +49,15 @@ export function FormDialog({
   /** El botón principal en rojo, para lo que no se deshace fácil. */
   destructive?: boolean
   wide?: boolean
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
-  const [open, setOpen] = useState(false)
+  const [ownOpen, setOwnOpen] = useState(false)
+  const open = controlledOpen ?? ownOpen
+  const setOpen = (o: boolean) => {
+    setOwnOpen(o)
+    onOpenChange?.(o)
+  }
   const [errors, setErrors] = useState<FieldErrors>({})
   const [failure, setFailure] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -83,7 +93,7 @@ export function FormDialog({
         }
       }}
     >
-      <DialogTrigger render={trigger} />
+      {trigger && <DialogTrigger render={trigger} />}
       <DialogContent className={cn("max-h-[90vh] overflow-y-auto", wide ? "sm:max-w-2xl" : "sm:max-w-lg")}>
         <form onSubmit={(e) => void handle(e)} className="flex flex-col gap-4" noValidate>
           <DialogHeader>

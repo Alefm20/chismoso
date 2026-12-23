@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { clientIp } from "./client-ip"
 
-const req = (xff?: string) => new Request("http://x", { headers: xff ? { "x-forwarded-for": xff } : {} })
+const req = (xff?: string) => new Headers(xff ? { "x-forwarded-for": xff } : {})
 
 describe("IP del navegador en el login", () => {
   it("sin proxy de confianza no se manda ninguna, aunque la petición diga una", () => {

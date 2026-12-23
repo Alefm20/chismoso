@@ -21,6 +21,11 @@ export async function inviteUser(input: { email: string; roleId: string }): Prom
   })
 }
 
+export async function cancelInvitation(id: string) {
+  if (!isUuid(id)) return invalid
+  return attempt(async () => unwrap(await (await getApi()).DELETE("/users/invitations/{id}", { params: { path: { id } } })))
+}
+
 export async function updateUser(id: string, change: { roleId?: string; status?: "ACTIVO" | "DESACTIVADO" }) {
   if (!isUuid(id)) return invalid
   return attempt(async () => unwrap(await (await getApi()).PATCH("/users/{id}", { params: { path: { id } }, body: change })))

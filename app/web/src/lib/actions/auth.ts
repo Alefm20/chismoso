@@ -3,35 +3,30 @@
 // acciones que funcionan sin sesión. No escribir aquí en el registro: pasan
 // contraseñas y tokens de un solo uso.
 import { headers } from "next/headers"
-import { CredentialsSignin } from "@auth/core/errors"
 import { errorBodyMessage, errorCode, errorFields, LINK_IS_SPENT } from "@/lib/api/api-errors"
 import { publicApi } from "@/lib/api/client"
-import { signIn, signOut } from "@/lib/session/auth"
+import { signOut } from "@/lib/session/auth"
 import { revokeSession } from "@/lib/session/revoke"
 import { safeInternalPath } from "@/lib/session/safe-path"
+import { trySignIn } from "@/lib/session/sign-in"
 import { validateForm, type FormState } from "./validate"
 
 const RETRY = "No hemos podido completarlo. Prueba otra vez en un momento."
 const RETRY_LINK = "No hemos podido completarlo. Prueba otra vez con este mismo enlace: sigue valiendo."
 const NEW_PASSWORD = { required: true, minLength: 8, maxLength: 200 }
 
-/** null si ha entrado; si no, el motivo. */
-async function trySignIn(email: string, password: string): Promise<string | null> {
-  try {
-    await signIn("credentials", { email, password, redirect: false })
-    return null
-  } catch (err) {
-    if (!(err instanceof CredentialsSignin)) return RETRY
-    // El mismo texto exista o no el correo.
-    return err.code === "rate_limited" ? "Demasiados intentos. Espera unos minutos y vuelve a probar." : "El correo o la contraseña no son correctos."
-  }
+const SIGN_IN_ERROR = {
+  // El mismo texto exista o no el correo.
+  rechazado: "El correo o la contraseña no son correctos.",
+  limite: "Demasiados intentos. Espera unos minutos y vuelve a probar.",
+  fallo: RETRY,
 }
 
 export async function loginAction(_prev: FormState, form: FormData): Promise<FormState> {
   const v = validateForm(form, { email: { required: true, email: true }, password: { required: true, maxLength: 200 } })
   if (!v.ok) return { error: null, fieldErrors: v.errors }
-  const error = await trySignIn(v.values.email, v.values.password)
-  return error ? { error } : { error: null, redirectTo: safeInternalPath(form.get("callbackUrl")) }
+  const failure = await trySignIn(v.values.email, v.values.password)
+  return failure ? { error: SIGN_IN_ERROR[failure] } : { error: null, redirectTo: safeInternalPath(form.get("callbackUrl")) }
 }
 
 /** Cierra la sesión en la API, borra la cookie y devuelve la ruta que debe abrir el navegador. */

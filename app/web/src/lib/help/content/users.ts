@@ -9,6 +9,7 @@ export const usersHelp: ScreenHelp = {
       title: "Usuarios",
       actions: [
         { label: "Invitar", detail: "Escribe su correo y elige un rol. Copia el enlace y dáselo tú: solo se muestra una vez y vale 7 días." },
+        { label: "Retirar", detail: "Anula una invitación que aún no se ha aceptado." },
         { label: "Cambiar el rol", detail: "Elígelo en su fila. Se aplica en cuanto abra otra pantalla." },
         { label: "Contraseña", detail: "Crea un enlace de un solo uso, de una hora, para que elija otra. Quien la olvida lo pide en la entrada y queda en Auditoría." },
         { label: "Desactivar", detail: "Sale de todos sus equipos y no puede entrar hasta que la reactives. No se borra nada." },
@@ -24,7 +25,7 @@ export const usersHelp: ScreenHelp = {
       ],
     },
   ],
-  tips: ["No puedes cambiar tu propia cuenta ni tu rol: tiene que hacerlo otra persona.", "Al salir se cierra tu sesión en todos tus equipos."],
+  tips: ["No puedes cambiar tu propio rol ni desactivarte: tiene que hacerlo otra persona.", "Tu contraseña se cambia desde el icono de tu cuenta, arriba a la derecha.", "Al salir se cierra tu sesión en todos tus equipos."],
   related: [
     { label: "Usuarios", href: "/settings/users" },
     { label: "Roles", href: "/settings/roles" },

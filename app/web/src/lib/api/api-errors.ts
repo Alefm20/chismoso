@@ -16,7 +16,7 @@ export const CODE_TEXT: Record<string, string> = {
   INTERNAL_ERROR: "Algo ha fallado en el servidor. Prueba otra vez en un momento.",
   ALREADY_MEMBER: "Esa persona ya tiene acceso.",
   CANNOT_MODIFY_SELF: "Esto no se puede hacer sobre tu propia cuenta. Pídeselo a otra persona que gestione usuarios.",
-  INVALID_PASSWORD: "La contraseña actual no es correcta.",
+  CURRENT_PASSWORD_INVALID: "La contraseña actual no es correcta.",
   LAST_OWNER: "Es la única persona con el rol Dueño: da antes ese rol a otra.",
   MEMBER_ABOVE_ACTOR: "Esa persona tiene permisos que tú no tienes: no puedes cambiar su cuenta.",
   MEMBER_NOT_ACTIVE: "La cuenta de esa persona no está activa.",
