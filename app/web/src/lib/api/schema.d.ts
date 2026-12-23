@@ -372,6 +372,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assistant/web-searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WebSearchController_take"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/audit": {
         parameters: {
             query?: never;
@@ -2683,6 +2699,26 @@ export interface operations {
             query?: {
                 scope?: "all" | "summary" | "notifications" | "study" | "competitors" | "offers" | "matching" | "products" | "collection" | "rates" | "agent" | "settings" | "store" | "users" | "audit";
             };
+            header?: {
+                /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    WebSearchController_take: {
+        parameters: {
+            query?: never;
             header?: {
                 /** @description Empresa activa (uuid). Solo hace falta si la persona pertenece a varias */
                 "X-Tenant-Id"?: string;
