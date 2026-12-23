@@ -80,7 +80,7 @@ describe('lectura del mercado', () => {
 
   it('suggest_matches distingue con, sin y no pendiente', async () => {
     const run = async (hit: string | null) => JSON.parse((await (await connect((_, q) => ({ items: q.suggested === hit ? [{ offer, suggestions: hit === 'true' ? [suggestion] : [] }] : [], total: 0, page: 1 }))).call('suggest_matches', { offerId: ID })).text);
-    expect(await run('true')).toMatchObject({ state: 'con_sugerencias', suggestions: [{ modelId: MODEL, comparable: '550.0000 W', warnings: ['w'] }] });
+    expect(await run('true')).toMatchObject({ state: 'con_sugerencias', suggestions: [{ modelId: MODEL, comparable: '550 W', warnings: ['w'] }] });
     expect(await run('false')).toMatchObject({ state: 'sin_sugerencias', suggestions: [] });
     expect(await run(null)).toEqual({ state: 'no_pendiente', suggestions: [] });
   });

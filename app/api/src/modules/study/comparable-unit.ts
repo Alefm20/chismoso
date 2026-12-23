@@ -27,6 +27,12 @@ function ruleFor(path: string, marketUnit: string): { unit: string; attribute: s
 
 export const unitOfCategory = (path: string, marketUnit: string): string => ruleFor(path, marketUnit).unit;
 
+/** La medida tal como sale en la API; `comparableQty` null: falta el dato y no hay precio por medida. */
+export function comparableOf(product: { attributes: unknown; comparableQty: Dec | null; category: { path: string; market: { comparableUnit: string } } }) {
+  const { unit, qty } = measureOf(product, product.category, product.category.market.comparableUnit);
+  return { comparableQty: qty?.toFixed(4) ?? null, comparableUnit: unit };
+}
+
 export function measureOf(product: { attributes: unknown; comparableQty: Dec | null }, category: { path: string }, marketUnit: string): Measure {
   const rule = ruleFor(category.path, marketUnit);
   if (rule.fixed) return { unit: rule.unit, qty: new D(rule.fixed) };

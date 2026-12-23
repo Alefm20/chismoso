@@ -139,7 +139,7 @@ function ModelList({ setup }: { setup: SetupQuery }) {
       { id: "brand", header: "Marca", size: 120, meta: { fixed: true, align: "start" }, cell: ({ row }) => row.original.brand },
       { id: "model", header: "Modelo", size: 170, meta: { align: "start" }, cell: ({ row }) => <span className="font-medium">{row.original.model}</span> },
       { id: "category", header: "Categoría", size: 170, meta: { align: "start" }, cell: ({ row: { original: m } }) => labels.get(m.category.path) ?? m.category.name },
-      { id: "measure", header: "Medida", size: 130, meta: { align: "end" }, cell: ({ row: { original: m } }) => <span className="tabular-nums">{measure(m.comparableQty, m.comparableUnit) ?? "—"}</span> },
+      { id: "measure", header: "Medida", size: 150, meta: { align: "end" }, cell: ({ row: { original: m } }) => <span className="tabular-nums whitespace-normal">{measure(m.comparableQty, m.comparableUnit)}</span> },
       { id: "details", header: "Datos", size: 280, meta: { align: "start" }, cell: ({ row }) => details(row.original) },
     ]
     if (canUpdate || canArchive) {

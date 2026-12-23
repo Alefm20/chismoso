@@ -120,6 +120,13 @@ describe('Emparejar (integración)', () => {
     });
   });
 
+  it('la cola enseña una batería por kWh, no por W (RULE-025)', async () => {
+    const baterias = (await owner.category.findUniqueOrThrow({ where: { path: 'energia/baterias' } })).id;
+    const battery = await master('LB-5120', baterias, { potencia_w: 2500, capacidad_kwh: 5.12 }, { comparableQty: '2500' });
+    const o = await createOffer(`Batería ${BRAND} LB-5120`);
+    expect(await suggestionsOf(o.id)).toMatchObject([{ masterProductId: battery, comparableQty: '5.1200', comparableUnit: 'USD/kWh' }]);
+  });
+
   it('medida, mercado y condición: no se sugiere lo que no es equivalente, ni se puede elegir a mano', async () => {
     const o = await createOffer(`Panel ${BRAND} ${TAG}-72HPH 450 W`);
     expect((await suggestionsOf(o.id)).map((s) => s.masterProductId)).toEqual([m450]);

@@ -233,6 +233,22 @@ describe('Catálogo (integración)', () => {
     await as(http().get('/master-products'), comprasA, clientA).query({ q: 'a\u0000b' }).expect(422);
   });
 
+  it('una batería se mide por kWh en el modelo, en la lista y en el producto propio; sin capacidad, null (RULE-025)', async () => {
+    const categoryId = (await owner.category.findUniqueOrThrow({ where: { path: 'energia/baterias' } })).id;
+    const word = `bat${randomUUID().slice(0, 8)}`;
+    const battery = await createMaster({ categoryId, aliases: [word], attributes: { potencia_w: 2500, capacidad_kwh: 5.12 } });
+    const unknown = await createMaster({ categoryId, attributes: { potencia_w: 2500 } });
+    const kwh = { comparableQty: '5.1200', comparableUnit: 'USD/kWh' };
+    expect(battery).toMatchObject(kwh);
+    expect(unknown).toMatchObject({ comparableQty: null, comparableUnit: 'USD/kWh' });
+    const list = await as(http().get('/master-products'), comprasA, clientA).query({ q: word }).expect(200);
+    expect(list.body.items).toMatchObject([kwh]);
+    const product = await as(http().post('/products'), principalCompras, principal).send({ sku: `${TAG}-${word}`, name: 'Batería propia', masterProductId: battery.id }).expect(201);
+    expect(product.body.master).toMatchObject(kwh);
+    // Lo guardado no cambia: sigue saliendo del esquema del mercado.
+    expect((await owner.masterProduct.findUniqueOrThrow({ where: { id: battery.id } })).comparableQty?.toFixed(0)).toBe('2500');
+  });
+
   it('búsqueda por texto paginada con el total exacto', async () => {
     const word = `pag${randomUUID().slice(0, 8)}`;
     for (let i = 0; i < 3; i++) await createMaster({ aliases: [`${word} ${i}`] });

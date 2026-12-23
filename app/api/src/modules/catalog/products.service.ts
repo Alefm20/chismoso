@@ -11,7 +11,8 @@ import { AppError, conflict, notFound, unprocessable } from '../../core/errors/a
 import { assertUuid } from '../../core/iam/iam.service.js';
 import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
-import { CatalogService, decimal, likeWords, lockCatalog } from './catalog.service.js';
+import { comparableOf } from '../study/comparable-unit.js';
+import { CatalogService, likeWords, lockCatalog } from './catalog.service.js';
 import type { CreateProductSchema, ImportCommitSchema, ProductsQuerySchema, UpdateProductSchema } from './catalog.schemas.js';
 import { createMatcher, ImportFileError, parseProductsXlsx, type ParsedImportRow, type SuggestedMatch } from './excel-import.js';
 
@@ -108,8 +109,7 @@ export class ProductsService {
             id: m.id,
             brand: m.brand,
             model: m.model,
-            comparableQty: decimal(m.comparableQty),
-            comparableUnit: m.category.market.comparableUnit,
+            ...comparableOf(m),
             marketKey: m.category.market.key,
             categoryPath: m.category.path,
           }

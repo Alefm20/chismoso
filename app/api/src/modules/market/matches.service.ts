@@ -17,7 +17,8 @@ import { assertUuid } from '../../core/iam/iam.service.js';
 import type { TenantTx } from '../../core/prisma/prisma.service.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { likeWords } from '../catalog/catalog.service.js';
-import { dec, matchView, offerInclude, offerView } from './market-views.js';
+import { matchView, offerInclude, offerView } from './market-views.js';
+import { comparableOf } from '../study/comparable-unit.js';
 import type { ManualMatchSchema, MatchQueueQuerySchema } from './market.schemas.js';
 import { createMasterMatcher, equivalenceIssues, type MasterForMatch, type MasterMatcher, type OfferForMatch } from './match-suggester.js';
 
@@ -185,7 +186,7 @@ export class MatchesService {
         const { category } = m.masterProduct;
         return {
           id: m.id, masterProductId: m.masterProductId, brand: master.brand, model: master.model, market: master.market, categoryPath: category.path,
-          comparableQty: dec(m.masterProduct.comparableQty), comparableUnit: category.market.comparableUnit, confidence: m.confidence.toFixed(4), method: m.method,
+          ...comparableOf(m.masterProduct), confidence: m.confidence.toFixed(4), method: m.method,
           reasons: why?.reasons ?? [], warnings: why?.warnings ?? ['El producto o la oferta han cambiado desde que se sugirió'], blocked: equivalenceIssues(forMatch(o), master),
         };
       });

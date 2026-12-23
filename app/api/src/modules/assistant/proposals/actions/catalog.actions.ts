@@ -35,13 +35,14 @@ const modelName = (m: { brand: string; model: string } | null) => (m ? quote(`${
 async function newModelText(api: ProposalApi, m: Model): Promise<string> {
   const { properties } = parseAttributeSchema((await api.service(CatalogService).getMarket(api.request(), m.market.key)).attributeSchema);
   const show = (v: unknown): string => (Array.isArray(v) ? v.map(show).join(', ') : typeof v === 'string' ? quote(v) : typeof v === 'boolean' ? (v ? 'sí' : 'no') : String(v));
+  const unit = m.comparableUnit.split('/').pop();
   return summaryOf(
     `Crear también la marca y modelo ${modelName(m)}, común a todas las empresas`,
     `Tipo de producto: ${m.market.name}`,
     `Categoría: ${m.category.name}`,
     ...Object.entries(m.attributes).map(([key, value]) => `${properties[key]?.title ?? key}: ${show(value)}`),
     m.aliases.length > 0 && `Otros nombres: ${m.aliases.map(quote).join(', ')}`,
-    m.comparableQty !== null && `Medida para comparar: ${plainDecimal(m.comparableQty)} ${m.comparableUnit.split('/').pop()}`,
+    `Medida para comparar: ${m.comparableQty !== null ? `${plainDecimal(m.comparableQty)} ${unit}` : unit === 'kWh' ? 'falta la capacidad (kWh)' : `falta el dato (${unit})`}`,
   );
 }
 

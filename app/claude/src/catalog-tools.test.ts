@@ -57,7 +57,7 @@ describe('search_products', () => {
     const { calls, call } = await connect({ '/master-products': page([model({ aliases: Array.from({ length: 30 }, (_, i) => `a${i}`) })]) });
     const out = JSON.parse((await call('search_products', { what: 'modelos', query: 'solaris' })).text);
     expect(calls[0]).toMatchObject({ path: '/master-products', query: { q: 'solaris', page: '1', pageSize: '20' } });
-    expect(out.items[0]).toMatchObject({ id: M, brand: 'Solaris', model: 'SX', type: 'Energía', category: 'Paneles solares', attributes: { potencia_w: 550 }, comparable: '550.0000 W' });
+    expect(out.items[0]).toMatchObject({ id: M, brand: 'Solaris', model: 'SX', type: 'Energía', category: 'Paneles solares', attributes: { potencia_w: 550 }, comparable: '550 W' });
     expect(out.items[0].otherNames).toHaveLength(10);
   });
 
