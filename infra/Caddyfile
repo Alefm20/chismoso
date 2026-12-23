@@ -5,14 +5,13 @@
 
 	# Las páginas /invitacion y /recuperar llevan en la dirección un token de un solo
 	# uso. No hay registro de accesos («log» en el sitio): no lo añadas sin este
-	# filtro. Se aplica al registro de errores, que sí anota la petición que falla.
+	# filtro. Se aplica al registro de errores, que sí anota la petición que falla: se
+	# guarda la ruta sin lo que va detrás de «?».
 	log {
 		format filter {
 			wrap json
 			fields {
-				request>uri query {
-					replace token OCULTO
-				}
+				request>uri regexp (?i)(\?|%3F|/invitations/).* ${1}OCULTO
 				request>headers>Referer delete
 			}
 		}
@@ -24,7 +23,8 @@
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
-		Referrer-Policy strict-origin-when-cross-origin
+		# «?»: solo si la web no pone la suya. /invitacion y /recuperar piden no-referrer.
+		?Referrer-Policy strict-origin-when-cross-origin
 		-Server
 	}
 
