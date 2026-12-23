@@ -79,7 +79,7 @@ function TrendChart({ item, data, period }: { item: Item; data: Trends; period: 
       ) : (
         <PriceHistoryChart key={`${item.product.id}-${period}`} points={points} currency="USD" label={`Mediana ofertada de ${name}`} table={<DaysTable days={days} name={name} />} />
       )}
-      <OfferedNote offers={item.offers} day={data.day} from={item.from} to={item.to}>
+      <OfferedNote offers={item.offers} day={data.day} from={item.from} to={item.to} rates={item.rates}>
         {item.status !== "OK" && `Hoy no hay cifra. ${tooFewText(item.offers, data.minOffers)}.`}
         {points.length >= MIN_DAYS && missing > 0 && ` ${missing === 1 ? "1 día no tiene" : `${missing} días no tienen`} ofertas suficientes y no se ${missing === 1 ? "dibuja" : "dibujan"}.`}
       </OfferedNote>

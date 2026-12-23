@@ -1,7 +1,7 @@
 // Cuentas y textos del estudio de mercado. Todo son precios ofertados (RULE-022). Los importes
 // son texto decimal: solo se pasan a número para colocar marcas, nunca para enseñarlos.
 import type { PricePoint } from "@/components/ds/market/price-history-chart"
-import type { Share, StudyPosition, Trends } from "@/lib/api/study-types"
+import type { Share, StudyOverview, StudyPosition, Trends } from "@/lib/api/study-types"
 import { compareDecimal, formatPrice, LOCALE } from "@/lib/format"
 import { formatDay } from "@/lib/fx/rates"
 import { plural } from "@/components/app/market/market-utils"
@@ -24,6 +24,13 @@ export const percentText = (pct: number) => `${percentFormat.format(Math.abs(pct
 export function seenText({ from, to }: { from: string | null; to: string | null }): string | null {
   if (!from || !to) return null
   return from === to ? `vistas el ${formatDay(from)}` : `vistas entre el ${formatDay(from)} y el ${formatDay(to)}`
+}
+
+/** Con qué tasas se pasaron a USD las ofertas que estaban en otra moneda; null si no hizo falta. */
+export function ratesText(rates: StudyOverview["rates"]): string | null {
+  if (!rates) return null
+  const when = rates.from === rates.to ? `del ${formatDay(rates.from)}` : `del ${formatDay(rates.from)} al ${formatDay(rates.to)}`
+  return `${offersText(rates.offers)} en otra moneda, en USD con la tasa ${rates.series.join(", ")} ${when}.`
 }
 
 export const tooFewText = (offers: number, minOffers: number) => `Datos insuficientes: ${offersText(offers)} y hacen falta ${minOffers}`

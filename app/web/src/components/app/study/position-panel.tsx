@@ -1,14 +1,12 @@
 "use client"
 // Nuestro precio frente a lo que piden los demás por la misma marca y modelo.
 import { ProductPicker, type ProductOption } from "@/components/ds/forms/product-picker"
-import { usePermissions } from "@/components/ds/permissions/permissions"
 import { InfoCard } from "@/components/ds/screens/detail-screen"
 import { Badge } from "@/components/ui/badge"
 import { useApiQuery } from "@/hooks/use-api-query"
 import { unwrapAction } from "@/lib/api/api-errors"
 import type { StudyPosition } from "@/lib/api/study-types"
 import { formatDay } from "@/lib/fx/rates"
-import { listModels } from "@/server-actions/products"
 import { getMostOffered, getStudyPosition } from "@/server-actions/study"
 import { excludedReasons, plural, unitText } from "@/components/app/market/market-utils"
 import { NotEnough, OfferedNote, StudyQuery } from "./study-parts"
@@ -117,7 +115,7 @@ function Position({ data }: { data: StudyPosition }) {
             </dl>
           </>
         )}
-        <OfferedNote offers={market.offers} day={data.day} from={market.from} to={market.to}>
+        <OfferedNote offers={market.offers} day={data.day} from={market.from} to={market.to} rates={market.rates}>
           {total > 0 && `${plural(total, "anuncio quedó fuera", "anuncios quedaron fuera")}: ${andList.format(reasons)}.`}
         </OfferedNote>
       </InfoCard>
@@ -129,23 +127,14 @@ function Position({ data }: { data: StudyPosition }) {
 }
 
 export function PositionPanel({ filter, productId, onChange }: { filter: StudyFilter; productId: string | null; onChange: (productId: string | null) => void }) {
-  const { can } = usePermissions()
   const query = useApiQuery(async () => (productId ? unwrapAction(await getStudyPosition(productId)) : null), [productId])
   // Mientras llega el nuevo no se enseña el anterior: sería el precio de otro producto.
   const data = query.data?.product.id === productId ? query.data : undefined
 
-  // Al abrir, lo más ofertado. Al escribir, todo el catálogo si se puede ver.
+  // Solo lo que tiene ofertas: con lo demás no hay nada que comparar.
   async function search(text: string): Promise<ProductOption[]> {
-    if (text && can("catalogo.ver")) {
-      const { items } = unwrapAction(await listModels({ q: text, pageSize: 20 }))
-      return items.map((m) => ({ id: m.id, name: productName(m) }))
-    }
-    const { items } = unwrapAction(await getMostOffered({ ...filter, limit: 100 }))
-    const wanted = text.toLocaleLowerCase("es")
-    return items
-      .filter((i) => productName(i.product).toLocaleLowerCase("es").includes(wanted))
-      .slice(0, 20)
-      .map((i) => ({ id: i.product.id, name: productName(i.product), detail: offersText(i.offers) }))
+    const { items } = unwrapAction(await getMostOffered({ ...filter, limit: 20, ...(text && { q: text }) }))
+    return items.map((i) => ({ id: i.product.id, name: productName(i.product), detail: offersText(i.offers) }))
   }
 
   return (
@@ -157,6 +146,7 @@ export function PositionPanel({ filter, productId, onChange }: { filter: StudyFi
         value={productId ? { id: productId, name: data ? productName(data.product) : "La elegida" } : null}
         onChange={(p) => onChange(p?.id ?? null)}
         search={search}
+        emptyMessage="Ninguna marca y modelo con ofertas coincide."
         className="sm:max-w-md"
       />
       {!productId ? (

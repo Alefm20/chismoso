@@ -7,7 +7,6 @@ import { changeText, positionScale, shareRest, trendPoints } from "./study-utils
 
 const actions = vi.hoisted(() => Object.fromEntries(["getStudyOverview", "getMostOffered", "getStudyTrends", "getStudyShare", "getStudyPosition", "listStudyReports", "getStudyReport"].map((n) => [n, vi.fn()])))
 vi.mock("@/server-actions/study", () => actions)
-vi.mock("@/server-actions/products", () => ({ listModels: vi.fn() }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 const url = vi.hoisted(() => ({ search: "" }))
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/market", useSearchParams: () => new URLSearchParams(url.search) }))
@@ -23,28 +22,28 @@ const category = { id: "k1", name: "Paneles", path: "paneles" }
 const asked = { basis: "OFERTADO" as const, day: "2026-12-23", minOffers: 3, market: null, category: null }
 const seen = { from: "2026-12-01", to: "2026-12-22" }
 const none = { dubious: 0, unavailable: 0, withoutPrice: 0, withoutUsd: 0, requests: 0 }
-const figures = { offers: 8, sellers: 5, status: "OK" as const, min: "90.0000", median: "100.0000", max: "140.0000", unit: "USD/W", minUnit: "0.180000", medianUnit: "0.200000", maxUnit: "0.280000", ...seen }
+const figures = { offers: 8, sellers: 5, status: "OK" as const, min: "90.0000", median: "100.0000", max: "140.0000", unit: "USD/W", minUnit: "0.180000", medianUnit: "0.200000", maxUnit: "0.280000", rates: { offers: 3, series: ["BCC"], from: "2026-12-01", to: "2026-12-20" }, ...seen }
 const few = { ...figures, offers: 2, sellers: 2, status: "DATOS_INSUFICIENTES" as const, min: null, median: null, max: null, minUnit: null, medianUnit: null, maxUnit: null }
 const PANEL = { id: "p1", brand: "Demo", model: "SX-550", market, category }
 const CABLE = { id: "p2", brand: "Demo", model: "Cable", market, category }
 
 const OVERVIEW: StudyOverview = {
-  ...asked, ...seen, offers: 12, sellers: 7, competitors: 3, products: 2, withoutProduct: 2, withoutCategory: 0, excluded: { ...none, dubious: 2 },
+  ...asked, ...seen, offers: 12, sellers: 7, competitors: 3, products: 2, withoutProduct: 2, withoutCategory: 0, rates: null, excluded: { ...none, dubious: 2 },
   sources: [{ id: "h1", name: "Web Demo", type: "MANUAL", offers: 12, lastSeenOn: "2026-12-22" }],
   markets: [{ ...market, offers: 12, sellers: 7, products: 2, pct: 100 }],
   categories: [{ ...category, market, offers: 12, sellers: 7, products: 2, status: "OK", measuredOffers: 10, unit: "USD/W", minUnit: "0.180000", medianUnit: "0.200000", maxUnit: "0.280000", comparable: true }],
   historyFrom: "2026-12-01", historyTo: "2026-12-22",
 }
-const MOST: MostOffered = { ...asked, offers: 12, withoutProduct: 2, total: 2, items: [{ rank: 1, product: PANEL, pct: 66.67, ...figures }, { rank: 2, product: CABLE, pct: 16.67, ...few }] }
+const MOST: MostOffered = { ...asked, offers: 12, excluded: none, withoutProduct: 2, total: 2, items: [{ rank: 1, product: PANEL, pct: 66.67, ...figures }, { rank: 2, product: CABLE, pct: 16.67, ...few }] }
 const point = (day: string, offers: number, median: string | null) => ({ day, offers, status: median ? ("OK" as const) : ("DATOS_INSUFICIENTES" as const), median, medianUnit: null })
 const SERIES = [point("2026-11-25", 4, "80.0000"), point("2026-12-16", 5, "95.0000"), point("2026-12-18", 2, null), point("2026-12-23", 8, "100.0000")]
 const UP = { status: "OK" as const, day: "2026-12-16", offers: 5, median: "95.0000", pct: 5.26, direction: "SUBE" as const }
 const NO_CHANGE = { status: "DATOS_INSUFICIENTES" as const, day: null, offers: 0, median: null, pct: null, direction: null }
 const TRENDS: Trends = {
-  ...asked, stablePct: 1, total: 2,
+  ...asked, stablePct: 1, excluded: none, total: 2,
   items: [{ product: PANEL, ...figures, change7: UP, change30: { ...UP, day: "2026-11-25", pct: 25 }, series: SERIES }, { product: CABLE, ...few, change7: NO_CHANGE, change30: NO_CHANGE, series: [point("2026-12-23", 2, null)] }],
 }
-const SHARE: Share = { ...asked, offers: 12, sellers: 7, total: 3, items: [{ competitorId: "c1", name: "Tienda Demo", offers: 6, products: 2, pct: 50 }], unidentified: { offers: 2, sellers: 2, pct: 16.67 } }
+const SHARE: Share = { ...asked, offers: 12, sellers: 7, excluded: none, total: 3, items: [{ competitorId: "c1", name: "Tienda Demo", offers: 6, products: 2, pct: 50 }], unidentified: { offers: 2, sellers: 2, pct: 16.67 } }
 const OWN = { storeProductId: "s1", name: "Panel nuestro", sku: "A1", day: "2026-12-22", available: true, priceUsd: "150.0000", priceUnit: "0.300000", diffPct: 50, position: "POR_ENCIMA" as const, cheaperOffers: 8 }
 const POSITION: StudyPosition = { basis: "OFERTADO", day: "2026-12-23", minOffers: 3, inLinePct: 5, product: PANEL, market: { ...figures, excluded: none }, ownHidden: false, own: [OWN] }
 const REPORT: ReportsPage["items"][number] = { id: "r1", title: "Paneles en diciembre", market: null, periodFrom: "2026-12-01", periodTo: "2026-12-20", createdBy: "AGENTE", author: "Ana", createdAt: "2026-12-21T03:00:00.000Z" }
@@ -138,6 +137,7 @@ describe("pantalla", () => {
   it("posición: dice en palabras dónde queda nuestro precio", async () => {
     await show("tab=posicion&product=p1")
     expect(screen.getByText("Por encima")).toBeTruthy()
+    expect(document.body.textContent).toContain("3 ofertas en otra moneda, en USD con la tasa BCC del 1 dic 2026 al 20 dic 2026.")
     expect(screen.getByText("Un 50 % más que la mediana. 8 de 8 ofertas piden menos.")).toBeTruthy()
   })
 

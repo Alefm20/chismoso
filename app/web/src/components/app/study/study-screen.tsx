@@ -78,7 +78,7 @@ function Overview({ data }: { data: StudyOverview }) {
               </div>
             ))}
           </dl>
-          <OfferedNote offers={data.offers} day={data.day} from={data.from} to={data.to}>
+          <OfferedNote offers={data.offers} day={data.day} from={data.from} to={data.to} rates={data.rates}>
             {total > 0 && `${plural(total, "anuncio quedó fuera", "anuncios quedaron fuera")}: ${andList.format(reasons)}.`}
           </OfferedNote>
           <p className="text-xs text-muted-foreground">Fuentes: {andList.format(data.sources.map((s) => `${s.name} (${offersText(s.offers)}, hasta el ${formatDay(s.lastSeenOn)})`))}.</p>

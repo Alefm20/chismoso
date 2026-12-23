@@ -8,9 +8,10 @@ import { NoPermission } from "@/components/ds/states/no-permission"
 import { Badge } from "@/components/ui/badge"
 import { EmptyState } from "@/components/ui/empty-state"
 import type { ApiQuery } from "@/hooks/use-api-query"
+import type { StudyOverview } from "@/lib/api/study-types"
 import { formatDay } from "@/lib/fx/rates"
 import { cn } from "@/lib/utils"
-import { offersText, percentText, seenText } from "./study-utils"
+import { offersText, percentText, ratesText, seenText } from "./study-utils"
 
 /** Carga, fallo, sin permiso o el contenido. Al cambiar un filtro, lo anterior se atenúa hasta que llega lo nuevo. */
 export function StudyQuery<T>({ query, label, children }: { query: ApiQuery<T>; /** Qué se carga: «las tendencias». */ label: string; children: (data: T) => ReactNode }) {
@@ -25,14 +26,14 @@ export function StudyQuery<T>({ query, label, children }: { query: ApiQuery<T>; 
 }
 
 /** Pie de cada gráfico: qué mide, con cuántas ofertas y de qué fecha. */
-export function OfferedNote({ offers, day, from = null, to = null, children }: { offers: number; /** Día del cálculo. */ day: string; from?: string | null; to?: string | null; children?: ReactNode }) {
+export function OfferedNote({ offers, day, from = null, to = null, rates = null, children }: { offers: number; /** Día del cálculo. */ day: string; from?: string | null; to?: string | null; rates?: StudyOverview["rates"]; children?: ReactNode }) {
   const seen = seenText({ from, to })
   return (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       <Badge variant="outline">Ofertado</Badge>
       <span>
         {offersText(offers)}
-        {seen && `, ${seen}`}. Calculado el {formatDay(day)}.{children && <> {children}</>}
+        {seen && `, ${seen}`}. Calculado el {formatDay(day)}.{rates && ` ${ratesText(rates)}`}{children && <> {children}</>}
       </span>
     </p>
   )
