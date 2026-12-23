@@ -264,6 +264,13 @@ describe('Tasas de cambio /fx (integración)', () => {
     }
   });
 
+  it('solo la importación admite cuerpos de más de 100 kB, y con tope', async () => {
+    const post = (path: string, size: number) =>
+      api().post(path).set('Cookie', pCookie).set('X-Tenant-Id', principal).send({ seriesKey: S1, content: `fecha,desde,hasta,tasa\n2026-12-01,USD,CUP,1\n${' '.repeat(size)}`, dryRun: true });
+    await post('/fx/rates/import', 1_000_000).expect(201);
+    await post('/fx/rates/import', 3_500_000).expect(413);
+    await post('/fx/rates', 200_000).expect(413);
+  });
   it('repetir la importación, también a la vez, no duplica ni cambia tasas', async () => {
     const send = (rate: string) =>
       api().post('/fx/rates/import').set('Cookie', pCookie).set('X-Tenant-Id', principal).send({ seriesKey: S2, content: `fecha,desde,hasta,tasa\n2026-10-01,USD,CUP,${rate}\n2026-10-02,USD,CUP,${rate}\n`, dryRun: false });

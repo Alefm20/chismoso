@@ -4,6 +4,8 @@
 import { execSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { setBodyLimits } from '../../src/body-limits.js';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { encode } from '@auth/core/jwt';
@@ -25,6 +27,7 @@ export async function bootApi(): Promise<INestApplication<App>> {
   process.env.DATABASE_URL = testDbUrl();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>({ logger: false });
+  setBodyLimits(app as unknown as NestExpressApplication);
   // Escuchando de verdad: supertest no abre el servidor en cada petición simultánea.
   await app.listen(0, '127.0.0.1');
   return app;

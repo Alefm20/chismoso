@@ -31,6 +31,16 @@ describe('parseRatesCsv', () => {
   it.each(['fecha,desde,hasta,tasa,', 'fecha,desde,hasta,tasa,nota'])('con la cabecera %s tampoco se trunca la tasa', (header) => {
     expect(parseRatesCsv(`${header}\n2026-12-01,USD,CUP,300,5,`)[0]).toMatchObject({ ok: false, errorCode: 'FX_ROW_CELLS' });
   });
+  it.each([
+    ['fecha,desde,hasta,tasa,nota', '2026-12-01,USD,CUP,300,5'],
+    ['fecha,desde,hasta,tasa,nota,otra', '2026-12-01,EUR,USD,1,08,cierre'],
+  ])('con la cabecera %s, una tasa partida por su coma no pasa por entera: %s', (header, line) => {
+    expect(parseRatesCsv(`${header}\n${line}`)[0]).toMatchObject({ ok: false, errorCode: 'FX_ROW_CELLS' });
+  });
+  it('una nota con cifras vale si la tasa lleva punto o las columnas van con punto y coma', () => {
+    expect(parseRatesCsv('fecha,desde,hasta,tasa,nota\n2026-12-01,USD,CUP,300.0,5')[0]).toMatchObject({ ok: true, rate: '300.0' });
+    expect(parseRatesCsv('fecha;desde;hasta;tasa;nota\n2026-12-01;USD;CUP;300;5')[0]).toMatchObject({ ok: true, rate: '300' });
+  });
   it('con comas, 1.234 es 1.234', () => {
     expect(parseRatesCsv('fecha,desde,hasta,tasa\n2026-12-01,EUR,USD,1.234')[0]).toMatchObject({ ok: true, rate: '1.234' });
   });

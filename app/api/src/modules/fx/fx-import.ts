@@ -66,6 +66,9 @@ function parseRateCells(headerCells: string[], body: Iterable<BodyRow>, { csv, d
   }
   const at = Object.fromEntries(REQUIRED.map((col) => [col, header.indexOf(col)])) as Record<Column, number>;
   const headerFilled = filled(headerCells);
+  // Columna sin uso justo detrás de la tasa (una nota): si trae solo cifras, puede ser
+  // la otra mitad de una tasa partida por su coma decimal.
+  const splitAt = csv && !decimalComma && headerCells.length > at.rate + 1 && !header[at.rate + 1] ? at.rate + 1 : -1;
   const rows: ParsedRow[] = [];
   for (const { line, cells, numeric } of body) {
     if (filled(cells) === 0) continue;
@@ -78,8 +81,8 @@ function parseRateCells(headerCells: string[], body: Iterable<BodyRow>, { csv, d
     const error = ((): RuleError | null => {
       // Una coma decimal en un CSV separado por comas parte la tasa en dos celdas: 300,5 se leería 300.
       // La segunda condición cubre «300,5,» cuando la cabecera tiene una columna más, como nota.
-      if (filled(cells) > headerFilled || (csv && cells.length > headerCells.length && filled(cells) > REQUIRED.length)) {
-        return ['FX_ROW_CELLS', 'La fila tiene más celdas que la cabecera. Escribe los decimales con punto (300.5) o separa las columnas con punto y coma para usar coma (300,5)'];
+      if (filled(cells) > headerFilled || (csv && cells.length > headerCells.length && filled(cells) > REQUIRED.length) || (/^\d+$/.test(cells[splitAt] ?? '') && /^\d+$/.test(rate))) {
+        return ['FX_ROW_CELLS', 'La tasa parece partida por su coma decimal, o la fila tiene más celdas que la cabecera. Escribe los decimales con punto (300.5) o separa las columnas con punto y coma para usar coma (300,5)'];
       }
       if (!isDay(date)) return ['FX_INVALID_DATE', 'Fecha no válida (YYYY-MM-DD)'];
       const range = dateRangeError(date, now);
