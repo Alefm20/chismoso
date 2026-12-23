@@ -5,9 +5,12 @@ import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { AuditService } from '../../core/audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { SystemSettingsService, type SystemSettingsView } from '../../core/system-settings/system-settings.service.js';
+import { AccessService } from '../../core/auth/access.service.js';
 import type { ClientName } from '../../core/auth/client-key.guard.js';
 import type { AgentGoal, AgentRun, Prisma } from '../../generated/prisma/client.js';
+import { AGENT_SESSION_PREFIX } from '../assistant/proposals/agent-session.js';
 import { createAgentProposals } from '../assistant/proposals/agent-proposals.js';
+import { budgetOf, dayWindow, isDue, scheduleOf, whyNot } from '../goals/scheduled-agents.js';
 import { autonomyTooling } from './autonomy-tooling.js';
 import { buildSystemPrompt, buildUserPrompt, parseRunOutput, type Suggestion } from './agent-prompt.js';
 import { ClaudeRunner } from './claude-runner.js';
@@ -28,6 +31,10 @@ function startOfDayUtc(now: Date) {
   return new Date(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`);
 }
 
+/** Una por día de Cuba si tiene horario; si no, una por ventana de cuatro horas. */
+const windowOf = (goal: Pick<AgentGoal, 'kind' | 'schedule'>, now: Date) => (scheduleOf(goal) ? dayWindow(now) : windowKey(now));
+
+/** No terminó porque no debía seguir: la pararon, está en pausa o se quedó sin permiso. */
 class Cancelled extends Error {}
 
 const PROPOSAL_TO_SUGGESTION: Record<string, NonNullable<Suggestion['status']>> = {
@@ -40,12 +47,14 @@ const PROPOSAL_TO_SUGGESTION: Record<string, NonNullable<Suggestion['status']>> 
 
 type StepOutput = Record<string, unknown>;
 // El objetivo dice por quién se trabaja: su persona responde por cada ejecución.
-type GoalRun = AgentRun & { goal: { userId: string | null } };
+type GoalRun = AgentRun & { goal: Pick<AgentGoal, 'userId' | 'kind' | 'schedule'> };
 const whoOf = (run: GoalRun): Who => ({ tenantId: run.tenantId, userId: run.goal.userId });
-const withOwner = { goal: { select: { userId: true } } } as const;
+const withOwner = { goal: { select: { userId: true, kind: true, schedule: true } } } as const;
 
 @Injectable()
 export class AgentRunsService {
+  /** Cada cuánto se mira, con Claude trabajando, si debe parar. */
+  watchMs = 5000;
   private readonly logger = new Logger(AgentRunsService.name);
 
   constructor(
@@ -53,6 +62,7 @@ export class AgentRunsService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly settings: SystemSettingsService,
+    private readonly access: AccessService,
     @Optional() private readonly claude?: ClaudeRunner,
   ) {}
 
@@ -158,9 +168,8 @@ export class AgentRunsService {
     const open = await this.db.run(tenantId, (tx) =>
       tx.agentRun.findMany({ where: { status: { in: ['QUEUED', 'RUNNING'] } }, include: withOwner }),
     );
-    const current = windowKey(now);
     for (const run of open) {
-      if (run.window === current) {
+      if (run.window === windowOf(run.goal, now)) {
         await this.db.run(tenantId, (tx) => tx.agentRun.update({ where: { id: run.id }, data: { status: 'QUEUED' } }));
       } else {
         await this.fail(run, 'interrumpida por un reinicio del worker');
@@ -189,14 +198,15 @@ export class AgentRunsService {
   private async tickTenant(tenantId: string, now: Date): Promise<number> {
     const settings = await this.settings.get(tenantId);
     if (settings.killSwitch) return 0;
-    const window = windowKey(now);
     let started = 0;
     // Primero las reencoladas por recover() (REQ-055: retoman sin repetir).
-    const queued = await this.db.run(tenantId, (tx) => tx.agentRun.findMany({ where: { status: { in: ['QUEUED'] }, window } }));
+    const queued = await this.db.run(tenantId, (tx) => tx.agentRun.findMany({ where: { status: { in: ['QUEUED'] }, window: { in: [windowKey(now), dayWindow(now)] } } }));
     for (const run of queued) await this.safely(run.id, () => this.execute(tenantId, run.id));
     const goals = await this.db.run(tenantId, (tx) => tx.agentGoal.findMany({ where: { status: 'ACTIVE' } }));
     for (const goal of goals) {
-      const run = await this.claim(goal, window);
+      const schedule = scheduleOf(goal);
+      if (schedule && !isDue(schedule, now)) continue;
+      const run = await this.claim(goal, windowOf(goal, now));
       if (!run) continue;
       started++;
       // Un objetivo que falla no impide procesar los demás en este tick.
@@ -257,7 +267,8 @@ export class AgentRunsService {
       for (const [order, kind] of STEPS.entries()) {
         if (done.has(order)) continue; // REQ-055: no repetir lo completado
         const settings = await this.settings.get(tenantId);
-        if (settings.killSwitch) throw new Cancelled('parada de emergencia');
+        const stop = await this.stopReason(run.goal, settings, kind);
+        if (stop) throw new Cancelled(stop);
         const stepRow = await this.db.run(tenantId, (tx) =>
           tx.agentRunStep.upsert({
             where: { runId_order: { runId: run.id, order } },
@@ -284,6 +295,8 @@ export class AgentRunsService {
           throw err;
         }
       }
+      const skipped = outputs.claude?.note;
+      if (typeof skipped === 'string') return await this.finish(run, 'SKIPPED', { error: skipped });
       const raw = outputs.claude?.summary;
       const summary = typeof raw === 'string' && raw ? raw : 'Ejecución completada.';
       await this.finish(run, 'COMPLETED', { summary });
@@ -294,6 +307,75 @@ export class AgentRunsService {
         await this.fail(run, (err as Error).message);
       }
     }
+  }
+
+  /** Por qué no puede seguir; null si puede. Si quien lo creó perdió el permiso, además lo pausa. */
+  private async stopReason(goal: AgentGoal, settings: SystemSettingsView, step: StepKind): Promise<string | null> {
+    if (settings.killSwitch) return 'parada de emergencia';
+    // Con Claude ya terminado solo queda anotar el resultado.
+    if (step === 'progress') return null;
+    const now = await this.db.run(goal.tenantId, (tx) => tx.agentGoal.findUnique({ where: { id: goal.id }, select: { status: true } }));
+    if (now?.status !== 'ACTIVE') return 'el agente está en pausa o detenido';
+    const owner = goal.userId ? await this.access.load({ tenantId: goal.tenantId, userId: goal.userId }, 'web') : null;
+    const why = whyNot(goal.kind, owner?.permissions ?? null);
+    if (why) await this.pause(goal, why);
+    return why;
+  }
+
+  /** Avisa a quien lo creó y a quien puede configurarlo: el primero quizá ya no entre. */
+  private async pause(goal: AgentGoal, reason: string) {
+    const paused = await this.db.run(goal.tenantId, async (tx) => {
+      const { count } = await tx.agentGoal.updateMany({ where: { id: goal.id, status: 'ACTIVE' }, data: { status: 'PAUSED', pausedReason: reason } });
+      if (count === 0) return false;
+      await this.audit.record({
+        tenantId: goal.tenantId, userId: goal.userId, actorType: 'SYSTEM', actorId: 'agent-runner', action: 'agent_goal.pause', entityType: 'AgentGoal', entityId: goal.id,
+        before: { status: 'ACTIVE' }, after: { status: 'PAUSED', reason: 'permission' },
+      }, tx);
+      return true;
+    });
+    if (!paused) return;
+    const people = new Set(await this.access.peopleWith(goal.tenantId, ['ia.configurar']));
+    if (goal.userId) people.add(goal.userId);
+    for (const userId of people) {
+      await this.notifications.notify({ tenantId: goal.tenantId, userId }, {
+        kind: 'RUN_FAILED',
+        severity: 'WARNING',
+        title: `El agente «${goal.title}» está en pausa`,
+        body: `Se detuvo porque ${reason}.`,
+        link: '/agent?tab=goals',
+        entityType: 'AgentGoal',
+        entityId: goal.id,
+        dedupeKey: `goal:${goal.id}:paused:${Date.now()}:${userId}`,
+      });
+    }
+  }
+
+  /** Mientras Claude trabaja, lo corta si llega la parada, la pausa o la pérdida del permiso. */
+  private watch(goal: AgentGoal) {
+    const controller = new AbortController();
+    const state = { reason: null as string | null };
+    let busy = false;
+    const timer = setInterval(() => {
+      if (busy || state.reason) return;
+      busy = true;
+      void (async () => {
+        state.reason = await this.stopReason(goal, await this.settings.get(goal.tenantId), 'claude');
+        if (state.reason) controller.abort();
+      })()
+        // Un fallo suelto de la base no corta el trabajo: se vuelve a mirar enseguida.
+        .catch((err: Error) => this.logger.warn(`no se pudo comprobar el agente ${goal.id}: ${err.name}`))
+        .finally(() => (busy = false));
+    }, this.watchMs);
+    timer.unref();
+    return { signal: controller.signal, state, end: () => clearInterval(timer) };
+  }
+
+  /** Lo que ya gastó hoy este agente frente a su propio límite. */
+  private async overOwnBudget(goal: AgentGoal, now: Date): Promise<boolean> {
+    const budget = budgetOf(goal);
+    if (!budget) return false;
+    const { _sum } = await this.db.run(goal.tenantId, (tx) => tx.agentRun.aggregate({ where: { goalId: goal.id, createdAt: { gte: startOfDayUtc(now) } }, _sum: { tokensUsed: true } }));
+    return (_sum.tokensUsed ?? 0) >= budget.tokensPerDay;
   }
 
   private async runStep(
@@ -348,16 +430,22 @@ export class AgentRunsService {
     if (!outputs.check?.claudeAllowed || !fresh.claudeAllowed || !this.claude) {
       return { status: 'SKIPPED' as const, output: { note: 'sin presupuesto de IA o IA desactivada' } };
     }
+    if (await this.overOwnBudget(goal, new Date())) return { status: 'SKIPPED' as const, output: { note: 'este agente ya gastó su presupuesto de hoy' } };
+    const guard = this.watch(goal);
     const result = await this.claude.run({
+      signal: guard.signal,
+      maxTurns: budgetOf(goal)?.maxTurns,
+      actor: { tenantId: goal.tenantId, userId: goal.userId, sessionId: `${AGENT_SESSION_PREFIX}${run.id}`, scope: 'agent', runId: run.id },
       systemPrompt: buildSystemPrompt(goal),
       prompt: buildUserPrompt(goal),
       tooling: autonomyTooling(goal.kind, settings.autonomyPolicies),
-    });
+    }).finally(guard.end);
     const tokens = (result.usage?.inputTokens ?? 0) + (result.usage?.outputTokens ?? 0);
     const who = { tenantId: goal.tenantId, userId: goal.userId };
     await this.db.run(who.tenantId, (tx) =>
       tx.agentRun.update({ where: { id: run.id }, data: { claudeCalls: { increment: 1 }, tokensUsed: { increment: tokens } } }),
     );
+    if (guard.state.reason) throw new Cancelled(guard.state.reason);
     if (result.error && !result.text) throw new Error(`Claude: ${result.error}`);
     const parsed = parseRunOutput(result.text);
     const suggestions: Suggestion[] = parsed.suggestions.map((s) => ({ ...s, status: 'PENDING' }));
@@ -410,19 +498,20 @@ export class AgentRunsService {
     return { delta, progressCount, completed };
   }
 
-  private async finish(run: GoalRun, status: 'COMPLETED' | 'CANCELLED', data: { summary?: string; error?: string }) {
+  private async finish(run: GoalRun, status: 'COMPLETED' | 'CANCELLED' | 'SKIPPED', data: { summary?: string; error?: string }) {
     await this.db.run(run.tenantId, async (tx) => {
       await tx.agentRun.update({ where: { id: run.id }, data: { status, finishedAt: new Date(), ...data } });
       if (run.backgroundTaskId) {
         await tx.backgroundTask.update({
           where: { id: run.backgroundTaskId },
-          data: { status, finishedAt: new Date(), progress: 100, error: data.error ?? null },
+          data: { status: status === 'SKIPPED' ? 'CANCELLED' : status, finishedAt: new Date(), progress: 100, error: data.error ?? null },
         });
       }
       await this.audit.record({
         ...whoOf(run),
         actorType: 'AGENT',
         actorId: 'agent-runner',
+        sessionId: `${AGENT_SESSION_PREFIX}${run.id}`,
         action: `agent_run.${status.toLowerCase()}`,
         entityType: 'AgentRun',
         entityId: run.id,
@@ -442,6 +531,7 @@ export class AgentRunsService {
         ...whoOf(run),
         actorType: 'SYSTEM',
         actorId: 'agent-runner',
+        sessionId: `${AGENT_SESSION_PREFIX}${run.id}`,
         action: 'agent_run.failed',
         entityType: 'AgentRun',
         entityId: run.id,

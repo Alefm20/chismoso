@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AuditService } from '../src/core/audit/audit.service.js';
 import { PrismaService } from '../src/core/prisma/prisma.service.js';
@@ -21,10 +22,12 @@ import { fixtureTemplatesDir, validInput } from '../src/modules/agent-runs/plans
 import { PlanProcesses } from '../src/modules/agent-runs/plans/plan-processes.js';
 import { proposalHash, ProposalsService } from '../src/modules/assistant/proposals/proposals.service.js';
 import { GoalsService } from '../src/modules/goals/goals.service.js';
+import { AccessService } from '../src/core/auth/access.service.js';
 import { NotificationsService } from '../src/modules/notifications/notifications.service.js';
 import { CLAUDE_SPAWNER, type ClaudeChild } from '../src/modules/assistant/runtime/claude-spawner.js';
-import { bootApi, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient, webKey } from './auth/helpers.js';
+import { bootApi, createMember, createTenant, sessionCookie, templateRoleId, webClient, webKey } from './auth/helpers.js';
 import { cleanupTenants, cleanupUsers, createOwnerPrisma } from './db/helpers.js';
+import { agentSession } from './helpers/agent-session.js';
 import { planData, stepData } from './helpers/plan-data.js';
 import { openSse, until } from './helpers/sse.js';
 
@@ -62,6 +65,8 @@ describe('Aislamiento entre personas y entre empresas (integración)', () => {
   let hold = false; // el proceso de Claude no termina solo
 
   const as = (p: Person, key = webKey()) => webClient(app).set('Cookie', p.cookie).set('x-client-key', key);
+  // Su asistente, trabajando en una conversación suya.
+  const agentOf = async (p: Person) => request.agent(app.getHttpServer()).set((await agentSession(owner, p, p === dora ? otra : principal)).headers);
   const newSession = async (p: Person, title?: string) => (await as(p).post('/assistant/sessions').send({ scope: 'agent', title }).expect(201)).body.id as string;
   const attach = (p: Person, id: string) => as(p).post(`/assistant/sessions/${id}/attachments`).attach('file', Buffer.from('lista'), { filename: 'lista.txt' });
   const newPlan = async (tenantId: string, userId: string, over: Parameters<typeof planData>[0] = {}) =>
@@ -174,15 +179,15 @@ describe('Aislamiento entre personas y entre empresas (integración)', () => {
   });
 
   describe('propuestas', () => {
-    it('las ve y decide solo la persona a la que se le proponen', async () => {
+    it('no las ve ni decide otra persona sin ia.aprobar ni otra empresa', async () => {
       const planId = await newPlan(principal, ana.id, { title: 'Plan reservado', status: 'APPROVED' });
-      const created = await as(ana, pluginKey()).post('/assistant/proposals').send({ tool: 'cancel_plan', params: { planId } }).expect(201);
+      const created = await (await agentOf(ana)).post('/assistant/proposals').send({ tool: 'cancel_plan', params: { planId } }).expect(201);
       const id = created.body.id as string;
       expect(await owner.actionProposal.findUniqueOrThrow({ where: { id } })).toMatchObject({ tenantId: principal, userId: ana.id });
-      for (const other of [bea, dora]) {
+      for (const other of [omar, dora]) {
         expect((await as(other).get('/assistant/proposals').expect(200)).body.map((p: { id: string }) => p.id)).not.toContain(id);
         await as(other).get(`/assistant/proposals/${id}`).expect(404);
-        await as(other).post(`/assistant/proposals/${id}/confirm`).expect(404);
+        await as(other).post(`/assistant/proposals/${id}/confirm`).expect(other === omar ? 403 : 404);
         await as(other).post(`/assistant/proposals/${id}/reject`).expect(404);
         const notices = await as(other).get('/notifications').expect(200);
         expect(notices.body.map((n: { entityId: string }) => n.entityId)).not.toContain(id);
@@ -199,15 +204,15 @@ describe('Aislamiento entre personas y entre empresas (integración)', () => {
     it('no se propone nada sobre un plan de otra empresa ni de otra persona sin permiso para verlo', async () => {
       const ajeno = await newPlan(otra, dora.id, { status: 'APPROVED' });
       const deVera = await newPlan(principal, vera.id, { status: 'APPROVED' });
-      await as(ana, pluginKey()).post('/assistant/proposals').send({ tool: 'cancel_plan', params: { planId: ajeno } }).expect(404);
-      await as(omar, pluginKey()).post('/assistant/proposals').send({ tool: 'cancel_plan', params: { planId: deVera } }).expect(404);
+      await (await agentOf(ana)).post('/assistant/proposals').send({ tool: 'cancel_plan', params: { planId: ajeno } }).expect(404);
+      await (await agentOf(omar)).post('/assistant/proposals').send({ tool: 'cancel_plan', params: { planId: deVera } }).expect(404);
     });
 
-    it('la conversación de otra persona no queda enlazada a una propuesta propia', async () => {
+    it('no se propone nada desde la conversación de otra persona', async () => {
       const session = await newSession(bea);
       const planId = await newPlan(principal, ana.id, { status: 'APPROVED' });
-      const res = await as(ana, pluginKey()).post('/assistant/proposals').send({ tool: 'cancel_plan', params: { planId }, sessionId: session }).expect(201);
-      expect(res.body.sessionId).toBeNull();
+      await (await agentOf(ana)).post('/assistant/proposals').send({ tool: 'cancel_plan', params: { planId }, sessionId: session }).expect(404);
+      expect(await owner.actionProposal.count({ where: { sessionId: session } })).toBe(0);
     });
   });
 
@@ -365,7 +370,7 @@ describe('Aislamiento entre personas y entre empresas (integración)', () => {
     const templates = fixtureTemplatesDir();
     const plans = new AgentPlansService(db, audit, events, new PlanProcesses(), templates);
     const orch = new PlanOrchestrator(db, audit, notifications, settings, claude as never, events, new PlanProcesses());
-    const runs = new AgentRunsService(db, audit, notifications, settings, claude as never);
+    const runs = new AgentRunsService(db, audit, notifications, settings, get(AccessService), claude as never);
     const me = { tenantId: principal, userId: vera.id, permissions: new Set(['ia.usar']) };
 
     // Parte de cero: solo trabaja lo de Vera y el presupuesto diario está entero.

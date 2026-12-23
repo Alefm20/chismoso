@@ -42,7 +42,8 @@ export function ListScreen<T>({
   page,
   aside,
 }: {
-  title: string
+  /** Sin él no se pinta la cabecera: la lista va dentro de una pantalla que ya tiene la suya. */
+  title?: string
   description?: ReactNode
   actions?: ReactNode
   columns: DataTableColumn<T>[]
@@ -81,7 +82,7 @@ export function ListScreen<T>({
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title={title} description={description} actions={actions} />
+      {title ? <PageHeader title={title} description={description} actions={actions} /> : actions && <div className="flex flex-wrap justify-end gap-2">{actions}</div>}
       {filters && (
         <FilterBar
           values={state.filters}

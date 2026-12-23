@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { PermissionsProvider } from "@/components/ds/permissions/permissions"
 import { RunDetail } from "./run-detail"
 import type { AgentRunDetail } from "@/lib/api/autonomy-types"
 import * as actions from "@/server-actions/agent-goals"
@@ -23,7 +24,7 @@ const run: AgentRunDetail = {
   startedAt: null,
   finishedAt: null,
   goal: {
-    id: "g1", title: "Vigilar precios", description: null, targetCount: 3,
+    id: "g1", kind: "CLIENT", title: "Vigilar precios", description: null, targetCount: 3,
     progressCount: 1, status: "ACTIVE", createdAt: "", updatedAt: "", stoppedAt: null,
   },
   steps: [
@@ -50,37 +51,38 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+const show = (r: AgentRunDetail, permissions = ["ia.usar", "ia.aprobar"]) => render(<PermissionsProvider permissions={permissions}><RunDetail run={r} /></PermissionsProvider>)
 const item = (title: string) => within(screen.getByText(title).closest("li")!)
 
 describe("RunDetail", () => {
   it("muestra pasos, errores y resumen", () => {
-    render(<RunDetail run={run} />)
+    show(run)
     expect(screen.getByText("Revisé dos fuentes.")).toBeTruthy()
     expect(screen.getByText("Error: fuente caída")).toBeTruthy()
     expect(screen.getByText("Resumen de Claude")).toBeTruthy()
   })
 
   it("aceptar llama con el índice correcto", async () => {
-    render(<RunDetail run={run} />)
+    show(run)
     fireEvent.click(item("Leer el informe").getByRole("button", { name: "Aceptar" }))
     await waitFor(() => expect(actions.decideSuggestion).toHaveBeenCalledWith("r1", 0, "ACCEPTED"))
   })
 
   it("descartar llama con el índice correcto", async () => {
-    render(<RunDetail run={run} />)
+    show(run)
     fireEvent.click(item("Revisar perfil").getByRole("button", { name: "Descartar" }))
     await waitFor(() => expect(actions.decideSuggestion).toHaveBeenCalledWith("r1", 1, "DISMISSED"))
   })
 
   it("una sugerencia ya decidida no muestra botones", () => {
-    render(<RunDetail run={run} />)
+    show(run)
     const decided = item("Ya decidida")
     expect(decided.queryAllByRole("button")).toHaveLength(0)
     expect(decided.getByText("Descartada")).toBeTruthy()
   })
 
   it("con propuesta, el botón dice qué ejecuta y enlaza a Aprobaciones pendientes", () => {
-    render(<RunDetail run={run} />)
+    show(run)
     const it = item("Guardar fuente")
     expect(it.getByRole("button", { name: "Aceptar y ejecutar" })).toBeTruthy()
     expect(it.getByRole("link", { name: "Ver en Aprobaciones pendientes" }).getAttribute("href")).toBe("/agent?tab=approvals")
@@ -88,18 +90,24 @@ describe("RunDetail", () => {
 
   it("usa el estado que devuelve la API, no el que pidió (FAILED)", async () => {
     vi.mocked(actions.decideSuggestion).mockResolvedValueOnce({ error: null, status: "FAILED" })
-    render(<RunDetail run={run} />)
+    show(run)
     fireEvent.click(item("Guardar fuente").getByRole("button", { name: "Aceptar y ejecutar" }))
     await waitFor(() => expect(item("Guardar fuente").getByText("Falló")).toBeTruthy())
   })
 
   it("EXPIRED y FAILED se etiquetan y no ofrecen botones", () => {
-    render(<RunDetail run={run} />)
+    show(run)
     const expired = item("Ampliar fuente")
     expect(expired.getByText("Caducada")).toBeTruthy()
     expect(expired.queryAllByRole("button")).toHaveLength(0)
     const failed = item("Repetir lectura")
     expect(failed.getByText("Falló")).toBeTruthy()
     expect(failed.queryAllByRole("button")).toHaveLength(0)
+  })
+
+  it("quien no aprueba ve las sugerencias sin botones que den error", () => {
+    show(run, ["ia.usar"])
+    expect(screen.queryByRole("button")).toBeNull()
+    expect(item("Leer el informe").getByText("Espera a quien aprueba.")).toBeTruthy()
   })
 })

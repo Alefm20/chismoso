@@ -1,19 +1,40 @@
 import type { ScreenHelp } from "../help-types"
 
-// app/(app)/products/page.tsx · en preparación
+// app/(app)/products · products/[id] · products/categories · products/import · components/app/products
 export const productsHelp: ScreenHelp = {
   title: "Productos",
-  summary: "Tu catálogo: los productos que vendes y con los que se compara el mercado.",
+  summary: "Lo que vendes, con su marca y modelo para poder compararlo con el mercado.",
   sections: [
     {
-      title: "Qué podrás hacer",
-      description: "Esta pantalla está en preparación: todavía no muestra datos.",
+      title: "Productos",
       actions: [
-        { label: "Crear y editar productos y categorías", detail: "Con las medidas que permiten comparar cada tipo de producto." },
-        { label: "Importar el catálogo desde Excel", detail: "Repetir la importación no duplica productos." },
-        { label: "Ver cada producto frente al mercado", detail: "Su precio y el de las ofertas emparejadas." },
+        { label: "Nuevo producto", detail: "Escribe su SKU (el código con el que lo identificas), su nombre y sus existencias. La marca y modelo se puede elegir después." },
+        { label: "Abrir la ficha", detail: "Pulsa una fila para ver el producto, editarlo o archivarlo." },
+        { label: "Archivar", detail: "Lo quita de la lista sin borrarlo. Para recuperarlo, crea un producto con el mismo SKU: Chismoso te llevará a su ficha." },
+        { label: "Filtrar por tipo o categoría", detail: "Salen de la marca y modelo: los productos que no la tienen no aparecen al filtrar." },
       ],
     },
+    {
+      title: "Marcas y modelos",
+      description: "Son comunes a todas las empresas: cualquiera que edite productos puede crearlas, pero solo las cambia o archiva quien administra el catálogo.",
+      actions: [
+        { label: "Nuevo modelo", detail: "Elige el tipo de producto y la categoría, y rellena sus datos: la potencia de un panel, las páginas de un tóner…" },
+        { label: "Medida para comparar", detail: "El dato con el que se comparan precios de productos distintos: los vatios, los metros o las páginas." },
+        { label: "Categorías", detail: "Ordenan las marcas y modelos. Una categoría puede tener otras dentro." },
+      ],
+    },
+    {
+      title: "Importar Excel",
+      actions: [
+        { label: "Ver antes de guardar", detail: "Sube un .xlsx con las columnas Nombre y SKU o Stock. Verás qué pasará con cada fila y por qué." },
+        { label: "Productos que ya están", detail: "Se omiten: su nombre y sus existencias no cambian. Puedes subir el mismo archivo dos veces sin repetir productos." },
+      ],
+    },
+  ],
+  tips: [
+    "Si tus SKU empiezan por cero, escríbelos como texto en el Excel para que no se pierdan.",
+    "«1.234» se puede leer de dos maneras y no se acepta: escribe 1234 si son miles, o 1.2340 si son decimales.",
+    "La vista previa de una importación dura 30 minutos.",
   ],
   related: [
     { label: "Emparejar", href: "/matching" },

@@ -10,5 +10,7 @@ export default defineConfig({
     include: ['**/*.spec.ts'],
     // dist puede llevar specs copiados como recurso (nest-cli assets).
     exclude: [...configDefaults.exclude, 'dist/**'],
+    // Algunos leen un Excel en otro proceso: con el equipo ocupado, 5 s no bastaban.
+    testTimeout: 20_000,
   },
 });

@@ -1,4 +1,3 @@
-// origen: findwork-api/src/mail-auth/token-crypto.spec.ts
 // Adaptado: mensajes de error en español.
 import { randomBytes } from 'node:crypto';
 import {

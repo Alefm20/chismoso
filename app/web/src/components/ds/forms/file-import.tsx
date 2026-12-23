@@ -3,7 +3,7 @@
 // de cada fila, antes de confirmar. Lee el CSV aquí (`validate`) o deja que lo lea el
 // servidor (`read`), que es la única forma de admitir .xlsx.
 
-import { useRef, useState, type ComponentProps } from "react"
+import { useRef, useState, type ComponentProps, type ReactNode } from "react"
 import { FileWarningIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -73,6 +73,8 @@ type Reader =
   /** El servidor lee el archivo (también .xlsx) y devuelve las filas con su estado. Si no puede, lanza ApiError. */
   | { read: (file: File) => Promise<ParsedRow[]>; validate?: undefined }
 
+const Details = ({ render, reread }: { render: (reread: () => void) => ReactNode; reread: () => void }) => render(reread)
+
 export function FileImport({
   columns: rawColumns,
   validate,
@@ -83,6 +85,7 @@ export function FileImport({
   hint,
   labels = LABELS,
   maxPreview = 20,
+  details,
 }: {
   columns: readonly (string | ImportColumn)[]
   /**
@@ -96,9 +99,15 @@ export function FileImport({
   labels?: ImportLabels
   /** Filas por página de la vista previa. */
   maxPreview?: number
+  /**
+   * Con la vista previa a la vista, entre el resumen y la tabla: qué se leyó, opciones… Como
+   * función recibe `reread`, que vuelve a leer el mismo archivo (p. ej. con otra moneda).
+   */
+  details?: ReactNode | ((reread: () => void) => ReactNode)
 } & Reader) {
   const columns = rawColumns.map((c): ImportColumn => (typeof c === "string" ? { key: c, label: c } : c))
-  const [fileName, setFileName] = useState<string | null>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const fileName = file?.name
   const [parsed, setParsed] = useState<ParsedRow[] | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
   const [page, setPage] = useState(1)
@@ -139,7 +148,7 @@ export function FileImport({
     setFileError(null)
     setParsed(null)
     setPage(1)
-    setFileName(file.name)
+    setFile(file)
     setReading(true)
     try {
       const rows = await (read ? read(file) : readCsv(file, validate))
@@ -177,6 +186,7 @@ export function FileImport({
             {skipped > 0 && <Badge variant="outline">{count(skipped, labels.skipped)}</Badge>}
             {withErrors > 0 && <Badge variant="destructive">{withErrors} con errores</Badge>}
           </p>
+          {typeof details === "function" ? <Details render={details} reread={() => file && void onFile(file)} /> : details}
           <Table aria-label="Vista previa de la importación" containerClassName="max-h-80">
             <TableHeader>
               <TableRow>
@@ -190,8 +200,9 @@ export function FileImport({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {parsed.slice((page - 1) * maxPreview, page * maxPreview).map((r) => (
-                <TableRow key={r.line} data-invalid={r.errors.length > 0 || undefined} className="data-invalid:bg-destructive/5">
+              {parsed.slice((page - 1) * maxPreview, page * maxPreview).map((r, i) => (
+                // El número de fila se repite entre hojas.
+                <TableRow key={i} data-invalid={r.errors.length > 0 || undefined} className="data-invalid:bg-destructive/5">
                   <TableCell align="end" className="tabular-nums">{r.line}</TableCell>
                   {columns.map((c) => (
                     <TableCell key={c.key} align={c.align} className={cn("max-sm:whitespace-normal", c.align === "end" && "tabular-nums")}>

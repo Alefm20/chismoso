@@ -106,7 +106,7 @@ describe('sitios vetados en la web', () => {
 describe('planes en segundo plano', () => {
   it('sin ninguna skill con plan.md no nombra propose_plan y dice que todavía no puede', () => {
     for (const s of SCOPES) {
-      const p = buildSystemPrompt(s.key);
+      const p = buildSystemPrompt(s.key, true, false);
       expect(p, s.key).not.toContain('propose_plan');
       expect(p, s.key).toMatch(/todavía no puedes crear planes/i);
       expect(p, s.key).not.toMatch(/\{\{\w+\}\}/);

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, ListChecks, Loader2, Maximize2, X } from "lucide-react";
-import { toast } from "sonner";
+import { usePermissions } from "@/components/ds/permissions/permissions";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { AgentPlan, AgentPlanStatus, AgentPlanStep } from "@/lib/api/agent-plan-types";
@@ -11,7 +11,7 @@ import { PlanGraph } from "../plans/plan-graph";
 import { PlanGraphDialog } from "../plans/plan-graph-dialog";
 import { PlanStepDialog } from "../plans/plan-step-dialog";
 import { usePlanEvents } from "../plans/use-plan-events";
-import { runPlanAction, type PlanAction } from "../plans/plan-api";
+import { usePlanDecision } from "../plans/use-plan-decision";
 import { skillName } from "../plans/labels";
 import { PlanContemplates, PlanQuestions, PlanStatusBadge, PlanWaveList, budgetText } from "../plans/plan-parts";
 
@@ -38,8 +38,8 @@ export function PlanCard({
   const plan = preview ?? live.plan;
   const loadError = preview ? null : live.error;
   const refresh = live.refresh;
-  const [busy, setBusy] = useState<PlanAction | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const { busy, error: actionError, act } = usePlanDecision(block.planId, plan?.hash ?? block.hash, refresh);
+  const canApprove = usePermissions().can("ia.aprobar") || Boolean(preview);
   const [selected, setSelected] = useState<AgentPlanStep | null>(null);
   const [wide, setWide] = useState(false);
 
@@ -51,21 +51,6 @@ export function PlanCard({
       onChange?.({ status });
     }
   }, [status, onChange]);
-
-  async function act(action: PlanAction) {
-    setBusy(action);
-    setActionError(null);
-    const res = await runPlanAction(block.planId, action, plan?.hash ?? block.hash);
-    if (res.error !== null) {
-      setActionError(res.error);
-      toast.error(res.error);
-      if (res.status === 409 || res.status === 410) await refresh();
-    } else {
-      if (action === "approve") toast.success("Plan aprobado: empieza en segundo plano");
-      await refresh();
-    }
-    setBusy(null);
-  }
 
   const proposed = status === "PROPOSED";
   const active = status === "APPROVED" || status === "RUNNING";
@@ -81,7 +66,7 @@ export function PlanCard({
     >
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <ListChecks className="size-3.5" aria-hidden />
-        {proposed ? "El asistente propone un plan en segundo plano — lo decides tú" : "Plan del asistente en segundo plano"}
+        {proposed ? "El asistente propone un plan en segundo plano" : "Plan del asistente en segundo plano"}
       </p>
       <div className="mt-1 flex flex-wrap items-start justify-between gap-2">
         <p className="font-medium">{plan?.title ?? block.title}</p>
@@ -134,13 +119,15 @@ export function PlanCard({
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {proposed ? (
           <>
-            <Button type="button" size="xs" onClick={() => act("approve")} disabled={busy !== null || !plan || !!preview}>
-              {busy === "approve" ? <Loader2 className="animate-spin" /> : <Check />} Aprobar
-            </Button>
+            {canApprove && (
+              <Button type="button" size="xs" onClick={() => act("approve")} disabled={busy !== null || !plan || !!preview}>
+                {busy === "approve" ? <Loader2 className="animate-spin" /> : <Check />} Aprobar
+              </Button>
+            )}
             <Button type="button" size="xs" variant="outline" onClick={() => act("reject")} disabled={busy !== null || !plan || !!preview}>
-              {busy === "reject" ? <Loader2 className="animate-spin" /> : <X />} Rechazar
+              {busy === "reject" ? <Loader2 className="animate-spin" /> : <X />} {canApprove ? "Rechazar" : "Retirar"}
             </Button>
-            <span className="text-xs text-muted-foreground">No empieza nada hasta que apruebes.</span>
+            <span className="text-xs text-muted-foreground">{canApprove ? "No empieza nada hasta que apruebes." : "No empieza todavía: lo tiene que aprobar otra persona."}</span>
           </>
         ) : (
           <>

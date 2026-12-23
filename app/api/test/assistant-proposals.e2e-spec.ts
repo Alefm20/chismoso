@@ -1,10 +1,12 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { createOwnerPrisma, testDbUrl } from './db/helpers.js';
 import { planData, stepData } from './helpers/plan-data.js';
+import { agentSession } from './helpers/agent-session.js';
 import { ownerSession } from './helpers/owner-session.js';
 import { purgeAudit } from './helpers/purge-audit.js';
 
@@ -15,7 +17,8 @@ describe('Propuestas de acción del asistente (e2e)', () => {
   let prisma: PrismaClient; // rol dueño: solo prepara y comprueba datos
   let session: Awaited<ReturnType<typeof ownerSession>>;
   const web = () => process.env.WEB_CLIENT_KEY as string;
-  const plugin = () => process.env.PLUGIN_CLIENT_KEY as string;
+  let agent: Awaited<ReturnType<typeof agentSession>>;
+  const plugin = () => request.agent(app.getHttpServer()).set(agent.headers);
   const http = () => session.http(app);
 
   async function cleanup() {
@@ -30,9 +33,9 @@ describe('Propuestas de acción del asistente (e2e)', () => {
   const proposalStatus = async (id: string) => (await prisma.actionProposal.findUniqueOrThrow({ where: { id } })).status;
 
   const propose = (tool: string, params: Record<string, unknown>) =>
-    http().post('/assistant/proposals').set('x-client-key', plugin()).send({ tool, params });
-  const confirm = (id: string, key = web()) => http().post(`/assistant/proposals/${id}/confirm`).set('x-client-key', key);
-  const reject = (id: string, key = web()) => http().post(`/assistant/proposals/${id}/reject`).set('x-client-key', key);
+    plugin().post('/assistant/proposals').send({ tool, params });
+  const confirm = (id: string) => http().post(`/assistant/proposals/${id}/confirm`).set('x-client-key', web());
+  const reject = (id: string) => http().post(`/assistant/proposals/${id}/reject`).set('x-client-key', web());
 
   beforeAll(async () => {
     process.env.DATABASE_URL = testDbUrl(); // chismoso_api: con RLS, como en producción
@@ -42,6 +45,7 @@ describe('Propuestas de acción del asistente (e2e)', () => {
     session = await ownerSession();
     prisma = await createOwnerPrisma();
     await cleanup();
+    agent = await agentSession(prisma, session.user, session.tenantId);
   });
 
   afterAll(async () => {
@@ -59,7 +63,7 @@ describe('Propuestas de acción del asistente (e2e)', () => {
     expect(res.body).not.toHaveProperty('hash');
     expect(res.body).not.toHaveProperty('params');
     const audit = await prisma.auditEvent.findFirst({ where: { action: 'assistant.proposal.created', entityId: res.body.id } });
-    expect(audit?.actorType).toBe('AGENT');
+    expect(audit).toMatchObject({ actorType: 'AGENT', origin: 'ASISTENTE', userId: session.user.id, sessionId: agent.sessionId });
     // Proponer no cambia nada.
     expect(await statusOf(planId)).toBe('APPROVED');
   });
@@ -68,8 +72,8 @@ describe('Propuestas de acción del asistente (e2e)', () => {
     const planId = await newPlan('Solo web');
     await http().post('/assistant/proposals').set('x-client-key', web()).send({ tool: 'cancel_plan', params: { planId } }).expect(403);
     const p = await propose('cancel_plan', { planId }).expect(201);
-    await confirm(p.body.id, plugin()).expect(403);
-    await reject(p.body.id, plugin()).expect(403);
+    await plugin().post(`/assistant/proposals/${p.body.id}/confirm`).expect(403);
+    await plugin().post(`/assistant/proposals/${p.body.id}/reject`).expect(403);
     expect(await statusOf(planId)).toBe('APPROVED');
     expect(await proposalStatus(p.body.id)).toBe('PENDING');
   });
@@ -81,7 +85,7 @@ describe('Propuestas de acción del asistente (e2e)', () => {
     await propose('cancel_plan', {}).expect(400);
     await propose('cancel_plan', { planId: 'no-uuid' }).expect(400);
     await propose('cancel_plan', { planId: '00000000-0000-4000-8000-000000000000' }).expect(404);
-    await http().post('/assistant/proposals').set('x-client-key', plugin()).send({ tool: 'cancel_plan', params: { planId }, extra: 1 }).expect(400);
+    await plugin().post('/assistant/proposals').send({ tool: 'cancel_plan', params: { planId }, extra: 1 }).expect(400);
     const done = (await prisma.agentPlan.create({ data: { ...planData({ status: 'DONE' }), userId: session.user.id } })).id;
     await propose('cancel_plan', { planId: done }).expect(400);
   });

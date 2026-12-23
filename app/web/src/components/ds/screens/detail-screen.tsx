@@ -10,6 +10,16 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 export type DetailTab = { id: string; label: string; content: ReactNode }
 
+/** Enlace para volver a la pantalla de la que cuelga esta. */
+export function BackLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link href={href} className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+      <ArrowLeftIcon aria-hidden className="size-4" />
+      {label}
+    </Link>
+  )
+}
+
 export function DetailScreen({
   backHref,
   backLabel,
@@ -17,6 +27,7 @@ export function DetailScreen({
   description,
   actions,
   tabs,
+  defaultTab,
 }: {
   backHref: string
   backLabel: string
@@ -24,15 +35,14 @@ export function DetailScreen({
   description?: ReactNode
   actions?: ReactNode
   tabs: readonly DetailTab[]
+  /** La que sale abierta; si no existe, la primera. */
+  defaultTab?: string | null
 }) {
   return (
     <div className="flex flex-col gap-4">
-      <Link href={backHref} className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-        <ArrowLeftIcon aria-hidden className="size-4" />
-        {backLabel}
-      </Link>
+      <BackLink href={backHref} label={backLabel} />
       <PageHeader title={title} description={description} actions={actions} />
-      <Tabs defaultValue={tabs[0]?.id}>
+      <Tabs defaultValue={(tabs.find((t) => t.id === defaultTab) ?? tabs[0])?.id}>
         <TabsList aria-label={`Secciones de ${title}`}>
           {tabs.map((t) => (
             <TabsTrigger key={t.id} value={t.id}>

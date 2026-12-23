@@ -11,6 +11,7 @@ const LIVE_PLAN = ['PROPOSED', 'APPROVED', 'RUNNING'];
 
 // El asistente propone cancelar un plan; solo la persona lo confirma en la tarjeta.
 const cancelPlan: ProposalAction<CancelPlanParams> = {
+  permission: 'ia.usar',
   schema: cancelPlanSchema,
   async prepare(params, ctx) {
     const plan = await ctx.db.run(ctx.who.tenantId, (tx) =>

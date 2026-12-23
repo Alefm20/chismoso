@@ -59,7 +59,7 @@ describe('extracción HTML', () => {
     ['<div<></div>', '<div<></div>'.repeat(300_000)],
     ['<svg><style><b>', '<svg><style><b>'.repeat(300_000)],
   ])('acotado: %s', (_, html) => {
-    const started = performance.now();
+    const started = process.threadCpuUsage();
     const memory = process.memoryUsage().rss;
     let outcome = 'leída';
     try {
@@ -69,7 +69,9 @@ describe('extracción HTML', () => {
       outcome = (err as Error).message;
     }
     expect(['leída', 'demasiados elementos anidados']).toContain(outcome);
-    expect(performance.now() - started).toBeLessThan(1500);
+    // Trabajo y no espera, como el tope que se prueba: con el equipo ocupado el reloj corre más.
+    const { user, system } = process.threadCpuUsage(started);
+    expect((user + system) / 1000).toBeLessThan(1500);
     expect(process.memoryUsage().rss - memory).toBeLessThan(200 * 1024 ** 2);
   });
 
@@ -90,6 +92,18 @@ describe('extracción HTML', () => {
     expect(units).toHaveLength(50_000);
     expect(texts(units[49_999](src('css', 'a', 'href')))).toEqual(['/p/49999']);
     expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  it('una página normal se lee aunque el equipo esté ocupado: el tope cuenta trabajo, no espera', () => {
+    // Cada consulta del reloj avanza 1 s, como si el proceso apenas tuviera turno.
+    let clock = performance.now();
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 1000));
+    try {
+      const page = `<html><body>${'<li class="card"><i>5 USD</i></li>'.repeat(5_000)}</body></html>`;
+      expect(htmlUnits(loadHtml(page), '.card')).toHaveLength(5_000);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it('un sitemap con miles de raíces sueltas no bloquea el proceso', () => {

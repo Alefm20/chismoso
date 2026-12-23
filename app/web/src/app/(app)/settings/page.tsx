@@ -6,11 +6,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { RevealGroup } from "@/components/ui/reveal"
 import type { SystemSettings } from "@/lib/api/autonomy-types"
 import { AutonomyPoliciesSection } from "@/components/app/settings/autonomy-policies-section"
+import { BrowserReaderSection } from "@/components/app/settings/browser-reader-section"
 import { BudgetsSection } from "@/components/app/settings/budgets-section"
 import { KillSwitchSection } from "@/components/app/settings/kill-switch-section"
 import { PageGuard } from "@/components/app/access/page-guard"
 
-const TABS = ["autonomy", "budgets", "kill-switch"] as const
+const TABS = ["autonomy", "budgets", "kill-switch", "browser-reader"] as const
 type SearchParams = Promise<{ tab?: string }>
 
 async function SettingsData({ searchParams }: { searchParams: SearchParams }) {
@@ -33,6 +34,7 @@ async function SettingsData({ searchParams }: { searchParams: SearchParams }) {
         <TabsTrigger value="kill-switch">
           Parada de emergencia{settings?.killSwitch ? " (activa)" : ""}
         </TabsTrigger>
+        <TabsTrigger value="browser-reader">Lector con navegador</TabsTrigger>
       </TabsList>
 
       <TabsContent value="autonomy">
@@ -50,6 +52,10 @@ async function SettingsData({ searchParams }: { searchParams: SearchParams }) {
           settingsError
         )}
       </TabsContent>
+
+      <TabsContent value="browser-reader">
+        <BrowserReaderSection />
+      </TabsContent>
     </Tabs>
   )
 }
@@ -61,7 +67,7 @@ export default function SettingsPage({ searchParams }: { searchParams: SearchPar
         <div>
           <h1 className="text-2xl font-bold">Configuración</h1>
           <p className="text-sm text-muted-foreground">
-            Autonomía del agente, presupuestos diarios y parada de emergencia.
+            Autonomía del agente, presupuestos diarios, parada de emergencia y lector con navegador.
           </p>
         </div>
 

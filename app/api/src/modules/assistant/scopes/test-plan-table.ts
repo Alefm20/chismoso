@@ -24,7 +24,7 @@ export const PLAN_TABLE: Record<string, PlanRow> = {
     paths: ['/competitors'],
     own: [
       'search_competitors', 'get_competitor', 'propose_competitor', 'update_competitor', 'search_offers', 'get_price_history',
-      'list_channels', 'read_page', 'save_recipe_draft', 'test_recipe', 'propose_recipe_activation',
+      'list_channels', 'read_page', 'save_recipe_draft', 'test_recipe', 'propose_recipe_activation', 'propose_web_channel',
     ],
     skills: ['investigar-competidor', 'analizar-competencia', 'crear-receta'],
   },
@@ -44,7 +44,7 @@ export const PLAN_TABLE: Record<string, PlanRow> = {
     paths: ['/collection'],
     own: [
       'list_channels', 'list_runs', 'get_run', 'get_recipe', 'trigger_collection', 'read_page', 'save_recipe_draft',
-      'test_recipe', 'propose_recipe_activation',
+      'test_recipe', 'propose_recipe_activation', 'propose_web_channel',
     ],
     skills: ['recoger-precios', 'crear-receta'],
   },
@@ -58,7 +58,7 @@ export const PLAN_TABLE: Record<string, PlanRow> = {
     skills: ['revisar-tiodomin'],
   },
   users: { dir: 'users', paths: ['/settings/users', '/settings/roles'], own: ['list_users'], skills: [] },
-  audit: { dir: 'audit', paths: ['/audit'], own: ['search_audit'], skills: [] },
+  audit: { dir: 'audit', paths: ['/audit'], own: ['search_audit', 'list_users'], skills: [] },
 };
 
 /** Tools generales: las tienen todas las pantallas. */

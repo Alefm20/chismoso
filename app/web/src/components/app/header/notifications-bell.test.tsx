@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { PermissionsProvider } from "@/components/ds/permissions/permissions"
 import type { AppNotification } from "@/lib/api/autonomy-types"
 import * as actions from "@/server-actions/notifications"
 import { NotificationsBell } from "./notifications-bell"
@@ -31,13 +32,15 @@ const notif: AppNotification = {
   entityId: null,
   dedupeKey: null,
   readAt: null,
+  count: 1,
+  lastAt: null,
   createdAt: new Date().toISOString(),
 }
 
 function setup(unread: number, list: AppNotification[] = []) {
   vi.mocked(actions.getUnreadCount).mockResolvedValue({ data: unread, error: null })
   vi.mocked(actions.listNotifications).mockResolvedValue({ data: list, error: null })
-  render(<NotificationsBell />)
+  render(<PermissionsProvider permissions={["ia.usar", "avisos.ver"]}><NotificationsBell /></PermissionsProvider>)
 }
 
 afterEach(() => {

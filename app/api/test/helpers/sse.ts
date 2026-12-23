@@ -6,16 +6,18 @@ import type { INestApplication } from '@nestjs/common';
 export async function openSse(app: INestApplication, path: string, headers: Record<string, string>) {
   const { port } = app.getHttpServer().address() as AddressInfo;
   let text = '';
+  let ended = false;
   const { status, close } = await new Promise<{ status: number; close: () => void }>((resolve, reject) => {
     const req = get({ host: '127.0.0.1', port, path, headers }, (res) => {
       res.setEncoding('utf8');
       res.on('data', (chunk: string) => (text += chunk));
       res.on('error', () => undefined); // cierre nuestro
+      res.on('close', () => (ended = true));
       resolve({ status: res.statusCode ?? 0, close: () => req.destroy() });
     });
     req.on('error', reject);
   });
-  return { status, close, text: () => text };
+  return { status, close, text: () => text, ended: () => ended };
 }
 
 /** Espera a que se cumpla la condición; si no llega, falla con `what`. */

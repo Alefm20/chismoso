@@ -1,4 +1,6 @@
+import { ANA } from "@/lib/session/session.test-data"
 import type {
+  KnowledgeAuditEvent,
   KnowledgeNodeDetail,
   KnowledgeNodeListItem,
   KnowledgeNodeSummary,
@@ -11,9 +13,9 @@ export const ID_C = "33333333-3333-4333-8333-333333333333"
 
 export const summary = (over: Partial<KnowledgeNodeSummary> = {}): KnowledgeNodeSummary => ({
   id: ID_A,
-  type: "Technology",
-  key: "tech:typescript",
-  label: "TypeScript",
+  type: "PRODUCT",
+  key: "product:panel-550",
+  label: "Panel 550 W",
   layer: "SEMANTIC",
   status: "CONFIRMED",
   origin: "DOCUMENT",
@@ -30,18 +32,34 @@ export const listItem = (over: Partial<KnowledgeNodeListItem> = {}): KnowledgeNo
   ...over,
 })
 
+export const history = (over: Partial<KnowledgeAuditEvent> = {}): KnowledgeAuditEvent => ({
+  id: "h1",
+  action: "knowledge.node.confirm",
+  actorType: "PERSON",
+  actorId: ANA,
+  before: null,
+  after: null,
+  occurredAt: "2026-11-21T00:00:00.000Z",
+  ...over,
+})
+
 export const overview: KnowledgeOverview = {
   totals: { nodes: 42, edges: 57 },
   byStatus: { CONFIRMED: 30, INFERRED: 5, PENDING: 3, REJECTED: 1, OBSOLETE: 3 },
   byLayer: { SEMANTIC: 25, EPISODIC: 15, STRATEGIC: 2 },
   byType: [
     {
-      type: "Technology",
+      type: "PRODUCT",
       total: 12,
       byStatus: { CONFIRMED: 10, INFERRED: 2, PENDING: 0, REJECTED: 0, OBSOLETE: 0 },
     },
+    {
+      type: "COMPETITOR",
+      total: 7,
+      byStatus: { CONFIRMED: 7, INFERRED: 0, PENDING: 0, REJECTED: 0, OBSOLETE: 0 },
+    },
   ],
-  recent: [summary({ id: ID_B, label: "Acme Corp", type: "Company", refEntityType: "Company" })],
+  recent: [summary({ id: ID_B, label: "Solar Demo", type: "COMPETITOR", refEntityType: "Competitor" })],
   timeline: Array.from({ length: 30 }, (_, i) => ({
     date: `2026-11-${String((i % 28) + 1).padStart(2, "0")}`,
     SEMANTIC: i % 3,
@@ -54,15 +72,15 @@ export const overview: KnowledgeOverview = {
 export const detail = (over: Partial<KnowledgeNodeDetail> = {}): KnowledgeNodeDetail => ({
   ...summary({
     id: ID_B,
-    type: "Company",
-    label: "Acme Corp",
+    type: "COMPETITOR",
+    label: "Solar Demo",
     status: "INFERRED",
     origin: "AGENT",
     confidence: 0.8,
-    refEntityType: "Company",
-    refEntityId: "c1",
+    refEntityType: "Competitor",
+    refEntityId: ID_C,
   }),
-  value: { sector: "Fintech", remote: true, tags: ["a", "b"] },
+  value: { zone: "La Habana", hasDelivery: true, brands: ["Demo", "Otra"] },
   validFrom: "2026-01-01T00:00:00.000Z",
   validTo: null,
   curatedAt: null,
@@ -72,7 +90,7 @@ export const detail = (over: Partial<KnowledgeNodeDetail> = {}): KnowledgeNodeDe
       id: "e1",
       fromId: ID_B,
       toId: ID_A,
-      relation: "USES_TECHNOLOGY",
+      relation: "SELLS",
       status: "CONFIRMED",
       to: summary(),
     },
@@ -82,25 +100,18 @@ export const detail = (over: Partial<KnowledgeNodeDetail> = {}): KnowledgeNodeDe
       id: "e2",
       fromId: ID_C,
       toId: ID_B,
-      relation: "TARGETS",
+      relation: "COMPETES_WITH",
       status: "CONFIRMED",
-      from: summary({ id: ID_C, type: "Person", label: "Yo" }),
+      from: summary({ id: ID_C, type: "Person", key: "me", label: "Yo" }),
     },
   ],
   history: [
-    {
-      id: "h1",
-      action: "knowledge.node.correct",
-      actorType: "USER",
-      before: { label: "Acme" },
-      after: { label: "Acme Corp" },
-      occurredAt: "2026-11-21T00:00:00.000Z",
-    },
+    history({ action: "knowledge.node.correct", before: { label: "Solar" }, after: { label: "Solar Demo" } }),
   ],
   sourceEvents: [
     {
       id: "s1",
-      type: "company.discovered",
+      type: "KNOWLEDGE_PROPOSED",
       occurredAt: "2026-11-01T00:00:00.000Z",
       processedAt: "2026-11-01T00:01:00.000Z",
       error: null,

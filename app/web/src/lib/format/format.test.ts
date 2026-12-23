@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { compareDecimal, decimalProblemText, formatDecimalManually, formatDecimalWith, parseDecimal } from "./decimal"
-import { formatAmount, formatMoney, parseMoney } from "./money"
+import { formatAmount, formatMoney, formatPrice, parseMoney } from "./money"
 
 const value = (input: string, options?: Parameters<typeof parseDecimal>[1]) => parseDecimal(input, options).value
 const problem = (input: string, options?: Parameters<typeof parseDecimal>[1]) => parseDecimal(input, options).problem
@@ -96,6 +96,16 @@ describe("dinero", () => {
     expect(formatAmount("12345678901234.5678", 4)).toBe("12,345,678,901,234.5678")
     expect(() => formatMoney({ amount: "1,5", currency: "USD" })).toThrow()
   })
+})
+
+describe("formatPrice", () => {
+  it.each([
+    ["79.2857", "79.29"],
+    ["1200.0000", "1,200.00"],
+    ["0.0350", "0.0350"],
+    ["0.5000", "0.50"],
+    ["0.0004", "0.0004"],
+  ])("%s USD se lee %s: por debajo de 1 no se pierden los decimales", (amount, text) => expect(formatPrice({ amount, currency: "USD" })).toBe(`${text}\u00a0USD`))
 })
 
 describe("navegadores que no formatean decimales en texto", () => {

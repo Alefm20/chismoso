@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
+import { AccessModule } from '../../core/auth/access.module.js';
 import { SystemSettingsModule } from '../../core/system-settings/system-settings.module.js';
+import { AgentIdentity } from '../assistant/runtime/agent-identity.js';
 import { CLAUDE_SPAWNER, nodeClaudeSpawner } from '../assistant/runtime/claude-spawner.js';
 import { AssistantModule } from '../assistant/assistant.module.js';
 import { AgentRunsController } from './agent-runs.controller.js';
@@ -28,7 +30,9 @@ export class AgentRunsModule {}
 
 // Worker: el ejecutor autónomo con Claude headless.
 @Module({
-  imports: [SystemSettingsModule],
-  providers: [AgentRunsService, AgentRunnerWorker, ClaudeRunner, PlanEventsService, PlanProcesses, PlanSignals, PlanOrchestrator, PlanOrchestratorWorker, { provide: CLAUDE_SPAWNER, useValue: nodeClaudeSpawner }],
+  imports: [SystemSettingsModule, AccessModule],
+  // AgentPlansService: la recogida propone reparaciones desde el trabajador.
+  exports: [AgentPlansService, PLAN_TEMPLATES_DIR],
+  providers: [AgentPlansService, { provide: PLAN_TEMPLATES_DIR, useValue: SKILLS_DIR }, AgentRunsService, AgentRunnerWorker, AgentIdentity, ClaudeRunner, PlanEventsService, PlanProcesses, PlanSignals, PlanOrchestrator, PlanOrchestratorWorker, { provide: CLAUDE_SPAWNER, useValue: nodeClaudeSpawner }],
 })
 export class AgentRunsWorkerModule {}

@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
+import { usePermissions } from "@/components/ds/permissions/permissions"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import type {
@@ -46,6 +47,7 @@ function SuggestionItem({ runId, index, suggestion }: { runId: string; index: nu
   const [status, setStatus] = useState<SuggestionStatus>(suggestion.status ?? "PENDING")
   const [pending, startTransition] = useTransition()
   const hint = suggestionStatusHint(status)
+  const decides = usePermissions().can("ia.aprobar")
 
   function decide(next: "ACCEPTED" | "DISMISSED") {
     startTransition(async () => {
@@ -76,7 +78,8 @@ function SuggestionItem({ runId, index, suggestion }: { runId: string; index: nu
         )}
       </div>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-      {status === "PENDING" && (
+      {status === "PENDING" && !decides && <p className="text-xs text-muted-foreground">Espera a quien aprueba.</p>}
+      {status === "PENDING" && decides && (
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" disabled={pending} onClick={() => decide("ACCEPTED")}>
             {acceptLabel(suggestion)}
@@ -111,7 +114,12 @@ export function RunDetail({ run }: { run: AgentRunDetail }) {
         </h2>
         <Badge variant={run.status === "FAILED" ? "destructive" : "outline"}>{runStatusLabel[run.status]}</Badge>
       </div>
-      {run.error && <p className="text-sm text-destructive">Error: {run.error}</p>}
+      {run.error &&
+        (run.status === "FAILED" ? (
+          <p className="text-sm text-destructive">Error: {run.error}</p>
+        ) : (
+          <p className="text-sm text-muted-foreground">No terminó: {run.error}.</p>
+        ))}
 
       <div>
         <h3 className="mb-1 text-sm font-medium">Resumen del agente</h3>

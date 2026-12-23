@@ -9,9 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
-  DATA_CHANGING_TOOLS,
   FALLBACK_SCOPE,
   readStoredSessionId,
   resolveScope,
@@ -29,9 +28,15 @@ import {
   getAssistantStatus,
   getAssistantSuggestions,
 } from "@/server-actions/assistant";
+import { DATA_CHANGING_TOOLS } from "@/lib/api/data-changing-tools";
+import { claimBrowser } from "@/lib/session/browser-person";
+import { ApiError } from "@/lib/api/api-errors";
+import type { AccessLost } from "../ui/access-note";
 import { streamMessage, uploadAttachments } from "./api";
 import { ComposerProvider } from "./composer-context";
 import { PlanActivityProvider } from "./plan-activity-provider";
+import { useRefreshScreen } from "./use-refresh-screen";
+import { screenGoneText, screenOf } from "./screen";
 import { readLayout, writeLayout, type AssistantLayout } from "./layout";
 import {
   applyEvent,
@@ -54,6 +59,9 @@ interface AssistantState {
   running: boolean;
   enabled: boolean | null;
   error: string | null;
+  /** Se cerró la sesión o cambiaron los permisos: hay que volver a entrar o actualizar. */
+  lost: AccessLost | null;
+  forgetLost: () => void;
   /** Ámbitos y modelos que publica la API (vacíos hasta abrir el chat). */
   scopes: AssistantScopeInfo[];
   models: AssistantModelInfo[];
@@ -85,6 +93,8 @@ interface AssistantState {
   /** Envía un mensaje; si el chat está en blanco, crea antes la conversación. */
   /** `false` si no se pudo enviar (para no perder lo escrito). */
   send: (content: string, files?: File[]) => Promise<boolean>;
+  /** Abre una conversación nueva en otro ámbito y envía el encargo, sin abrir el panel. `false` si no se pudo enviar o ya hay algo en marcha. */
+  start: (scope: string, content: string) => Promise<boolean>;
   /** Borra una conversación del historial. Devuelve el error, si lo hay. */
   deleteSession: (id: string) => Promise<string | null>;
   stop: () => Promise<void>;
@@ -105,7 +115,10 @@ function sessionStorageSafe(): Storage | undefined {
   }
 }
 
-export function AssistantProvider({ children }: { children: React.ReactNode }) {
+const lostFor = (status: number | undefined): AccessLost | null => (status === 401 ? "session" : status === 403 ? "permission" : null);
+
+/** `userId`: de quién es lo que se recuerda en este navegador. */
+export function AssistantProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
   const [open, setOpenState] = useState(false);
   const [layout, setLayout] = useState<AssistantLayout>("widget");
   // No se guarda nada hasta haber leído lo recordado.
@@ -117,6 +130,13 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const [running, setRunning] = useState(false);
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lost, setLostState] = useState<AccessLost | null>(null);
+  // Para quien ya está esperando una respuesta y tiene que saber cómo acabó.
+  const lostRef = useRef<AccessLost | null>(null);
+  const setLost = useCallback((next: AccessLost | null) => {
+    lostRef.current = next;
+    setLostState(next);
+  }, []);
   const [scopes, setScopes] = useState<AssistantScopeInfo[]>([]);
   const [models, setModels] = useState<AssistantModelInfo[]>([]);
   const [defaultModel, setDefaultModel] = useState<string | null>(null);
@@ -126,7 +146,7 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const abortRef = useRef<AbortController | null>(null);
   const restoredRef = useRef(false);
   const pathname = usePathname();
-  const router = useRouter();
+  const refreshScreen = useRefreshScreen();
 
   // Ámbito de la pantalla: qué tools y qué prompt usa un chat nuevo aquí.
   const pageKey = resolveScope(pathname, scopes);
@@ -167,7 +187,9 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
       setError(null);
       const result = await getAssistantSession(id);
       if (result.error !== null) {
-        resetToBlank();
+        // Solo se olvida si ya no existe (o es de otra persona, que para la API es lo mismo).
+        if (result.status === 404) resetToBlank();
+        else setError(`No se pudo abrir la última conversación. ${result.error}`);
         return;
       }
       setSessionId(id);
@@ -187,6 +209,7 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
     (withSession: boolean) => {
       if (restoredRef.current) return;
       restoredRef.current = true;
+      claimBrowser(userId);
       void getAssistantStatus().then((r) =>
         setEnabled(r.error === null ? r.data.enabled : null),
       );
@@ -201,8 +224,11 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
         : null;
       if (stored) void loadSession(stored);
     },
-    [loadSession],
+    [loadSession, userId],
   );
+
+  // Al desmontarse (otra persona, permiso retirado) no sigue una respuesta de la anterior.
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const setOpen = useCallback(
     (next: boolean) => {
@@ -236,15 +262,20 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
         attachmentIds = await uploadAttachments(id, files);
       } catch (err) {
         setRunning(false);
-        setError(`No se pudo adjuntar: ${(err as Error).message}`);
+        const reason = err instanceof ApiError ? lostFor(err.status) : null;
+        if (reason) setLost(reason);
+        else setError(`No se pudo adjuntar: ${(err as Error).message}`);
         return false;
       }
       const names = files.map((f) => f.name);
-      setItems((prev) => [...prev, { kind: "user", id: uid(), content, ...(names.length ? { attachments: names } : {}) }]);
+      const bubble = uid();
+      setItems((prev) => [...prev, { kind: "user", id: bubble, content, ...(names.length ? { attachments: names } : {}) }]);
       const controller = new AbortController();
       abortRef.current = controller;
       // ¿Alguna herramienta cambió datos que se ven en pantalla?
       let changedData = false;
+      let first = true;
+      const screen = screenOf(pathname);
       try {
         const result = await streamMessage(
           id,
@@ -253,17 +284,28 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
             content,
             ...(chosenModel ? { model: chosenModel } : {}),
             ...(attachmentIds.length ? { attachmentIds } : {}),
+            // Qué ficha se está viendo: la API se lo cuenta al asistente.
+            ...(screen ? { screen } : {}),
           },
           controller.signal,
           (events) => {
             setItems((prev) => events.reduce(applyEvent, prev));
+            // La API aceptó el mensaje: el aviso anterior ya no vale. El que salga después, sí.
+            if (first) setLost(null);
+            first = false;
+            if (events.some((e) => e.type === "error" && e.code === "access_lost")) setLost(lostRef.current ?? "either");
             for (const e of events)
               if (e.type === "tool_result" && !e.isError && DATA_CHANGING_TOOLS.has(e.name)) changedData = true;
           },
         );
         if (!result.ok) {
           if (result.status === 503) setEnabled(false);
-          setError(httpErrorMessage(result.status, result.message));
+          const reason = lostFor(result.status);
+          if (reason) setLost(reason);
+          else setError(screenGoneText(result.status, result.message) ?? httpErrorMessage(result.status, result.message));
+          // La API no lo aceptó: vuelve al cuadro de escribir.
+          setItems((prev) => prev.filter((i) => i.id !== bubble));
+          return false;
         }
       } catch (err) {
         if ((err as Error).name !== "AbortError")
@@ -273,40 +315,60 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
         setRunning(false);
         // Las pantallas muestran datos del servidor: se vuelven a pedir
         // para que el cambio del chat aparezca sin recargar.
-        if (changedData) router.refresh();
+        if (changedData) refreshScreen();
       }
       return true;
     },
-    [router],
+    [refreshScreen, setLost, pathname],
   );
 
-  const send = useCallback(
-    async (content: string, files: File[] = []) => {
-      if (running) return false;
-      if (sessionId) return runMessage(sessionId, content, model, files);
-      // Primer mensaje de un chat en blanco: se crea la conversación ahora
-      // (no al abrir), para no llenar el historial de conversaciones vacías.
-      // Queda fijada al ámbito de esta pantalla y al modelo elegido.
+  // Se crea la conversación con el primer mensaje (no al abrir), para no llenar el
+  // historial de conversaciones vacías. Queda fijada al ámbito y al modelo elegido.
+  const begin = useCallback(
+    async (scope: string, content: string, files: File[] = []) => {
       setError(null);
       setRunning(true);
-      const created = await createAssistantSession({ scope: pageKey, model });
+      const created = await createAssistantSession({ scope, model });
       if (created.error !== null) {
         setRunning(false);
-        setError(`No se pudo crear la conversación: ${created.error}`);
+        const reason = lostFor(created.status);
+        if (reason) setLost(reason);
+        else setError(`No se pudo crear la conversación: ${created.error}`);
         return false;
       }
       const id = created.data.id;
       setSessionId(id);
-      setSessionScope(created.data.scope ?? pageKey);
+      setSessionScope(created.data.scope ?? scope);
       setTitle(created.data.title);
       writeStoredSessionId(sessionStorageSafe(), id);
       const sent = await runMessage(id, content, model, files);
+      // Sin sesión, pedir el título llevaría a /login de golpe: ya está el aviso, y sale cuando quiera.
+      if (lostRef.current) return sent;
       // La API titula la conversación con el primer mensaje.
       const fresh = await getAssistantSession(id);
       if (fresh.error === null) setTitle(fresh.data.title);
       return sent;
     },
-    [sessionId, running, runMessage, pageKey, model],
+    [runMessage, model, setLost],
+  );
+
+  const send = useCallback(
+    async (content: string, files: File[] = []) => {
+      if (running) return false;
+      return sessionId ? runMessage(sessionId, content, model, files) : begin(pageKey, content, files);
+    },
+    [sessionId, running, runMessage, begin, pageKey, model],
+  );
+
+  const start = useCallback(
+    async (scope: string, content: string) => {
+      if (running) return false;
+      // Sin recuperar la última conversación: esta es otra.
+      restoreOnce(false);
+      resetToBlank();
+      return begin(scope, content);
+    },
+    [running, restoreOnce, resetToBlank, begin],
   );
 
   const stop = useCallback(async () => {
@@ -349,6 +411,8 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
     [sessionId, view, resetToBlank],
   );
 
+  const onAccess = useCallback((status: 401 | 403) => setLost(lostFor(status)), [setLost]);
+
   const value = useMemo<AssistantState>(
     () => ({
       open,
@@ -359,6 +423,8 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
       running,
       enabled,
       error,
+      lost,
+      forgetLost: () => setLost(null),
       scopes,
       models,
       defaultModel,
@@ -378,6 +444,7 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
       showChat: () => setView("chat"),
       loadSession,
       send,
+      start,
       deleteSession,
       stop,
       markKnowledge: (itemId, index, status) =>
@@ -395,6 +462,7 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
       running,
       enabled,
       error,
+      lost,
       scopes,
       models,
       defaultModel,
@@ -408,15 +476,18 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
       activate,
       loadSession,
       send,
+      start,
       deleteSession,
       stop,
+      setLost,
     ],
   );
 
   return (
     <AssistantContextValue.Provider value={value}>
-      <ComposerProvider>
-        <PlanActivityProvider>{children}</PlanActivityProvider>
+      <ComposerProvider userId={userId}>
+        <PlanActivityProvider paused={lost !== null} onAccess={onAccess}>
+          {children}</PlanActivityProvider>
       </ComposerProvider>
     </AssistantContextValue.Provider>
   );

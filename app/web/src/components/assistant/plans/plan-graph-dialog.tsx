@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, X } from "lucide-react";
-import { toast } from "sonner";
+import { Check, Loader2, X } from "lucide-react";
+import { usePermissions } from "@/components/ds/permissions/permissions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { AgentPlanStep } from "@/lib/api/agent-plan-types";
@@ -10,7 +10,7 @@ import type { AgentPlan } from "@/lib/api/agent-plan-types";
 import { PlanGraph } from "./plan-graph";
 import { PlanStepDialog } from "./plan-step-dialog";
 import { usePlanEvents } from "./use-plan-events";
-import { runPlanAction } from "./plan-api";
+import { usePlanDecision } from "./use-plan-decision";
 import { skillName } from "./labels";
 import { PlanContemplates, PlanQuestions, PlanStatusBadge, budgetText } from "./plan-parts";
 
@@ -37,17 +37,10 @@ export function PlanGraphDialog({
   const error = given === undefined ? own.error : null;
   const refresh = given === undefined ? own.refresh : async () => void (await onRefresh?.());
   const [selected, setSelected] = useState<AgentPlanStep | null>(null);
-  const [cancelling, setCancelling] = useState(false);
+  const { busy, error: actionError, act } = usePlanDecision(planId, plan?.hash, refresh);
+  const canApprove = usePermissions().can("ia.aprobar");
   const step = selected && plan ? (plan.steps.find((s) => s.order === selected.order) ?? selected) : selected;
   const active = plan?.status === "APPROVED" || plan?.status === "RUNNING";
-
-  async function cancel() {
-    setCancelling(true);
-    const res = await runPlanAction(planId, "cancel");
-    if (res.error !== null) toast.error(res.error);
-    await refresh();
-    setCancelling(false);
-  }
 
   return (
     <>
@@ -74,10 +67,27 @@ export function PlanGraphDialog({
               {plan.error && <p className="text-xs text-destructive">{plan.error}</p>}
               <PlanQuestions plan={plan} />
               <PlanContemplates plan={plan} />
+              {/* Quien aprueba llega aquí desde Planes: el chat en el que se pidió no lo ve. */}
+              {plan.status === "PROPOSED" && canApprove && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" size="sm" onClick={() => act("approve")} disabled={busy !== null}>
+                    {busy === "approve" ? <Loader2 className="animate-spin" /> : <Check />} Aprobar
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => act("reject")} disabled={busy !== null}>
+                    {busy === "reject" ? <Loader2 className="animate-spin" /> : <X />} Rechazar
+                  </Button>
+                  <span className="text-xs text-muted-foreground">No empieza nada hasta que apruebes.</span>
+                </div>
+              )}
               {active && (
-                <Button type="button" size="sm" variant="outline" onClick={cancel} disabled={cancelling}>
-                  {cancelling ? <Loader2 className="animate-spin" /> : <X />} Cancelar plan
+                <Button type="button" size="sm" variant="outline" onClick={() => act("cancel")} disabled={busy !== null}>
+                  {busy === "cancel" ? <Loader2 className="animate-spin" /> : <X />} Cancelar plan
                 </Button>
+              )}
+              {actionError && (
+                <p role="alert" className="text-xs text-destructive">
+                  {actionError}
+                </p>
               )}
             </div>
           )}

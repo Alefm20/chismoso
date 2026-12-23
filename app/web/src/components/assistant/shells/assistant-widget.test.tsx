@@ -8,7 +8,8 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { AssistantProvider } from "../state/assistant-provider";
+import { PermissionsProvider } from "@/components/ds/permissions/permissions";
+import { AssistantProvider, useAssistant } from "../state/assistant-provider";
 import {
   applyEvent,
   httpErrorMessage,
@@ -21,9 +22,9 @@ import { AssistantHost } from "./assistant-host";
 import { FullPage } from "./full-page";
 import * as actions from "@/server-actions/assistant";
 import * as knowledgeActions from "@/server-actions/knowledge";
-import { DATA_CHANGING_TOOLS } from "@/lib/api/assistant-types";
+import { DATA_CHANGING_TOOLS } from "@/lib/api/data-changing-tools";
 
-// Hoy ninguna tool real cambia datos; esta prueba el mecanismo de refresco.
+// Una tool inventada: prueba el mecanismo de refresco, no la lista.
 DATA_CHANGING_TOOLS.add("tool_de_prueba");
 
 // La actividad de planes tiene sus propios tests; aquí no debe ensuciar el fetch del chat.
@@ -105,7 +106,7 @@ vi.mock("@/server-actions/assistant", () => ({
     error: null,
   })),
   listAssistantSessions: vi.fn(async () => ({ data: [], error: null })),
-  getAssistantSession: vi.fn(async () => ({ data: null, error: "not found" })),
+  getAssistantSession: vi.fn(async () => ({ data: null, error: "not found", status: 404 })),
   createAssistantSession: vi.fn(async () => ({
     data: { id: "s1", title: "Nueva conversación", messages: [] },
     error: null,
@@ -129,6 +130,7 @@ afterEach(() => {
   nav.refresh.mockClear();
   cleanup();
   window.localStorage.clear();
+  window.sessionStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -295,19 +297,24 @@ describe("applyEvent", () => {
   });
 
   it("mensajes de error HTTP en español", () => {
-    expect(httpErrorMessage(409)).toMatch(/ya está trabajando/);
-    expect(httpErrorMessage(503)).toMatch(/deshabilitado/);
+    expect(httpErrorMessage(409)).toMatch(/ocupado con otra petición/);
+    expect(httpErrorMessage(503)).not.toMatch(/API|ASSISTANT/);
   });
 });
 
 describe("AssistantWidget", () => {
-  function setup() {
+  // Por defecto, una persona que puede decidirlo todo.
+  function setup(permissions = ["ia.usar", "ia.aprobar", "cerebro.ver", "cerebro.editar"]) {
     return render(
-      <AssistantProvider>
-        <AssistantHost />
-      </AssistantProvider>,
+      <PermissionsProvider permissions={permissions}>
+        <AssistantProvider userId="ana">
+          <AssistantHost />
+        </AssistantProvider>
+      </PermissionsProvider>,
     );
   }
+
+  const box = () => screen.getByRole("textbox", { name: "Mensaje para el asistente" }) as HTMLTextAreaElement;
 
   // Abre el panel y envía un mensaje desde el chat en blanco.
   async function sendFirst(text = "Busco clientes") {
@@ -400,6 +407,18 @@ describe("AssistantWidget", () => {
     });
   });
 
+  it("el chat vacío dice lo que esta persona puede hacer aquí, según la API", async () => {
+    nav.pathname = "/agent";
+    const { data } = (await actions.getAssistantScopes()) as { data: { scopes: { key: string; tools: string[] }[] } };
+    vi.mocked(actions.getAssistantScopes).mockResolvedValueOnce({
+      data: { ...data, scopes: data.scopes.map((s) => (s.key === "agent" ? { ...s, tools: ["list_active_plans", "get_plan_status", "propose_algo_nuevo"] } : s)) },
+      error: null,
+    } as never);
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    expect(await screen.findByText(/En «Centro del agente» puedo contarte cómo van los planes y proponer cambios\./)).toBeTruthy();
+  });
+
   it("el selector de modelo muestra el de por defecto y el elegido viaja con el mensaje", async () => {
     nav.pathname = "/agent";
     const fetchMock = vi.fn<typeof fetch>(
@@ -443,6 +462,34 @@ describe("AssistantWidget", () => {
     expect(body).toEqual({ content: "hola", model: "claude-haiku-5-5" });
   });
 
+  it("en una ficha manda cuál se está viendo; en el resto de pantallas, nada", async () => {
+    const ID = "7d0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22";
+    for (const [pathname, screenSent] of [
+      [`/competitors/${ID}`, { competitorId: ID }],
+      [`/products/${ID}`, { productId: ID }],
+      ["/products/import", undefined],
+      ["/competitors", undefined],
+    ] as const) {
+      nav.pathname = pathname;
+      const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => sseTool("knowledge_context"));
+      vi.stubGlobal("fetch", fetchMock);
+      setup();
+      await sendFirst("¿qué ofrece?");
+      expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).screen, pathname).toEqual(screenSent);
+      cleanup();
+      window.localStorage.clear();
+    }
+  });
+
+  it("si la ficha ya no existe (404), lo explica y lo escrito vuelve al cuadro", async () => {
+    nav.pathname = "/competitors/7d0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22";
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ message: "competencia no encontrada" }, { status: 404 })));
+    setup();
+    await sendFirst("¿qué ofrece?");
+    expect(await screen.findByText(/Esta competencia ya no existe o no tienes permiso/)).toBeTruthy();
+    expect(box().value).toBe("¿qué ofrece?");
+  });
+
   it("«/» lista las skills de la pantalla, filtra y se elige con el teclado", async () => {
     nav.pathname = "/agent";
     setup();
@@ -468,11 +515,13 @@ describe("AssistantWidget", () => {
     expect(screen.getByText("Ninguna skill coincide.")).toBeTruthy();
   });
 
-  it("«/» en una pantalla sin skills lo dice", () => {
+  it("«/» en una pantalla sin skills lo dice", async () => {
     setup();
     fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
     fireEvent.change(screen.getByRole("textbox", { name: "Mensaje para el asistente" }), { target: { value: "/" } });
-    expect(screen.getByText("Esta pantalla no tiene skills.")).toBeTruthy();
+    // Antes de que lleguen las pantallas no se afirma que no haya.
+    expect(screen.getByText(/Todavía no han llegado las skills/)).toBeTruthy();
+    expect(await screen.findByText("Esta pantalla no tiene skills.")).toBeTruthy();
   });
 
   // Cuerpo SSE con una herramienta ejecutada (resultado ok o error) y el cierre.
@@ -500,7 +549,9 @@ describe("AssistantWidget", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(
-        async () =>
+        async (url: string) =>
+          // La tarjeta pregunta si esta persona la puede confirmar.
+          url.includes("/proposals/") ? Response.json({ ...data, mine: true, canConfirm: true, canReject: true, createdAt: "2026-12-23T14:00:00Z", decidedAt: null, requestedBy: null, decidedBy: null }) :
           new Response(
             [{ type: "block", kind: "proposal", data }, { type: "done" }]
               .map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`)
@@ -511,7 +562,7 @@ describe("AssistantWidget", () => {
     setup();
     await sendFirst("confirma NestJS");
     expect(await screen.findByText(data.summary)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Confirmar/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /Confirmar/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Rechazar/ })).toBeTruthy();
   });
 
@@ -545,7 +596,9 @@ describe("AssistantWidget", () => {
     window.localStorage.clear();
     await sendFirst("añade NestJS");
     fireEvent.click(await screen.findByRole("button", { name: /Usó 1 herramienta · 1 con error/ }));
-    await screen.findByText(/tool_de_prueba/);
+    // Una herramienta que la web aún no conoce no enseña su nombre interno.
+    await screen.findByText(/Consultando datos/);
+    expect(screen.queryByText(/tool_de_prueba/)).toBeNull();
     expect(nav.refresh).not.toHaveBeenCalled();
   });
 
@@ -566,6 +619,7 @@ describe("AssistantWidget", () => {
       },
       error: null,
     });
+    window.localStorage.setItem("chismoso.persona", "ana");
     window.localStorage.setItem("findwork.assistant.sessionId", "s5");
     setup();
     fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
@@ -582,7 +636,8 @@ describe("AssistantWidget", () => {
         data: { id: "s6", title: "Charla guardada", status: "IDLE", createdAt: "", updatedAt: "", context: {}, claudeSessionId: null, scope, model: null, messages: [] },
         error: null,
       });
-      window.localStorage.setItem("findwork.assistant.sessionId", "s6");
+      window.localStorage.setItem("chismoso.persona", "ana");
+    window.localStorage.setItem("findwork.assistant.sessionId", "s6");
       setup();
       fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
       await screen.findByText("Charla guardada");
@@ -646,6 +701,63 @@ describe("AssistantWidget", () => {
     await waitFor(() =>
       expect(screen.queryByText("Clientes Valencia")).toBeNull(),
     );
+  });
+
+  it("lo que se estaba escribiendo vuelve tras entrar otra vez, y no lo ve otra persona", async () => {
+    const box = () => screen.getByRole("textbox", { name: "Mensaje para el asistente" }) as HTMLTextAreaElement;
+    const first = setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    fireEvent.change(box(), { target: { value: "a medias" } });
+    first.unmount();
+    const again = setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    await waitFor(() => expect(box().value).toBe("a medias"));
+    again.unmount();
+    render(
+      <AssistantProvider userId="luis">
+        <AssistantHost />
+      </AssistantProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    await act(async () => {});
+    expect(box().value).toBe("");
+  });
+
+  it("un encargo desde una pantalla abre su propia conversación, en su ámbito y sin abrir el panel", async () => {
+    window.localStorage.setItem("chismoso.persona", "ana");
+    window.localStorage.setItem("findwork.assistant.sessionId", "anterior");
+    vi.mocked(actions.getAssistantSession).mockClear();
+    vi.mocked(actions.createAssistantSession).mockClear();
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response("", { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    function Ask() {
+      const { start } = useAssistant();
+      return <button onClick={() => void start("collection", "Prepara la lectura")}>Encargar</button>;
+    }
+    render(
+      <AssistantProvider userId="ana">
+        <Ask />
+        <AssistantHost />
+      </AssistantProvider>,
+    );
+    await act(async () => void fireEvent.click(screen.getByText("Encargar")));
+    expect(actions.createAssistantSession).toHaveBeenCalledWith({ scope: "collection", model: null });
+    expect(actions.getAssistantSession).not.toHaveBeenCalledWith("anterior");
+    expect(fetchMock.mock.calls[0][0]).toContain("/sessions/s1/messages");
+    expect(String(fetchMock.mock.calls[0][1]?.body)).toContain("Prepara la lectura");
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("la conversación recordada de otra persona ni se pide", async () => {
+    window.localStorage.setItem("chismoso.persona", "luis");
+    window.localStorage.setItem("findwork.assistant.sessionId", "de-luis");
+    vi.mocked(actions.getAssistantSession).mockClear();
+    setup();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    });
+    expect(actions.getAssistantSession).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem("findwork.assistant.sessionId")).toBeNull();
   });
 
   it("lo escrito sin enviar se conserva al cerrar y volver a abrir", () => {
@@ -713,7 +825,7 @@ describe("AssistantWidget", () => {
       error: null,
     });
     render(
-      <AssistantProvider>
+      <AssistantProvider userId="ana">
         <FullPage />
         <AssistantHost />
       </AssistantProvider>,
@@ -757,7 +869,7 @@ describe("AssistantWidget", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response('event: done\ndata: {"type":"done"}\n\n')));
     vi.mocked(actions.createAssistantSession).mockClear();
     render(
-      <AssistantProvider>
+      <AssistantProvider userId="ana">
         <FullPage />
       </AssistantProvider>,
     );
@@ -778,7 +890,7 @@ describe("AssistantWidget", () => {
     withDynamic();
     vi.mocked(actions.createAssistantSession).mockResolvedValueOnce({ data: null, error: "API caída" });
     render(
-      <AssistantProvider>
+      <AssistantProvider userId="ana">
         <FullPage />
       </AssistantProvider>,
     );
@@ -822,7 +934,7 @@ describe("AssistantWidget", () => {
     nav.pathname = "/assistant";
     vi.stubGlobal("fetch", vi.fn(async () => new Response('event: done\ndata: {"type":"done"}\n\n')));
     const page = render(
-      <AssistantProvider>
+      <AssistantProvider userId="ana">
         <FullPage />
       </AssistantProvider>,
     );
@@ -857,9 +969,88 @@ describe("AssistantWidget", () => {
     await sendFirst();
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toMatch(
-        /ya está trabajando/,
+        /ocupado con otra petición/,
       ),
     );
+    // No se envió: vuelve al cuadro y no queda como si estuviera mandado.
+    expect(box().value).toBe("Busco clientes");
+    expect(screen.queryByText("Busco clientes", { ignore: "textarea" })).toBeNull();
+  });
+
+  describe("sesión cerrada o permisos cambiados", () => {
+    const reply = (res: () => Response) => vi.stubGlobal("fetch", vi.fn(async () => res()));
+
+    it("401: ofrece volver a entrar en la misma pantalla, y no se pierde lo escrito", async () => {
+      nav.pathname = "/agent";
+      reply(() => Response.json({ message: "x" }, { status: 401 }));
+      const first = setup();
+      await sendFirst("pregunta larga");
+      expect((await screen.findByRole("alert")).textContent).toMatch(/sesión se ha cerrado.*se guarda/);
+      expect(screen.getByRole("link", { name: "Volver a entrar" }).getAttribute("href")).toBe("/login?caducada=1&callbackUrl=%2Fagent");
+      expect(box().value).toBe("pregunta larga");
+      // Tras entrar otra vez (carga completa).
+      first.unmount();
+      setup();
+      fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+      await waitFor(() => expect(box().value).toBe("pregunta larga"));
+    });
+
+    it("403: dice que cambiaron los permisos y deja actualizar la pantalla", async () => {
+      reply(() => Response.json({ error: { code: "FORBIDDEN" } }, { status: 403 }));
+      setup();
+      await sendFirst();
+      expect((await screen.findByRole("alert")).textContent).toMatch(/permisos han cambiado/);
+      fireEvent.click(screen.getByRole("button", { name: "Actualizar la pantalla" }));
+      expect(nav.refresh).toHaveBeenCalled();
+      expect(screen.queryByText(/permisos han cambiado/)).toBeNull();
+    });
+
+    it("access_lost a mitad de respuesta: se conserva lo que llegó y se explica una sola vez", async () => {
+      const events = [{ type: "text", delta: "Voy por" }, { type: "error", code: "access_lost", message: "La respuesta se detuvo porque tu sesión se cerró" }];
+      reply(() => new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("")));
+      setup();
+      await sendFirst();
+      expect(await screen.findByRole("link", { name: "Volver a entrar" })).toBeTruthy();
+      expect(await screen.findByText("Voy por")).toBeTruthy();
+      expect(screen.getAllByText(/La respuesta se detuvo/)).toHaveLength(1);
+    });
+
+    it("access_lost: no pide el título, que sin sesión sacaría a la persona a /login sin avisar", async () => {
+      vi.mocked(actions.getAssistantSession).mockClear();
+      reply(() => new Response('data: {"type":"error","code":"access_lost","message":"x"}\n\n'));
+      setup();
+      await sendFirst();
+      expect(await screen.findByRole("link", { name: "Volver a entrar" })).toBeTruthy();
+      await act(async () => {});
+      expect(actions.getAssistantSession).not.toHaveBeenCalled();
+    });
+
+    it("si después se puede enviar, el aviso se va", async () => {
+      reply(() => Response.json({}, { status: 401 }));
+      setup();
+      await sendFirst();
+      await screen.findByRole("link", { name: "Volver a entrar" });
+      reply(() => new Response('data: {"type":"done"}\n\n'));
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Enviar" })));
+      expect(screen.queryByRole("link", { name: "Volver a entrar" })).toBeNull();
+    });
+  });
+
+  it("un fallo al abrir la conversación recordada no la olvida", async () => {
+    vi.mocked(actions.getAssistantSession).mockResolvedValueOnce({ data: null, error: "Algo ha fallado", status: 0 } as never);
+    window.localStorage.setItem("chismoso.persona", "ana");
+    window.localStorage.setItem("findwork.assistant.sessionId", "s7");
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    expect((await screen.findByRole("alert")).textContent).toContain("No se pudo abrir la última conversación");
+    expect(window.localStorage.getItem("findwork.assistant.sessionId")).toBe("s7");
+  });
+
+  it("los fallos internos del modelo se cuentan sin tecnicismos, en directo y en el historial", () => {
+    const raw = { message: "Claude terminó inesperadamente (código 1).", code: "process_failed" };
+    const text = "El asistente no pudo terminar la respuesta. Prueba otra vez.";
+    expect(applyEvent([], { type: "error", ...raw })[0]).toMatchObject({ kind: "system", content: text });
+    expect(itemsFromMessages([{ id: "1", role: "SYSTEM", content: raw.message, toolName: null, data: { code: raw.code }, createdAt: "" }])[0]).toMatchObject({ content: text });
   });
 
   it("streamea la respuesta", async () => {
@@ -878,6 +1069,17 @@ describe("AssistantWidget", () => {
     setup();
     await sendFirst();
     expect(await screen.findByText("Mira esto")).toBeTruthy();
+  });
+
+  it("quien no cuida la memoria ve lo propuesto, sin botones que darían error", async () => {
+    const card = { id: "k1", type: "Goal", label: "Vender más baterías", status: "PENDING", known: false };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(`data: ${JSON.stringify({ type: "knowledge", items: [card] })}\n\n`)));
+    setup(["ia.usar"]);
+    await sendFirst();
+    expect(await screen.findByText(card.label)).toBeTruthy();
+    expect(screen.getByText(/Espera a quien cuida la memoria/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Guardar|Descartar/ })).toBeNull();
+    expect(screen.queryByText("Ver en el Cerebro")).toBeNull();
   });
 
   it("muestra la propuesta de memoria y la guarda al confirmar (S7)", async () => {
@@ -907,7 +1109,7 @@ describe("AssistantWidget", () => {
     expect(knowledgeActions.curateKnowledgeNode).toHaveBeenCalledWith(id, {
       decision: "CONFIRM",
     });
-    expect(await screen.findByText("En tu memoria")).toBeTruthy();
+    expect(await screen.findByText("En la memoria")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Descartar/ })).toBeNull();
     expect(scroll).not.toHaveBeenCalled();
   });

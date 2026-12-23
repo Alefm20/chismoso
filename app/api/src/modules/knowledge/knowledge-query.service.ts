@@ -1,8 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { KnowledgeStatus } from '../../generated/prisma/enums.js';
+import type { Viewer } from '../../core/context/identity.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import type { ListNodesQuery, NeighborsQuery } from './knowledge.schemas.js';
+import { visibleEdges, visibleNodes, visibleRelations } from './visibility.js';
 
 const NODE_SUMMARY = {
   id: true,
@@ -22,26 +24,31 @@ const TIMELINE_DAYS = 30;
 const RING = 260; // radio mínimo entre anillos del vecindario
 const MIN_GAP = 110; // px mínimos entre nodos vecinos de un anillo
 
-// Lectura del cerebro de una empresa para el Centro del agente (REQ-082).
+// Lectura del cerebro de una empresa para el Centro del agente (REQ-082). Cada persona
+// recibe, también en los recuentos, solo lo que puede ver (visibility.ts).
 @Injectable()
 export class KnowledgeQueryService {
   constructor(private readonly db: TenantDb) {}
 
-  async overview(tenantId: string) {
+  async overview(viewer: Viewer) {
+    const { tenantId, userId, permissions } = viewer;
+    const visible = visibleNodes(viewer);
+    // Los eventos pueden ser de un plan o de una propuesta: sin verlos todos, solo cuentan los propios.
+    const events = permissions.has('ia.aprobar') && permissions.has('cerebro.editar') ? {} : { userId };
     const since = new Date(Date.now() - TIMELINE_DAYS * 86_400_000);
     const { nodes, edges, byStatus, byLayer, byType, recent, created, ledgerPending, ledgerFailed, lastProcessed } =
       await this.db.run(tenantId, async (tx) => ({
-        nodes: await tx.knowledgeNode.count(),
-        edges: await tx.knowledgeEdge.count({ where: { status: { notIn: ['REJECTED', 'OBSOLETE'] } } }),
-        byStatus: await tx.knowledgeNode.groupBy({ by: ['status'], _count: { _all: true } }),
-        byLayer: await tx.knowledgeNode.groupBy({ by: ['layer'], _count: { _all: true } }),
-        byType: await tx.knowledgeNode.groupBy({ by: ['type', 'status'], _count: { _all: true } }),
-        recent: await tx.knowledgeNode.findMany({ orderBy: { updatedAt: 'desc' }, take: 12, select: NODE_SUMMARY }),
-        created: await tx.knowledgeNode.findMany({ where: { createdAt: { gte: since } }, select: { createdAt: true, layer: true } }),
-        ledgerPending: await tx.knowledgeEvent.count({ where: { processedAt: null, attempts: { lt: 5 } } }),
-        ledgerFailed: await tx.knowledgeEvent.count({ where: { processedAt: null, attempts: { gte: 5 } } }),
+        nodes: await tx.knowledgeNode.count({ where: visible }),
+        edges: await tx.knowledgeEdge.count({ where: { status: { notIn: ['REJECTED', 'OBSOLETE'] }, ...visibleEdges(viewer, visible) } }),
+        byStatus: await tx.knowledgeNode.groupBy({ by: ['status'], where: visible, _count: { _all: true } }),
+        byLayer: await tx.knowledgeNode.groupBy({ by: ['layer'], where: visible, _count: { _all: true } }),
+        byType: await tx.knowledgeNode.groupBy({ by: ['type', 'status'], where: visible, _count: { _all: true } }),
+        recent: await tx.knowledgeNode.findMany({ where: visible, orderBy: { updatedAt: 'desc' }, take: 12, select: NODE_SUMMARY }),
+        created: await tx.knowledgeNode.findMany({ where: { createdAt: { gte: since }, ...visible }, select: { createdAt: true, layer: true } }),
+        ledgerPending: await tx.knowledgeEvent.count({ where: { processedAt: null, attempts: { lt: 5 }, ...events } }),
+        ledgerFailed: await tx.knowledgeEvent.count({ where: { processedAt: null, attempts: { gte: 5 }, ...events } }),
         lastProcessed: await tx.knowledgeEvent.findFirst({
-          where: { processedAt: { not: null } },
+          where: { processedAt: { not: null }, ...events },
           orderBy: { processedAt: 'desc' },
           select: { processedAt: true },
         }),
@@ -82,33 +89,36 @@ export class KnowledgeQueryService {
     };
   }
 
-  async list(tenantId: string, q: ListNodesQuery) {
+  async list(viewer: Viewer, q: ListNodesQuery) {
+    const visible = visibleNodes(viewer);
     const where: Prisma.KnowledgeNodeWhereInput = {
+      ...visible,
       ...(q.type ? { type: q.type } : {}),
       ...(q.status ? { status: q.status } : {}),
       ...(q.layer ? { layer: q.layer } : {}),
       ...(q.q ? { label: { contains: q.q, mode: 'insensitive' } } : {}),
     };
-    return this.db.run(tenantId, async (tx) => ({
+    return this.db.run(viewer.tenantId, async (tx) => ({
       total: await tx.knowledgeNode.count({ where }),
       items: await tx.knowledgeNode.findMany({
         where,
         orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
         skip: q.offset,
         take: q.limit,
-        select: { ...NODE_SUMMARY, _count: { select: { outgoing: true, incoming: true } } },
+        select: { ...NODE_SUMMARY, _count: { select: { outgoing: { where: { to: visible, ...visibleRelations(viewer) } }, incoming: { where: { from: visible, ...visibleRelations(viewer) } } } } },
       }),
     }));
   }
 
   /** Ficha: nodo, relaciones, historial (AuditEvent) y eventos fuente. */
-  async detail(tenantId: string, id: string) {
-    return this.db.run(tenantId, async (tx) => {
-      const node = await tx.knowledgeNode.findUnique({
-        where: { id },
+  async detail(viewer: Viewer, id: string) {
+    const visible = visibleNodes(viewer);
+    return this.db.run(viewer.tenantId, async (tx) => {
+      const node = await tx.knowledgeNode.findFirst({
+        where: { id, ...visible },
         include: {
-          outgoing: { include: { to: { select: NODE_SUMMARY } }, orderBy: { updatedAt: 'desc' }, take: 100 },
-          incoming: { include: { from: { select: NODE_SUMMARY } }, orderBy: { updatedAt: 'desc' }, take: 100 },
+          outgoing: { where: { to: visible, ...visibleRelations(viewer) }, include: { to: { select: NODE_SUMMARY } }, orderBy: { updatedAt: 'desc' }, take: 100 },
+          incoming: { where: { from: visible, ...visibleRelations(viewer) }, include: { from: { select: NODE_SUMMARY } }, orderBy: { updatedAt: 'desc' }, take: 100 },
         },
       });
       if (!node) throw new NotFoundException('nodo no encontrado');
@@ -133,8 +143,10 @@ export class KnowledgeQueryService {
    * Vecindario de 1–2 saltos con layout radial calculado aquí, para que la
    * web solo dibuje. Recorrido en anchura (2 consultas como mucho).
    */
-  async neighbors(tenantId: string, id: string, q: NeighborsQuery) {
-    const center = await this.db.run(tenantId, (tx) => tx.knowledgeNode.findUnique({ where: { id }, select: NODE_SUMMARY }));
+  async neighbors(viewer: Viewer, id: string, q: NeighborsQuery) {
+    const { tenantId } = viewer;
+    const visible = visibleNodes(viewer);
+    const center = await this.db.run(tenantId, (tx) => tx.knowledgeNode.findFirst({ where: { id, ...visible }, select: NODE_SUMMARY }));
     if (!center) throw new NotFoundException('nodo no encontrado');
     const hidden: KnowledgeStatus[] = q.includeRejected ? [] : ['REJECTED'];
 
@@ -149,8 +161,9 @@ export class KnowledgeQueryService {
           where: {
             OR: [{ fromId: { in: frontier } }, { toId: { in: frontier } }],
             status: { notIn: hidden },
-            from: { status: { notIn: hidden } },
-            to: { status: { notIn: hidden } },
+            ...visibleRelations(viewer),
+            from: { status: { notIn: hidden }, ...visible },
+            to: { status: { notIn: hidden }, ...visible },
           },
           orderBy: { updatedAt: 'desc' },
           take: q.limit * 3,
@@ -203,21 +216,31 @@ export class KnowledgeQueryService {
         const a = angle.get(n) ?? 0;
         return { ...byId.get(n)!, depth, x: Math.round(Math.cos(a) * radius[depth]), y: Math.round(Math.sin(a) * radius[depth]) };
       });
-    const visible = new Set(nodes.map((n) => n.id));
+    const shown = new Set(nodes.map((n) => n.id));
     return {
       center: id,
       nodes,
-      edges: [...edges.values()].filter((e) => visible.has(e.fromId) && visible.has(e.toId)),
+      edges: [...edges.values()].filter((e) => shown.has(e.fromId) && shown.has(e.toId)),
       truncated: depthOf.size >= q.limit,
     };
   }
 
   /** graph.json: exportación del cerebro (DEC-064), no la fuente de verdad. */
-  async export(tenantId: string) {
-    const { nodes, edges } = await this.db.run(tenantId, async (tx) => ({
-      nodes: await tx.knowledgeNode.findMany({ orderBy: { createdAt: 'asc' } }),
-      edges: await tx.knowledgeEdge.findMany({ orderBy: { createdAt: 'asc' } }),
+  async export(viewer: Viewer) {
+    const visible = visibleNodes(viewer);
+    const { nodes, edges } = await this.db.run(viewer.tenantId, async (tx) => ({
+      nodes: await tx.knowledgeNode.findMany({ where: visible, orderBy: { createdAt: 'asc' } }),
+      edges: await tx.knowledgeEdge.findMany({ where: visibleEdges(viewer, visible), orderBy: { createdAt: 'asc' } }),
     }));
     return { format: 'chismoso-brain/v1', exportedAt: new Date().toISOString(), nodes, edges };
+  }
+
+  /** Cuántos nodos y relaciones ve esta persona, en cualquier estado. */
+  async counts(viewer: Viewer) {
+    const visible = visibleNodes(viewer);
+    return this.db.run(viewer.tenantId, async (tx) => ({
+      nodes: await tx.knowledgeNode.count({ where: visible }),
+      edges: await tx.knowledgeEdge.count({ where: visibleEdges(viewer, visible) }),
+    }));
   }
 }

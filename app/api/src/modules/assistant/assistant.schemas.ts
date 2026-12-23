@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MODEL_IDS } from './models/model-catalog.js';
+import { screenSchema } from '../knowledge/screen.js';
 import { SCOPE_KEYS } from './scopes/scope-keys.js';
 
 export const ASSISTANT_MESSAGE_MAX_CHARS = 4000;
@@ -31,6 +32,8 @@ export const sendAssistantMessageSchema = z
     model: assistantModelSchema.optional(),
     // Archivos subidos antes a esta conversación.
     attachmentIds: z.array(z.string().uuid()).max(4).optional(),
+    // Competencia o producto que la persona tiene delante; 404 si no son de su empresa.
+    screen: screenSchema.optional(),
   })
   .strict();
 export type SendAssistantMessageInput = z.infer<typeof sendAssistantMessageSchema>;

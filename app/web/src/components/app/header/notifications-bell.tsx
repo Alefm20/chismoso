@@ -8,9 +8,10 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import type { AppNotification } from "@/lib/api/autonomy-types"
-import { relativeTime } from "@/components/app/summary/summary-format"
+import { canOpen } from "@/components/app/nav/nav.config"
+import { usePermissions } from "@/components/ds/permissions/permissions"
 import { SeverityIcon } from "@/components/app/notifications/severity"
-import { notificationHref } from "@/components/app/notifications/notification-meta"
+import { notificationHref, notificationWhen } from "@/components/app/notifications/notification-meta"
 import {
   getUnreadCount,
   listNotifications,
@@ -26,6 +27,7 @@ const LATEST = 8
 export function NotificationsBell() {
   const pathname = usePathname()
   const router = useRouter()
+  const { can } = usePermissions()
   const [unread, setUnread] = useState(0)
   const [items, setItems] = useState<AppNotification[]>([])
   const [listState, setListState] = useState<"idle" | "loading" | "error" | "ready">("idle")
@@ -76,7 +78,8 @@ export function NotificationsBell() {
       }
       setOpen(false)
       const href = notificationHref(n)
-      if (href) router.push(href)
+      // Sin permiso para la pantalla del aviso, la lista completa.
+      router.push(href && canOpen(href, can) ? href : "/notifications")
     })
   }
 
@@ -142,7 +145,7 @@ export function NotificationsBell() {
                   <span className="min-w-0 flex-1">
                     <span className={n.readAt ? "block text-sm" : "block text-sm font-semibold"}>{n.title}</span>
                     {n.body && <span className="block text-xs text-muted-foreground">{n.body}</span>}
-                    <span className="block text-xs text-muted-foreground">{relativeTime(n.createdAt)}</span>
+                    <span className="block text-xs text-muted-foreground">{notificationWhen(n)}</span>
                   </span>
                   {!n.readAt && <span aria-label="Sin leer" className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" />}
                 </button>

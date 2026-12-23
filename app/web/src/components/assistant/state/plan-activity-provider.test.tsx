@@ -112,6 +112,26 @@ describe("PlanActivityProvider", () => {
     expect(activityCalls()).toBe(before + 2);
   });
 
+  it("sin sesión (401) avisa, y mientras está en pausa ni sondea ni abre canales; al volver, sí", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const onAccess = vi.fn();
+    const at = (paused: boolean) => <PlanActivityProvider pollMs={30_000} paused={paused} onAccess={onAccess}><Consumer id="a" /></PlanActivityProvider>;
+    const { rerender } = render(at(false));
+    await vi.advanceTimersByTimeAsync(0);
+    fetchMock.mockImplementationOnce(async () => Response.json({}, { status: 401 }));
+    act(() => FakeEventSource.instances[0].onerror?.());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onAccess).toHaveBeenCalledExactlyOnceWith(401);
+    rerender(at(true));
+    const calls = activityCalls();
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(activityCalls()).toBe(calls);
+    expect(FakeEventSource.instances).toHaveLength(1);
+    rerender(at(false));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeEventSource.instances).toHaveLength(2);
+  });
+
   it("con la pestaña oculta cierra el stream y no sondea; al volver reconecta y repide", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     render(<PlanActivityProvider pollMs={30_000}><Consumer id="a" /></PlanActivityProvider>);

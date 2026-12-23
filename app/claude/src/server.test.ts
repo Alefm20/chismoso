@@ -5,7 +5,7 @@ import { ApiClient } from './api-client.js';
 import { createServer } from './server.js';
 
 async function connect(fetchFn: typeof fetch) {
-  const api = new ApiClient({ baseUrl: 'http://api.test', clientKey: 'k', fetchFn });
+  const api = new ApiClient({ baseUrl: 'http://api.test', clientKey: 'k', agentToken: 'token-de-prueba', fetchFn });
   const [clientT, serverT] = InMemoryTransport.createLinkedPair();
   await createServer(api).connect(serverT);
   const client = new Client({ name: 'test', version: '0' });
@@ -119,6 +119,58 @@ describe('knowledge tools', () => {
 
     const bad = await client.callTool({ name: 'propose_knowledge', arguments: { items: [{ type: 'Company', label: 'Acme' }] } });
     expect(bad.isError).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+});
+
+// 401 y 403 no son fallos de la API: el modelo debe explicarlos y no insistir.
+describe('401 y 403', () => {
+  const reply = (status: number, code: string, message: string) => async () =>
+    Response.json({ statusCode: status, message, error: { code, message } }, { status });
+  const call = async (fetchFn: typeof fetch, name = 'knowledge_context') => {
+    const r = await (await connect(fetchFn)).callTool({ name, arguments: {} });
+    expect(r.isError).toBe(true);
+    return textOf(r);
+  };
+
+  it('403 por permiso: tu rol no permite…, sin reintentar', async () => {
+    const text = await call(reply(403, 'FORBIDDEN', 'No tienes permiso para esta acción'));
+    expect(text).toBe('No se pudo leer la memoria: tu rol no permite esta acción (API 403: No tienes permiso para esta acción). No la reintentes ni busques otra vía: díselo a la persona. Los permisos los cambia quien administra los roles.');
+  });
+
+  it('403 por otro motivo: el de la API, sin culpar al rol', async () => {
+    const text = await call(reply(403, 'TENANT_FORBIDDEN', 'No perteneces a esa empresa'));
+    expect(text).toContain('No perteneces a esa empresa');
+    expect(text).toMatch(/No la reintentes/);
+    expect(text).not.toMatch(/tu rol/);
+  });
+
+  it('403 sin cuerpo JSON: también es falta de permiso', async () => {
+    expect(await call(async () => new Response('', { status: 403 }))).toMatch(/tu rol no permite esta acción \(API 403\)\. No la reintentes/);
+  });
+
+  it('401: la sesión del asistente ha terminado', async () => {
+    const text = await call(reply(401, 'UNAUTHENTICATED', 'Sesión no válida o caducada'));
+    expect(text).toMatch(/la sesión del asistente ha terminado \(API 401: Sesión no válida o caducada\)\. No la reintentes/);
+  });
+
+  it('401 por la clave del plugin: es configuración, no la sesión', async () => {
+    const text = await call(reply(401, 'UNAUTHENTICATED', 'X-Client-Key no válida'));
+    expect(text).toMatch(/PLUGIN_CLIENT_KEY/);
+    expect(text).not.toMatch(/sesión/);
+  });
+
+  it('system_health no dice que la API esté caída ante 401 o 403', async () => {
+    for (const [status, why] of [[401, /sesión del asistente ha terminado/], [403, /tu rol no permite/]] as const) {
+      const text = await call(async () => new Response(null, { status }), 'system_health');
+      expect(text).toMatch(why);
+      expect(text).not.toMatch(/no responde|arrancada/);
+    }
+  });
+
+  it('no reintenta: una sola petición', async () => {
+    const { calls, fetchFn } = recorder(() => new Response(null, { status: 403 }));
+    await call(fetchFn);
     expect(calls).toHaveLength(1);
   });
 });

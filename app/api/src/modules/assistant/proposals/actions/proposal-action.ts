@@ -1,6 +1,9 @@
+import { BadRequestException } from '@nestjs/common';
 import type { z } from 'zod';
+import type { PermissionKey } from '../../../../core/auth/permission-registry.js';
 import type { Viewer } from '../../../../core/context/identity.js';
 import type { TenantDb } from '../../../../core/prisma/tenant-db.js';
+import type { ProposalApi } from '../proposal-api.js';
 
 // Acciones que el asistente PROPONE y solo la persona ejecuta. Cada una dice
 // qué parámetros acepta, cómo se describe a la persona (calculado desde los
@@ -12,23 +15,44 @@ export type ProposalRisk = 'write' | 'destructive';
 export interface ProposalContext {
   /** Datos de la empresa: siempre `db.run(who.tenantId, …)`. */
   db: TenantDb;
-  /** Persona a la que se le propone: la acción solo alcanza lo que ella puede ver. */
+  /**
+   * Al preparar, la persona a la que se le propone; al ejecutar, quien confirma. La
+   * acción solo alcanza lo que esa persona puede ver.
+   */
   who: Viewer;
   // cancel_plan: la cancelación normal del plan (instantánea, RISK-024), como PERSON.
   plans?: { cancel(id: string): Promise<unknown> };
+  /** Los servicios de las pantallas, con su auditoría. Falta donde no hay una petición (trabajadores). */
+  api?: ProposalApi;
   /** Conversación desde la que se propone. */
   sessionId?: string;
   /** La propuesta nació en una ejecución del agente autónomo: lo que lance cuenta como del agente (AGENT). */
   fromAgentRun?: boolean;
 }
 
+export function needApi(ctx: ProposalContext): ProposalApi {
+  if (!ctx.api) throw new BadRequestException('esta acción solo se propone y se confirma desde la aplicación');
+  return ctx.api;
+}
+
 export interface ProposalAction<P> {
+  /** Permiso que necesita quien la confirma, además de ia.aprobar: el de hacerla a mano. */
+  permission: PermissionKey;
+  /**
+   * Permiso para proponerla. Por defecto, el mismo. Hay que decirlo si `permission` está
+   * vetado al asistente (PLUGIN_DENIED_PERMISSIONS) o si la puede pedir quien no puede hacerla.
+   */
+  proposeWith?: PermissionKey;
   /** Con efectos de worker/externos: la parada de emergencia bloquea su confirmación (AC14). */
   effects?: boolean;
   /** También la puede sugerir un agente sin conversación (ejecución autónoma o subagente de un plan). */
   suggestedByAgent?: boolean;
   schema: z.ZodType<P>;
-  /** Valida contra los datos reales y describe la acción a la persona. */
+  /**
+   * Valida contra los datos reales y describe la acción. `summary` es lo único que ve quien
+   * aprueba, que puede no ser quien la pidió: con todo lo que hace falta para decidir y sin
+   * texto libre de la conversación.
+   */
   prepare(params: P, ctx: ProposalContext): Promise<{ summary: string; risk: ProposalRisk; prepared?: Record<string, unknown> }>;
   /** `prepared`: lo que `prepare` dejó guardado en la propuesta. */
   execute(params: P, ctx: ProposalContext, prepared: Record<string, unknown>): Promise<unknown>;

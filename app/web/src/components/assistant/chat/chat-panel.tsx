@@ -1,11 +1,13 @@
 "use client";
 
 import { useRef } from "react";
+import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { useAssistant } from "../state/assistant-provider";
 import { useComposer } from "../state/composer-context";
-import { SuggestionCards } from "../ui/empty-chat";
+import { ScopeAbilities, SuggestionCards } from "../ui/empty-chat";
+import { AccessNote } from "../ui/access-note";
 import { DisabledBanner, ErrorNote, ScopeMismatchNote } from "../ui/status-note";
 import { ChatComposer } from "./chat-composer";
 import { MessageList, SUGGESTIONS } from "./message-list";
@@ -36,7 +38,7 @@ export function ChatPanel({
 }) {
   const compact = variant === "compact";
   const a = useAssistant();
-  const { fill } = useComposer();
+  const { fill, draft } = useComposer();
   const reduced = useReducedMotion();
   const empty = a.items.length === 0 && !a.running;
   // Las de la API según la actividad; si no llegan, las fijas del ámbito.
@@ -94,7 +96,7 @@ export function ChatPanel({
             >
               <HeroGreeting compact={compact} />
               <p className={cn("max-w-sm text-muted-foreground", compact ? "text-xs" : "text-sm")}>
-                Memoria, planes y avisos: te propongo y tú decides.
+                {a.pageScope && <ScopeAbilities scope={a.pageScope} />} Los cambios los confirma siempre una persona.
               </p>
             </motion.div>
           ) : (
@@ -122,10 +124,11 @@ export function ChatPanel({
           {/* Con el chat vacío no hay lista de mensajes: el error (p. ej. no se
               pudo crear la conversación) se ve encima del cuadro. */}
           {empty && a.error && <div className="mb-2"><ErrorNote>{a.error}</ErrorNote></div>}
+          {a.lost && <div className="mb-2"><AccessNote lost={a.lost} onRetry={a.forgetLost} draft={draft.trim() !== ""} /></div>}
           <ChatComposer bare />
           {!empty && (
             <p className="mt-2 text-center text-[11px] text-muted-foreground">
-              El asistente puede equivocarse. Nada se envía sin tu confirmación.
+              El asistente puede equivocarse. No cambia nada sin que una persona lo confirme.
             </p>
           )}
         </motion.div>
@@ -159,6 +162,7 @@ export function ChatPanel({
           onNew={a.newChat}
         />
       )}
+      {a.lost && <div className="px-3 pb-2"><AccessNote lost={a.lost} onRetry={a.forgetLost} draft={draft.trim() !== ""} /></div>}
       <ChatComposer />
     </>
   );
@@ -166,7 +170,7 @@ export function ChatPanel({
 
 // Saludo según la hora y titular variado (ver greetings.ts).
 function HeroGreeting({ compact }: { compact: boolean }) {
-  const { salutation, headline } = useGreeting();
+  const { salutation, headline } = useGreeting(usePathname());
   return (
     <div className="space-y-1">
       <p className={cn("font-semibold text-muted-foreground", compact ? "text-lg" : "text-2xl sm:text-3xl")}>{salutation}</p>

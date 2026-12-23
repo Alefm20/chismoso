@@ -38,7 +38,7 @@ x-api-env: &api-env
   TIODOMIN_PASSWORD: ${TIODOMIN_PASSWORD:-}
   ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-true}
   AGENT_AUTONOMY_ENABLED: ${AGENT_AUTONOMY_ENABLED:-true}
-  # PENDIENTE de S9-B.
+  # Lector con navegador, opcional: infra/maxun/README.md
   MAXUN_API_URL: ${MAXUN_API_URL:-}
   MAXUN_API_KEY: ${MAXUN_API_KEY:-}
 
@@ -286,7 +286,7 @@ services:
       start_period: 5m
 
   # --- Maxun: lector con navegador, apagado salvo con el perfil «maxun» ---
-  # PENDIENTE de S9-B: probarlo de verdad y obtener la clave de su API.
+  # Guía: infra/maxun/README.md. PENDIENTE: probarlo de verdad y obtener la clave de su API.
   # Su navegador abre páginas no fiables. api y worker solo comparten red con
   # maxun-puerta, que reenvía hacia dentro: Maxun no tiene camino hacia ellos.
   maxun-puerta:

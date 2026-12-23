@@ -69,15 +69,15 @@ export const NAV: readonly NavItem[] = [
   { scope: "summary", group: "Inicio", label: "Resumen", href: "/", icon: LayoutGridIcon, permission: null, ready: true },
   { scope: "notifications", group: "Inicio", label: "Notificaciones", href: "/notifications", icon: BellIcon, permission: "avisos.ver", ready: true },
 
-  { scope: "study", group: "Mercado", label: "Estudio de mercado", href: "/market", icon: ChartLineIcon, permission: "estudio.ver", ready: false },
-  { scope: "competitors", group: "Mercado", label: "Competencias", href: "/competitors", icon: TelescopeIcon, permission: "competidores.ver", ready: false },
-  { scope: "offers", group: "Mercado", label: "Ofertas", href: "/offers", icon: ReceiptTextIcon, permission: "ofertas.ver", ready: false },
-  { scope: "matching", group: "Mercado", label: "Emparejar", href: "/matching", icon: GitCompareIcon, permission: "ofertas.editar", ready: false },
+  { scope: "study", group: "Mercado", label: "Estudio de mercado", href: "/market", icon: ChartLineIcon, permission: "estudio.ver", ready: true },
+  { scope: "competitors", group: "Mercado", label: "Competencias", href: "/competitors", icon: TelescopeIcon, permission: "competidores.ver", ready: true },
+  { scope: "offers", group: "Mercado", label: "Ofertas", href: "/offers", icon: ReceiptTextIcon, permission: "ofertas.ver", ready: true },
+  { scope: "matching", group: "Mercado", label: "Emparejar", href: "/matching", icon: GitCompareIcon, permission: "ofertas.editar", ready: true },
 
-  { scope: "products", group: "Nuestra tienda", label: "Productos", href: "/products", icon: BoxesIcon, permission: "catalogo.ver", ready: false },
-  { scope: "store", group: "Nuestra tienda", label: "Conexión TioDomin", href: "/settings/tiodomin", icon: PlugZapIcon, permission: "tienda.ver", ready: false },
+  { scope: "products", group: "Nuestra tienda", label: "Productos", href: "/products", icon: BoxesIcon, permission: "catalogo.ver", ready: true },
+  { scope: "store", group: "Nuestra tienda", label: "Conexión TioDomin", href: "/settings/tiodomin", icon: PlugZapIcon, permission: "tienda.ver", ready: true },
 
-  { scope: "collection", group: "Datos", label: "Recogida de precios", href: "/collection", icon: CloudDownloadIcon, permission: "canales.ver", ready: false },
+  { scope: "collection", group: "Datos", label: "Recogida de precios", href: "/collection", icon: CloudDownloadIcon, permission: "canales.ver", ready: true },
   { scope: "rates", group: "Datos", label: "Tasas", href: "/rates", icon: CircleDollarSignIcon, permission: "tasas.ver", ready: true },
 
   { scope: "all", group: "IA", label: "Asistente", href: "/assistant", icon: SparklesIcon, permission: "ia.usar", ready: true },
@@ -88,3 +88,10 @@ export const NAV: readonly NavItem[] = [
   { scope: "users", group: "Ajustes", label: "Roles", href: "/settings/roles", icon: ShieldCheckIcon, permission: "roles.ver", ready: true },
   { scope: "audit", group: "Ajustes", label: "Auditoría", href: "/audit", icon: HistoryIcon, permission: "auditoria.ver", ready: true },
 ]
+
+/** Si quien tiene estos permisos puede abrir la pantalla a la que lleva `href`. Una que no está en el menú no se le ofrece. */
+export function canOpen(href: string, can: (permission: Permission) => boolean): boolean {
+  const path = activeHref(href.split(/[?#]/)[0])
+  const screen = NAV.find((n) => n.href === path)
+  return screen !== undefined && (screen.permission === null || can(screen.permission))
+}

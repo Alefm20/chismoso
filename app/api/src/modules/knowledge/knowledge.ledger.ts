@@ -3,11 +3,12 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import type { Who } from '../../core/context/identity.js';
 import { TenantDb } from '../../core/prisma/tenant-db.js';
 import { KnowledgeProjector } from './knowledge.projector.js';
+import { MarketProjector } from './market.projector.js';
 
 // Contratos del ledger (DEC-067). El tipo dice qué cambió; el payload, qué
 // entidad. El extractor es determinista: proyecta desde la fuente, nunca
 // desde el texto del evento.
-export const KNOWLEDGE_EVENT_TYPES = ['PLAN_CHANGED', 'KNOWLEDGE_PROPOSED'] as const;
+export const KNOWLEDGE_EVENT_TYPES = ['PLAN_CHANGED', 'KNOWLEDGE_PROPOSED', 'MARKET_CHANGED', 'ACTIVITY_CHANGED'] as const;
 export type KnowledgeEventType = (typeof KNOWLEDGE_EVENT_TYPES)[number];
 
 export interface KnowledgeEventPayload {
@@ -17,10 +18,28 @@ export interface KnowledgeEventPayload {
   auditEventId?: string;
 }
 
-// Qué auditorías alimentan el cerebro. El resto (sesiones
-// del asistente, el propio KnowledgeNode) no es conocimiento.
+// Qué auditorías alimentan el cerebro. El resto (tasas, usuarios, el propio
+// KnowledgeNode) no es conocimiento.
 const AUDIT_MAP: Record<string, KnowledgeEventType> = {
   AgentPlan: 'PLAN_CHANGED',
+  AssistantSession: 'ACTIVITY_CHANGED',
+  ActionProposal: 'ACTIVITY_CHANGED',
+  tenant: 'MARKET_CHANGED',
+  market: 'MARKET_CHANGED',
+  category: 'MARKET_CHANGED',
+  master_product: 'MARKET_CHANGED',
+  tenant_product: 'MARKET_CHANGED',
+  competitor: 'MARKET_CHANGED',
+  source_channel: 'MARKET_CHANGED',
+  strategy: 'MARKET_CHANGED',
+  scrape_run: 'MARKET_CHANGED',
+  offer: 'MARKET_CHANGED',
+  offer_price_history: 'MARKET_CHANGED',
+  offer_product_match: 'MARKET_CHANGED',
+  import_preview: 'MARKET_CHANGED',
+  store_sync_run: 'MARKET_CHANGED',
+  store_product: 'MARKET_CHANGED',
+  market_report: 'MARKET_CHANGED',
 };
 
 export const MAX_EVENT_ATTEMPTS = 5;
@@ -33,6 +52,7 @@ export class KnowledgeLedger {
   constructor(
     private readonly db: TenantDb,
     private readonly projector: KnowledgeProjector,
+    private readonly market: MarketProjector,
   ) {}
 
   /** Registra un evento. Idempotente por idempotencyKey (repetir no duplica). */
@@ -82,10 +102,28 @@ export class KnowledgeLedger {
     return inserted;
   }
 
-  private async dispatch(tenantId: string, type: string, p: KnowledgeEventPayload) {
+  /**
+   * El cálculo diario del estudio no deja auditoría. Escribe los días en orden y el más
+   * reciente al final: cuando cambia la fecha de sus filas, ha terminado.
+   */
+  async ingestStudy(tenantId: string): Promise<number> {
+    const last = await this.db.run(tenantId, (tx) => tx.marketDailyStat.findFirst({ where: { tenantId }, orderBy: { day: 'desc' }, select: { day: true, createdAt: true } }));
+    if (!last) return 0;
+    const day = last.day.toISOString().slice(0, 10);
+    return this.record({ tenantId, userId: null }, 'MARKET_CHANGED', { entityType: 'market_daily_stat', entityId: day }, `estudio:${last.createdAt.toISOString()}`);
+  }
+
+  /** `once`: el mercado y la actividad se leen enteros, así que una pasada vale para todos los eventos del lote. */
+  private async dispatch(tenantId: string, type: string, p: KnowledgeEventPayload, once: Map<string, Promise<unknown>>) {
     switch (type as KnowledgeEventType) {
       case 'PLAN_CHANGED':
         return this.projector.projectPlan(tenantId, p.entityId);
+      case 'MARKET_CHANGED':
+      case 'ACTIVITY_CHANGED': {
+        const run = once.get(type) ?? (type === 'MARKET_CHANGED' ? this.market.syncMarket(tenantId) : this.market.syncActivity(tenantId));
+        once.set(type, run);
+        return run;
+      }
       case 'KNOWLEDGE_PROPOSED':
         return 0; // el nodo ya lo escribió KnowledgeService; queda la traza
       default:
@@ -104,9 +142,10 @@ export class KnowledgeLedger {
     );
     let processed = 0;
     let failed = 0;
+    const once = new Map<string, Promise<unknown>>();
     for (const ev of pending) {
       try {
-        await this.dispatch(ev.tenantId, ev.type, ev.payload as unknown as KnowledgeEventPayload);
+        await this.dispatch(ev.tenantId, ev.type, ev.payload as unknown as KnowledgeEventPayload, once);
         await this.db.run(ev.tenantId, (tx) =>
           tx.knowledgeEvent.update({
             where: { id: ev.id },
@@ -132,6 +171,7 @@ export class KnowledgeLedger {
     for (const tenantId of await this.db.activeTenantIds()) {
       try {
         total.ingested += await this.ingestAudit(tenantId);
+        total.ingested += await this.ingestStudy(tenantId);
         const { processed, failed } = await this.processPending(tenantId);
         total.processed += processed;
         total.failed += failed;

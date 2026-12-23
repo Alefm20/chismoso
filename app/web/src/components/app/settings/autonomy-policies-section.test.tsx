@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { pickOption } from "@/components/ds/forms/pick-option.test-data"
 import type { AutonomyPolicies } from "@/lib/api/autonomy-types"
 
 const updateSystemSettings = vi.fn<(input: unknown) => Promise<{ error: string | null }>>(async () => ({ error: null }))
@@ -20,17 +21,18 @@ afterEach(() => {
 })
 
 describe("AutonomyPoliciesSection", () => {
-  it("muestra «Enviar» fijo en aprobación externa y deshabilitado, con nota de RULE-001", () => {
+  it("muestra «Enviar» fijo en aprobación externa y deshabilitado, y dice por qué", () => {
     render(<AutonomyPoliciesSection policies={policies} />)
-    const send = screen.getByLabelText("Enviar") as HTMLSelectElement
+    const send = screen.getByRole("combobox", { name: "Enviar" }) as HTMLButtonElement
     expect(send.disabled).toBe(true)
-    expect(send.value).toBe("EXTERNAL")
-    expect(screen.getByText(/RULE-001/)).toBeTruthy()
+    expect(send.textContent).toContain("Siempre lo aprueba una persona")
+    expect(screen.getByText(/nada sale de Chismoso/)).toBeTruthy()
+    expect(document.body.textContent).not.toContain("RULE-")
   })
 
   it("guardar envía solo el delta de lo cambiado", async () => {
     render(<AutonomyPoliciesSection policies={policies} />)
-    fireEvent.change(screen.getByLabelText("Buscar"), { target: { value: "PREPARE" } })
+    await pickOption("Buscar", "Lo prepara y espera")
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Guardar autonomía" }))
     })

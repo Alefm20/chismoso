@@ -4,7 +4,7 @@ import { Body, Controller, Get, Param, Patch, Post, Put, Query } from '@nestjs/c
 import { ApiBody, ApiCreatedResponse, ApiOkResponse, ApiParam, ApiTags } from '@nestjs/swagger';
 import type { z } from 'zod';
 import { Audit } from '../../core/audit/audit.interceptor.js';
-import { RequirePermission } from '../../core/auth/decorators.js';
+import { RequirePermission, WebOnly } from '../../core/auth/decorators.js';
 import { zodBodySchema, ZodApiQuery } from '../../core/common/zod-openapi.js';
 import { AppZodPipe } from '../../core/common/zod-validation.pipe.js';
 import { Ctx, tenantOf, type RequestCtx } from '../../core/context/request-context.js';
@@ -82,6 +82,7 @@ export class FxController {
 
   @Post('rates')
   @RequirePermission('tasas.editar')
+  @WebOnly()
   @Audit('tasas.crear', 'exchange_rate')
   @ApiBody({ schema: zodBodySchema(CreateRateSchema) })
   @ApiCreatedResponse({ schema: zodBodySchema(RateSchema) })
@@ -91,6 +92,7 @@ export class FxController {
 
   @Post('rates/import')
   @RequirePermission('tasas.editar')
+  @WebOnly()
   @Audit('tasas.importar', 'exchange_rate')
   @ApiBody({ schema: zodBodySchema(ImportRatesSchema) })
   @ApiCreatedResponse({ schema: zodBodySchema(ImportResultSchema) })
@@ -100,6 +102,7 @@ export class FxController {
 
   @Patch('rates/:id')
   @RequirePermission('tasas.editar')
+  @WebOnly()
   @Audit('tasas.corregir', 'exchange_rate')
   @ApiBody({ schema: zodBodySchema(UpdateRateSchema) })
   @ApiOkResponse({ schema: zodBodySchema(RateSchema) })
@@ -109,6 +112,7 @@ export class FxController {
 
   @Put('usage/:usage')
   @RequirePermission('tasas.editar')
+  @WebOnly()
   @Audit('tasas.uso', 'tenant_rate_usage')
   @ApiParam({ name: 'usage', enum: USAGES })
   @ApiBody({ schema: zodBodySchema(SetUsageSchema) })

@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import { apiFetch } from "@/lib/api/client"
+import { getMe } from "@/lib/session/server"
 import { attempt } from "@/server-actions/result"
 import type { AuditEvent, BackgroundTask } from "@/lib/api/agent-types"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -15,9 +16,10 @@ import { GoalsTab } from "@/components/app/agent/goals-tab"
 import { RunsTab } from "@/components/app/agent/runs-tab"
 import { PlansTab } from "@/components/app/agent/plans-tab"
 import { RunDetail } from "@/components/app/agent/run-detail"
-import type { ProposalBlockData } from "@/lib/api/assistant-types"
+import type { ProposalView } from "@/lib/api/assistant-types"
 import type { SystemSettings } from "@/lib/api/autonomy-types"
 import { KillSwitchBanner } from "@/components/app/header/kill-switch-banner"
+import { RefreshError } from "@/components/app/access/refresh-error"
 import { PageGuard } from "@/components/app/access/page-guard"
 
 const TABS = ["brain", "tasks", "audit", "approvals", "goals", "runs", "planes"] as const
@@ -27,19 +29,25 @@ type SearchParams = Promise<{ tab?: string; run?: string }>
 // muestra el error sin romper las demás.
 const read = <T,>(path: string) => attempt(() => apiFetch<T>(path))
 
+const NOTHING = { data: null, error: null }
+
 async function AgentCenterData({ searchParams }: { searchParams: SearchParams }) {
   const { tab, run } = await searchParams
   const runId = run && /^[0-9a-f-]{36}$/i.test(run) ? run : undefined
-  const activeTab = runId ? "runs" : TABS.find((t) => t === tab) ?? "brain"
+  const { permissions } = await getMe()
+  // Lo que su rol no le deja ver ni se pide ni tiene pestaña.
+  const sees = { tasks: permissions.includes("ejecuciones.ver"), audit: permissions.includes("auditoria.ver") }
+  const visible = TABS.filter((t) => (t !== "tasks" || sees.tasks) && (t !== "audit" || sees.audit))
+  const activeTab = runId ? "runs" : visible.find((t) => t === tab) ?? "brain"
   const [tasks, audit, knowledge, goals, runs, runDetail, proposals, system] = await Promise.all([
-    read<BackgroundTask[]>("/tasks"),
-    read<{ items: AuditEvent[] }>("/audit"),
+    sees.tasks ? read<BackgroundTask[]>("/tasks") : NOTHING,
+    sees.audit ? read<{ items: AuditEvent[] }>("/audit") : NOTHING,
     read<KnowledgeOverview>("/knowledge/overview"),
     read<AgentGoal[]>("/goals"),
     read<AgentRun[]>("/agent-runs"),
     runId ? read<AgentRunDetail>(`/agent-runs/${runId}`) : Promise.resolve(null),
     // Acciones que el agente propone y la persona confirma (AC11), junto a las del chat.
-    read<ProposalBlockData[]>("/assistant/proposals?status=PENDING"),
+    read<ProposalView[]>("/assistant/proposals?status=PENDING"),
     read<SystemSettings>("/system-settings"),
   ])
   const pendingProposals = proposals.data ?? []
@@ -51,20 +59,20 @@ async function AgentCenterData({ searchParams }: { searchParams: SearchParams })
     <KillSwitchBanner active={Boolean(system.data?.killSwitch)} since={system.data?.killSwitchAt} />
     <Tabs key={`${activeTab}:${runId ?? ""}`} defaultValue={activeTab}>
       <TabsList>
-        <TabsTrigger value="brain">Cerebro</TabsTrigger>
-        <TabsTrigger value="tasks">Tareas {tasks.data?.length ? `(${tasks.data.length})` : ""}</TabsTrigger>
-        <TabsTrigger value="audit">Auditoría</TabsTrigger>
+        <TabsTrigger value="brain">Memoria</TabsTrigger>
+        {sees.tasks && <TabsTrigger value="tasks">Tareas {tasks.data?.length ? `(${tasks.data.length})` : ""}</TabsTrigger>}
+        {sees.audit && <TabsTrigger value="audit">Auditoría</TabsTrigger>}
         <TabsTrigger value="approvals">
           Aprobaciones pendientes{" "}
           {pendingProposals.length > 0 ? `(${pendingProposals.length})` : ""}
         </TabsTrigger>
-        <TabsTrigger value="goals">Objetivos</TabsTrigger>
+        <TabsTrigger value="goals">Agentes programados</TabsTrigger>
         <TabsTrigger value="runs">Ejecuciones</TabsTrigger>
         <TabsTrigger value="planes">Planes</TabsTrigger>
       </TabsList>
 
       <TabsContent value="brain" reveal={false}>
-        <BrainTab overview={knowledge.data} error={knowledge.error} />
+        <BrainTab overview={knowledge.data} error={knowledge.error} status={knowledge.error === null ? undefined : knowledge.status} />
       </TabsContent>
 
       <TabsContent value="tasks">
@@ -84,15 +92,16 @@ async function AgentCenterData({ searchParams }: { searchParams: SearchParams })
       </TabsContent>
 
       <TabsContent value="approvals">
-        {proposals.error && (
-          <p className="mb-2 text-sm text-destructive">No se pudieron cargar las acciones propuestas: {proposals.error}</p>
+        {proposals.error !== null ? (
+          <RefreshError title="No se pudieron cargar las propuestas" description={proposals.error} />
+        ) : (
+          <PendingApprovalsList initial={pendingProposals} />
         )}
-        <PendingApprovalsList proposals={pendingProposals} />
       </TabsContent>
 
       <TabsContent value="goals">
         {goals.error ? (
-          <p className="text-sm text-destructive">No se pudieron cargar los objetivos: {goals.error}</p>
+          <p className="text-sm text-destructive">No se pudieron cargar los agentes programados: {goals.error}</p>
         ) : (
           <GoalsTab goals={goals.data ?? []} />
         )}
@@ -127,8 +136,8 @@ export default function AgentCenterPage({ searchParams }: { searchParams: Search
         <div>
           <h1 className="text-2xl font-bold">Centro del agente</h1>
           <p className="text-sm text-muted-foreground">
-            Lo que el agente sabe de ti (conocimiento confirmado, propuesto y su procedencia),
-            sus tareas, ejecuciones, resultados, errores y aprobaciones pendientes.
+            La memoria de la empresa (lo que se sabe, lo que falta por confirmar y de dónde salió)
+            y lo que hace el agente: tareas, ejecuciones, resultados, errores y aprobaciones pendientes.
           </p>
         </div>
 

@@ -2,12 +2,14 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AuditModule } from './core/audit/audit.module.js';
+import { CollectionWorkerModule } from './modules/collection/collection.module.js';
 import { KnowledgeModule, KnowledgeWorkerModule } from './modules/knowledge/knowledge.module.js';
 import { HealthWorkerModule } from './core/health/health.module.js';
 import { JobsService } from './core/jobs/jobs.service.js';
 import { PrismaModule } from './core/prisma/prisma.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { StoreWorkerModule } from './modules/store/store.module.js';
+import { StudyWorkerModule } from './modules/study/study.module.js';
 import { AgentRunsWorkerModule } from './modules/agent-runs/agent-runs.module.js';
 
 @Module({
@@ -22,6 +24,8 @@ import { AgentRunsWorkerModule } from './modules/agent-runs/agent-runs.module.js
     AgentRunsWorkerModule,
     HealthWorkerModule,
     StoreWorkerModule,
+    CollectionWorkerModule,
+    StudyWorkerModule,
   ],
   providers: [JobsService],
 })
