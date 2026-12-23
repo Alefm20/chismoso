@@ -77,6 +77,13 @@ export const CODE_TEXT: Record<string, string> = {
   CONTACT_EMPTY: "El contacto se quedaría vacío. Si ya no sirve, archívalo.",
   CONTACTS_NOT_CONFIGURED: "No se pueden guardar ni ver contactos: falta configurar su cifrado en el servidor. Avisa a quien administra Chismoso. Lo demás funciona.",
   CONTACTS_UNREADABLE: "No se puede leer un contacto: se guardó con otra clave de cifrado o está dañado. Avisa a quien administra Chismoso. Lo demás funciona.",
+  KILL_SWITCH: "La parada de emergencia está activa: no se lee nada hasta que alguien la quite en Configuración.",
+  CHANNEL_NOT_COLLECTED: "Este canal se anota a mano: no tiene lectura diaria.",
+  CHANNEL_NOT_READY: "Este canal no se puede leer ahora: está en pausa, o falta aprobar cómo se lee.",
+  NO_APPROVED_RECIPE: "Falta aprobar cómo se lee esta web. Sin eso no se puede reanudar.",
+  SITE_BLOCKED_TODAY: "Esa web ya bloqueó una lectura hoy. Prueba mañana.",
+  RUN_IN_PROGRESS: "Este canal ya se está leyendo.",
+  RUN_FINISHED: "Esa lectura ya había terminado.",
   IMPORT_BUSY: "Se están leyendo otros archivos. Prueba otra vez en un minuto.",
 }
 
