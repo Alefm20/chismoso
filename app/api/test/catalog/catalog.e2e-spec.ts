@@ -104,6 +104,20 @@ describe('Catálogo (integración)', () => {
     ['PATCH /markets', () => http().patch('/markets/energia').send({ name: 'Cambiado' })],
   ];
 
+  it('REQ-097: Compras crea categorías y productos maestros, pero no los cambia ni los archiva', async () => {
+    const cat = await as(http().post('/categories'), principalCompras, principal).send({ marketKey: 'energia', name: `${TAG} Solo crear` }).expect(201);
+    const master = await createMaster();
+    const attempts = [
+      http().patch(`/categories/${cat.body.id}`).send({ name: `${TAG} Cambiada` }),
+      http().delete(`/categories/${cat.body.id}`),
+      http().patch(`/master-products/${master.id}`).send({ model: `${TAG}-cambiado` }),
+      http().patch(`/master-products/${master.id}`).send({ archived: true }),
+    ];
+    for (const attempt of attempts) expect((await as(attempt, principalCompras, principal).expect(403)).body.error.code).toBe('FORBIDDEN');
+    const after = await as(http().get(`/master-products/${master.id}`), principalCompras, principal).expect(200);
+    expect(after.body).toMatchObject({ model: master.model });
+  });
+
   it('REQ-099: Compras da de alta la categoría, la marca y el producto con sus atributos; no cambia los mercados', async () => {
     const cat = await as(http().post('/categories'), principalCompras, principal).send({ marketKey: 'energia', name: `${TAG} Compras` }).expect(201);
     const master = await createMaster({ categoryId: cat.body.id });
@@ -234,7 +248,7 @@ describe('Catálogo (integración)', () => {
     const dup = await as(http().post('/master-products'), principalCompras, principal).send(newMaster({ model: a.model.toUpperCase(), brand: a.brand.toUpperCase() })).expect(409);
     expect(dup.body.error).toMatchObject({ code: 'MASTER_EXISTS', details: { masterProductId: a.id, archived: false } });
     await createMaster({ model: `MX1${TAG}` });
-    await as(http().patch(`/master-products/${a.id}`), principalCompras, principal).send({ model: `m_1${TAG}` }).expect(200);
+    await as(http().patch(`/master-products/${a.id}`), principalOwner, principal).send({ model: `m_1${TAG}` }).expect(200);
   });
 
   it('la búsqueda por marca, modelo y alias puede usar el índice de trigramas', async () => {
@@ -259,11 +273,11 @@ describe('Catálogo (integración)', () => {
     const child = await post({ parentId: parent.body.id, name: 'Hija' }).expect(201);
     expect(child.body).toMatchObject({ path: `energia/${TAG}-padre/hija`, depth: 1, parentId: parent.body.id });
     const master = await createMaster({ categoryId: child.body.id });
-    const blocked = await as(http().delete(`/categories/${parent.body.id}`), principalCompras, principal).expect(409);
+    const blocked = await as(http().delete(`/categories/${parent.body.id}`), principalOwner, principal).expect(409);
     expect(blocked.body.error.code).toBe('CATEGORY_HAS_PRODUCTS');
     const empty = await post({ name: `${TAG} Vacía` }).expect(201);
-    await as(http().patch(`/categories/${empty.body.id}`), principalCompras, principal).send({ name: `${TAG} Vacía renombrada` }).expect(200);
-    await as(http().delete(`/categories/${empty.body.id}`), principalCompras, principal).expect(200);
+    await as(http().patch(`/categories/${empty.body.id}`), principalOwner, principal).send({ name: `${TAG} Vacía renombrada` }).expect(200);
+    await as(http().delete(`/categories/${empty.body.id}`), principalOwner, principal).expect(200);
     const tree = await as(http().get('/categories'), comprasA, clientA).query({ market: 'energia' }).expect(200);
     const ids = tree.body.map((c: { id: string }) => c.id);
     expect(ids).toContain(parent.body.id);
@@ -271,9 +285,9 @@ describe('Catálogo (integración)', () => {
     expect(tree.body.find((c: { id: string }) => c.id === child.body.id).productCount).toBe(1);
     expect((await post({ name: `${TAG} Vacía` }).expect(201)).body.id).toBe(empty.body.id);
     // Un maestro archivado no vuelve a una categoría que ya no existe.
-    await as(http().patch(`/master-products/${master.id}`), principalCompras, principal).send({ archived: true }).expect(200);
-    await as(http().delete(`/categories/${parent.body.id}`), principalCompras, principal).expect(200);
-    const back = await as(http().patch(`/master-products/${master.id}`), principalCompras, principal).send({ archived: false }).expect(422);
+    await as(http().patch(`/master-products/${master.id}`), principalOwner, principal).send({ archived: true }).expect(200);
+    await as(http().delete(`/categories/${parent.body.id}`), principalOwner, principal).expect(200);
+    const back = await as(http().patch(`/master-products/${master.id}`), principalOwner, principal).send({ archived: false }).expect(422);
     expect(back.body.error.code).toBe('CATEGORY_INVALID');
   });
 
@@ -299,7 +313,7 @@ describe('Catálogo (integración)', () => {
     const master = await createMaster();
     const brand = `${TAG}-Renombrada`;
     const finish = await otherWriter((query) => query('UPDATE master_product SET brand = $1 WHERE id = $2', [brand, master.id]));
-    const res = await crossed(as(http().patch(`/master-products/${master.id}`), principalCompras, principal).send({ aliases: ['Nuevo'] }), finish);
+    const res = await crossed(as(http().patch(`/master-products/${master.id}`), principalOwner, principal).send({ aliases: ['Nuevo'] }), finish);
     expect(res.body).toMatchObject({ brand, model: master.model, aliases: ['Nuevo'] });
     // El «antes» de la auditoría es el que había al escribir, no el de antes de esperar.
     const event = await owner.auditEvent.findFirstOrThrow({ where: { action: 'catalogo.maestro.editar', entityId: master.id }, orderBy: { occurredAt: 'desc' } });
@@ -311,13 +325,13 @@ describe('Catálogo (integración)', () => {
     const finish = await otherWriter((query) =>
       query("INSERT INTO master_product (id, category_id, brand, model, attributes, updated_at) VALUES (gen_random_uuid(), $1, $2, 'Carrera', '{}', now())", [cat.body.id, `${TAG}-Solaris`]),
     );
-    const res = await crossed(as(http().delete(`/categories/${cat.body.id}`), principalCompras, principal), finish);
+    const res = await crossed(as(http().delete(`/categories/${cat.body.id}`), principalOwner, principal), finish);
     expect({ status: res.status, code: res.body.error?.code }).toEqual({ status: 409, code: 'CATEGORY_HAS_PRODUCTS' });
   });
 
   it('dos hermanas no se llaman igual, ni al renombrar ni al crear, y el aviso dice la verdad', async () => {
     const post = (name: string, extra = {}) => as(http().post('/categories'), principalCompras, principal).send({ marketKey: 'energia', name, ...extra });
-    const rename = (id: string, name: string) => as(http().patch(`/categories/${id}`), principalCompras, principal).send({ name });
+    const rename = (id: string, name: string) => as(http().patch(`/categories/${id}`), principalOwner, principal).send({ name });
     const a = (await post(`${TAG} Uno`).expect(201)).body;
     const b = (await post(`${TAG} Dos`).expect(201)).body;
     expect((await rename(b.id, `${TAG} UNO`).expect(409)).body.error.code).toBe('CATEGORY_EXISTS');
@@ -345,7 +359,7 @@ describe('Catálogo (integración)', () => {
     await post({ sku: `${TAG}-A3`, name: 'a\u0000b' }).expect(422);
     expect((await post({ sku: `${TAG}-A3`, name: 'x', masterProductId: randomUUID() }).expect(422)).body.error.code).toBe('MASTER_INVALID');
     // Con su maestro archivado, el producto se sigue pudiendo editar sin soltarlo.
-    await as(http().patch(`/master-products/${master.id}`), principalCompras, principal).send({ archived: true }).expect(200);
+    await as(http().patch(`/master-products/${master.id}`), principalOwner, principal).send({ archived: true }).expect(200);
     await patch(created.id, { name: 'Panel 400', masterProductId: master.id }).expect(200);
     expect((await patch(created.id, { stockOnHand: '7', masterProductId: null }).expect(200)).body).toMatchObject({ stockOnHand: '7.0000', master: null });
     await as(http().delete(`/products/${created.id}`), comprasA, clientA).expect(200);
@@ -446,7 +460,7 @@ describe('Catálogo (integración)', () => {
     const master = await createMaster({ aliases: ['Demo 85X'] });
     const preview = await upload(comprasA, clientA, await buildConsumiblesWorkbook()).expect(201);
     expect(preview.body.rows.some((r: { match: { masterProductId: string } | null }) => r.match?.masterProductId === master.id)).toBe(true);
-    await as(http().patch(`/master-products/${master.id}`), principalCompras, principal).send({ archived: true }).expect(200);
+    await as(http().patch(`/master-products/${master.id}`), principalOwner, principal).send({ archived: true }).expect(200);
     expect((await commit(comprasA, clientA, preview.body.previewId).expect(201)).body.matched).toBe(0);
   });
 
@@ -482,7 +496,7 @@ describe('Catálogo (integración)', () => {
   // ---------- Contrato y auditoría ----------
   it('el contrato no tiene costos ni precios de compra', () => {
     const doc = buildOpenApi(app);
-    const paths = Object.entries(doc.paths).filter(([p]) => /^\/(markets|categories|master-products|products)/.test(p));
+    const paths = Object.entries(doc.paths).filter(([p]) => /^\/(markets|categories|master-products|products)/.test(p) && p !== '/products/{masterId}/market');
     expect(paths.map(([p]) => p).sort()).toEqual([
       '/categories', '/categories/{id}', '/markets', '/markets/{key}', '/master-products', '/master-products/{id}',
       '/products', '/products/import/commit', '/products/import/preview', '/products/{id}',

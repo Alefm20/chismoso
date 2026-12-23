@@ -1,9 +1,10 @@
 // Rutas del catálogo.
 // - Lectura: catalogo.ver.
-// - Categorías, productos maestros (marca, modelo y atributos), productos propios
-//   e importación: catalogo.editar. Dar de alta un producto exige su marca y su
-//   categoría, y el rol Compras no tiene catalogo.maestro. Lo común solo se
-//   escribe además desde la empresa principal (CatalogService).
+// - Productos propios e importación: catalogo.editar.
+// - Categorías y productos maestros (marca, modelo y atributos): crear pide
+//   catalogo.editar, porque dar de alta un producto exige los dos; cambiarlos o
+//   archivarlos, catalogo.maestro, que Compras no tiene: los ven todas las
+//   empresas. Lo común solo se escribe además desde la principal (CatalogService).
 // - Mercados: catalogo.maestro. Cambiar sus atributos o su medida afecta a todos
 //   los productos del mercado.
 // Todas las escrituras son @WebOnly: el asistente propone y una persona confirma.
@@ -98,7 +99,7 @@ export class CategoriesController {
   }
 
   @Patch(':id')
-  @RequirePermission('catalogo.editar')
+  @RequirePermission('catalogo.maestro')
   @WebOnly()
   @Audit('catalogo.categoria.editar', 'category')
   @ApiBody({ schema: zodBodySchema(UpdateCategorySchema) })
@@ -108,7 +109,7 @@ export class CategoriesController {
   }
 
   @Delete(':id')
-  @RequirePermission('catalogo.editar')
+  @RequirePermission('catalogo.maestro')
   @WebOnly()
   @Audit('catalogo.categoria.archivar', 'category')
   @ApiOkResponse({ schema: zodBodySchema(OkSchema) })
@@ -148,7 +149,7 @@ export class MasterProductsController {
   }
 
   @Patch(':id')
-  @RequirePermission('catalogo.editar')
+  @RequirePermission('catalogo.maestro')
   @WebOnly()
   @Audit('catalogo.maestro.editar', 'master_product')
   @ApiBody({ schema: zodBodySchema(UpdateMasterProductSchema) })

@@ -2286,7 +2286,7 @@
         "tags": [
           "catalog"
         ],
-        "x-permission": "catalogo.editar"
+        "x-permission": "catalogo.maestro"
       },
       "delete": {
         "operationId": "CategoriesController_remove",
@@ -2341,7 +2341,7 @@
         "tags": [
           "catalog"
         ],
-        "x-permission": "catalogo.editar"
+        "x-permission": "catalogo.maestro"
       }
     },
     "/channels": {
@@ -6699,7 +6699,7 @@
         "tags": [
           "catalog"
         ],
-        "x-permission": "catalogo.editar"
+        "x-permission": "catalogo.maestro"
       }
     },
     "/me": {
@@ -8927,6 +8927,25 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "priceUpdate": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "late": {
+                          "type": "boolean",
+                          "description": "Su fecha es anterior a la última vez que se vio la oferta: entra en el historial y el precio vigente no cambia"
+                        },
+                        "currentChanged": {
+                          "type": "boolean",
+                          "description": "Cambió el precio vigente"
+                        }
+                      },
+                      "required": [
+                        "late",
+                        "currentChanged"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -8956,7 +8975,8 @@
                     "lastSeenAt",
                     "match",
                     "history",
-                    "matches"
+                    "matches",
+                    "priceUpdate"
                   ],
                   "additionalProperties": false
                 }
