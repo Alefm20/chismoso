@@ -7315,6 +7315,15 @@ export interface operations {
                         } | null;
                         /** @description Todas las contadas en lo pedido, con o sin producto */
                         offers: number;
+                        /** @description Lo que no entra en ninguna cifra */
+                        excluded: {
+                            dubious: number;
+                            unavailable: number;
+                            withoutPrice: number;
+                            withoutUsd: number;
+                            /** @description Alguien pide comprar: no es una oferta */
+                            requests: number;
+                        };
                         withoutProduct: number;
                         /** @description Productos distintos */
                         total: number;
@@ -7357,6 +7366,15 @@ export interface operations {
                             medianUnit: string | null;
                             /** @description USD por unidad de medida, 6 decimales, como texto */
                             maxUnit: string | null;
+                            /** @description Tasas con que se pasaron a USD las ofertas contadas que estaban en otra moneda; null = ninguna */
+                            rates: {
+                                offers: number;
+                                series: string[];
+                                /** @description YYYY-MM-DD, día de Cuba */
+                                from: string;
+                                /** @description YYYY-MM-DD, día de Cuba */
+                                to: string;
+                            } | null;
                             /** @description La oferta contada que hace más que no se ve */
                             from: string | null;
                             /** @description YYYY-MM-DD, día de Cuba */
@@ -7418,6 +7436,15 @@ export interface operations {
                         from: string | null;
                         /** @description YYYY-MM-DD, día de Cuba */
                         to: string | null;
+                        /** @description Tasas con que se pasaron a USD las ofertas contadas que estaban en otra moneda; null = ninguna */
+                        rates: {
+                            offers: number;
+                            series: string[];
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            from: string;
+                            /** @description YYYY-MM-DD, día de Cuba */
+                            to: string;
+                        } | null;
                         /** @description Lo que no entra en ninguna cifra */
                         excluded: {
                             dubious: number;
@@ -7547,6 +7574,15 @@ export interface operations {
                             medianUnit: string | null;
                             /** @description USD por unidad de medida, 6 decimales, como texto */
                             maxUnit: string | null;
+                            /** @description Tasas con que se pasaron a USD las ofertas contadas que estaban en otra moneda; null = ninguna */
+                            rates: {
+                                offers: number;
+                                series: string[];
+                                /** @description YYYY-MM-DD, día de Cuba */
+                                from: string;
+                                /** @description YYYY-MM-DD, día de Cuba */
+                                to: string;
+                            } | null;
                             /** @description La oferta contada que hace más que no se ve */
                             from: string | null;
                             /** @description YYYY-MM-DD, día de Cuba */
@@ -7732,6 +7768,15 @@ export interface operations {
                         } | null;
                         offers: number;
                         sellers: number;
+                        /** @description Lo que no entra en ninguna cifra */
+                        excluded: {
+                            dubious: number;
+                            unavailable: number;
+                            withoutPrice: number;
+                            withoutUsd: number;
+                            /** @description Alguien pide comprar: no es una oferta */
+                            requests: number;
+                        };
                         /** @description Competencias con ofertas */
                         total: number;
                         items: {
@@ -7797,6 +7842,15 @@ export interface operations {
                         } | null;
                         /** @description Un cambio menor que este, en %, es ESTABLE */
                         stablePct: number;
+                        /** @description Lo que no entra en ninguna cifra */
+                        excluded: {
+                            dubious: number;
+                            unavailable: number;
+                            withoutPrice: number;
+                            withoutUsd: number;
+                            /** @description Alguien pide comprar: no es una oferta */
+                            requests: number;
+                        };
                         total: number;
                         items: {
                             product: {
@@ -7834,6 +7888,15 @@ export interface operations {
                             medianUnit: string | null;
                             /** @description USD por unidad de medida, 6 decimales, como texto */
                             maxUnit: string | null;
+                            /** @description Tasas con que se pasaron a USD las ofertas contadas que estaban en otra moneda; null = ninguna */
+                            rates: {
+                                offers: number;
+                                series: string[];
+                                /** @description YYYY-MM-DD, día de Cuba */
+                                from: string;
+                                /** @description YYYY-MM-DD, día de Cuba */
+                                to: string;
+                            } | null;
                             /** @description La oferta contada que hace más que no se ve */
                             from: string | null;
                             /** @description YYYY-MM-DD, día de Cuba */

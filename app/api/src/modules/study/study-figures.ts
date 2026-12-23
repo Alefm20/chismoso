@@ -35,6 +35,8 @@ export type StudyOffer = {
   lastSeenOn: string;
   price: Dec | null;
   priceUsd: Dec | null;
+  /** Tasa con la que se pasó a USD el precio vigente; null = estaba en USD. */
+  rate: { series: string; day: string } | null;
   /** Precios por día, del más antiguo al más nuevo. Vacío si solo se mira hoy. */
   history: { day: string; usd: Dec | null }[];
 };
@@ -92,6 +94,14 @@ export const percent = (part: number, total: number) => (total === 0 ? 0 : new D
 export function diffPct(value: string, base: string): number | null {
   const b = new D(base);
   return b.isZero() ? null : new D(value).minus(b).times(100).div(b).toDecimalPlaces(2, D.ROUND_HALF_UP).toNumber();
+}
+
+/** Con qué tasas se pasaron a USD; null = todas estaban ya en USD. */
+export function ratesOf(offers: readonly StudyOffer[]) {
+  const rates = offers.flatMap((o) => (o.rate ? [o.rate] : []));
+  if (rates.length === 0) return null;
+  const days = rates.map((r) => r.day).sort();
+  return { offers: rates.length, series: [...new Set(rates.map((r) => r.series))].sort(), from: days[0], to: days.at(-1)! };
 }
 
 export type Direction = 'SUBE' | 'BAJA' | 'ESTABLE';

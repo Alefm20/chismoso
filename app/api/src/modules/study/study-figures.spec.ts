@@ -1,11 +1,11 @@
 import { Prisma } from '../../generated/prisma/client.js';
-import { diffPct, directionOf, medianOf, percent, positionOf, rangeOf, rowsFor, viewOn, type Counted, type StudyOffer } from './study-figures.js';
+import { diffPct, directionOf, medianOf, percent, positionOf, rangeOf, ratesOf, rowsFor, viewOn, type Counted, type StudyOffer } from './study-figures.js';
 
 const D = (v: string) => new Prisma.Decimal(v);
 let n = 0;
 const offer = (over: Partial<StudyOffer> = {}): StudyOffer => ({
   id: `o${++n}`, sellerKey: `s${n}`, competitorId: null, channelId: 'c', marketId: 'm', categoryId: 'cat', masterId: 'p', qty: D('500'),
-  dubious: false, available: true, firstSeenOn: '2026-12-01', lastSeenOn: '2026-12-20', price: D('100'), priceUsd: D('100'), history: [], ...over,
+  dubious: false, available: true, firstSeenOn: '2026-12-01', lastSeenOn: '2026-12-20', price: D('100'), priceUsd: D('100'), rate: null, history: [], ...over,
 });
 const at = (usd: string, over: Partial<StudyOffer> = {}): Counted => ({ ...offer(over), usd: D(usd) });
 const TODAY = '2026-12-23';
@@ -33,6 +33,14 @@ describe('porcentajes', () => {
     expect(percent(0, 0)).toBe(0);
     expect([1, 0.99, -0.99, -1].map(directionOf)).toEqual(['SUBE', 'ESTABLE', 'ESTABLE', 'BAJA']);
     expect([5, 5.01, -5, -5.01].map(positionOf)).toEqual(['EN_LINEA', 'POR_ENCIMA', 'EN_LINEA', 'POR_DEBAJO']);
+  });
+});
+
+describe('tasas', () => {
+  it('dice serie y fechas de las convertidas, y nada si todo estaba en USD', () => {
+    const rate = (day: string) => offer({ rate: { series: 'MERCADO', day } });
+    expect(ratesOf([offer(), rate('2026-12-20'), rate('2026-12-02')])).toEqual({ offers: 2, series: ['MERCADO'], from: '2026-12-02', to: '2026-12-20' });
+    expect(ratesOf([offer()])).toBeNull();
   });
 });
 

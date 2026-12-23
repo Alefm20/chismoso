@@ -15681,6 +15681,46 @@
                       "maximum": 9007199254740991,
                       "description": "Todas las contadas en lo pedido, con o sin producto"
                     },
+                    "excluded": {
+                      "type": "object",
+                      "properties": {
+                        "dubious": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "unavailable": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "withoutPrice": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "withoutUsd": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "requests": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Alguien pide comprar: no es una oferta"
+                        }
+                      },
+                      "required": [
+                        "dubious",
+                        "unavailable",
+                        "withoutPrice",
+                        "withoutUsd",
+                        "requests"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Lo que no entra en ninguna cifra"
+                    },
                     "withoutProduct": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -15816,6 +15856,39 @@
                             "type": "string",
                             "description": "USD por unidad de medida, 6 decimales, como texto"
                           },
+                          "rates": {
+                            "nullable": true,
+                            "description": "Tasas con que se pasaron a USD las ofertas contadas que estaban en otra moneda; null = ninguna",
+                            "type": "object",
+                            "properties": {
+                              "offers": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "series": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "from": {
+                                "type": "string",
+                                "description": "YYYY-MM-DD, día de Cuba"
+                              },
+                              "to": {
+                                "type": "string",
+                                "description": "YYYY-MM-DD, día de Cuba"
+                              }
+                            },
+                            "required": [
+                              "offers",
+                              "series",
+                              "from",
+                              "to"
+                            ],
+                            "additionalProperties": false
+                          },
                           "from": {
                             "nullable": true,
                             "description": "La oferta contada que hace más que no se ve",
@@ -15841,6 +15914,7 @@
                           "minUnit",
                           "medianUnit",
                           "maxUnit",
+                          "rates",
                           "from",
                           "to"
                         ],
@@ -15855,6 +15929,7 @@
                     "market",
                     "category",
                     "offers",
+                    "excluded",
                     "withoutProduct",
                     "total",
                     "items"
@@ -16017,6 +16092,39 @@
                       "nullable": true,
                       "type": "string",
                       "description": "YYYY-MM-DD, día de Cuba"
+                    },
+                    "rates": {
+                      "nullable": true,
+                      "description": "Tasas con que se pasaron a USD las ofertas contadas que estaban en otra moneda; null = ninguna",
+                      "type": "object",
+                      "properties": {
+                        "offers": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "series": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "from": {
+                          "type": "string",
+                          "description": "YYYY-MM-DD, día de Cuba"
+                        },
+                        "to": {
+                          "type": "string",
+                          "description": "YYYY-MM-DD, día de Cuba"
+                        }
+                      },
+                      "required": [
+                        "offers",
+                        "series",
+                        "from",
+                        "to"
+                      ],
+                      "additionalProperties": false
                     },
                     "excluded": {
                       "type": "object",
@@ -16260,6 +16368,7 @@
                     "withoutCategory",
                     "from",
                     "to",
+                    "rates",
                     "excluded",
                     "sources",
                     "markets",
@@ -16447,6 +16556,39 @@
                           "type": "string",
                           "description": "USD por unidad de medida, 6 decimales, como texto"
                         },
+                        "rates": {
+                          "nullable": true,
+                          "description": "Tasas con que se pasaron a USD las ofertas contadas que estaban en otra moneda; null = ninguna",
+                          "type": "object",
+                          "properties": {
+                            "offers": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "series": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "from": {
+                              "type": "string",
+                              "description": "YYYY-MM-DD, día de Cuba"
+                            },
+                            "to": {
+                              "type": "string",
+                              "description": "YYYY-MM-DD, día de Cuba"
+                            }
+                          },
+                          "required": [
+                            "offers",
+                            "series",
+                            "from",
+                            "to"
+                          ],
+                          "additionalProperties": false
+                        },
                         "from": {
                           "nullable": true,
                           "description": "La oferta contada que hace más que no se ve",
@@ -16509,6 +16651,7 @@
                         "minUnit",
                         "medianUnit",
                         "maxUnit",
+                        "rates",
                         "from",
                         "to",
                         "excluded"
@@ -17072,6 +17215,46 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "excluded": {
+                      "type": "object",
+                      "properties": {
+                        "dubious": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "unavailable": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "withoutPrice": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "withoutUsd": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "requests": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Alguien pide comprar: no es una oferta"
+                        }
+                      },
+                      "required": [
+                        "dubious",
+                        "unavailable",
+                        "withoutPrice",
+                        "withoutUsd",
+                        "requests"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Lo que no entra en ninguna cifra"
+                    },
                     "total": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -17149,6 +17332,7 @@
                     "category",
                     "offers",
                     "sellers",
+                    "excluded",
                     "total",
                     "items",
                     "unidentified"
@@ -17296,6 +17480,46 @@
                       "type": "number",
                       "description": "Un cambio menor que este, en %, es ESTABLE"
                     },
+                    "excluded": {
+                      "type": "object",
+                      "properties": {
+                        "dubious": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "unavailable": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "withoutPrice": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "withoutUsd": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "requests": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Alguien pide comprar: no es una oferta"
+                        }
+                      },
+                      "required": [
+                        "dubious",
+                        "unavailable",
+                        "withoutPrice",
+                        "withoutUsd",
+                        "requests"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Lo que no entra en ninguna cifra"
+                    },
                     "total": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -17415,6 +17639,39 @@
                             "nullable": true,
                             "type": "string",
                             "description": "USD por unidad de medida, 6 decimales, como texto"
+                          },
+                          "rates": {
+                            "nullable": true,
+                            "description": "Tasas con que se pasaron a USD las ofertas contadas que estaban en otra moneda; null = ninguna",
+                            "type": "object",
+                            "properties": {
+                              "offers": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "series": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "from": {
+                                "type": "string",
+                                "description": "YYYY-MM-DD, día de Cuba"
+                              },
+                              "to": {
+                                "type": "string",
+                                "description": "YYYY-MM-DD, día de Cuba"
+                              }
+                            },
+                            "required": [
+                              "offers",
+                              "series",
+                              "from",
+                              "to"
+                            ],
+                            "additionalProperties": false
                           },
                           "from": {
                             "nullable": true,
@@ -17587,6 +17844,7 @@
                           "minUnit",
                           "medianUnit",
                           "maxUnit",
+                          "rates",
                           "from",
                           "to",
                           "change7",
@@ -17604,6 +17862,7 @@
                     "market",
                     "category",
                     "stablePct",
+                    "excluded",
                     "total",
                     "items"
                   ],
