@@ -1,0 +1,452 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  DATA_CHANGING_TOOLS,
+  FALLBACK_SCOPE,
+  readStoredSessionId,
+  resolveScope,
+  writeStoredSessionId,
+  type AssistantModelInfo,
+  type AssistantScopeInfo,
+  type AssistantSuggestion,
+} from "@/lib/api/assistant-types";
+import {
+  cancelAssistantRun,
+  createAssistantSession,
+  deleteAssistantSession,
+  getAssistantScopes,
+  getAssistantSession,
+  getAssistantStatus,
+  getAssistantSuggestions,
+} from "@/server-actions/assistant";
+import { streamMessage, uploadAttachments } from "./api";
+import { ComposerProvider } from "./composer-context";
+import { PlanActivityProvider } from "./plan-activity-provider";
+import { readLayout, writeLayout, type AssistantLayout } from "./layout";
+import {
+  applyEvent,
+  httpErrorMessage,
+  itemsFromMessages,
+  uid,
+  withBlockPatch,
+  withCompanyAdded,
+  withKnowledgeStatus,
+  type ChatItem,
+} from "./stream";
+
+export type AssistantView = "chat" | "history";
+
+interface AssistantState {
+  open: boolean;
+  view: AssistantView;
+  sessionId: string | null;
+  title: string | null;
+  items: ChatItem[];
+  running: boolean;
+  enabled: boolean | null;
+  error: string | null;
+  /** Ámbitos y modelos que publica la API (vacíos hasta abrir el chat). */
+  scopes: AssistantScopeInfo[];
+  models: AssistantModelInfo[];
+  defaultModel: string | null;
+  /** Ámbito de la pantalla actual. */
+  pageScope: AssistantScopeInfo | null;
+  /** Tarjetas del chat vacío de esta pantalla según la API; null mientras no llegan. */
+  suggestions: AssistantSuggestion[] | null;
+  /** Ámbito de la conversación abierta (null si el chat está en blanco). */
+  sessionScope: string | null;
+  /** La conversación abierta es de otra pantalla (tools distintas a las de esta). */
+  scopeMismatch: boolean;
+  /** Modelo elegido; null = el de configuración. */
+  model: string | null;
+  setModel: (id: string | null) => void;
+  setOpen: (open: boolean) => void;
+  /** Formato elegido; en pantallas estrechas se muestra siempre flotante. */
+  layout: AssistantLayout;
+  setLayout: (layout: AssistantLayout) => void;
+  toggle: () => void;
+  /** Abre el widget con un chat en blanco (p. ej. desde «Nueva búsqueda»). */
+  openNew: () => void;
+  /** Chat en blanco sin abrir el widget ni el panel (cabecera y página). */
+  newChat: () => void;
+  /** Carga estado, ámbitos y la última conversación sin abrir nada (página). */
+  activate: () => void;
+  showHistory: () => void;
+  /** Vuelve al chat actual desde el historial. */
+  showChat: () => void;
+  loadSession: (id: string) => Promise<void>;
+  /** Envía un mensaje; si el chat está en blanco, crea antes la conversación. */
+  /** `false` si no se pudo enviar (para no perder lo escrito). */
+  send: (content: string, files?: File[]) => Promise<boolean>;
+  /** Borra una conversación del historial. Devuelve el error, si lo hay. */
+  deleteSession: (id: string) => Promise<string | null>;
+  stop: () => Promise<void>;
+  markCompanyAdded: (
+    itemId: string,
+    index: number,
+    ids: { companyId: string; targetId: string },
+  ) => void;
+  markKnowledge: (itemId: string, index: number, status: string) => void;
+  /** Actualiza los datos de un bloque (p. ej. el estado de una propuesta). */
+  markBlock: (itemId: string, patch: Record<string, unknown>) => void;
+}
+
+const AssistantContextValue = createContext<AssistantState | undefined>(
+  undefined,
+);
+
+function sessionStorageSafe(): Storage | undefined {
+  try {
+    return typeof window === "undefined" ? undefined : window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+export function AssistantProvider({ children }: { children: React.ReactNode }) {
+  const [open, setOpenState] = useState(false);
+  const [layout, setLayout] = useState<AssistantLayout>("widget");
+  // No se guarda nada hasta haber leído lo recordado.
+  const [layoutReady, setLayoutReady] = useState(false);
+  const [view, setView] = useState<AssistantView>("chat");
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [title, setTitle] = useState<string | null>(null);
+  const [items, setItems] = useState<ChatItem[]>([]);
+  const [running, setRunning] = useState(false);
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [scopes, setScopes] = useState<AssistantScopeInfo[]>([]);
+  const [models, setModels] = useState<AssistantModelInfo[]>([]);
+  const [defaultModel, setDefaultModel] = useState<string | null>(null);
+  const [model, setModel] = useState<string | null>(null);
+  const [sessionScope, setSessionScope] = useState<string | null>(null);
+  const [suggestionsByScope, setSuggestionsByScope] = useState<Record<string, AssistantSuggestion[]>>({});
+  const abortRef = useRef<AbortController | null>(null);
+  const restoredRef = useRef(false);
+  const pathname = usePathname();
+  const router = useRouter();
+
+  // Ámbito de la pantalla: qué tools y qué prompt usa un chat nuevo aquí.
+  const pageKey = resolveScope(pathname, scopes);
+  const pageScope = scopes.find((s) => s.key === pageKey) ?? null;
+  const scopeMismatch =
+    sessionId !== null && sessionScope !== null && sessionScope !== pageKey;
+  const suggestions = suggestionsByScope[pageKey] ?? null;
+
+  // Tarjetas de la pantalla: se piden con los ámbitos ya cargados, una vez por
+  // ámbito (un chat nuevo las vuelve a pedir). Si fallan, quedan las fijas.
+  const haveScopes = scopes.length > 0;
+  const haveSuggestions = suggestions !== null;
+  useEffect(() => {
+    if (!haveScopes || haveSuggestions) return;
+    let live = true;
+    void getAssistantSuggestions(pageKey).then((r) => {
+      if (live && r.error === null)
+        setSuggestionsByScope((prev) => ({ ...prev, [pageKey]: r.data.suggestions }));
+    });
+    return () => {
+      live = false;
+    };
+  }, [haveScopes, haveSuggestions, pageKey]);
+
+  // Chat en blanco: sin conversación hasta el primer mensaje.
+  const resetToBlank = useCallback(() => {
+    writeStoredSessionId(sessionStorageSafe(), null);
+    setSessionId(null);
+    setSessionScope(null);
+    setTitle(null);
+    setItems([]);
+    setError(null);
+    setView("chat");
+  }, []);
+
+  const loadSession = useCallback(
+    async (id: string) => {
+      setError(null);
+      const result = await getAssistantSession(id);
+      if (result.error !== null) {
+        resetToBlank();
+        return;
+      }
+      setSessionId(id);
+      setSessionScope(result.data.scope ?? FALLBACK_SCOPE);
+      setModel(result.data.model ?? null);
+      setTitle(result.data.title);
+      setItems(itemsFromMessages(result.data.messages));
+      setView("chat");
+      writeStoredSessionId(sessionStorageSafe(), id);
+    },
+    [resetToBlank],
+  );
+
+  // Al abrir por primera vez: estado de la API y, salvo que se pida una
+  // conversación nueva, la última sesión guardada.
+  const restoreOnce = useCallback(
+    (withSession: boolean) => {
+      if (restoredRef.current) return;
+      restoredRef.current = true;
+      void getAssistantStatus().then((r) =>
+        setEnabled(r.error === null ? r.data.enabled : null),
+      );
+      void getAssistantScopes().then((r) => {
+        if (r.error !== null) return;
+        setScopes(r.data.scopes);
+        setModels(r.data.models);
+        setDefaultModel(r.data.defaultModel);
+      });
+      const stored = withSession
+        ? readStoredSessionId(sessionStorageSafe())
+        : null;
+      if (stored) void loadSession(stored);
+    },
+    [loadSession],
+  );
+
+  const setOpen = useCallback(
+    (next: boolean) => {
+      setOpenState(next);
+      if (next) restoreOnce(true);
+    },
+    [restoreOnce],
+  );
+
+  // Recupera el formato elegido (en el servidor no existe: se lee al montar).
+  useEffect(() => {
+    const saved = readLayout();
+    queueMicrotask(() => {
+      // «Flotante» ya es el valor inicial: así no se pisa un cambio recién hecho.
+      if (saved.layout === "dock") setLayout("dock");
+      if (saved.open) setOpen(true);
+      setLayoutReady(true);
+    });
+  }, [setOpen]);
+
+  useEffect(() => {
+    if (layoutReady) writeLayout(layout, open);
+  }, [layoutReady, layout, open]);
+
+  const runMessage = useCallback(
+    async (id: string, content: string, chosenModel: string | null, files: File[] = []) => {
+      setError(null);
+      setRunning(true);
+      let attachmentIds: string[] = [];
+      try {
+        attachmentIds = await uploadAttachments(id, files);
+      } catch (err) {
+        setRunning(false);
+        setError(`No se pudo adjuntar: ${(err as Error).message}`);
+        return false;
+      }
+      const names = files.map((f) => f.name);
+      setItems((prev) => [...prev, { kind: "user", id: uid(), content, ...(names.length ? { attachments: names } : {}) }]);
+      const controller = new AbortController();
+      abortRef.current = controller;
+      // ¿Alguna herramienta cambió datos que se ven en pantalla?
+      let changedData = false;
+      try {
+        const result = await streamMessage(
+          id,
+          // El modelo elegido viaja con el mensaje: la API lo guarda en la sesión.
+          {
+            content,
+            ...(chosenModel ? { model: chosenModel } : {}),
+            ...(attachmentIds.length ? { attachmentIds } : {}),
+          },
+          controller.signal,
+          (events) => {
+            setItems((prev) => events.reduce(applyEvent, prev));
+            for (const e of events)
+              if (e.type === "tool_result" && !e.isError && DATA_CHANGING_TOOLS.has(e.name)) changedData = true;
+          },
+        );
+        if (!result.ok) {
+          if (result.status === 503) setEnabled(false);
+          setError(httpErrorMessage(result.status, result.message));
+        }
+      } catch (err) {
+        if ((err as Error).name !== "AbortError")
+          setError("Se perdió la conexión con el asistente.");
+      } finally {
+        abortRef.current = null;
+        setRunning(false);
+        // Perfil, Empresas… muestran datos del servidor: se vuelven a pedir
+        // para que el cambio del chat aparezca sin recargar.
+        if (changedData) router.refresh();
+      }
+      return true;
+    },
+    [router],
+  );
+
+  const send = useCallback(
+    async (content: string, files: File[] = []) => {
+      if (running) return false;
+      if (sessionId) return runMessage(sessionId, content, model, files);
+      // Primer mensaje de un chat en blanco: se crea la conversación ahora
+      // (no al abrir), para no llenar el historial de conversaciones vacías.
+      // Queda fijada al ámbito de esta pantalla y al modelo elegido.
+      setError(null);
+      setRunning(true);
+      const created = await createAssistantSession({ scope: pageKey, model });
+      if (created.error !== null) {
+        setRunning(false);
+        setError(`No se pudo crear la conversación: ${created.error}`);
+        return false;
+      }
+      const id = created.data.id;
+      setSessionId(id);
+      setSessionScope(created.data.scope ?? pageKey);
+      setTitle(created.data.title);
+      writeStoredSessionId(sessionStorageSafe(), id);
+      const sent = await runMessage(id, content, model, files);
+      // La API titula la conversación con el primer mensaje.
+      const fresh = await getAssistantSession(id);
+      if (fresh.error === null) setTitle(fresh.data.title);
+      return sent;
+    },
+    [sessionId, running, runMessage, pageKey, model],
+  );
+
+  const stop = useCallback(async () => {
+    // Doble cancelación intencional: abort() corta el stream en el navegador
+    // (y, si el proxy propaga req.signal, la API mata el proceso al cerrarse
+    // la conexión); el DELETE garantiza la parada en la API aunque esa
+    // propagación falle. Si ya no hay nada en marcha, el DELETE da 404 y se
+    // ignora (cancelAssistantRun).
+    abortRef.current?.abort();
+    if (sessionId) await cancelAssistantRun(sessionId);
+    setRunning(false);
+  }, [sessionId]);
+
+  const newChat = useCallback(() => {
+    restoreOnce(false);
+    if (!running) {
+      resetToBlank();
+      // La actividad pudo cambiar desde la última vez.
+      setSuggestionsByScope((prev) => {
+        const next = { ...prev };
+        delete next[pageKey];
+        return next;
+      });
+    }
+  }, [running, restoreOnce, resetToBlank, pageKey]);
+
+  const openNew = useCallback(() => {
+    setOpenState(true);
+    newChat();
+  }, [newChat]);
+
+  const activate = useCallback(() => restoreOnce(true), [restoreOnce]);
+
+  const deleteSession = useCallback(
+    async (id: string) => {
+      const result = await deleteAssistantSession(id);
+      if (result.error !== null) return result.error;
+      if (id === sessionId) {
+        resetToBlank();
+        // Quien estaba en el historial se queda en él.
+        setView(view);
+      }
+      return null;
+    },
+    [sessionId, view, resetToBlank],
+  );
+
+  const value = useMemo<AssistantState>(
+    () => ({
+      open,
+      view,
+      sessionId,
+      title,
+      items,
+      running,
+      enabled,
+      error,
+      scopes,
+      models,
+      defaultModel,
+      pageScope,
+      suggestions,
+      sessionScope,
+      scopeMismatch,
+      model,
+      setModel,
+      setOpen,
+      layout,
+      setLayout,
+      toggle: () => setOpen(!open),
+      openNew,
+      newChat,
+      activate,
+      showHistory: () => setView("history"),
+      showChat: () => setView("chat"),
+      loadSession,
+      send,
+      deleteSession,
+      stop,
+      markCompanyAdded: (itemId, index, ids) =>
+        setItems((prev) => withCompanyAdded(prev, itemId, index, ids)),
+      markKnowledge: (itemId, index, status) =>
+        setItems((prev) => withKnowledgeStatus(prev, itemId, index, status)),
+      markBlock: (itemId, patch) =>
+        setItems((prev) => withBlockPatch(prev, itemId, patch)),
+    }),
+    [
+      open,
+      layout,
+      view,
+      sessionId,
+      title,
+      items,
+      running,
+      enabled,
+      error,
+      scopes,
+      models,
+      defaultModel,
+      pageScope,
+      suggestions,
+      sessionScope,
+      scopeMismatch,
+      model,
+      setOpen,
+      openNew,
+      newChat,
+      activate,
+      loadSession,
+      send,
+      deleteSession,
+      stop,
+    ],
+  );
+
+  return (
+    <AssistantContextValue.Provider value={value}>
+      <ComposerProvider>
+        <PlanActivityProvider>{children}</PlanActivityProvider>
+      </ComposerProvider>
+    </AssistantContextValue.Provider>
+  );
+}
+
+export function useAssistant() {
+  const ctx = useContext(AssistantContextValue);
+  if (!ctx)
+    throw new Error("useAssistant must be used within an AssistantProvider");
+  return ctx;
+}
+
+/** Variante opcional: fuera del provider (tests, páginas sueltas) devuelve null. */
+export function useOptionalAssistant() {
+  return useContext(AssistantContextValue) ?? null;
+}

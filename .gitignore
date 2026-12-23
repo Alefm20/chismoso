@@ -1,0 +1,18 @@
+# Project KG de DevKernel (local, fuera del repo): raíz, app/api y app/web
+.devkernel/
+.claude/
+
+# Secretos: solo se versionan los .env.example
+.env
+.env.*
+!.env.example
+
+node_modules/
+.DS_Store
+
+# Salidas de build y de tests
+dist/
+.next/
+coverage/
+.vitest/
+*.tsbuildinfo

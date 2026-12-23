@@ -1,0 +1,223 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import type { Prisma } from '../../generated/prisma/client.js';
+import type { KnowledgeStatus } from '../../generated/prisma/enums.js';
+import { PrismaService } from '../../core/prisma/prisma.service.js';
+import type { ListNodesQuery, NeighborsQuery } from './knowledge.schemas.js';
+
+const NODE_SUMMARY = {
+  id: true,
+  type: true,
+  key: true,
+  label: true,
+  layer: true,
+  status: true,
+  origin: true,
+  confidence: true,
+  refEntityType: true,
+  refEntityId: true,
+  updatedAt: true,
+} as const;
+
+const TIMELINE_DAYS = 30;
+const RING = 260; // radio mínimo entre anillos del vecindario
+const MIN_GAP = 110; // px mínimos entre nodos vecinos de un anillo
+
+// Lectura del cerebro para el Centro del agente (REQ-082).
+@Injectable()
+export class KnowledgeQueryService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async overview() {
+    const since = new Date(Date.now() - TIMELINE_DAYS * 86_400_000);
+    const [nodes, edges, byStatus, byLayer, byType, recent, created, ledgerPending, ledgerFailed, lastProcessed] =
+      await Promise.all([
+        this.prisma.knowledgeNode.count(),
+        this.prisma.knowledgeEdge.count({ where: { status: { notIn: ['REJECTED', 'OBSOLETE'] } } }),
+        this.prisma.knowledgeNode.groupBy({ by: ['status'], _count: { _all: true } }),
+        this.prisma.knowledgeNode.groupBy({ by: ['layer'], _count: { _all: true } }),
+        this.prisma.knowledgeNode.groupBy({ by: ['type', 'status'], _count: { _all: true } }),
+        this.prisma.knowledgeNode.findMany({ orderBy: { updatedAt: 'desc' }, take: 12, select: NODE_SUMMARY }),
+        this.prisma.knowledgeNode.findMany({
+          where: { createdAt: { gte: since } },
+          select: { createdAt: true, layer: true },
+        }),
+        this.prisma.knowledgeEvent.count({ where: { processedAt: null, attempts: { lt: 5 } } }),
+        this.prisma.knowledgeEvent.count({ where: { processedAt: null, attempts: { gte: 5 } } }),
+        this.prisma.knowledgeEvent.findFirst({
+          where: { processedAt: { not: null } },
+          orderBy: { processedAt: 'desc' },
+          select: { processedAt: true },
+        }),
+      ]);
+
+    const count = <K extends string>(rows: ({ _count: { _all: number } } & Record<K, string>)[], key: K) =>
+      Object.fromEntries(rows.map((r) => [r[key], r._count._all])) as Record<string, number>;
+
+    // Tipos con su desglose por estado, de mayor a menor.
+    const types = new Map<string, { type: string; total: number; byStatus: Record<string, number> }>();
+    for (const r of byType) {
+      const t = types.get(r.type) ?? { type: r.type, total: 0, byStatus: {} };
+      t.total += r._count._all;
+      t.byStatus[r.status] = r._count._all;
+      types.set(r.type, t);
+    }
+
+    // Nodos nuevos por día y capa (evolución del cerebro).
+    const days: { date: string; SEMANTIC: number; EPISODIC: number; STRATEGIC: number }[] = [];
+    for (let i = TIMELINE_DAYS - 1; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 86_400_000).toISOString().slice(0, 10);
+      days.push({ date: d, SEMANTIC: 0, EPISODIC: 0, STRATEGIC: 0 });
+    }
+    const index = new Map(days.map((d, i) => [d.date, i]));
+    for (const n of created) {
+      const i = index.get(n.createdAt.toISOString().slice(0, 10));
+      if (i !== undefined) days[i][n.layer]++;
+    }
+
+    return {
+      totals: { nodes, edges },
+      byStatus: count(byStatus, 'status'),
+      byLayer: count(byLayer, 'layer'),
+      byType: [...types.values()].sort((a, b) => b.total - a.total),
+      recent,
+      timeline: days,
+      ledger: { pending: ledgerPending, failed: ledgerFailed, lastProcessedAt: lastProcessed?.processedAt ?? null },
+    };
+  }
+
+  async list(q: ListNodesQuery) {
+    const where: Prisma.KnowledgeNodeWhereInput = {
+      ...(q.type ? { type: q.type } : {}),
+      ...(q.status ? { status: q.status } : {}),
+      ...(q.layer ? { layer: q.layer } : {}),
+      ...(q.q ? { label: { contains: q.q, mode: 'insensitive' } } : {}),
+    };
+    const [total, items] = await Promise.all([
+      this.prisma.knowledgeNode.count({ where }),
+      this.prisma.knowledgeNode.findMany({
+        where,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+        skip: q.offset,
+        take: q.limit,
+        select: { ...NODE_SUMMARY, _count: { select: { outgoing: true, incoming: true } } },
+      }),
+    ]);
+    return { total, items };
+  }
+
+  /** Ficha: nodo, relaciones, historial (AuditEvent) y eventos fuente. */
+  async detail(id: string) {
+    const node = await this.prisma.knowledgeNode.findUnique({
+      where: { id },
+      include: {
+        outgoing: { include: { to: { select: NODE_SUMMARY } }, orderBy: { updatedAt: 'desc' }, take: 100 },
+        incoming: { include: { from: { select: NODE_SUMMARY } }, orderBy: { updatedAt: 'desc' }, take: 100 },
+      },
+    });
+    if (!node) throw new NotFoundException('nodo no encontrado');
+    const [history, sourceEvents] = await Promise.all([
+      this.prisma.auditEvent.findMany({
+        where: { entityType: 'KnowledgeNode', entityId: id },
+        orderBy: { occurredAt: 'desc' },
+        take: 50,
+      }),
+      node.refEntityId
+        ? this.prisma.knowledgeEvent.findMany({
+            where: { payload: { path: ['entityId'], equals: node.refEntityId } },
+            orderBy: { occurredAt: 'desc' },
+            take: 20,
+            select: { id: true, type: true, occurredAt: true, processedAt: true, error: true, payload: true },
+          })
+        : Promise.resolve([]),
+    ]);
+    return { ...node, history, sourceEvents };
+  }
+
+  /**
+   * Vecindario de 1–2 saltos con layout radial calculado aquí, para que la
+   * web solo dibuje. Recorrido en anchura (2 consultas como mucho).
+   */
+  async neighbors(id: string, q: NeighborsQuery) {
+    const center = await this.prisma.knowledgeNode.findUnique({ where: { id }, select: NODE_SUMMARY });
+    if (!center) throw new NotFoundException('nodo no encontrado');
+    const hidden: KnowledgeStatus[] = q.includeRejected ? [] : ['REJECTED'];
+
+    const depthOf = new Map<string, number>([[id, 0]]);
+    const parentOf = new Map<string, string>();
+    const edges = new Map<string, { id: string; fromId: string; toId: string; relation: string; status: KnowledgeStatus }>();
+    let frontier = [id];
+
+    for (let depth = 1; depth <= q.depth && frontier.length; depth++) {
+      const found = await this.prisma.knowledgeEdge.findMany({
+        where: {
+          OR: [{ fromId: { in: frontier } }, { toId: { in: frontier } }],
+          status: { notIn: hidden },
+          from: { status: { notIn: hidden } },
+          to: { status: { notIn: hidden } },
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: q.limit * 3,
+        select: { id: true, fromId: true, toId: true, relation: true, status: true },
+      });
+      const next: string[] = [];
+      for (const e of found) {
+        const [known, other] = frontier.includes(e.fromId) ? [e.fromId, e.toId] : [e.toId, e.fromId];
+        if (!depthOf.has(other)) {
+          if (depthOf.size >= q.limit) continue;
+          depthOf.set(other, depth);
+          parentOf.set(other, known);
+          next.push(other);
+        }
+        edges.set(e.id, e);
+      }
+      frontier = next;
+    }
+
+    const others = await this.prisma.knowledgeNode.findMany({
+      where: { id: { in: [...depthOf.keys()].filter((x) => x !== id) } },
+      select: NODE_SUMMARY,
+    });
+    const byId = new Map([[id, center], ...others.map((n) => [n.id, n] as const)]);
+
+    // Layout radial: anillo por profundidad; el 2.º anillo, cerca del ángulo de su padre.
+    const angle = new Map<string, number>([[id, 0]]);
+    const ring1 = [...depthOf].filter(([, d]) => d === 1).map(([n]) => n);
+    ring1.forEach((n, i) => angle.set(n, (2 * Math.PI * i) / Math.max(ring1.length, 1)));
+    const children = new Map<string, string[]>();
+    for (const [n, d] of depthOf) if (d === 2) children.set(parentOf.get(n)!, [...(children.get(parentOf.get(n)!) ?? []), n]);
+    const slice = (2 * Math.PI) / Math.max(ring1.length, 1);
+    for (const [parent, kids] of children) {
+      const base = angle.get(parent) ?? 0;
+      kids.forEach((k, i) => angle.set(k, base + slice * ((i + 1) / (kids.length + 1) - 0.5)));
+    }
+
+    // Radio de cada anillo según cuántos nodos tiene, para que no se solapen.
+    const ringSize = (d: number) => [...depthOf.values()].filter((x) => x === d).length;
+    const fit = (n: number) => Math.max(RING, (n * MIN_GAP) / (2 * Math.PI));
+    const r1 = fit(ringSize(1));
+    const radius = [0, r1, r1 + fit(ringSize(2))];
+
+    const nodes = [...depthOf]
+      .filter(([n]) => byId.has(n))
+      .map(([n, depth]) => {
+        const a = angle.get(n) ?? 0;
+        return { ...byId.get(n)!, depth, x: Math.round(Math.cos(a) * radius[depth]), y: Math.round(Math.sin(a) * radius[depth]) };
+      });
+    const visible = new Set(nodes.map((n) => n.id));
+    return {
+      center: id,
+      nodes,
+      edges: [...edges.values()].filter((e) => visible.has(e.fromId) && visible.has(e.toId)),
+      truncated: depthOf.size >= q.limit,
+    };
+  }
+
+  /** graph.json: exportación del cerebro (DEC-064), no la fuente de verdad. */
+  async export() {
+    const [nodes, edges] = await Promise.all([
+      this.prisma.knowledgeNode.findMany({ orderBy: { createdAt: 'asc' } }),
+      this.prisma.knowledgeEdge.findMany({ orderBy: { createdAt: 'asc' } }),
+    ]);
+    return { format: 'findwork-brain/v1', exportedAt: new Date().toISOString(), nodes, edges };
+  }
+}

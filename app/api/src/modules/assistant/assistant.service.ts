@@ -1,0 +1,594 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { mkdirSync, realpathSync, rmSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import { AuditService } from '../../core/audit/audit.service.js';
+import { ContextBuilder, MEMORY_TAG } from '../knowledge/context-builder.js';
+import type { ClientName } from '../../core/auth/client-key.guard.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import { PrismaService } from '../../core/prisma/prisma.service.js';
+import { UNTITLED_SESSION, buildSystemPrompt, sessionTitle, titleFromMessage, withMemory } from './prompts/assistant-prompt.js';
+import { hasSkills } from './scopes/scope-skills.js';
+import { resolveSkillPluginRoot } from './chat-loader.js';
+import { toClaudeMessage } from './prompts/slash-command.js';
+import { MODEL_CATALOG, resolveModel } from './models/model-catalog.js';
+import { attachmentInput } from './attachments/attachment-input.js';
+import { AttachmentsService } from './attachments/attachments.service.js';
+import { ProposalsService } from './proposals/proposals.service.js';
+import { SCOPE_KEYS, type ScopeKey } from './scopes/scope-keys.js';
+import { scopeDef, scopeSkills, scopeViews } from './scopes/scope-registry.js';
+import { buildSuggestions, hasDynamicSuggestions, type AssistantSuggestion } from './scopes/suggestions.js';
+import { SummaryService } from '../summary/summary.service.js';
+import {
+  assistantContextSchema,
+  type CreateAssistantSessionInput,
+} from './assistant.schemas.js';
+import { buildClaudeArgs, buildClaudeEnv } from './runtime/claude-args.js';
+import { limitsForScope } from './runtime/scope-limits.js';
+import { CLAUDE_SPAWNER, type ClaudeChild, type ClaudeSpawner } from './runtime/claude-spawner.js';
+import {
+  ClaudeStreamParser,
+  type AssistantCompanyCard,
+  type AssistantBlock,
+  type AssistantEvent,
+  type AssistantKnowledgeCard,
+  type AssistantUsage,
+} from './runtime/claude-stream.parser.js';
+
+export type AssistantStreamEvent = AssistantEvent | { type: 'error'; message: string; code: string };
+
+interface RunningRun {
+  sessionId: string;
+  // Modelo con el que corre este turno (se guarda con la respuesta).
+  model?: string;
+  child?: ClaudeChild;
+  stop: (reason: 'cancelled' | 'timeout') => void;
+  // Fuerza el fin del bombeo aunque el proceso no emita close (salvaguarda).
+  abandon?: () => void;
+  timers: NodeJS.Timeout[];
+}
+
+export interface AssistantRun {
+  done: Promise<void>;
+  cancel: () => void;
+}
+
+const STDERR_TAIL = 500;
+
+// Directorio de trabajo de cada `claude -p` (aislado del repo).
+const assistantCwd = () => join(tmpdir(), 'findwork-assistant');
+// Los ids de sesión de Claude son UUID: nada de rutas arbitrarias al borrar.
+const CLAUDE_SESSION_ID = /^[A-Za-z0-9-]{1,100}$/;
+
+// Bloques que representan una propuesta (su estado se repinta al reabrir).
+const PROPOSAL_BLOCKS = new Set(['proposal', 'resume-preview']);
+
+@Injectable()
+export class AssistantService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(AssistantService.name);
+  // RISK-016/RISK-014: un único subproceso de Claude a la vez.
+  private running: RunningRun | null = null;
+  // Última ruta de plugin avisada, para no repetir el aviso en cada petición.
+  private warnedPluginDir?: string;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly config: ConfigService,
+    private readonly contextBuilder: ContextBuilder,
+    private readonly proposals: ProposalsService,
+    private readonly attachments: AttachmentsService,
+    @Inject(CLAUDE_SPAWNER) private readonly spawner: ClaudeSpawner,
+    private readonly summary: SummaryService,
+  ) {}
+
+  // Un reinicio de la API pierde los subprocesos: nada puede seguir RUNNING.
+  async onModuleInit() {
+    await this.prisma.assistantSession.updateMany({ where: { status: 'RUNNING' }, data: { status: 'IDLE' } });
+  }
+
+  // Apagado de la API (enableShutdownHooks en main.ts): no dejar Claude ni su
+  // servidor MCP huérfanos.
+  onModuleDestroy() {
+    const run = this.running;
+    if (!run) return;
+    run.stop('cancelled');
+    run.child?.kill('SIGKILL');
+  }
+
+  // Única fuente de si hay skills: sin directorio utilizable, ni prompt, ni
+  // tools, ni plugin, ni «/skill», ni /assistant/scopes las ofrecen. Sin
+  // definir ASSISTANT_PLUGIN_DIR = las skills de la API (src/assistant/skills);
+  // vacía = desactivadas; otra ruta = esa.
+  private pluginDir(): string | undefined {
+    const dir = resolveSkillPluginRoot(this.config.get<string>('ASSISTANT_PLUGIN_DIR'));
+    if (!dir) return undefined;
+    if (hasSkills(dir)) return dir;
+    if (this.warnedPluginDir !== dir) {
+      this.warnedPluginDir = dir;
+      this.logger.warn(`el asistente va sin skills: ${dir} no existe o no las tiene (ASSISTANT_PLUGIN_DIR)`);
+    }
+    return undefined;
+  }
+
+  private get settings() {
+    const num = (key: string, def: number) => {
+      const n = Number(this.config.get<string>(key));
+      return Number.isFinite(n) && n > 0 ? n : def;
+    };
+    return {
+      enabled: this.config.get<string>('ASSISTANT_ENABLED') !== 'false',
+      // Modelo por defecto (ID del catálogo); si no es válido, Sonnet 5.5.
+      defaultModel: this.config.get<string>('ASSISTANT_DEFAULT_MODEL'),
+      claudeBin: this.config.get<string>('CLAUDE_BIN') || 'claude',
+      // Turnos y tiempo por ámbito: ver limitsForScope.
+      limitsFor: (scope: ScopeKey) =>
+        limitsForScope(scope, {
+          ASSISTANT_MAX_TURNS: this.config.get<string>('ASSISTANT_MAX_TURNS'),
+          ASSISTANT_TIMEOUT_MS: this.config.get<string>('ASSISTANT_TIMEOUT_MS'),
+          ASSISTANT_MAX_TURNS_RESEARCH: this.config.get<string>('ASSISTANT_MAX_TURNS_RESEARCH'),
+          ASSISTANT_TIMEOUT_RESEARCH_MS: this.config.get<string>('ASSISTANT_TIMEOUT_RESEARCH_MS'),
+        }),
+      // Tras SIGTERM, espera antes de SIGKILL; tras SIGKILL, la misma espera
+      // antes de abandonar el proceso y liberar el lock.
+      killGraceMs: num('ASSISTANT_KILL_GRACE_MS', 5_000),
+      // Rutas relativas (.env) se resuelven contra la raíz de la API: el
+      // subproceso corre en un cwd temporal.
+      mcpServerPath: resolve(
+        process.cwd(),
+        this.config.get<string>('ASSISTANT_MCP_SERVER') || '../findwork-claude/dist/main.js',
+      ),
+      pluginDir: this.pluginDir(),
+      apiUrl: `http://${this.config.get<string>('HOST') ?? '127.0.0.1'}:${this.config.get<string>('PORT') ?? '4000'}`,
+    };
+  }
+
+  // Solo el dashboard abre el asistente: el plugin (que ya es Claude) no
+  // puede lanzar más subprocesos de Claude (RISK-014).
+  assertWeb(client: ClientName | undefined) {
+    if (client !== 'web') throw new ForbiddenException('el asistente solo se usa desde el dashboard');
+  }
+
+  status() {
+    return { enabled: this.settings.enabled, running: this.running?.sessionId ?? null };
+  }
+
+  // Ámbitos (prompt + tools + sugerencias por página) y modelos elegibles.
+  // El dashboard los consulta para no duplicar la tabla de páginas.
+  scopes() {
+    return {
+      scopes: scopeViews(this.settings.pluginDir),
+      models: MODEL_CATALOG,
+      defaultModel: resolveModel(null, this.settings.defaultModel),
+    };
+  }
+
+  // Señales del Resumen (últimos 7 días) solo en los ámbitos con reglas. Si
+  // el Resumen falla, se devuelven las fijas: el chat nunca queda sin tarjetas.
+  async suggestions(scope: ScopeKey): Promise<{ scope: ScopeKey; suggestions: AssistantSuggestion[] }> {
+    const fallback = scopeDef(scope).suggestions;
+    let signals = null;
+    if (hasDynamicSuggestions(scope)) {
+      try {
+        signals = await this.summary.get(7);
+      } catch (err) {
+        this.logger.warn(`Sugerencias sin señales del Resumen: ${(err as Error).message}`);
+      }
+    }
+    return { scope, suggestions: buildSuggestions(scope, signals, fallback) };
+  }
+
+  async createSession(input: CreateAssistantSessionInput, client: ClientName) {
+    const session = await this.prisma.assistantSession.create({
+      data: {
+        scope: input.scope,
+        model: input.model ?? null,
+        title: input.title ?? (input.context ? sessionTitle(input.context) : UNTITLED_SESSION),
+        // Sin contexto (chat en blanco) se guarda {}: la columna es obligatoria.
+        context: input.context ?? {},
+      },
+    });
+    await this.audit.record({
+      actorType: 'PERSON',
+      actorId: client,
+      action: 'assistant.session.created',
+      entityType: 'AssistantSession',
+      entityId: session.id,
+      after: { title: session.title, objective: input.context?.objective ?? null, scope: session.scope, model: session.model },
+    });
+    return session;
+  }
+
+  listSessions() {
+    return this.prisma.assistantSession.findMany({
+      orderBy: { updatedAt: 'desc' },
+      take: 50,
+      select: { id: true, title: true, status: true, createdAt: true, updatedAt: true },
+    });
+  }
+
+  async getSession(id: string) {
+    const session = await this.prisma.assistantSession.findUnique({
+      where: { id },
+      include: { messages: { orderBy: { createdAt: 'asc' } } },
+    });
+    if (!session) throw new NotFoundException('sesión no encontrada');
+    return { ...session, messages: await this.withLiveProposals(session.messages) };
+  }
+
+  // Las tarjetas de propuesta se guardan con el estado del momento (PENDING);
+  // al reabrir la conversación se repintan con el estado real.
+  private async withLiveProposals<M extends { data: unknown }>(messages: M[]): Promise<M[]> {
+    const ids = new Set<string>();
+    for (const m of messages) {
+      for (const b of ((m.data as { blocks?: AssistantBlock[] } | null)?.blocks ?? [])) {
+        if (PROPOSAL_BLOCKS.has(b.kind) && typeof b.data.id === 'string') ids.add(b.data.id);
+      }
+    }
+    if (ids.size === 0) return messages;
+    const live = await this.proposals.statuses([...ids]);
+    return messages.map((m) => {
+      const data = m.data as { blocks?: AssistantBlock[] } | null;
+      if (!data?.blocks) return m;
+      const blocks = data.blocks.map((b) => {
+        const fresh = PROPOSAL_BLOCKS.has(b.kind) ? live.get(String(b.data.id)) : undefined;
+        return fresh ? { ...b, data: { ...b.data, status: fresh.status, error: fresh.error } } : b;
+      });
+      return { ...m, data: { ...data, blocks } };
+    });
+  }
+
+  // Borra la conversación (los mensajes caen en cascada) y la copia local que
+  // guarda Claude para --resume. No se borra mientras está en ejecución.
+  async deleteSession(id: string, client: ClientName) {
+    const session = await this.prisma.assistantSession.findUnique({ where: { id } });
+    if (!session) throw new NotFoundException('sesión no encontrada');
+    if (this.running?.sessionId === id) {
+      throw new ConflictException('la conversación está en ejecución; detenla antes de borrarla');
+    }
+    await this.prisma.assistantSession.delete({ where: { id } });
+    await this.attachments.removeSessionFiles(id);
+    const transcriptRemoved = this.removeClaudeTranscript(session.claudeSessionId);
+    await this.audit.record({
+      actorType: 'PERSON',
+      actorId: client,
+      action: 'assistant.session.deleted',
+      entityType: 'AssistantSession',
+      entityId: id,
+      before: { title: session.title },
+      after: { transcriptRemoved },
+    });
+  }
+
+  // ~/.claude/projects/<cwd codificado>/<claudeSessionId>.jsonl (CLAUDE_CONFIG_DIR
+  // si está definido). Fallar aquí no impide el borrado en la base de datos.
+  private removeClaudeTranscript(claudeSessionId: string | null): boolean {
+    if (!claudeSessionId || !CLAUDE_SESSION_ID.test(claudeSessionId)) return false;
+    try {
+      const configDir = this.config.get<string>('CLAUDE_CONFIG_DIR') || join(homedir(), '.claude');
+      let cwd = assistantCwd();
+      try {
+        cwd = realpathSync(cwd);
+      } catch {
+        // el directorio aún no existe: se usa la ruta tal cual
+      }
+      const file = join(configDir, 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'), `${claudeSessionId}.jsonl`);
+      rmSync(file, { force: true });
+      return true;
+    } catch (err) {
+      this.logger.warn(`no se pudo borrar la transcripción de Claude: ${(err as Error).message}`);
+      return false;
+    }
+  }
+
+  cancel(sessionId: string) {
+    if (!this.running || this.running.sessionId !== sessionId) {
+      throw new NotFoundException('no hay ninguna ejecución en curso para esta sesión');
+    }
+    this.running.stop('cancelled');
+  }
+
+  // S5: la memoria sale del cerebro (independiente de --resume). Si aún no
+  // hay nada proyectado, el resumen de perfil de siempre.
+  private async memory(): Promise<string> {
+    const built = await this.contextBuilder.build();
+    return built.empty ? (await this.profileSummary()).replace(MEMORY_TAG, '') : built.text;
+  }
+
+  private async profileSummary(): Promise<string> {
+    const profile = await this.prisma.candidateProfile.findFirst();
+    if (!profile) return '';
+    const [skills, prefs, facts] = await Promise.all([
+      this.prisma.candidateSkill.findMany({ where: { profileId: profile.id }, include: { technology: true } }),
+      this.prisma.jobPreference.findUnique({ where: { profileId: profile.id } }),
+      this.prisma.professionalFact.findMany({
+        where: { profileId: profile.id, status: { in: ['CONFIRMED', 'CORRECTED'] } },
+        take: 20,
+        orderBy: { updatedAt: 'desc' },
+      }),
+    ]);
+    const lines: string[] = [];
+    if (skills.length) lines.push(`Tecnologías: ${skills.map((s) => s.technology.name).join(', ')}`);
+    if (prefs) lines.push(`Preferencias: ${JSON.stringify(prefs.data).slice(0, 1500)}`);
+    for (const f of facts) lines.push(`- ${f.kind}: ${f.content.slice(0, 200)}`);
+    return lines.join('\n');
+  }
+
+  /**
+   * Arranca `claude -p` para un mensaje. Lanza 503/404/409 antes de emitir
+   * nada, para que el controlador pueda responder con un código HTTP normal.
+   */
+  async start(
+    sessionId: string,
+    content: string,
+    client: ClientName,
+    emit: (event: AssistantStreamEvent) => void,
+    model?: string,
+    attachmentIds?: string[],
+  ): Promise<AssistantRun> {
+    const settings = this.settings;
+    if (!settings.enabled) throw new ServiceUnavailableException('el asistente está deshabilitado (ASSISTANT_ENABLED=false)');
+    if (this.running) throw new ConflictException('el asistente ya está trabajando en otra petición');
+
+    let resolveDone!: () => void;
+    const done = new Promise<void>((r) => (resolveDone = r));
+    let stopReason: 'cancelled' | 'timeout' | null = null;
+    // Se fija al leer la sesión (turnos y tiempo dependen del ámbito).
+    let limits = settings.limitsFor('all');
+    const run: RunningRun = {
+      sessionId,
+      timers: [],
+      stop: (reason) => {
+        if (stopReason) return;
+        stopReason = reason;
+        if (run.child) this.terminate(run, settings.killGraceMs);
+      },
+    };
+    // Reserva síncrona: dos peticiones simultáneas no pueden pasar ambas.
+    this.running = run;
+
+    try {
+      const session = await this.prisma.assistantSession.findUnique({ where: { id: sessionId } });
+      if (!session) throw new NotFoundException('sesión no encontrada');
+      // Sesiones antiguas traen el contexto del formulario; las nuevas, {}.
+      const parsed = assistantContextSchema.safeParse(session.context);
+      const context = parsed.success ? parsed.data : null;
+      const isFirst = (await this.prisma.assistantMessage.count({ where: { sessionId } })) === 0;
+      // El ámbito queda fijo en la sesión; sesiones antiguas = `all`.
+      const scope: ScopeKey = (SCOPE_KEYS as readonly string[]).includes(session.scope) ? (session.scope as ScopeKey) : 'all';
+      const modelId = resolveModel(model ?? session.model, settings.defaultModel);
+      run.model = modelId;
+      limits = settings.limitsFor(scope);
+      // Memoria solo en el primer turno de la conversación (ver withMemory).
+      const firstTurn = !session.claudeSessionId;
+
+      // Antes de guardar nada: un «/» no permitido responde 400.
+      const message = toClaudeMessage(content, scopeSkills(scope, Boolean(settings.pluginDir)));
+
+      const files = await this.attachments.load(sessionId, attachmentIds ?? []);
+
+      await this.prisma.assistantMessage.create({
+        data: {
+          sessionId,
+          role: 'USER',
+          content,
+          ...(files.length ? { data: { attachments: files.map(({ id, name, mime }) => ({ id, name, mime })) } } : {}),
+        },
+      });
+      await this.audit.record({
+        actorType: 'PERSON',
+        actorId: client,
+        action: 'assistant.message',
+        entityType: 'AssistantSession',
+        entityId: sessionId,
+        after: { role: 'USER', length: content.length },
+      });
+      await this.prisma.assistantSession.update({
+        where: { id: sessionId },
+        data: {
+          status: 'RUNNING',
+          // Chat en blanco: el título sale del primer mensaje.
+          ...(isFirst && session.title === UNTITLED_SESSION ? { title: titleFromMessage(content) } : {}),
+          ...(modelId !== session.model ? { model: modelId } : {}),
+        },
+      });
+
+      const cwd = assistantCwd();
+      mkdirSync(cwd, { recursive: true });
+      const text = firstTurn ? withMemory(await this.memory(), message) : message;
+      // Con archivos, la entrada es una línea JSON con los bloques.
+      const input = files.length ? attachmentInput(text, files) : text;
+      const args = buildClaudeArgs({
+        prompt: input,
+        streamInput: files.length > 0,
+        scope,
+        sessionId,
+        model: modelId,
+        systemPrompt: buildSystemPrompt(scope, context, Boolean(settings.pluginDir)),
+        mcpServerPath: settings.mcpServerPath,
+        maxTurns: limits.maxTurns,
+        resumeSessionId: session.claudeSessionId,
+        pluginDir: settings.pluginDir,
+      });
+      const env = buildClaudeEnv(process.env, { apiUrl: settings.apiUrl });
+      run.child = this.spawner(settings.claudeBin, args, { env, cwd, input });
+    } catch (err) {
+      this.running = null;
+      await this.prisma.assistantSession
+        .updateMany({ where: { id: sessionId, status: 'RUNNING' }, data: { status: 'ERROR' } })
+        .catch(() => undefined);
+      throw err;
+    }
+
+    if (stopReason) this.terminate(run, settings.killGraceMs);
+    void this.pump(run, emit, limits.timeoutMs, () => stopReason)
+      .catch(async (err: Error) => {
+        this.logger.error(`fallo del asistente: ${err.message}`);
+        run.child?.kill('SIGKILL');
+        const message = 'Error interno del asistente.';
+        await this.prisma.assistantMessage
+          .create({ data: { sessionId, role: 'SYSTEM', content: message, data: { code: 'internal' } } })
+          .catch(() => undefined);
+        await this.prisma.assistantSession
+          .update({ where: { id: sessionId }, data: { status: 'ERROR' } })
+          .catch(() => undefined);
+        emit({ type: 'error', code: 'internal', message });
+      })
+      .finally(() => {
+        for (const t of run.timers) clearTimeout(t);
+        if (this.running === run) this.running = null;
+        resolveDone();
+      });
+    return { done, cancel: () => run.stop('cancelled') };
+  }
+
+  // SIGTERM; si sigue vivo tras la espera, SIGKILL; si ni así cierra,
+  // se abandona para no dejar el lock tomado para siempre.
+  private terminate(run: RunningRun, graceMs: number) {
+    const child = run.child as ClaudeChild;
+    child.kill('SIGTERM');
+    const kill = setTimeout(() => {
+      child.kill('SIGKILL');
+      const giveUp = setTimeout(() => {
+        this.logger.error('claude no terminó tras SIGKILL: se abandona el proceso');
+        run.abandon?.();
+      }, graceMs);
+      giveUp.unref();
+      run.timers.push(giveUp);
+    }, graceMs);
+    kill.unref();
+    run.timers.push(kill);
+  }
+
+  private async pump(
+    run: RunningRun,
+    emit: (event: AssistantStreamEvent) => void,
+    timeoutMs: number,
+    stopReason: () => 'cancelled' | 'timeout' | null,
+  ) {
+    const child = run.child as ClaudeChild;
+    const parser = new ClaudeStreamParser();
+    const companies: AssistantCompanyCard[] = [];
+    const knowledge: AssistantKnowledgeCard[] = [];
+    const blocks: AssistantBlock[] = [];
+    let finalEvent: AssistantStreamEvent | null = null;
+    let usage: AssistantUsage | undefined;
+    let stderr = '';
+    const pending: Promise<unknown>[] = [];
+
+    const timer = setTimeout(() => run.stop('timeout'), timeoutMs);
+    child.stderr.on('data', (d: Buffer) => {
+      stderr = (stderr + d.toString()).slice(-STDERR_TAIL);
+    });
+
+    const closed = new Promise<number | null>((resolveClose) => {
+      child.on('close', (code) => resolveClose(code));
+      child.on('error', (err) => {
+        stderr = err.message;
+        resolveClose(-1);
+      });
+      run.abandon = () => {
+        rl.close();
+        resolveClose(null);
+      };
+    });
+
+    const rl = createInterface({ input: child.stdout });
+    for await (const line of rl) {
+      for (const event of parser.push(line)) {
+        if (event.type === 'session') {
+          pending.push(
+            this.prisma.assistantSession.update({
+              where: { id: run.sessionId },
+              data: { claudeSessionId: event.claudeSessionId },
+            }),
+          );
+          continue;
+        }
+        if (event.type === 'done' || event.type === 'error') {
+          finalEvent = event.type === 'error' ? { ...event, code: 'claude_error' } : { ...event, model: run.model };
+          if (event.type === 'done') usage = event.usage;
+          continue;
+        }
+        if (event.type === 'tool_result') {
+          pending.push(
+            this.prisma.assistantMessage.create({
+              data: {
+                sessionId: run.sessionId,
+                role: 'TOOL',
+                toolName: event.name,
+                content: event.summary,
+                data: { isError: event.isError },
+              },
+            }),
+          );
+        }
+        if (event.type === 'companies') companies.push(...event.companies);
+        if (event.type === 'knowledge') knowledge.push(...event.items);
+        if (event.type === 'block') blocks.push({ kind: event.kind, data: event.data });
+        emit(event);
+      }
+    }
+    const code = await closed;
+    clearTimeout(timer);
+    for (const t of run.timers) clearTimeout(t);
+
+    const reason = stopReason();
+    if (reason === 'timeout') {
+      finalEvent = { type: 'error', code: 'timeout', message: 'El asistente tardó demasiado y se detuvo.' };
+    } else if (reason === 'cancelled') {
+      finalEvent = { type: 'error', code: 'cancelled', message: 'Detenido por la persona.' };
+    } else if (!finalEvent) {
+      this.logger.warn(`claude terminó sin resultado (code ${code}): ${stderr}`);
+      finalEvent = {
+        type: 'error',
+        code: 'process_failed',
+        message: `Claude terminó inesperadamente (código ${code}).`,
+      };
+    }
+
+    await Promise.allSettled(pending);
+    const hasCards = companies.length > 0 || knowledge.length > 0 || blocks.length > 0;
+    // El uso solo se guarda si hay respuesta que lo lleve (texto o tarjetas).
+    const withUsage = (parser.text || hasCards) && usage;
+    const data: Prisma.InputJsonValue | undefined =
+      hasCards || withUsage
+        ? ({
+            ...(companies.length ? { companies } : {}),
+            ...(knowledge.length ? { knowledge } : {}),
+            ...(blocks.length ? { blocks } : {}),
+            ...(withUsage ? { usage, model: run.model } : {}),
+          } as unknown as Prisma.InputJsonValue)
+        : undefined;
+    if (parser.text || data) {
+      await this.prisma.assistantMessage.create({
+        data: { sessionId: run.sessionId, role: 'ASSISTANT', content: parser.text, data },
+      });
+    }
+    if (finalEvent.type === 'error') {
+      await this.prisma.assistantMessage.create({
+        data: { sessionId: run.sessionId, role: 'SYSTEM', content: finalEvent.message, data: { code: (finalEvent as { code?: string }).code ?? 'error' } },
+      });
+    }
+    await this.prisma.assistantSession.update({
+      where: { id: run.sessionId },
+      data: {
+        status: finalEvent.type === 'error' && reason !== 'cancelled' ? 'ERROR' : 'IDLE',
+        ...(parser.claudeSessionId ? { claudeSessionId: parser.claudeSessionId } : {}),
+      },
+    });
+    emit(finalEvent);
+  }
+}

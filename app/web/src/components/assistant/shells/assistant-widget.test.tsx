@@ -1,0 +1,915 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { AssistantProvider } from "../state/assistant-provider";
+import {
+  applyEvent,
+  httpErrorMessage,
+  itemsFromMessages,
+  type ChatItem,
+} from "../state/stream";
+import { SUGGESTIONS } from "../chat/message-list";
+import { HEADLINES } from "../chat/greetings";
+import { AssistantHost } from "./assistant-host";
+import { FullPage } from "./full-page";
+import * as actions from "@/server-actions/assistant";
+import * as knowledgeActions from "@/server-actions/knowledge";
+
+// La actividad de planes tiene sus propios tests; aquí no debe ensuciar el fetch del chat.
+const planActivity = vi.hoisted(() => ({
+  current: { steps: [], plans: [] } as {
+    steps: { planId: string; planTitle: string; order: number; wave: number; subagentType: string; title: string; status: string; startedAt: string | null }[];
+    plans: { id: string; title: string; status: string; startedAt: string | null; approvedAt: string | null }[];
+  },
+}));
+vi.mock("../state/plan-activity-provider", () => ({
+  PlanActivityProvider: ({ children }: { children: React.ReactNode }) => children,
+  usePlanActivity: () => ({ activity: planActivity.current, running: planActivity.current.steps.length, openPlan: () => {} }),
+  useOptionalPlanActivity: () => null,
+}));
+
+vi.mock("@/server-actions/knowledge", () => ({
+  curateKnowledgeNode: vi.fn(async () => ({
+    data: { status: "CONFIRMED" },
+    error: null,
+  })),
+}));
+
+vi.mock("@/server-actions/assistant", () => ({
+  confirmProposal: vi.fn(),
+  rejectProposal: vi.fn(),
+  getAssistantStatus: vi.fn(async () => ({
+    data: { enabled: true, running: null },
+    error: null,
+  })),
+  getAssistantScopes: vi.fn(async () => ({
+    data: {
+      scopes: [
+        {
+          key: "all",
+          label: "Todo el sistema",
+          paths: ["/assistant"],
+          suggestions: ["Pregunta general"],
+          tools: [],
+        },
+        {
+          key: "profile",
+          label: "Perfil",
+          paths: ["/profile"],
+          suggestions: ["¿Qué tecnologías tengo en mi perfil?"],
+          tools: ["get_profile"],
+          skills: [
+            { name: "ingenieria-cv", description: "Hacer un CV" },
+            { name: "otra-skill", description: "Otra" },
+          ],
+        },
+      ],
+      models: [
+        {
+          id: "claude-haiku-5-5",
+          label: "Haiku 5.5",
+          tier: "fast",
+          hint: "Rápido",
+        },
+        {
+          id: "claude-sonnet-5-5",
+          label: "Sonnet 5.5",
+          tier: "balanced",
+          hint: "General",
+        },
+        {
+          id: "claude-opus-5-5",
+          label: "Opus 5.5",
+          tier: "deep",
+          hint: "Profundo",
+        },
+      ],
+      defaultModel: "claude-sonnet-5-5",
+    },
+    error: null,
+  })),
+  // Sin tarjetas de la API por defecto: el chat usa las fijas del ámbito.
+  getAssistantSuggestions: vi.fn(async (scope: string) => ({
+    data: { scope, suggestions: [] },
+    error: null,
+  })),
+  listAssistantSessions: vi.fn(async () => ({ data: [], error: null })),
+  getAssistantSession: vi.fn(async () => ({ data: null, error: "not found" })),
+  createAssistantSession: vi.fn(async () => ({
+    data: { id: "s1", title: "Nueva conversación", messages: [] },
+    error: null,
+  })),
+  deleteAssistantSession: vi.fn(async () => ({ error: null })),
+  cancelAssistantRun: vi.fn(async () => ({ error: null })),
+  addProposedCompany: vi.fn(async () => ({
+    data: { targetId: "t", companyId: "c" },
+    error: null,
+  })),
+}));
+
+// El ámbito del chat sale de la ruta: cada test fija la suya.
+const nav = vi.hoisted(() => ({
+  pathname: null as string | null,
+  refresh: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({
+  usePathname: () => nav.pathname,
+  useRouter: () => ({ refresh: nav.refresh }),
+}));
+
+afterEach(() => {
+  nav.pathname = null;
+  nav.refresh.mockClear();
+  cleanup();
+  window.localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+describe("applyEvent", () => {
+  it("acumula texto, marca herramientas y añade tarjetas", () => {
+    let items: ChatItem[] = [{ kind: "user", id: "u", content: "hola" }];
+    items = applyEvent(items, { type: "text", delta: "Ho" });
+    items = applyEvent(items, { type: "text", delta: "la" });
+    items = applyEvent(items, {
+      type: "tool_use",
+      id: "t1",
+      name: "search_companies",
+      summary: "{}",
+    });
+    items = applyEvent(items, {
+      type: "tool_result",
+      id: "t1",
+      name: "search_companies",
+      isError: false,
+      summary: "",
+    });
+    items = applyEvent(items, {
+      type: "companies",
+      companies: [{ name: "Acme", created: false }],
+    });
+    items = applyEvent(items, {
+      type: "error",
+      message: "Detenido",
+      code: "cancelled",
+    });
+    expect(items.map((i) => i.kind)).toEqual([
+      "user",
+      "assistant",
+      "tool",
+      "companies",
+      "system",
+    ]);
+    expect(items[1]).toMatchObject({ content: "Hola" });
+    expect(items[2]).toMatchObject({ done: true, isError: false });
+  });
+
+  it("reconstruye el historial desde la API", () => {
+    const items = itemsFromMessages([
+      {
+        id: "1",
+        role: "USER",
+        content: "q",
+        toolName: null,
+        data: null,
+        createdAt: "",
+      },
+      {
+        id: "2",
+        role: "TOOL",
+        content: "{}",
+        toolName: "get_profile",
+        data: { isError: false },
+        createdAt: "",
+      },
+      {
+        id: "3",
+        role: "ASSISTANT",
+        content: "r",
+        toolName: null,
+        data: {
+          companies: [{ name: "B", created: true }],
+          knowledge: [
+            {
+              id: "k",
+              type: "Goal",
+              label: "Frontend",
+              status: "PENDING",
+              known: false,
+            },
+          ],
+        },
+        createdAt: "",
+      },
+    ]);
+    expect(items.map((i) => i.kind)).toEqual([
+      "user",
+      "tool",
+      "assistant",
+      "companies",
+      "knowledge",
+    ]);
+  });
+
+  it("done adjunta modelo y uso a la última respuesta del turno; no toca turnos anteriores", () => {
+    const usage = {
+      inputTokens: 2,
+      outputTokens: 5,
+      cacheReadTokens: 0,
+      cacheCreationTokens: 6000,
+      costUsd: 0.0014,
+      models: ["claude-haiku-5-5"],
+    };
+    let items: ChatItem[] = [
+      { kind: "user", id: "u0", content: "antes" },
+      { kind: "assistant", id: "a0", content: "vieja" },
+      { kind: "user", id: "u1", content: "ahora" },
+    ];
+    items = applyEvent(items, { type: "text", delta: "nueva" });
+    items = applyEvent(items, {
+      type: "done",
+      usage,
+      model: "claude-sonnet-5-5",
+    });
+    expect(items[1]).toMatchObject({ content: "vieja" });
+    expect((items[1] as { meta?: unknown }).meta).toBeUndefined();
+    expect(items[3]).toMatchObject({
+      content: "nueva",
+      meta: { model: "claude-sonnet-5-5", usage },
+    });
+    // Sin respuesta de texto en el turno (solo herramientas) no hay dónde colgarlo.
+    const only = applyEvent([{ kind: "user", id: "u", content: "x" }], {
+      type: "done",
+      usage,
+    });
+    expect(only).toHaveLength(1);
+  });
+
+  it("el historial recupera modelo y uso guardados en la respuesta", () => {
+    const items = itemsFromMessages([
+      {
+        id: "3",
+        role: "ASSISTANT",
+        content: "r",
+        toolName: null,
+        data: { model: "claude-opus-5-5" },
+        createdAt: "",
+      },
+    ]);
+    expect(items[0]).toMatchObject({
+      kind: "assistant",
+      meta: { model: "claude-opus-5-5" },
+    });
+  });
+
+  it("block añade una tarjeta y el historial restaura los bloques guardados", () => {
+    const data = {
+      id: "11111111-1111-4111-8111-111111111111",
+      tool: "delete_fact",
+      summary: "Borrar el hecho",
+      risk: "destructive",
+      status: "PENDING",
+      expiresAt: null,
+      error: null,
+    };
+    const live = applyEvent([{ kind: "user", id: "u", content: "x" }], {
+      type: "block",
+      kind: "proposal",
+      data,
+    });
+    expect(live.at(-1)).toMatchObject({
+      kind: "block",
+      block: { kind: "proposal", data },
+    });
+
+    const restored = itemsFromMessages([
+      {
+        id: "9",
+        role: "ASSISTANT",
+        content: "Te lo propongo",
+        toolName: null,
+        data: { blocks: [{ kind: "proposal", data }] },
+        createdAt: "",
+      },
+    ]);
+    expect(restored.map((i) => i.kind)).toEqual(["assistant", "block"]);
+  });
+
+  it("mensajes de error HTTP en español", () => {
+    expect(httpErrorMessage(409)).toMatch(/ya está trabajando/);
+    expect(httpErrorMessage(503)).toMatch(/deshabilitado/);
+  });
+});
+
+describe("AssistantWidget", () => {
+  function setup() {
+    return render(
+      <AssistantProvider>
+        <AssistantHost />
+      </AssistantProvider>,
+    );
+  }
+
+  // Abre el panel y envía un mensaje desde el chat en blanco.
+  async function sendFirst(text = "Busco clientes") {
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Mensaje para el asistente" }),
+      {
+        target: { value: text },
+      },
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    });
+  }
+
+  it("el indicador «En segundo plano» aparece en el host con el chat cerrado y solo si hay actividad", () => {
+    const first = setup();
+    expect(screen.queryByTestId("background-indicator")).toBeNull();
+    first.unmount();
+    planActivity.current = {
+      steps: [{ planId: "p1", planTitle: "Plan", order: 1, wave: 1, subagentType: "buscador-empleo", title: "Buscar", status: "RUNNING", startedAt: null }],
+      plans: [{ id: "p1", title: "Plan", status: "RUNNING", startedAt: null, approvedAt: null }],
+    };
+    try {
+      setup();
+      expect(screen.getByTestId("background-indicator")).toBeTruthy();
+      expect(screen.getByRole("button", { name: /Abrir asistente/ })).toBeTruthy();
+    } finally {
+      planActivity.current = { steps: [], plans: [] };
+    }
+  });
+
+  it("abre en blanco, sin formulario, y los ejemplos solo rellenan el texto", async () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    expect(
+      screen.getByRole("dialog", { name: "Asistente de FindWork" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Empezar/ })).toBeNull();
+    // Mismo hero que la página: titular variado y el fondo de ondas.
+    const heading = screen.getByRole("heading", { level: 2, name: (n) => (HEADLINES as readonly string[]).includes(n) });
+    expect(heading).toBeTruthy();
+    expect(screen.getByTestId("ambient-waves")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: SUGGESTIONS[0] }));
+    const box = screen.getByRole("textbox", {
+      name: "Mensaje para el asistente",
+    });
+    expect((box as HTMLTextAreaElement).value).toBe(SUGGESTIONS[0]);
+    expect(actions.createAssistantSession).not.toHaveBeenCalled();
+  });
+
+  it("crea la conversación al enviar el primer mensaje, sin contexto", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response('event: done\ndata: {"type":"done"}\n\n')),
+    );
+    vi.mocked(actions.createAssistantSession).mockClear();
+    setup();
+    await sendFirst("Hola");
+    // Sin ruta conocida (tests) cae en el ámbito `all` y sin modelo elegido.
+    expect(actions.createAssistantSession).toHaveBeenCalledWith({
+      scope: "all",
+      model: null,
+    });
+    expect(await screen.findByText("Hola")).toBeTruthy();
+  });
+
+  it("en /profile el chat usa el ámbito Perfil: sugerencias, etiqueta y sesión fijada", async () => {
+    nav.pathname = "/profile/stack";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response('event: done\ndata: {"type":"done"}\n\n')),
+    );
+    vi.mocked(actions.createAssistantSession).mockClear();
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    // Las sugerencias del ámbito sustituyen a las genéricas.
+    const suggestion = await screen.findByRole("button", {
+      name: "¿Qué tecnologías tengo en mi perfil?",
+    });
+    expect(screen.queryByRole("button", { name: SUGGESTIONS[0] })).toBeNull();
+    expect(screen.getByText("Pantalla: Perfil")).toBeTruthy();
+    fireEvent.click(suggestion);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    });
+    expect(actions.createAssistantSession).toHaveBeenCalledWith({
+      scope: "profile",
+      model: null,
+    });
+  });
+
+  it("el selector de modelo muestra el de por defecto y el elegido viaja con el mensaje", async () => {
+    nav.pathname = "/profile";
+    const fetchMock = vi.fn<typeof fetch>(
+      async () => new Response('event: done\ndata: {"type":"done"}\n\n'),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    vi.mocked(actions.createAssistantSession).mockClear();
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    await screen.findByText("Pantalla: Perfil");
+    // Por defecto: Sonnet 5.5.
+    expect(
+      (await screen.findByRole("combobox", { name: "Modelo" })).textContent,
+    ).toContain("Sonnet 5.5");
+    fireEvent.click(screen.getByRole("combobox", { name: "Modelo" }));
+    const option = await screen.findByRole("option", { name: /Haiku 5.5/ });
+    // La lista se ajusta al texto (no al ancho del botón) y no tapa el campo.
+    const popup = document.querySelector('[data-slot="select-content"]')!;
+    expect(popup.className).toContain("w-max");
+    expect(popup.className).not.toContain("w-(--anchor-width)");
+    expect(popup.getAttribute("data-align-trigger")).toBe("false");
+    // Base UI ignora clics que llegan justo al abrir la lista.
+    await new Promise((r) => setTimeout(r, 400));
+    fireEvent.pointerDown(option);
+    fireEvent.mouseDown(option);
+    fireEvent.pointerUp(option);
+    fireEvent.mouseUp(option);
+    fireEvent.click(option);
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Mensaje para el asistente" }),
+      { target: { value: "hola" } },
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    });
+    expect(actions.createAssistantSession).toHaveBeenCalledWith({
+      scope: "profile",
+      model: "claude-haiku-5-5",
+    });
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body).toEqual({ content: "hola", model: "claude-haiku-5-5" });
+  });
+
+  it("«/» lista las skills de la pantalla, filtra y se elige con el teclado", async () => {
+    nav.pathname = "/profile";
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    await screen.findByText("Pantalla: Perfil");
+    const box = screen.getByRole("textbox", { name: "Mensaje para el asistente" }) as HTMLTextAreaElement;
+    const type = (value: string) => fireEvent.change(box, { target: { value } });
+    type("/");
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    expect(screen.getAllByRole("option")[1].getAttribute("aria-selected")).toBe("true");
+    type("/ing");
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(box.value).toBe("/ingenieria-cv ");
+    expect(screen.queryByRole("listbox", { name: "Skills" })).toBeNull();
+    // Esc cierra el menú, no el panel.
+    type("/");
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(screen.queryByRole("listbox", { name: "Skills" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Asistente de FindWork" })).toBeTruthy();
+    type("/zzz");
+    expect(screen.getByText("Ninguna skill coincide.")).toBeTruthy();
+  });
+
+  it("«/» en una pantalla sin skills lo dice", () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Mensaje para el asistente" }), { target: { value: "/" } });
+    expect(screen.getByText("Esta pantalla no tiene skills.")).toBeTruthy();
+  });
+
+  // Cuerpo SSE con una herramienta ejecutada (resultado ok o error) y el cierre.
+  const sseTool = (name: string, isError = false) =>
+    new Response(
+      [
+        { type: "tool_use", id: "t1", name, summary: "{}" },
+        { type: "tool_result", id: "t1", name, isError, summary: "" },
+        { type: "done" },
+      ]
+        .map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`)
+        .join(""),
+    );
+
+  it("una propuesta del asistente aparece como tarjeta con Confirmar y Rechazar", async () => {
+    const data = {
+      id: "11111111-1111-4111-8111-111111111111",
+      tool: "review_fact",
+      summary: "Confirmar el hecho — Tecnología: «NestJS»",
+      risk: "write",
+      status: "PENDING",
+      expiresAt: null,
+      error: null,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            [{ type: "block", kind: "proposal", data }, { type: "done" }]
+              .map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`)
+              .join(""),
+          ),
+      ),
+    );
+    setup();
+    await sendFirst("confirma NestJS");
+    expect(await screen.findByText(data.summary)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Confirmar/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Rechazar/ })).toBeTruthy();
+  });
+
+  it("refresca la pantalla cuando una herramienta cambió datos (Perfil muestra el cambio sin recargar)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => sseTool("update_skills")),
+    );
+    setup();
+    await sendFirst("añade NestJS a mi stack");
+    await waitFor(() => expect(nav.refresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("no refresca si la herramienta solo leyó o falló", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => sseTool("read_resume")),
+    );
+    setup();
+    await sendFirst("qué dice mi CV");
+    // Los pasos se agrupan: el resumen se despliega para ver cada uno.
+    fireEvent.click(await screen.findByRole("button", { name: /Usó 1 herramienta/ }));
+    await screen.findByText("Leyendo tu CV");
+    expect(nav.refresh).not.toHaveBeenCalled();
+    cleanup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => sseTool("update_skills", true)),
+    );
+    setup();
+    window.localStorage.clear();
+    await sendFirst("añade NestJS");
+    fireEvent.click(await screen.findByRole("button", { name: /Usó 1 herramienta · 1 con error/ }));
+    await screen.findByText(/Actualizando tu stack/);
+    expect(nav.refresh).not.toHaveBeenCalled();
+  });
+
+  it("avisa si la conversación abierta es de otra pantalla y ofrece abrir una nueva", async () => {
+    nav.pathname = "/companies";
+    vi.mocked(actions.getAssistantSession).mockResolvedValueOnce({
+      data: {
+        id: "s5",
+        title: "Charla de perfil",
+        status: "IDLE",
+        createdAt: "",
+        updatedAt: "",
+        context: {},
+        claudeSessionId: null,
+        scope: "profile",
+        model: null,
+        messages: [],
+      },
+      error: null,
+    });
+    window.localStorage.setItem("findwork.assistant.sessionId", "s5");
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    expect(
+      await screen.findByText(/Esta conversación es de «Perfil»/),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Nueva aquí" })).toBeTruthy();
+  });
+
+  it("elimina una conversación del historial con confirmación en un modal", async () => {
+    vi.mocked(actions.listAssistantSessions).mockResolvedValueOnce({
+      data: [
+        {
+          id: "s9",
+          title: "Clientes Valencia",
+          status: "IDLE",
+          createdAt: "",
+          updatedAt: "2026-11-20T10:00:00Z",
+        },
+      ],
+      error: null,
+    });
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Historial de conversaciones" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Opciones de «Clientes Valencia»",
+      }),
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Eliminar/ }));
+    const dialog = await screen.findByRole("alertdialog", { name: "¿Eliminar conversación?" });
+    expect(dialog.textContent).toContain("Clientes Valencia");
+    expect(actions.deleteAssistantSession).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: /^Eliminar$/ }));
+    });
+    expect(actions.deleteAssistantSession).toHaveBeenCalledWith("s9");
+    await waitFor(() =>
+      expect(screen.queryByText("Clientes Valencia")).toBeNull(),
+    );
+  });
+
+  it("lo escrito sin enviar se conserva al cerrar y volver a abrir", () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    const box = () => screen.getByRole("textbox", { name: "Mensaje para el asistente" }) as HTMLTextAreaElement;
+    fireEvent.change(box(), { target: { value: "a medias" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar asistente" }));
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    expect(box().value).toBe("a medias");
+  });
+
+  // Pantalla ancha simulada: jsdom no trae matchMedia.
+  const wide = () =>
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(min-width: 1280px)",
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+
+  it("se fija a la derecha y vuelve a flotante sin perder lo escrito, y lo recuerda", async () => {
+    wide();
+    const first = setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    const box = () => screen.getByRole("textbox", { name: "Mensaje para el asistente" }) as HTMLTextAreaElement;
+    fireEvent.change(box(), { target: { value: "a medias" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Fijar el chat a la derecha" }));
+    });
+    expect(screen.getByRole("complementary", { name: "Asistente de FindWork" })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+    expect(box().value).toBe("a medias");
+    expect(document.documentElement.style.getPropertyValue("--assistant-dock")).toBe("420px");
+    expect(window.localStorage.getItem("findwork.assistant.layout")).toBe("dock-open");
+    // Escape no cierra el panel.
+    fireEvent.keyDown(box(), { key: "Escape" });
+    expect(screen.getByRole("textbox")).toBeTruthy();
+    // Al recargar sigue fijado y abierto.
+    first.unmount();
+    setup();
+    expect(await screen.findByRole("button", { name: "Volver a ventana flotante" })).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Volver a ventana flotante" }));
+    });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(document.documentElement.style.getPropertyValue("--assistant-dock")).toBe("");
+  });
+
+  it("en pantalla estrecha no ofrece fijar y sigue flotante aunque se recuerde el panel", async () => {
+    window.localStorage.setItem("findwork.assistant.layout", "dock-open");
+    setup();
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Fijar el chat a la derecha" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Volver a ventana flotante" })).toBeNull();
+  });
+
+  it("en /assistant: la página usa el ámbito all y no hay widget ni atajo", async () => {
+    nav.pathname = "/assistant";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('event: done\ndata: {"type":"done"}\n\n')));
+    vi.mocked(actions.createAssistantSession).mockClear();
+    vi.mocked(actions.listAssistantSessions).mockResolvedValue({
+      data: [{ id: "s9", title: "Charla vieja", status: "IDLE", createdAt: "", updatedAt: "2026-11-20T10:00:00Z" }],
+      error: null,
+    });
+    render(
+      <AssistantProvider>
+        <FullPage />
+        <AssistantHost />
+      </AssistantProvider>,
+    );
+    expect(await screen.findByText("Charla vieja")).toBeTruthy();
+    expect(await screen.findByText("Pantalla: Todo el sistema")).toBeTruthy();
+    // Inmersiva: saludo centrado, historial agrupado y con búsqueda, salida al dashboard.
+    // El titular es aleatorio: cualquiera de la lista.
+    expect(HEADLINES).toContain(screen.getByRole("heading", { level: 2, name: (n) => (HEADLINES as readonly string[]).includes(n) }).textContent);
+    expect(screen.getByRole("region", { name: /^(Hoy|Ayer|Últimos 7 días|Últimos 30 días|Anteriores)$/ })).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar conversaciones" }), { target: { value: "xyz" } });
+    expect(screen.getByText("Ninguna conversación coincide.")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar conversaciones" }), { target: { value: "charla" } });
+    expect(screen.getByText("Charla vieja")).toBeTruthy();
+    expect(screen.getByText("Volver al dashboard").closest("a")?.getAttribute("href")).toBe("/");
+    expect(screen.queryByRole("button", { name: /Abrir asistente/ })).toBeNull();
+    fireEvent.keyDown(window, { key: "j", ctrlKey: true });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Fijar el chat/ })).toBeNull();
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "hola" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    });
+    expect(actions.createAssistantSession).toHaveBeenCalledWith({ scope: "all", model: null });
+    vi.mocked(actions.listAssistantSessions).mockResolvedValue({ data: [], error: null });
+  });
+
+  const DYNAMIC = { label: "2 borradores esperan tu aprobación", prompt: "Tengo 2 borradores esperando aprobación: revisémoslos." };
+  const withDynamic = () =>
+    vi.mocked(actions.getAssistantSuggestions).mockImplementation(async (scope: string) => ({
+      data: { scope, suggestions: [DYNAMIC] },
+      error: null,
+    }));
+  const sentBodies = () =>
+    vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse(String((init as RequestInit).body)) as { content: string });
+
+  it("en /assistant las tarjetas de la API se envían al pulsarlas", async () => {
+    nav.pathname = "/assistant";
+    withDynamic();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('event: done\ndata: {"type":"done"}\n\n')));
+    vi.mocked(actions.createAssistantSession).mockClear();
+    render(
+      <AssistantProvider>
+        <FullPage />
+      </AssistantProvider>,
+    );
+    const card = await screen.findByRole("button", { name: DYNAMIC.label });
+    expect(actions.getAssistantSuggestions).toHaveBeenCalledWith("all");
+    await act(async () => {
+      fireEvent.click(card);
+    });
+    expect(actions.createAssistantSession).toHaveBeenCalledWith({ scope: "all", model: null });
+    // Se envía el prompt (no la etiqueta) y es lo que sale en la burbuja.
+    expect(sentBodies()[0].content).toBe(DYNAMIC.prompt);
+    expect(await screen.findByText(DYNAMIC.prompt)).toBeTruthy();
+    vi.mocked(actions.getAssistantSuggestions).mockReset();
+  });
+
+  it("en /assistant, si no se puede enviar, la tarjeta deja su texto en el cuadro", async () => {
+    nav.pathname = "/assistant";
+    withDynamic();
+    vi.mocked(actions.createAssistantSession).mockResolvedValueOnce({ data: null, error: "API caída" });
+    render(
+      <AssistantProvider>
+        <FullPage />
+      </AssistantProvider>,
+    );
+    const card = await screen.findByRole("button", { name: DYNAMIC.label });
+    await act(async () => {
+      fireEvent.click(card);
+    });
+    const box = screen.getByRole("textbox", { name: "Mensaje para el asistente" }) as HTMLTextAreaElement;
+    expect(box.value).toBe(DYNAMIC.prompt);
+    expect(screen.getByRole("alert").textContent).toMatch(/API caída/);
+    vi.mocked(actions.getAssistantSuggestions).mockReset();
+  });
+
+  it("en el panel fijado la tarjeta se envía; en el widget solo rellena", async () => {
+    wide();
+    withDynamic();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('event: done\ndata: {"type":"done"}\n\n')));
+    vi.mocked(actions.createAssistantSession).mockClear();
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir asistente/ }));
+    // Widget flotante: rellena con el prompt y no crea conversación.
+    fireEvent.click(await screen.findByRole("button", { name: DYNAMIC.label }));
+    const box = () => screen.getByRole("textbox", { name: "Mensaje para el asistente" }) as HTMLTextAreaElement;
+    expect(box().value).toBe(DYNAMIC.prompt);
+    expect(actions.createAssistantSession).not.toHaveBeenCalled();
+    fireEvent.change(box(), { target: { value: "" } });
+    // Panel fijado: la misma tarjeta envía.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Fijar el chat a la derecha" }));
+    });
+    const card = await screen.findByRole("button", { name: DYNAMIC.label });
+    await act(async () => {
+      fireEvent.click(card);
+    });
+    expect(actions.createAssistantSession).toHaveBeenCalledTimes(1);
+    expect(sentBodies()[0].content).toBe(DYNAMIC.prompt);
+    vi.mocked(actions.getAssistantSuggestions).mockReset();
+  });
+
+  it("en /assistant el scroll ocupa todo el ancho y los mensajes van en una columna; en el widget no", async () => {
+    nav.pathname = "/assistant";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('event: done\ndata: {"type":"done"}\n\n')));
+    const page = render(
+      <AssistantProvider>
+        <FullPage />
+      </AssistantProvider>,
+    );
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "hola" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    });
+    const column = await screen.findByTestId("chat-column");
+    expect(column.className).toContain("max-w-3xl");
+    // El contenedor con scroll es el padre de la columna y no tiene ancho máximo.
+    const scroller = column.parentElement as HTMLElement;
+    expect(scroller.className).toContain("overflow-y-auto");
+    expect(scroller.className).not.toMatch(/max-w-/);
+    expect(scroller.closest(".max-w-3xl")).toBeNull();
+    page.unmount();
+  });
+
+  it("en el widget los mensajes no van en la columna de la página", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('event: done\ndata: {"type":"done"}\n\n')));
+    setup();
+    await sendFirst("hola");
+    expect(await screen.findByText("hola")).toBeTruthy();
+    expect(screen.queryByTestId("chat-column")).toBeNull();
+  });
+
+  it("muestra el error 409 cuando ya hay una ejecución", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ message: "busy" }, { status: 409 })),
+    );
+    setup();
+    await sendFirst();
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toMatch(
+        /ya está trabajando/,
+      ),
+    );
+  });
+
+  it("streamea la respuesta y muestra tarjetas con «Añadir a empresas»", async () => {
+    const sse =
+      'event: text\ndata: {"type":"text","delta":"Mira estas"}\n\n' +
+      'event: companies\ndata: {"type":"companies","companies":[{"name":"Acme","created":false},{"name":"Beta","created":true}]}\n\n' +
+      'event: done\ndata: {"type":"done"}\n\n';
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(sse, {
+            headers: { "content-type": "text/event-stream" },
+          }),
+      ),
+    );
+    setup();
+    await sendFirst();
+    expect(await screen.findByText("Mira estas")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /Añadir a empresas/ }),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Ver en Empresas" })
+        .getAttribute("href"),
+    ).toBe("/companies?q=Beta");
+  });
+
+  it("solo enlaza webs http/https en las tarjetas", async () => {
+    const sse =
+      'event: companies\ndata: {"type":"companies","companies":[{"name":"Mala","website":"javascript:alert(1)","created":false},{"name":"Buena","website":"https://buena.test","created":false}]}\n\n' +
+      'event: done\ndata: {"type":"done"}\n\n';
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(sse, {
+            headers: { "content-type": "text/event-stream" },
+          }),
+      ),
+    );
+    setup();
+    await sendFirst();
+    expect(await screen.findByText("Buena")).toBeTruthy();
+    const links = screen.getAllByRole("link", { name: /Web/ });
+    expect(links.map((l) => l.getAttribute("href"))).toEqual([
+      "https://buena.test",
+    ]);
+  });
+
+  it("muestra la propuesta de memoria y la guarda al confirmar (S7)", async () => {
+    const id = "7d0c8a8e-6f53-4c8e-9a43-2a3b1c0f1d22";
+    const sse =
+      `event: knowledge\ndata: {"type":"knowledge","items":[{"id":"${id}","type":"Exclusion","label":"No trabajar con WordPress","status":"PENDING","known":false}]}\n\n` +
+      'event: done\ndata: {"type":"done"}\n\n';
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(sse, {
+            headers: { "content-type": "text/event-stream" },
+          }),
+      ),
+    );
+    setup();
+    await sendFirst("No quiero WordPress");
+    expect(await screen.findByText("No trabajar con WordPress")).toBeTruthy();
+    expect(screen.getByText(/no se usa como hecho/)).toBeTruthy();
+    // Guardar no lleva al final de la conversación: la vista se queda donde está.
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Guardar/ }));
+    });
+    expect(knowledgeActions.curateKnowledgeNode).toHaveBeenCalledWith(id, {
+      decision: "CONFIRM",
+    });
+    expect(await screen.findByText("En tu memoria")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Descartar/ })).toBeNull();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+});

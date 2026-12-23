@@ -1,0 +1,174 @@
+"use client";
+
+import { useRef } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Button } from "@/components/ui/button";
+import { useAssistant } from "../state/assistant-provider";
+import { useComposer } from "../state/composer-context";
+import { SuggestionCards } from "../ui/empty-chat";
+import { DisabledBanner, ErrorNote, ScopeMismatchNote } from "../ui/status-note";
+import { ChatComposer } from "./chat-composer";
+import { MessageList, SUGGESTIONS } from "./message-list";
+import { cn } from "@/lib/utils";
+import type { AssistantSuggestion } from "@/lib/api/assistant-types";
+import { useGreeting } from "./greetings";
+import { SessionList } from "./session-list";
+
+/**
+ * El chat completo sin marco: el mismo en el widget, el panel y la página.
+ * `hero` (solo la página): sin mensajes, saludo y cuadro centrados; al primer
+ * envío el saludo se desvanece y el cuadro baja al pie.
+ * `variant="compact"` (widget y panel): el mismo hero a la medida de 420 px.
+ * `sendOnPick` (página y panel): una sugerencia se envía al pulsarla; sin él
+ * (widget) solo rellena el cuadro. Si no se puede enviar, queda escrita.
+ */
+// Columna de lectura de la página: el scroll ocupa todo el ancho y esto, no.
+const PAGE_COLUMN = "mx-auto w-full max-w-3xl";
+
+export function ChatPanel({
+  hero = false,
+  variant = "page",
+  sendOnPick = false,
+}: {
+  hero?: boolean;
+  variant?: "page" | "compact";
+  sendOnPick?: boolean;
+}) {
+  const compact = variant === "compact";
+  const a = useAssistant();
+  const { fill } = useComposer();
+  const reduced = useReducedMotion();
+  const empty = a.items.length === 0 && !a.running;
+  // Las de la API según la actividad; si no llegan, las fijas del ámbito.
+  const fixed = a.pageScope?.suggestions.length ? a.pageScope.suggestions : SUGGESTIONS;
+  const suggestions: AssistantSuggestion[] = a.suggestions?.length
+    ? a.suggestions
+    : fixed.map((text) => ({ label: text, prompt: text }));
+  // Un segundo clic mientras sale el primero no envía otra vez.
+  const picking = useRef(false);
+  const pick = async ({ prompt }: AssistantSuggestion) => {
+    if (!sendOnPick) return fill(prompt);
+    if (picking.current || a.running) return;
+    picking.current = true;
+    try {
+      if (!(await a.send(prompt))) fill(prompt);
+    } finally {
+      picking.current = false;
+    }
+  };
+  const composerTransition = reduced ? { duration: 0 } : { type: "spring" as const, stiffness: 260, damping: 32 };
+
+  if (a.view === "history") {
+    return (
+      <>
+        {a.enabled === false && <DisabledBanner />}
+        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          <Button type="button" variant="ghost" size="sm" className="mb-1" onClick={a.showChat}>
+            ← Volver al chat
+          </Button>
+          <SessionList />
+        </div>
+      </>
+    );
+  }
+
+  if (hero) {
+    // Un solo árbol: el saludo sale con AnimatePresence y el cuadro (el mismo
+    // nodo) se desplaza del centro al pie con `layout`.
+    return (
+      <>
+        {a.enabled === false && <DisabledBanner />}
+        <AnimatePresence mode="wait" initial={false}>
+          {empty ? (
+            <motion.div
+              key="hero"
+              initial={reduced ? { opacity: 0 } : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, y: -24, transition: { duration: 0.2 } }}
+              className={cn(
+                "flex min-h-0 flex-1 flex-col items-center justify-end text-center",
+                compact ? "gap-3 px-4 pb-5" : "gap-6 px-4 pb-8",
+              )}
+            >
+              <HeroGreeting compact={compact} />
+              <p className={cn("max-w-sm text-muted-foreground", compact ? "text-xs" : "text-sm")}>
+                Empresas, ofertas o tu perfil: te propongo y tú decides. Nunca contacto a nadie por ti.
+              </p>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="messages"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="flex min-h-0 flex-1 flex-col"
+            >
+              <MessageList contentClassName={compact ? undefined : PAGE_COLUMN} />
+            </motion.div>
+          )}
+        </AnimatePresence>
+        {/* Fuera del hero: también avisa con la conversación aún vacía. */}
+        {a.scopeMismatch && (
+          <div className={compact ? undefined : PAGE_COLUMN}>
+            <ScopeMismatchNote
+              label={a.scopes.find((s) => s.key === a.sessionScope)?.label ?? a.sessionScope ?? ""}
+              disabled={a.running}
+              onNew={a.newChat}
+            />
+          </div>
+        )}
+        <motion.div layout="position" transition={composerTransition} className={cn("mx-auto w-full", compact ? "px-3 pb-3" : "max-w-2xl px-4 pb-4")}>
+          {/* Con el chat vacío no hay lista de mensajes: el error (p. ej. no se
+              pudo crear la conversación) se ve encima del cuadro. */}
+          {empty && a.error && <div className="mb-2"><ErrorNote>{a.error}</ErrorNote></div>}
+          <ChatComposer bare />
+          {!empty && (
+            <p className="mt-2 text-center text-[11px] text-muted-foreground">
+              El asistente puede equivocarse. Nada se envía sin tu confirmación.
+            </p>
+          )}
+        </motion.div>
+        <AnimatePresence initial={false}>
+          {empty && (
+            <motion.div
+              key="suggestions"
+              exit={{ opacity: 0 }}
+              className={cn("flex min-h-0 flex-1 justify-center", compact ? "px-3" : "px-4")}
+            >
+              <SuggestionCards
+                suggestions={suggestions}
+                onPick={(s) => void pick(s)}
+                className={cn("grid h-fit w-full gap-2", !compact && "max-w-2xl sm:grid-cols-3")}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </>
+    );
+  }
+
+  return (
+    <>
+      {a.enabled === false && <DisabledBanner />}
+      <MessageList />
+      {a.scopeMismatch && (
+        <ScopeMismatchNote
+          label={a.scopes.find((s) => s.key === a.sessionScope)?.label ?? a.sessionScope ?? ""}
+          disabled={a.running}
+          onNew={a.newChat}
+        />
+      )}
+      <ChatComposer />
+    </>
+  );
+}
+
+// Saludo según la hora y titular variado (ver greetings.ts).
+function HeroGreeting({ compact }: { compact: boolean }) {
+  const { salutation, headline } = useGreeting();
+  return (
+    <div className="space-y-1">
+      <p className={cn("font-semibold text-muted-foreground", compact ? "text-lg" : "text-2xl sm:text-3xl")}>{salutation}</p>
+      <h2 className={cn("font-bold tracking-tight", compact ? "text-2xl" : "text-3xl sm:text-4xl")}>{headline}</h2>
+    </div>
+  );
+}

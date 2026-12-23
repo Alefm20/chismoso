@@ -1,0 +1,14 @@
+node_modules
+# Keep environment variables out of version control
+.env
+
+/src/generated/prisma
+
+# CV originales subidos por el propietario (DEC-030): nunca al repo
+/storage/
+
+!.env.example
+
+# Artefactos de build (no versionar)
+dist/
+tsconfig.build.tsbuildinfo

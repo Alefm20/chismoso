@@ -1,0 +1,1693 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- DOM-008 · Transversal: auditoría ----------
+
+enum AuditActorType {
+  PERSON
+  AGENT
+  SYSTEM
+}
+
+// ENT-018. Append-only por convención de la capa de servicio (AuditService):
+// no se expone ningún método de update/delete sobre este modelo.
+model AuditEvent {
+  id         String         @id @default(uuid())
+  actorType  AuditActorType
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String
+  before     Json?
+  after      Json?
+  occurredAt DateTime       @default(now())
+
+  @@index([entityType, entityId])
+  @@index([occurredAt])
+}
+
+// ---------- DOM-006 · Plataforma: tareas en segundo plano ----------
+
+enum BackgroundTaskStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  PAUSED
+  CANCELLED
+}
+
+enum BackgroundTaskExecutor {
+  SYSTEM
+  CLAUDE_CODE
+  MODEL_API
+}
+
+// ENT-022. Registro de seguimiento a nivel de dominio (visible en el
+// "Centro del agente" del dashboard); la mecánica de cola real la gestiona
+// pg-boss (JobsService) por separado.
+model BackgroundTask {
+  id              String                  @id @default(uuid())
+  type            String
+  idempotencyKey  String                  @unique
+  status          BackgroundTaskStatus    @default(QUEUED)
+  attempts        Int                     @default(0)
+  maxAttempts     Int                     @default(3)
+  progress        Int?
+  error           String?
+  executor        BackgroundTaskExecutor
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+  startedAt       DateTime?
+  finishedAt      DateTime?
+
+  discoveryRun      DiscoveryRun?
+  companyEnrichment CompanyEnrichment?
+  opportunityResearch OpportunityResearch?
+  agentRun          AgentRun?
+
+  @@index([status])
+  @@index([type])
+}
+
+// ---------- DOM-001 · Perfil profesional y preferencias ----------
+
+// ENT-001. Un solo propietario (DEC-010: sin login) — en la práctica,
+// una única fila; el id existe para que el resto de tablas referencien
+// algo estable en vez de asumir una fila implícita.
+model CandidateProfile {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+
+  resumes     ResumeDocument[]
+  facts       ProfessionalFact[]
+  preferences JobPreference?
+  skills      CandidateSkill[]
+  master      ResumeMaster?
+  resumeBrief  ResumeBrief?
+  personal     PersonalProfile?
+}
+
+// Datos personales (REQ-044): identidad y enlaces profesionales, uno por perfil.
+// Fuente de la firma de los correos cuando hay nombre (S2).
+model PersonalProfile {
+  id           String           @id @default(uuid())
+  profileId    String           @unique
+  profile      CandidateProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  fullName     String?
+  headline     String?
+  email        String?
+  phone        String?
+  location     String?
+  portfolioUrl String?
+  linkedinUrl  String?
+  githubUrl    String?
+  websiteUrl   String?
+  bookingUrl   String?
+  updatedAt    DateTime         @updatedAt
+}
+
+// CV maestro: copia estructurada y completa del CV, una por perfil.
+// sourceResumeId sin FK: borrar el CV de origen no borra el maestro.
+model ResumeMaster {
+  id             String           @id @default(uuid())
+  profileId      String           @unique
+  profile        CandidateProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  content        Json
+  sourceResumeId String
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+}
+
+// Ficha del CV en curso (uno por perfil): para qué es y qué apartados están claros.
+model ResumeBrief {
+  id        String           @id @default(uuid())
+  profileId String           @unique
+  profile   CandidateProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  purpose   String?
+  target    String?
+  sections  Json
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+}
+
+enum ResumeSource {
+  UPLOADED
+  GENERATED
+}
+
+// ENT-002. Inmutable por versión: subir un CV nuevo crea una fila nueva,
+// nunca se actualiza ni se borra una existente.
+model ResumeDocument {
+  id         String   @id @default(uuid())
+  profileId  String
+  profile    CandidateProfile @relation(fields: [profileId], references: [id])
+  version    Int
+  filePath   String
+  fileHash   String
+  format     String
+  sizeBytes  Int
+  createdAt  DateTime @default(now())
+  // Versiones generadas con el asistente: origen y contenido estructurado.
+  source     ResumeSource @default(UPLOADED)
+  basedOnId  String?
+  content    Json?
+  // Plantilla usada, plan de diseño y diferencias contra el CV maestro.
+  template    String?
+  plan        Json?
+  differences Json?
+  // Oferta para la que se adaptó esta versión (B3a, DEC-107).
+  opportunityId String?
+  opportunity   JobOpportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+
+  facts ProfessionalFact[]
+
+  @@unique([profileId, version])
+  @@index([profileId])
+  @@index([opportunityId])
+}
+
+enum ProfessionalFactKind {
+  EXPERIENCE
+  SKILL
+  TECHNOLOGY
+  PROJECT
+  ACHIEVEMENT
+  EDUCATION
+  LANGUAGE
+  LINK
+}
+
+enum ProfessionalFactOrigin {
+  ORIGINAL_CV
+  EXTRACTED_AI
+  CORRECTED_USER
+  INFERRED_AGENT
+}
+
+enum ProfessionalFactStatus {
+  PENDING_REVIEW
+  CONFIRMED
+  CORRECTED
+  REJECTED
+}
+
+// ENT-003. Siempre cita el documento y fragmento de origen; el ciclo de
+// revisión humana (RULE-004) es lo que habilita su uso en comunicaciones.
+model ProfessionalFact {
+  id         String   @id @default(uuid())
+  profileId  String
+  profile    CandidateProfile @relation(fields: [profileId], references: [id])
+  kind       ProfessionalFactKind
+  content    String
+  documentId String?
+  document   ResumeDocument? @relation(fields: [documentId], references: [id])
+  sourceQuote String?
+  origin     ProfessionalFactOrigin
+  status     ProfessionalFactStatus @default(PENDING_REVIEW)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([profileId, status])
+}
+
+// ENT-004. Un JSON de campos (puestos, seniority, tecnologías, modalidad,
+// ubicación, salario, contrato) + qué campos están confirmados; evita una
+// tabla por campo para el MVP. RULE-010: solo existe tras el primer CV.
+model JobPreference {
+  id              String   @id @default(uuid())
+  profileId       String   @unique
+  profile         CandidateProfile @relation(fields: [profileId], references: [id])
+  data            Json
+  confirmedFields String[] @default([])
+  updatedAt       DateTime @updatedAt
+}
+
+// Catálogo fijo de tecnologías por categoría, sembrado por migración y
+// ampliable desde la UI (crea sobre la marcha si no existe en su categoría).
+enum TechCategory {
+  FRONTEND
+  BACKEND
+  DATABASE
+  DEVOPS
+  CLOUD
+  MOBILE
+  TESTING
+  OTHER
+}
+
+model Technology {
+  id        String       @id @default(uuid())
+  category  TechCategory
+  name      String
+  createdAt DateTime     @default(now())
+
+  skills CandidateSkill[]
+
+  @@unique([category, name])
+}
+
+// Selección del candidato sobre el catálogo. Se sugiere automáticamente al
+// parsear el CV más reciente, pero solo se persiste cuando el candidato
+// guarda explícitamente (sin escritura automática sin confirmación).
+model CandidateSkill {
+  id           String   @id @default(uuid())
+  profileId    String
+  profile      CandidateProfile @relation(fields: [profileId], references: [id])
+  technologyId String
+  technology   Technology @relation(fields: [technologyId], references: [id])
+  createdAt    DateTime @default(now())
+
+  @@unique([profileId, technologyId])
+  @@index([profileId])
+}
+
+// ---------- DOM-002 · Descubrimiento de oportunidades ----------
+
+enum SourcePath {
+  PORTAL
+  GOOGLE_MAPS
+  WEB_PROSPECTING
+  OSM
+  OVERTURE
+}
+
+enum SourceAccess {
+  API
+  FEED
+  RSS
+  CAREERS_PAGE
+  MANUAL
+}
+
+// Quién lanza una búsqueda: la persona desde el dashboard, el agente por
+// MCP o la programación del worker. Cada fuente declara cuáles admite
+// (OSM y el scraper web nunca programados: términos de uso y CON-009).
+enum TriggerKind {
+  MANUAL
+  AGENT
+  SCHEDULED
+}
+
+// Quién consulta la fuente: el worker con un conector, o el propio agente
+// (búsqueda web), que abre y cierra el DiscoveryRun por la API.
+enum SourceExecutor {
+  WORKER
+  AGENT
+}
+
+// Para qué sirve una fuente: buscar trabajo (portales), clientes para
+// vender servicios o empleadores donde trabajar. El modal de búsqueda
+// empieza por el objetivo y solo ofrece las fuentes que lo cubren.
+enum SourcePurpose {
+  JOBS
+  CLIENTS
+  EMPLOYERS
+}
+
+enum SearchFrequency {
+  DAILY
+  EVERY_12H
+  WEEKLY
+}
+
+enum DiscoveryRunStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+  NO_CONNECTOR
+}
+
+// ENT-005. DEC-004 fija la lista inicial (RemoteOK, Remotive, WWR, HN Who is
+// hiring, Arbeitnow, InfoJobs, Greenhouse/Lever/Ashby, LinkedIn/Indeed
+// manual); RULE-008: cada fuente solo por el mecanismo que permite.
+model JobSource {
+  id         String       @id @default(uuid())
+  name       String       @unique
+  path       SourcePath
+  access     SourceAccess
+  baseUrl    String?
+  enabled    Boolean      @default(true)
+  termsNotes String?
+  allowedTriggers TriggerKind[] @default([MANUAL, AGENT])
+  executor        SourceExecutor @default(WORKER)
+  // Último intento (prueba manual o ejecución) y su error, si falló.
+  lastCheckedAt   DateTime?
+  lastError       String?
+  purposes        SourcePurpose[] @default([])
+  createdAt  DateTime     @default(now())
+
+  searchDefinitions SearchDefinitionSource[]
+  discoveryRuns     DiscoveryRun[]
+  opportunities     JobOpportunity[]
+
+  @@index([enabled])
+}
+
+// ENT-021. N a N con JobSource porque una búsqueda puede abarcar varias
+// fuentes del mismo tipo (p. ej. varios portales con los mismos términos).
+model SearchDefinition {
+  id           String     @id @default(uuid())
+  name         String
+  path         SourcePath
+  terms        String[]   @default([])
+  zones        String[]   @default([])
+  technologies String[]   @default([])
+  filters      Json?
+  schedule     String?
+  active       Boolean    @default(true)
+  triggers     TriggerKind[] @default([MANUAL, AGENT])
+  purpose      SourcePurpose?
+  frequency    SearchFrequency?
+  nextRunAt    DateTime?
+  lastRunAt    DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  sources        SearchDefinitionSource[]
+  runs           DiscoveryRun[]
+  companyTargets CompanyTarget[]
+
+  @@index([active, nextRunAt])
+}
+
+model SearchDefinitionSource {
+  searchDefinitionId String
+  searchDefinition   SearchDefinition @relation(fields: [searchDefinitionId], references: [id])
+  sourceId           String
+  source             JobSource        @relation(fields: [sourceId], references: [id])
+
+  @@id([searchDefinitionId, sourceId])
+}
+
+// ENT-006. Una consulta a una fuente: la hace el worker de descubrimiento
+// (o el agente, si la fuente es de executor AGENT), que reporta aquí sus
+// resultados.
+model DiscoveryRun {
+  id                 String    @id @default(uuid())
+  searchDefinitionId String
+  searchDefinition   SearchDefinition @relation(fields: [searchDefinitionId], references: [id])
+  sourceId           String
+  source             JobSource @relation(fields: [sourceId], references: [id])
+  taskId             String?   @unique
+  task               BackgroundTask? @relation(fields: [taskId], references: [id])
+  paramsSnapshot     Json?
+  startedAt          DateTime  @default(now())
+  finishedAt         DateTime?
+  newCount           Int       @default(0)
+  updatedCount       Int       @default(0)
+  duplicateCount     Int       @default(0)
+  errorCount         Int       @default(0)
+  errors             Json?
+  trigger            TriggerKind @default(MANUAL)
+  status             DiscoveryRunStatus @default(RUNNING)
+
+  @@index([searchDefinitionId])
+  @@index([sourceId])
+  @@index([status])
+}
+
+// ENT-008. Identidad única entre las tres vías (RULE-013): por dominio web,
+// place_id de Maps, o nombre+ubicación normalizados — los tres opcionales
+// y únicos parciales, se reconcilia probando en ese orden.
+model Company {
+  id                      String   @id @default(uuid())
+  name                    String
+  domain                  String?  @unique
+  mapsPlaceId             String?  @unique
+  normalizedNameLocation  String?  @unique
+  // Id de OpenStreetMap ("node/123"), clave de reconciliación de la vía OSM.
+  osmId                   String?  @unique
+  website                 String?
+  type                    CompanyType?
+  industry                String?
+  // Rango de plantilla: "1-10", "11-50", "51-200", "201-500", "501-1000", "1000+".
+  size                    String?
+  country                 String?
+  city                    String?
+  address                 String?
+  lat                     Float?
+  lng                     Float?
+  technologies            String[] @default([])
+  linkedinUrl             String?
+  // Alcaldía o municipio, y zona: CDMX, ZM (zona metropolitana), REMOTE u otra.
+  district                String?
+  metroArea               String?
+  // Tableros de empleo (Greenhouse/Lever/Ashby) detectados en su web:
+  // [{ provider, token }]. Los lee el conector «Vacantes de empresas (ATS)».
+  atsBoards               Json?
+  description             String?
+  phone                   String?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  opportunities JobOpportunity[]
+  targets       CompanyTarget[]
+  contacts      ContactChannel[]
+  hiringSignals CompanyHiringSignal[]
+  enrichments   CompanyEnrichment[]
+  mailContacts  MailContact[]
+}
+
+// DEC-042 / RULE-008: investigación de la web pública de una Company,
+// lanzada solo por la persona (CON-009). El worker la procesa; `result`
+// guarda páginas visitadas, bloqueadas por robots, errores y cambios.
+model CompanyEnrichment {
+  id         String               @id @default(uuid())
+  companyId  String
+  company    Company              @relation(fields: [companyId], references: [id])
+  taskId     String               @unique
+  task       BackgroundTask       @relation(fields: [taskId], references: [id])
+  status     BackgroundTaskStatus @default(QUEUED)
+  // SCRAPER: scraper web determinista; AGENT: investigación con claude -p.
+  mode       EnrichmentMode       @default(SCRAPER)
+  result     Json?
+  error      String?
+  // Tokens de entrada+salida consumidos (solo modo AGENT).
+  tokensUsed Int?
+  createdAt  DateTime             @default(now())
+  finishedAt DateTime?
+
+  @@index([companyId])
+  @@index([status])
+}
+
+enum EnrichmentMode {
+  SCRAPER
+  AGENT
+}
+
+// Investigación de una oferta y su empresa (B3a, DEC-106): tarea en segundo
+// plano; `result` guarda el resumen y las fuentes (URL, fecha, extracto).
+model OpportunityResearch {
+  id            String               @id @default(uuid())
+  opportunityId String
+  opportunity   JobOpportunity       @relation(fields: [opportunityId], references: [id])
+  taskId        String               @unique
+  task          BackgroundTask       @relation(fields: [taskId], references: [id])
+  status        BackgroundTaskStatus @default(QUEUED)
+  result        Json?
+  error         String?
+  createdAt     DateTime             @default(now())
+  finishedAt    DateTime?
+
+  @@index([opportunityId])
+  @@index([status])
+}
+
+enum OpportunityCertainty {
+  VERIFIED_VACANCY
+  OUTDATED
+  INSUFFICIENT_INFO
+}
+
+enum OpportunityLifecycle {
+  DETECTED
+  NORMALIZED
+  VERIFIED_ACTIVE
+  OUTDATED
+  DUPLICATE
+}
+
+// ENT-007. RULE-006: no reverificada en 7 días -> OUTDATED. Deduplicada por
+// URL canónica dentro de la misma empresa.
+model JobOpportunity {
+  id             String   @id @default(uuid())
+  companyId      String
+  company        Company  @relation(fields: [companyId], references: [id])
+  sourceId       String
+  source         JobSource @relation(fields: [sourceId], references: [id])
+  title          String
+  description    String?
+  requirements   String?
+  technologies   String[] @default([])
+  modality       String?
+  location       String?
+  salaryMin      Int?
+  salaryMax      Int?
+  salaryCurrency String?
+  contractType   String?
+  originalUrl    String
+  // Hash del contenido (título + descripción normalizados) de las altas manuales (B3a, DEC-105).
+  contentHash    String?
+  publishedAt    DateTime?
+  detectedAt     DateTime @default(now())
+  lastVerifiedAt DateTime @default(now())
+  certainty      OpportunityCertainty @default(INSUFFICIENT_INFO)
+  lifecycle      OpportunityLifecycle @default(DETECTED)
+  duplicateOfId  String?
+  duplicateOf    JobOpportunity? @relation("OpportunityDuplicates", fields: [duplicateOfId], references: [id])
+  duplicates     JobOpportunity[] @relation("OpportunityDuplicates")
+  assessments    OpportunityAssessment[]
+  outreachDrafts OutreachDraft[]
+  applications   Application[]
+  research       OpportunityResearch[]
+  resumeVersions ResumeDocument[]
+
+  @@unique([companyId, originalUrl])
+  @@index([contentHash])
+  @@index([lifecycle])
+  @@index([certainty])
+}
+
+enum CompanyTargetPath {
+  GOOGLE_MAPS
+  WEB_PROSPECTING
+  OSM
+  OVERTURE
+  ASSISTANT
+  MANUAL
+}
+
+enum CompanyType {
+  STARTUP
+  AGENCY
+  SMB
+  ENTERPRISE
+  PUBLIC
+  NONPROFIT
+  OTHER
+}
+
+enum CompanyRelationship {
+  EMPLOYER
+  CLIENT
+  BOTH
+}
+
+enum CompanyTargetStatus {
+  NEW
+  RESEARCHED
+  CONTACTED
+  DISCARDED
+}
+
+enum CompanyDiscoveredBy {
+  OSM
+  OVERTURE
+  SCRAPER
+  ASSISTANT
+  MANUAL
+  GOOGLE_MAPS
+}
+
+enum CompanyTargetCertainty {
+  COMPANY_WITH_SIGNALS
+  RELEVANT_NOT_CONFIRMED
+  INSUFFICIENT_INFO
+}
+
+// ENT-019. Ficha de prospección de una Company en una vía; nunca afirma que
+// contrate, solo que es relevante investigar.
+model CompanyTarget {
+  id        String   @id @default(uuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id])
+  path      CompanyTargetPath
+  certainty CompanyTargetCertainty @default(INSUFFICIENT_INFO)
+  priority  Int      @default(0)
+  reason    String?
+  relationship       CompanyRelationship @default(EMPLOYER)
+  status             CompanyTargetStatus @default(NEW)
+  discoveredBy       CompanyDiscoveredBy @default(MANUAL)
+  searchDefinitionId String?
+  searchDefinition   SearchDefinition?   @relation(fields: [searchDefinitionId], references: [id])
+  fitScore           Float?
+  // Investigación de prospecto (S3): desglose 0-100 por criterio
+  // ({services,need,economic,contact,external,location}); fitScore es su
+  // suma, calculada por el servidor.
+  scoreBreakdown     Json?
+  // Motivo por criterio (R1): { [criterio]: { reason, evidenceUrls, serverReason?, modelValue? } }.
+  scoreRationale     Json?
+  need               String?
+  offer              String?
+  fitRationale       String?
+  confidence         ProspectConfidence?
+  needKind           ProspectNeedKind?
+  researchedAt       DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  assessments    OpportunityAssessment[]
+  outreachDrafts OutreachDraft[]
+  applications   Application[]
+
+  @@index([companyId])
+  @@index([certainty])
+  @@index([relationship])
+  @@index([status])
+}
+
+enum ProspectConfidence {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+// Necesidad demostrada (con evidencia) o inferida.
+enum ProspectNeedKind {
+  DEMONSTRATED
+  INFERRED
+}
+
+enum ContactChannelType {
+  EMAIL
+  FORM
+  OTHER
+}
+
+// ENT-010. RULE-007: solo canales profesionales públicos; nunca emails
+// personales deducidos.
+model ContactChannel {
+  id         String   @id @default(uuid())
+  companyId  String
+  company    Company  @relation(fields: [companyId], references: [id])
+  type       ContactChannelType
+  value      String
+  personName String?
+  role       String?
+  sourceUrl  String?
+  createdAt  DateTime @default(now())
+
+  outreachDrafts OutreachDraft[]
+  mailContact    MailContact?
+
+  @@index([companyId])
+}
+
+// ---------- DOM-003 · Evaluación de encaje y evidencias ----------
+
+// ENT-009. RULE-005: toda afirmación sobre empresa o vacante lleva evidencia.
+// Polimórfico (entityType+entityId), mismo patrón que AuditEvent.
+enum EvidenceType {
+  FACT
+  INFERENCE
+}
+
+model Evidence {
+  id          String       @id @default(uuid())
+  entityType  String
+  entityId    String
+  url         String
+  retrievedAt DateTime
+  excerpt     String
+  type        EvidenceType
+  createdAt   DateTime     @default(now())
+
+  @@index([entityType, entityId])
+}
+
+enum HiringSignalType {
+  VACANCY_WEB
+  PUBLIC_ANNOUNCEMENT
+  GROWTH
+  NEW_PRODUCT
+  DESCRIBED_TECH_NEED
+  OTHER
+}
+
+enum HiringSignalConfidence {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+// ENT-020. Autocontenida (URL+fecha+extracto ya son su propia evidencia);
+// no necesita filas de Evidence aparte.
+model CompanyHiringSignal {
+  id         String                 @id @default(uuid())
+  companyId  String
+  company    Company                @relation(fields: [companyId], references: [id])
+  type       HiringSignalType
+  url        String
+  date       DateTime
+  excerpt    String
+  confidence HiringSignalConfidence
+  createdAt  DateTime               @default(now())
+
+  @@index([companyId])
+}
+
+// ENT-DEC-008. Versionado: cada cambio crea una fila nueva, nunca se
+// actualiza una existente. Solo una versión `active` a la vez.
+model ScoringConfig {
+  id                   String   @id @default(uuid())
+  version              Int      @unique @default(autoincrement())
+  criteria             Json
+  disqualifyingCriteria Json?
+  threshold            Int      @default(0)
+  aiExplanationEnabled  Boolean  @default(true)
+  active               Boolean  @default(true)
+  createdAt            DateTime @default(now())
+
+  assessments OpportunityAssessment[]
+}
+
+enum AssessmentTargetType {
+  JOB_OPPORTUNITY
+  COMPANY_TARGET
+}
+
+// ENT-012. Target exactamente uno de los dos (lo valida el servicio, no la
+// BD). DEC-008: la IA explica sin tocar la nota; "explanation" la rellena
+// un agente futuro vía PATCH, no este slice.
+model OpportunityAssessment {
+  id              String   @id @default(uuid())
+  targetType      AssessmentTargetType
+  jobOpportunityId String?
+  jobOpportunity  JobOpportunity? @relation(fields: [jobOpportunityId], references: [id])
+  companyTargetId String?
+  companyTarget   CompanyTarget?  @relation(fields: [companyTargetId], references: [id])
+  scoringConfigId String
+  scoringConfig   ScoringConfig   @relation(fields: [scoringConfigId], references: [id])
+  score           Int
+  disqualified    Boolean  @default(false)
+  breakdown       Json
+  factIds         String[] @default([])
+  explanation     String?
+  stale           Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  @@index([jobOpportunityId])
+  @@index([companyTargetId])
+}
+
+// ---------- DOM-004 · Comunicación ----------
+
+enum OutreachTargetType {
+  JOB_OPPORTUNITY
+  COMPANY_TARGET
+}
+
+enum DraftStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  SUPERSEDED
+}
+
+// ENT-013. Editar un borrador aprobado crea una versión nueva (REQ-014) y
+// marca la anterior SUPERSEDED; el hash cubre contenido+destinatario+adjuntos
+// para que RULE-002 pueda comparar exactamente contra una Approval.
+model OutreachDraft {
+  id                String             @id @default(uuid())
+  targetType        OutreachTargetType
+  jobOpportunityId  String?
+  jobOpportunity    JobOpportunity?    @relation(fields: [jobOpportunityId], references: [id])
+  companyTargetId   String?
+  companyTarget     CompanyTarget?     @relation(fields: [companyTargetId], references: [id])
+  recipientChannelId String
+  recipientChannel  ContactChannel     @relation(fields: [recipientChannelId], references: [id])
+  subject           String
+  body              String
+  // Línea de baja con la que termina el cuerpo de un primer contacto (B1-S4, AC8); null si no la lleva.
+  unsubscribeLine   String?
+  attachments       String[]           @default([])
+  citedFactIds      String[]           @default([])
+  citedEvidenceIds  String[]           @default([])
+  contentHash       String
+  // B2: plantilla de correo con la que se renderiza el HTML (null = correo de texto plano).
+  templateKey       String?
+  templateVersion   Int?
+  version           Int                @default(1)
+  status            DraftStatus        @default(DRAFT)
+  previousVersionId String?
+  previousVersion   OutreachDraft?     @relation("DraftVersions", fields: [previousVersionId], references: [id])
+  nextVersions      OutreachDraft[]    @relation("DraftVersions")
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  approvals OutreachApproval[]
+  events    CommunicationEvent[]
+  mailMessage MailMessage?
+  queuedSend  QueuedSend?
+
+  @@index([jobOpportunityId])
+  @@index([companyTargetId])
+  @@index([status])
+}
+
+enum ApprovalChannel {
+  DASHBOARD
+  CLI
+}
+
+// ENT-014. Ligada a UNA versión exacta (RULE-002): hash+destinatario+adjuntos.
+// Un solo uso (usedAt) y caduca; el backend la revalida en el momento del
+// envío, no basta con que exista (RULE-011).
+model OutreachApproval {
+  id                  String          @id @default(uuid())
+  draftId             String
+  draft               OutreachDraft   @relation(fields: [draftId], references: [id])
+  approvedHash        String
+  approvedRecipient   String
+  // B2 · S10: dirección de correo normalizada que se aprobó (entra en approvedHash). Null =
+  // aprobación anterior a S10: no vale para enviar (hay que volver a aprobar).
+  approvedAddress     String?
+  approvedAttachments Json
+  channel             ApprovalChannel
+  usedAt              DateTime?
+  expiresAt           DateTime
+  createdAt           DateTime        @default(now())
+
+  events CommunicationEvent[]
+
+  @@index([draftId])
+}
+
+// REQ-095 AC5 · B1-S3. Envío diferido: un correo aprobado que superó un límite (o
+// falló por un error transitorio del proveedor) espera aquí hasta `notBefore`.
+// Una fila por borrador (draftId único): un mismo borrador no se encola dos veces.
+enum QueuedSendStatus {
+  QUEUED
+  SENT
+  CANCELLED
+  // Se llamó a Gmail y no sabemos si salió: nunca se reintenta solo.
+  UNKNOWN_OUTCOME
+}
+
+model QueuedSend {
+  id               String           @id @default(uuid())
+  draftId          String           @unique
+  draft            OutreachDraft    @relation(fields: [draftId], references: [id])
+  // La aprobación con la que se encoló; el worker la usa tal cual (no pide otra).
+  approvalId       String
+  status           QueuedSendStatus @default(QUEUED)
+  notBefore        DateTime
+  queuedAt         DateTime         @default(now())
+  // Por qué se encoló: rate_limited_daily | rate_limited_domain | provider_error.
+  reason           String
+  // Fallos transitorios del proveedor ya sufridos (máx. 3 envíos en total).
+  attempts         Int              @default(0)
+  // true: la aprobación ya se gastó (fallo transitorio tras consumirla).
+  approvalConsumed Boolean          @default(false)
+  lastError        String?
+  cancelReason     String?
+  // Marca «enviando»: se escribe antes de llamar a Gmail y se borra con el resultado.
+  sendingAt        DateTime?
+  finishedAt       DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([status, notBefore])
+}
+
+enum CommunicationEventType {
+  SEND_ATTEMPT
+  SENT
+  DELIVERED
+  BOUNCED
+  REPLY_RECEIVED
+  ERROR
+}
+
+// ENT-015. RULE-012: un intento rechazado también se registra (SEND_ATTEMPT
+// con detail.rejected=true), nunca se infiere el estado, solo se lee del
+// último evento persistido.
+model CommunicationEvent {
+  id                String                  @id @default(uuid())
+  draftId           String
+  draft             OutreachDraft           @relation(fields: [draftId], references: [id])
+  approvalId        String?
+  approval          OutreachApproval?       @relation(fields: [approvalId], references: [id])
+  type              CommunicationEventType
+  providerMessageId String?
+  detail            Json?
+  occurredAt        DateTime                @default(now())
+
+  @@index([draftId])
+}
+
+// ---------- DOM-005 · Seguimiento ----------
+
+enum ApplicationTargetType {
+  JOB_OPPORTUNITY
+  COMPANY_TARGET
+}
+
+enum ApplicationStage {
+  PREPARING
+  SENT
+  IN_PROCESS
+  INTERVIEW
+  OFFER
+  REJECTED
+  NO_RESPONSE
+  WITHDRAWN
+}
+
+// ENT-016. No duplica el historial de comunicaciones como FK propia: se
+// consulta CommunicationEvent/OutreachDraft del mismo target (RULE-012,
+// un envío real, nunca inferido). CommunicationsService.send() avanza el
+// stage PREPARING -> SENT automáticamente (REQ-017).
+model Application {
+  id               String                @id @default(uuid())
+  targetType       ApplicationTargetType
+  // B2: una sola candidatura por oferta (NULLs múltiples permitidos: las de empresa no chocan).
+  jobOpportunityId String?               @unique
+  jobOpportunity   JobOpportunity?       @relation(fields: [jobOpportunityId], references: [id])
+  companyTargetId  String?
+  companyTarget    CompanyTarget?        @relation(fields: [companyTargetId], references: [id])
+  stage            ApplicationStage      @default(PREPARING)
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  followUps  FollowUpAction[]
+  interviews Interview[]
+  artifacts  ApplicationArtifact[]
+  attempts   SubmissionAttempt[]
+
+  @@index([companyTargetId])
+  @@index([stage])
+}
+
+enum ApplicationArtifactKind {
+  CV_PDF
+  CV_ATS_PDF
+  COVER_LETTER_PDF
+  COVER_LETTER_TEXT
+  COMMON_ANSWERS
+}
+
+// B2: artefacto versionado de una candidatura (CV, carta, respuestas). El hash
+// lo calcula el servidor; nunca se acepta el del cliente.
+model ApplicationArtifact {
+  id            String                  @id @default(uuid())
+  applicationId String
+  application   Application             @relation(fields: [applicationId], references: [id])
+  kind          ApplicationArtifactKind
+  version       Int
+  sha256        String
+  storageKey    String?
+  content       String?
+  filename      String?
+  provenance    Json?
+  approvedAt    DateTime?
+  createdAt     DateTime                @default(now())
+
+  @@unique([applicationId, kind, version])
+  @@index([applicationId])
+}
+
+enum SubmissionChannel {
+  EMAIL
+  FORM
+}
+
+enum SubmissionStatus {
+  PREPARED
+  SENT
+  PRESENTED
+  PRESENTED_UNVERIFIED
+  CONFIRMED
+  FAILED
+  // El intento PREPARED de un canal que se abandonó al volver a preparar con otro canal.
+  SUPERSEDED
+}
+
+// B2: intento de presentar la candidatura (correo del backend o formulario que
+// presenta la persona). La evidencia (gmailMessageId, confirmación ATS) no se infiere.
+model SubmissionAttempt {
+  id                       String            @id @default(uuid())
+  applicationId            String
+  application              Application       @relation(fields: [applicationId], references: [id])
+  channel                  SubmissionChannel
+  status                   SubmissionStatus  @default(PREPARED)
+  gmailMessageId           String?
+  outreachDraftId          String?
+  atsConfirmationMessageId String?
+  evidence                 Json?
+  createdAt                DateTime          @default(now())
+  updatedAt                DateTime          @updatedAt
+
+  @@index([applicationId])
+}
+
+enum FollowUpStatus {
+  PENDING
+  DONE
+  SKIPPED
+}
+
+// ENT-017. REQ-018: las pendientes con dueDate vencido deben poder listarse
+// para que el dashboard/CLI las muestre al retomar el trabajo.
+model FollowUpAction {
+  id            String         @id @default(uuid())
+  applicationId String
+  application   Application    @relation(fields: [applicationId], references: [id])
+  dueDate       DateTime
+  note          String?
+  status        FollowUpStatus @default(PENDING)
+  createdAt     DateTime       @default(now())
+
+  @@index([applicationId])
+  @@index([status, dueDate])
+}
+
+// Slice S4 (DEC-042, DEC-041): chat del asistente. Claude corre como
+// subproceso `claude -p` lanzado por la API; aquí solo se guarda la
+// conversación (sin secretos) y el id de sesión de Claude para --resume.
+enum AssistantSessionStatus {
+  IDLE
+  RUNNING
+  ERROR
+}
+
+// Acciones que el asistente propone y solo la persona ejecuta (confirmar/
+// corregir/rechazar hechos, borrar). La tool del agente crea una propuesta
+// PENDING; el dashboard (clave web) la confirma o la rechaza. Una propuesta se
+// ejecuta una sola vez, caduca y lleva un hash de lo que se aprobó.
+enum ActionProposalStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  EXPIRED
+  FAILED
+}
+
+model ActionProposal {
+  id        String               @id @default(uuid())
+  // Conversación de origen (sin FK: borrar la conversación no borra la traza).
+  sessionId String?
+  tool      String
+  params    Json
+  // Lo que verá la persona; lo calcula la API desde los datos reales, no el modelo.
+  summary   String
+  risk      String
+  // sha256 de {tool, params}: si cambia algo antes de ejecutar, no se ejecuta.
+  hash      String
+  status    ActionProposalStatus @default(PENDING)
+  result    Json?
+  error     String?
+  createdAt DateTime             @default(now())
+  expiresAt DateTime
+  decidedAt DateTime?
+
+  @@index([status, createdAt])
+  @@index([sessionId])
+}
+
+enum AssistantMessageRole {
+  USER
+  ASSISTANT
+  TOOL
+  SYSTEM
+}
+
+model AssistantSession {
+  id              String                 @id @default(uuid())
+  title           String
+  context         Json
+  claudeSessionId String?
+  // Ámbito fijo de la sesión (qué tools y qué prompt): ver src/assistant/scopes.
+  // Las sesiones anteriores al ámbito conservan todas las tools: `all`.
+  scope           String                 @default("all")
+  // ID del modelo elegido; null = el de configuración (Sonnet 5.5 por defecto).
+  model           String?
+  status          AssistantSessionStatus @default(IDLE)
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  messages AssistantMessage[]
+  attachments AssistantAttachment[]
+
+  @@index([updatedAt])
+}
+
+// Archivo adjuntado por la persona en una conversación.
+model AssistantAttachment {
+  id        String           @id @default(uuid())
+  sessionId String
+  session   AssistantSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  name      String
+  mime      String
+  sizeBytes Int
+  hash      String
+  createdAt DateTime         @default(now())
+
+  @@index([sessionId])
+}
+
+model AssistantMessage {
+  id        String               @id @default(uuid())
+  sessionId String
+  session   AssistantSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role      AssistantMessageRole
+  content   String               @db.Text
+  toolName  String?
+  data      Json?
+  createdAt DateTime             @default(now())
+
+  @@index([sessionId, createdAt])
+}
+
+// ---------- Comunicaciones: cuenta Gmail conectada (DEC-015, DEC-048) ----------
+
+// EXPIRED: Google devolvió invalid_grant (en modo Testing el refresh token
+// caduca a los 7 días); REVOKED: la persona retiró el acceso.
+enum MailAccountStatus {
+  CONNECTED
+  EXPIRED
+  REVOKED
+}
+
+// Tokens OAuth cifrados con AES-256-GCM (MAIL_TOKEN_ENC_KEY); nunca en claro.
+model MailAccount {
+  id                    String            @id @default(uuid())
+  email                 String            @unique
+  encryptedRefreshToken String
+  encryptedAccessToken  String?
+  accessTokenExpiresAt  DateTime?
+  historyId             String?
+  status                MailAccountStatus @default(CONNECTED)
+  connectedAt           DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+}
+
+// DEC-048: un hilo por dirección de correo de empresa. Solo existen
+// direcciones que son ContactChannel EMAIL o del dominio de una Company.
+enum MailDirection {
+  OUTBOUND
+  INBOUND
+}
+
+enum MailSentVia {
+  BACKEND
+  MCP
+  MANUAL_GMAIL
+}
+
+model MailContact {
+  id               String          @id @default(uuid())
+  // Normalizado: trim + minúsculas.
+  email            String          @unique
+  contactChannelId String?         @unique
+  contactChannel   ContactChannel? @relation(fields: [contactChannelId], references: [id])
+  companyId        String?
+  company          Company?        @relation(fields: [companyId], references: [id])
+  lastMessageAt    DateTime?
+  unreadCount      Int             @default(0)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  messages MailMessage[]
+
+  @@index([lastMessageAt])
+  @@index([companyId])
+}
+
+// DEC-048: MailMessage sincronizado desde Gmail es la fuente de verdad.
+model MailMessage {
+  id              String         @id @default(uuid())
+  contactId       String
+  contact         MailContact    @relation(fields: [contactId], references: [id])
+  direction       MailDirection
+  sentVia         MailSentVia?
+  draftId         String?        @unique
+  draft           OutreachDraft? @relation(fields: [draftId], references: [id])
+  gmailMessageId  String         @unique
+  gmailThreadId   String
+  fromAddress     String
+  toAddresses     String[]
+  subject         String
+  snippet         String
+  bodyText        String
+  bodyHtml        String?
+  attachmentNames String[]       @default([])
+  sentAt          DateTime
+  readAt          DateTime?
+  createdAt       DateTime       @default(now())
+
+  @@index([contactId, sentAt])
+  @@index([gmailThreadId])
+}
+
+// ── Cerebro de FindWork (DEC-064): grafo de conocimiento persistente ──
+// Los nodos que representan entidades existentes las referencian
+// (refEntityType/refEntityId) sin copiarlas. El historial de cambios vive en
+// AuditEvent (entityType KnowledgeNode/KnowledgeEdge). RULE-016: lo que aporta
+// el agente entra INFERRED o PENDING; solo la persona confirma.
+
+enum KnowledgeLayer {
+  SEMANTIC // qué sabemos (perfil, stack, preferencias, empresas)
+  EPISODIC // qué pasó (búsquedas, ejecuciones, aplicaciones)
+  STRATEGIC // qué hemos aprendido
+}
+
+enum KnowledgeStatus {
+  CONFIRMED
+  INFERRED
+  PENDING
+  REJECTED
+  OBSOLETE
+}
+
+enum KnowledgeOrigin {
+  USER
+  DOCUMENT
+  ACTIVITY
+  AGENT
+  SYSTEM
+}
+
+model KnowledgeNode {
+  id            String          @id @default(uuid())
+  type          String
+  key           String
+  label         String
+  value         Json            @default("{}")
+  layer         KnowledgeLayer
+  status        KnowledgeStatus
+  origin        KnowledgeOrigin
+  confidence    Float?
+  refEntityType String?
+  refEntityId   String?
+  validFrom     DateTime        @default(now())
+  validTo       DateTime?
+  // La persona lo curó en el Cerebro: la proyección ya no cambia su estado.
+  curatedAt     DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  outgoing      KnowledgeEdge[] @relation("edgeFrom")
+  incoming      KnowledgeEdge[] @relation("edgeTo")
+
+  @@unique([type, key])
+  @@index([status])
+  @@index([layer])
+  @@index([refEntityType, refEntityId])
+  @@index([updatedAt])
+}
+
+model KnowledgeEdge {
+  id         String          @id @default(uuid())
+  fromId     String
+  from       KnowledgeNode   @relation("edgeFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  toId       String
+  to         KnowledgeNode   @relation("edgeTo", fields: [toId], references: [id], onDelete: Cascade)
+  relation   String
+  status     KnowledgeStatus
+  origin     KnowledgeOrigin
+  evidenceId String?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@unique([fromId, relation, toId])
+  @@index([toId])
+}
+
+// Ledger de eventos que alimentan el grafo (DEC-067). Idempotente por
+// idempotencyKey; el extractor del worker marca processedAt.
+model KnowledgeEvent {
+  id             String    @id @default(uuid())
+  type           String
+  payload        Json
+  idempotencyKey String    @unique
+  occurredAt     DateTime  @default(now())
+  processedAt    DateTime?
+  attempts       Int       @default(0)
+  error          String?
+
+  @@index([processedAt, occurredAt])
+}
+
+// ---------- DOM-009 · Autonomía del agente (DEC-086..089) ----------
+
+enum AgentGoalKind {
+  JOBS
+  EMPLOYER
+  CLIENT
+}
+
+enum AgentGoalStatus {
+  ACTIVE
+  PAUSED
+  STOPPED
+  COMPLETED
+}
+
+// REQ-054. Objetivo persistente que persigue el worker autónomo. Solo la
+// clave web crea y cambia su estado; el plugin solo lee.
+model AgentGoal {
+  id                  String          @id @default(uuid())
+  kind                AgentGoalKind
+  title               String
+  description         String?
+  // Meta opcional (p. ej. 10 empresas, 3 entrevistas); al alcanzarla → COMPLETED.
+  targetCount         Int?
+  progressCount       Int             @default(0)
+  status              AgentGoalStatus @default(ACTIVE)
+  searchDefinitionIds String[]        @default([])
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  stoppedAt           DateTime?
+
+  runs AgentRun[]
+
+  @@index([status])
+}
+
+enum AgentRunStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+  SKIPPED
+}
+
+// REQ-092/REQ-055. Una ejecución por objetivo y ventana (idempotencia).
+model AgentRun {
+  id               String          @id @default(uuid())
+  goalId           String
+  goal             AgentGoal       @relation(fields: [goalId], references: [id])
+  backgroundTaskId String?         @unique
+  backgroundTask   BackgroundTask? @relation(fields: [backgroundTaskId], references: [id])
+  // Ventana de programación (p. ej. 2026-11-27T10): clave de idempotencia.
+  window           String
+  status           AgentRunStatus  @default(QUEUED)
+  summary          String?
+  error            String?
+  claudeCalls      Int             @default(0)
+  tokensUsed       Int             @default(0)
+  createdAt        DateTime        @default(now())
+  startedAt        DateTime?
+  finishedAt       DateTime?
+
+  steps AgentRunStep[]
+
+  @@unique([goalId, window])
+  @@index([status, createdAt])
+}
+
+enum AgentRunStepStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+  SKIPPED
+}
+
+// REQ-055/REQ-093. Paso persistido: al reanudar, los DONE no se repiten.
+model AgentRunStep {
+  id         String             @id @default(uuid())
+  runId      String
+  run        AgentRun           @relation(fields: [runId], references: [id], onDelete: Cascade)
+  order      Int
+  kind       String
+  status     AgentRunStepStatus @default(PENDING)
+  input      Json?
+  output     Json?
+  error      String?
+  startedAt  DateTime?
+  finishedAt DateTime?
+
+  planStep AgentPlanStep?
+
+  @@unique([runId, order])
+}
+
+// Planes de subagentes: la persona aprueba un plan y el worker lo ejecuta por olas.
+enum AgentPlanStatus {
+  PROPOSED
+  APPROVED
+  RUNNING
+  DONE
+  REJECTED
+  FAILED
+  EXPIRED
+  CANCELLED
+  NEEDS_ATTENTION
+}
+
+// Quién originó el plan.
+enum AgentPlanOrigin {
+  CHAT
+  USER_REQUEST
+  AGENT
+}
+
+enum AgentPlanStepStatus {
+  PENDING
+  QUEUED
+  RUNNING
+  DONE
+  DONE_WITH_CONCERNS
+  NEEDS_CONTEXT
+  BLOCKED
+  FAILED
+  SKIPPED
+  CANCELLED
+}
+
+// Plan de subagentes sujeto a aprobación; el hash fija lo aprobado.
+model AgentPlan {
+  id           String          @id @default(uuid())
+  title        String
+  skill        String
+  scope        String
+  sessionId    String?
+  origin       AgentPlanOrigin
+  // Preguntas aclaratorias: [{question, answer}].
+  questions    Json
+  // Lo que autoriza el plan, en texto legible.
+  contemplates String[]
+  // Por tool: parámetros y topes permitidos.
+  limits       Json
+  // {maxClaudeCalls, maxTurnsPerStep, maxMinutes}.
+  budget       Json
+  claudeCalls  Int             @default(0)
+  tokensUsed   Int             @default(0)
+  hash         String
+  status       AgentPlanStatus @default(PROPOSED)
+  summary      String?         @db.Text
+  error        String?
+  expiresAt    DateTime
+  approvedAt   DateTime?
+  rejectedAt   DateTime?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  steps AgentPlanStep[]
+
+  @@index([status, createdAt])
+  @@index([sessionId])
+}
+
+// Paso del plan (una ola agrupa pasos que pueden ir en paralelo).
+model AgentPlanStep {
+  id             String              @id @default(uuid())
+  planId         String
+  plan           AgentPlan           @relation(fields: [planId], references: [id], onDelete: Cascade)
+  order          Int
+  wave           Int
+  subagentType   String
+  title          String
+  instructions   String              @db.Text
+  tools          String[]
+  skills         String[]
+  // Órdenes de los pasos de los que depende.
+  dependsOn      Int[]               @default([])
+  status         AgentPlanStepStatus @default(PENDING)
+  report         Json?
+  claudeCalls    Int                 @default(0)
+  tokensUsed     Int                 @default(0)
+  error          String?
+  agentRunStepId String?             @unique
+  agentRunStep   AgentRunStep?       @relation(fields: [agentRunStepId], references: [id], onDelete: SetNull)
+  // Tool que el subagente usa ahora (solo con el paso RUNNING); la escribe el orquestador.
+  currentAction   String?
+  currentActionAt DateTime?
+  // Registro de cada tool que usó el subagente (la sección «Registro» del chat).
+  actions        AgentPlanStepAction[]
+  startedAt      DateTime?
+  finishedAt     DateTime?
+
+  @@unique([planId, order])
+  @@index([status])
+}
+
+// Una tool_use del subagente y su resultado. La escribe el orquestador (worker).
+model AgentPlanStepAction {
+  id         String        @id @default(uuid())
+  stepId     String
+  step       AgentPlanStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  // id del tool_use en el stream de claude (enlaza el resultado).
+  toolUseId  String
+  tool       String
+  // Resumen recortado de la entrada y del resultado.
+  input      String?
+  result     String?
+  // null mientras corre; true/false al llegar el tool_result.
+  ok         Boolean?
+  startedAt  DateTime      @default(now())
+  finishedAt DateTime?
+
+  @@unique([stepId, toolUseId])
+  @@index([stepId, startedAt])
+}
+
+// REQ-056/REQ-059. Fila única (id = "singleton"): políticas por tipo de
+// acción, presupuestos diarios y parada de emergencia.
+model SystemSettings {
+  id               String    @id @default("singleton")
+  autonomyPolicies Json
+  budgets          Json
+  // REQ-095: límites de envío (perDay, domainCooldownDays, unsubscribeLine, timezone); null = valores por defecto.
+  sendLimits       Json?
+  killSwitch       Boolean   @default(false)
+  killSwitchAt     DateTime?
+  updatedAt        DateTime  @updatedAt
+}
+
+enum NotificationKind {
+  APPROVAL_PENDING
+  PROPOSAL_PENDING
+  RUN_FAILED
+  BUDGET_EXHAUSTED
+  GOAL_COMPLETED
+  KILL_SWITCH
+  SEND_QUEUE
+  INTERVIEW
+}
+
+enum NotificationSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+// REQ-060 / DEC-087: centro de notificaciones del dashboard.
+model Notification {
+  id         String               @id @default(uuid())
+  kind       NotificationKind
+  severity   NotificationSeverity @default(INFO)
+  title      String
+  body       String?
+  link       String?
+  entityType String?
+  entityId   String?
+  // Evita duplicados (p. ej. un aviso de presupuesto por día).
+  dedupeKey  String?              @unique
+  readAt     DateTime?
+  createdAt  DateTime             @default(now())
+
+  @@index([readAt, createdAt])
+}
+
+// REQ-095 · DEC-101. Lista de no contactar (uso personal): `value` es el email o
+// dominio normalizado; `valueHash` (SHA-256) sirve para buscar. Perpetua.
+enum DoNotContactKind {
+  EMAIL
+  DOMAIN
+}
+
+enum DoNotContactReason {
+  MANUAL
+  UNSUBSCRIBE
+  HARD_BOUNCE
+  GDPR_REQUEST
+}
+
+model DoNotContact {
+  id        String             @id @default(uuid())
+  kind      DoNotContactKind
+  valueHash String
+  value     String
+  reason    DoNotContactReason
+  note      String?
+  createdBy AuditActorType
+  createdAt DateTime           @default(now())
+
+  @@unique([kind, valueHash])
+}
+
+enum InterviewType {
+  VIDEO
+  PHONE
+  ONSITE
+  OTHER
+}
+
+enum InterviewStatus {
+  SCHEDULED
+  DONE
+  CANCELLED
+}
+
+// B5 · REQ-069 / DEC-097: agenda de entrevistas solo en FindWork (+ .ics).
+// startsAt va en UTC; timeZone es la zona IANA de la entrevista.
+model Interview {
+  id                    String          @id @default(uuid())
+  applicationId         String
+  application           Application     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  startsAt              DateTime
+  timeZone              String
+  durationMin           Int
+  type                  InterviewType
+  meetingUrl            String?
+  address               String?
+  interviewerName       String?
+  interviewerRole       String?
+  interviewerEmail      String?
+  round                 String?
+  notes                 String?
+  prepNotes             String?
+  status                InterviewStatus @default(SCHEDULED)
+  icsSequence           Int             @default(0)
+  icsDownloadedSequence Int?
+  reminder24hSentAt     DateTime?
+  reminder1hSentAt      DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  proposals InterviewProposal[]
+
+  @@index([applicationId])
+  @@index([startsAt])
+}
+
+enum InterviewProposalStatus {
+  PENDING
+  CONFIRMED
+  DISCARDED
+}
+
+// B5-S2: propuesta detectada en un correo entrante; nunca crea la entrevista sola.
+// companyId y suggestedApplicationId son ids sin FK (sugerencia, no relación dura).
+model InterviewProposal {
+  id                     String                  @id @default(uuid())
+  status                 InterviewProposalStatus @default(PENDING)
+  gmailMessageId         String                  @unique
+  companyId              String?
+  suggestedApplicationId String?
+  interviewId            String?
+  interview              Interview?              @relation(fields: [interviewId], references: [id], onDelete: SetNull)
+  startsAt               DateTime?
+  timeZone               String?
+  durationMin            Int?
+  type                   InterviewType?
+  meetingUrl             String?
+  address                String?
+  interviewerName        String?
+  interviewerEmail       String?
+  subject                String?
+  evidence               String?
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+
+  @@index([status])
+}
