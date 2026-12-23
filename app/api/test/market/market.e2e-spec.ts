@@ -14,6 +14,7 @@ import { OffersService } from '../../src/modules/market/offers.service.js';
 import { OBSERVE_MAX, OfferPriceService, seenAt } from '../../src/modules/market/offer-price.service.js';
 import { bootApi, createMember, createTenant, pluginKey, sessionCookie, templateRoleId, webClient } from '../auth/helpers.js';
 import { cleanupTenants, createOwnerPrisma, createPg } from '../db/helpers.js';
+import { agentSession } from '../helpers/agent-session.js';
 import { routeAccess } from '../helpers/route-access.js';
 
 const TAG = `s6a${randomUUID().slice(0, 6)}`;
@@ -152,12 +153,17 @@ describe('Mercado (integración)', () => {
       const verb = route.split(' ')[0].toLowerCase() as 'get' | 'post' | 'patch' | 'put' | 'delete';
       return http()[verb](url(route));
     };
+    // El asistente actúa con la identidad de un Dueño, que en la web sí puede todo.
+    const dueno = await owner.membership.findFirstOrThrow({ where: { tenantId: A, role: { key: 'dueno' } } });
+    const agent = await agentSession(owner, { id: dueno.userId }, A);
+    // La clave del plugin con la cookie de una persona no vale: solo su token.
+    expect((await as(call('GET /competitors'), duenoA).set('x-client-key', pluginKey())).status).toBe(401);
     for (const route of Object.keys(ROUTES)) {
       expect({ route, status: (await call(route)).status }).toEqual({ route, status: 401 });
       const blocked = !route.startsWith('GET') || route.endsWith('/contacts') || route.endsWith('/seller');
       const reader = await as(call(route), lecturaA);
       expect({ route, status: reader.status }).toEqual({ route, status: blocked ? 403 : 200 });
-      const plugin = await as(call(route), duenoA).set('x-client-key', pluginKey());
+      const plugin = await call(route).set(agent.headers);
       expect({ route, status: plugin.status }).toEqual({ route, status: blocked ? 403 : 200 });
     }
   });
