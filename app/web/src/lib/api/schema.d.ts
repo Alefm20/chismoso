@@ -2360,7 +2360,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    tool: "cancel_plan" | "create_product" | "update_product" | "save_rate" | "activate_recipe" | "create_web_channel" | "save_market_report";
+                    tool: "cancel_plan" | "create_scheduled_agent" | "create_product" | "update_product" | "save_rate" | "activate_recipe" | "create_web_channel" | "save_market_report";
                     params: {
                         [key: string]: unknown;
                     };
@@ -4479,10 +4479,21 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    kind: "CLIENT";
+                    kind: "CLIENT" | "VIGILAR_PRECIOS" | "INFORME_SEMANAL" | "REPARAR_CANALES";
                     title: string;
                     description?: string;
                     targetCount?: number;
+                    schedule?: {
+                        hour: number;
+                        weekdays: unknown;
+                    };
+                    budget?: {
+                        maxTurns?: number;
+                        tokensPerDay?: number;
+                    };
+                    params?: {
+                        minChangePct: number;
+                    };
                 };
             };
         };
