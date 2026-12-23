@@ -24,7 +24,8 @@
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
-		Referrer-Policy strict-origin-when-cross-origin
+		# «?»: solo si la web no pone la suya. /invitacion y /recuperar piden no-referrer.
+		?Referrer-Policy strict-origin-when-cross-origin
 		-Server
 	}
 
